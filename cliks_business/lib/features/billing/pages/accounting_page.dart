@@ -167,6 +167,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   String _rpSelectedStatus = 'All Statuses';
   DateTime? _rpFromDate;
   DateTime? _rpToDate;
+  int _rpCurrentPage = 0;
+  static const int _rpPageSize = 6;
+  int _dayBookCurrentPage = 0;
+  static const int _dayBookPageSize = 10;
   bool _showAllPartyView = false;
   String? _selectedCustomerProfileName;
   bool get _isLoadingReceivables {
@@ -294,12 +298,124 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     }).toList();
   }
 
+  List<Map<String, dynamic>> get _pagedInvoices {
+    final all = _filteredInvoices;
+    if (all.isEmpty) return const [];
+    final maxPage = (all.length - 1) ~/ _rpPageSize;
+    final page = _rpCurrentPage.clamp(0, maxPage);
+    final start = page * _rpPageSize;
+    final end = math.min(start + _rpPageSize, all.length);
+    return all.sublist(start, end);
+  }
+
+  List<_DayBookItem> get _pagedDayBookRecords {
+    final all = _dayBookRecords;
+    if (all.isEmpty) return const [];
+    final maxPage = (all.length - 1) ~/ _dayBookPageSize;
+    final page = _dayBookCurrentPage.clamp(0, maxPage);
+    final start = page * _dayBookPageSize;
+    final end = math.min(start + _dayBookPageSize, all.length);
+    return all.sublist(start, end);
+  }
+
+  Widget _buildPaginationFooter({
+    required int totalItems,
+    required int currentPage,
+    required int pageSize,
+    required String itemLabel,
+    required ValueChanged<int> onPageChanged,
+  }) {
+    if (totalItems <= 0) return const SizedBox.shrink();
+    final maxPage = (totalItems - 1) ~/ pageSize;
+    final safePage = currentPage.clamp(0, maxPage);
+    final start = (safePage * pageSize) + 1;
+    final end = math.min((safePage + 1) * pageSize, totalItems);
+    final canPrev = safePage > 0;
+    final canNext = safePage < maxPage;
+
+    Widget navBtn({
+      required IconData icon,
+      required bool enabled,
+      required VoidCallback onTap,
+      required String tooltip,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: enabled ? Colors.white : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: enabled
+                    ? const Color(0xFFCBD5E1)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Icon(
+              icon,
+              size: 14,
+              color: enabled
+                  ? const Color(0xFF334155)
+                  : const Color(0xFFCBD5E1),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, left: 4, right: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              'Showing $start - $end of $totalItems $itemLabel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              navBtn(
+                icon: LucideIcons.chevronLeft,
+                enabled: canPrev,
+                tooltip: 'Previous page',
+                onTap: () => onPageChanged(safePage - 1),
+              ),
+              const SizedBox(width: 8),
+              navBtn(
+                icon: LucideIcons.chevronRight,
+                enabled: canNext,
+                tooltip: 'Next page',
+                onTap: () => onPageChanged(safePage + 1),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
-    _rpSearchController.addListener(() => setState(() {}));
-    _rpMinController.addListener(() => setState(() {}));
-    _rpMaxController.addListener(() => setState(() {}));
+    _rpSearchController.addListener(() => setState(() => _rpCurrentPage = 0));
+    _rpMinController.addListener(() => setState(() => _rpCurrentPage = 0));
+    _rpMaxController.addListener(() => setState(() => _rpCurrentPage = 0));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref
@@ -320,12 +436,29 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ══════════════════════════════════════════════════════════════════════════
   // CALCULATED METRICS (API-DRIVEN FROM ACCOUNTING STATE PROVIDER)
   // ══════════════════════════════════════════════════════════════════════════
-  double get _grossRevenue =>
-      ref.read(accountingStateProvider).profitLoss.data.totalIncome;
+  double get _grossRevenue {
+    final s = ref.read(accountingStateProvider);
+    final pl = s.profitLoss.data;
+    if (pl.totalIncome > 0) return pl.totalIncome;
+    final breakdownSum = _derivedRevenueBreakdown.fold<double>(
+      0.0,
+      (sum, item) => sum + item.amount,
+    );
+    if (breakdownSum > 0) return breakdownSum;
+    if (pl.netProfit != 0) return pl.netProfit + pl.totalExpenses;
+    return 0.0;
+  }
+
   double get _totalExpenses =>
       ref.read(accountingStateProvider).profitLoss.data.totalExpenses;
-  double get _netProfit =>
-      ref.read(accountingStateProvider).profitLoss.data.netProfit;
+
+  double get _netProfit {
+    final pl = ref.read(accountingStateProvider).profitLoss.data;
+    if (pl.netProfit != 0 || (pl.totalIncome == 0 && pl.totalExpenses == 0)) {
+      return pl.netProfit;
+    }
+    return _grossRevenue - _totalExpenses;
+  }
   double get _gstPayable {
     final s = ref.read(accountingStateProvider);
     if (s.balanceSheet.data.gstPayable != 0) {
@@ -850,51 +983,86 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   List<ProfitLossCategoryItem> get _derivedRevenueBreakdown {
+    const standardCategories = <String>[
+      'Sales Revenue',
+      'Service Income',
+      'Other Income',
+    ];
     final s = ref.read(accountingStateProvider);
     final pl = s.profitLoss.data;
-    if (pl.revenueBreakdown.isNotEmpty) return pl.revenueBreakdown;
-    final Map<String, double> grouped = {};
-    for (final e in s.ledgerEntries.data.where((x) => x.isIncome)) {
-      final cat = e.category.trim().isEmpty ? 'Income' : e.category.trim();
-      grouped[cat] = (grouped[cat] ?? 0.0) + e.amount;
+    final Map<String, double> totals = {
+      for (final c in standardCategories) c: 0.0,
+    };
+
+    if (pl.revenueBreakdown.isNotEmpty) {
+      for (final item in pl.revenueBreakdown) {
+        final key = item.category.trim().isEmpty ? 'Other Income' : item.category.trim();
+        totals[key] = (totals[key] ?? 0.0) + item.amount;
+      }
+    } else {
+      final ledgerIncome = s.ledgerEntries.data.where((x) => x.isIncome).toList();
+      if (ledgerIncome.isNotEmpty) {
+        for (final e in ledgerIncome) {
+          final key = e.category.trim().isEmpty ? 'Sales Revenue' : e.category.trim();
+          totals[key] = (totals[key] ?? 0.0) + e.amount;
+        }
+      } else if (pl.totalIncome > 0) {
+        totals['Sales Revenue'] = pl.totalIncome;
+      }
     }
-    if (grouped.isNotEmpty) {
-      return grouped.entries
-          .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
-          .toList()
-        ..sort((a, b) => b.amount.compareTo(a.amount));
-    }
-    if (pl.totalIncome > 0) {
-      return [ProfitLossCategoryItem(category: 'Total Income', amount: pl.totalIncome)];
-    }
-    return const [];
+
+    return totals.entries
+        .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
+        .toList();
   }
 
   List<ProfitLossCategoryItem> get _derivedExpenseBreakdown {
+    const standardCategories = <String>[
+      'Office Expenses',
+      'Rent & Utilities',
+      'Salary & Wages',
+      'Marketing & Advertising',
+      'Travel & Meals',
+      'Vehicle Expenses',
+      'Software & Subscription',
+      'Repairs & Maintenance',
+      'Bank Charges',
+      'Taxes & Government Fees',
+      'Insurance',
+      'Inventory Purchase',
+      'Miscellaneous',
+    ];
     final s = ref.read(accountingStateProvider);
     final pl = s.profitLoss.data;
-    if (pl.expenseBreakdown.isNotEmpty) return pl.expenseBreakdown;
-    final Map<String, double> grouped = {};
-    for (final e in s.ledgerEntries.data.where((x) => !x.isIncome)) {
-      final cat = e.category.trim().isEmpty ? 'Expense' : e.category.trim();
-      grouped[cat] = (grouped[cat] ?? 0.0) + e.amount;
-    }
-    if (grouped.isEmpty && s.expenses.data.isNotEmpty) {
-      for (final ex in s.expenses.data) {
-        final cat = ex.category.trim().isEmpty ? 'Expense' : ex.category.trim();
-        grouped[cat] = (grouped[cat] ?? 0.0) + ex.amount;
+    final Map<String, double> totals = {
+      for (final c in standardCategories) c: 0.0,
+    };
+
+    if (pl.expenseBreakdown.isNotEmpty) {
+      for (final item in pl.expenseBreakdown) {
+        final key = item.category.trim().isEmpty ? 'Miscellaneous' : item.category.trim();
+        totals[key] = (totals[key] ?? 0.0) + item.amount;
+      }
+    } else {
+      final ledgerExp = s.ledgerEntries.data.where((x) => !x.isIncome).toList();
+      if (ledgerExp.isNotEmpty) {
+        for (final e in ledgerExp) {
+          final key = e.category.trim().isEmpty ? 'Miscellaneous' : e.category.trim();
+          totals[key] = (totals[key] ?? 0.0) + e.amount;
+        }
+      } else if (s.expenses.data.isNotEmpty) {
+        for (final ex in s.expenses.data) {
+          final key = ex.category.trim().isEmpty ? 'Miscellaneous' : ex.category.trim();
+          totals[key] = (totals[key] ?? 0.0) + ex.amount;
+        }
+      } else if (pl.totalExpenses > 0) {
+        totals['Miscellaneous'] = pl.totalExpenses;
       }
     }
-    if (grouped.isNotEmpty) {
-      return grouped.entries
-          .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
-          .toList()
-        ..sort((a, b) => b.amount.compareTo(a.amount));
-    }
-    if (pl.totalExpenses > 0) {
-      return [ProfitLossCategoryItem(category: 'Total Expenses', amount: pl.totalExpenses)];
-    }
-    return const [];
+
+    return totals.entries
+        .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
+        .toList();
   }
 
   Widget _buildAccountingInlineState({
@@ -3354,7 +3522,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                   onSort: (columnIndex, ascending) => _sortDayBook('amount'),
                 ),
               ],
-              rows: _dayBookRecords.map((item) {
+              rows: _pagedDayBookRecords.map((item) {
                 final isExpense = item.type == 'EXPENSE';
 
                 // Row background: special soft pink tint if item.isSpecialHighlight
@@ -3479,7 +3647,19 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     );
 
     if (!isMobile) {
-      return tableWidget;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tableWidget,
+          _buildPaginationFooter(
+            totalItems: _dayBookRecords.length,
+            currentPage: _dayBookCurrentPage,
+            pageSize: _dayBookPageSize,
+            itemLabel: 'entries',
+            onPageChanged: (p) => setState(() => _dayBookCurrentPage = p),
+          ),
+        ],
+      );
     }
 
     return Column(
@@ -5382,6 +5562,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                 child: Text('All Statuses'),
                               ),
                               DropdownMenuItem(
+                                value: 'Pending',
+                                child: Text('Pending'),
+                              ),
+                              DropdownMenuItem(
                                 value: 'Paid',
                                 child: Text('Paid'),
                               ),
@@ -5392,7 +5576,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                             ],
                             onChanged: (val) {
                               if (val != null) {
-                                setState(() => _rpSelectedStatus = val);
+                                setState(() {
+                                  _rpSelectedStatus = val;
+                                  _rpCurrentPage = 0;
+                                });
                               }
                             },
                           ),
@@ -5417,6 +5604,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                             setState(() {
                               _rpFromDate = picked.start;
                               _rpToDate = picked.end;
+                              _rpCurrentPage = 0;
                             });
                           }
                         },
@@ -5690,10 +5878,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                       ),
                     )
                   else
-                    ..._filteredInvoices.map((inv) {
-                      final isOverdue = inv['status'] == 'Overdue';
+                    ..._pagedInvoices.map((inv) {
                       final pendingAmt =
                           (inv['pendingAmount'] as num).toDouble();
+                      final statusLower =
+                          (inv['status'] ?? '').toString().toLowerCase();
+                      final isOverdue = statusLower == 'overdue';
+                      final isPendingStatus =
+                          pendingAmt > 0 && !isOverdue;
 
                       return Container(
                         padding: EdgeInsets.symmetric(
@@ -5766,7 +5958,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                   decoration: BoxDecoration(
                                     color: isOverdue
                                         ? const Color(0xFFFEE2E2)
-                                        : const Color(0xFFDCFCE7),
+                                        : (isPendingStatus
+                                            ? const Color(0xFFFEF3C7)
+                                            : const Color(0xFFDCFCE7)),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -5776,7 +5970,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                       fontWeight: FontWeight.bold,
                                       color: isOverdue
                                           ? const Color(0xFF991B1B)
-                                          : const Color(0xFF166534),
+                                          : (isPendingStatus
+                                              ? const Color(0xFF92400E)
+                                              : const Color(0xFF166534)),
                                     ),
                                   ),
                                 ),
@@ -5798,7 +5994,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(),
                                   ),
-                                  if (isOverdue) ...[
+                                  if (isOverdue || pendingAmt > 0) ...[
                                     SizedBox(width: isMobile ? 6 : 8),
                                     InkWell(
                                       onTap: () =>
@@ -5867,6 +6063,13 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                 ],
               ),
             ),
+          ),
+          _buildPaginationFooter(
+            totalItems: _filteredInvoices.length,
+            currentPage: _rpCurrentPage,
+            pageSize: _rpPageSize,
+            itemLabel: 'invoices',
+            onPageChanged: (p) => setState(() => _rpCurrentPage = p),
           ),
         ],
       ),
@@ -6597,9 +6800,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     }
 
     return Column(
-      children: _filteredInvoices.map((inv) {
-        final isOverdue = inv['status'] == 'Overdue';
+      children: _pagedInvoices.map((inv) {
         final pendingAmt = (inv['pendingAmount'] as num).toDouble();
+        final isOverdue = inv['status'] == 'Overdue' || pendingAmt > 0;
 
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
@@ -7371,8 +7574,23 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     final amtCtrl = TextEditingController(
       text: ((inv['pendingAmount'] as num).toDouble()).toStringAsFixed(0),
     );
-    String paymentMode = 'UPI / Razorpay';
+    final bankNames = _bankAccounts
+        .map((b) => b.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    final paymentModes = <String>{
+      ...bankNames,
+      'UPI / Razorpay',
+      'Bank Transfer',
+      'Cash in Hand',
+    }.toList();
+    String paymentMode = paymentModes.first;
     final refCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+
+    if (_bankAccounts.isEmpty) {
+      ref.read(accountingStateProvider.notifier).loadTabIfNeeded(4);
+    }
 
     showDialog(
       context: context,
@@ -7387,232 +7605,270 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 480),
                 padding: const EdgeInsets.all(22),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Record Payment - ${inv['invNumber']}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Record Payment Received',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          icon: const Icon(LucideIcons.x, size: 18),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Party: ${inv['partyName']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Payment Amount (₹)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: amtCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE2E8F0),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Payment Method',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: paymentMode,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE2E8F0),
-                          ),
-                        ),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'UPI / Razorpay',
-                          child: Text('UPI / Razorpay'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Bank Transfer',
-                          child: Text('Bank Transfer'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Cash in Hand',
-                          child: Text('Cash in Hand'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() => paymentMode = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Transaction Reference / Notes',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: refCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'e.g. UPI Ref / Bank Txn ID',
-                        hintStyle: const TextStyle(fontSize: 12),
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE2E8F0),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          final invId = inv['invNumber'] ?? inv['id'] ?? 'INV';
-                          _showInvoicePaymentsHistory(context, invId.toString());
-                        },
-                        icon: const Icon(LucideIcons.history, size: 14, color: Color(0xFF2563EB)),
-                        label: const Text(
-                          'View Payment History',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
+                          const SizedBox(width: 8),
+                          IconButton(
                             onPressed: () => Navigator.pop(ctx),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                            icon: const Icon(LucideIcons.x, size: 18),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'INVOICE DETAILS',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${inv['invNumber']} - ${inv['partyName']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'AMOUNT RECEIVED (₹)',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: amtCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
                             ),
-                            child: const Text('Cancel'),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              final paidAmount =
-                                  double.tryParse(amtCtrl.text.trim()) ?? 0.0;
-                              if (paidAmount <= 0) {
-                                AppSnackbar.show(
-                                  context,
-                                  'Please enter a valid payment amount',
-                                  type: SnackType.warning,
-                                );
-                                return;
-                              }
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'PAYMENT METHOD',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        value: paymentMode,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                        items: paymentModes
+                            .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setModalState(() => paymentMode = val);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'REFERENCE NUMBER',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: refCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'e.g. TXN9823901',
+                          hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'NOTES',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: notesCtrl,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          hintText: 'Remarks or internal notes...',
+                          hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () {
+                            final invId = inv['invNumber'] ?? inv['id'] ?? 'INV';
+                            _showInvoicePaymentsHistory(context, invId.toString());
+                          },
+                          icon: const Icon(LucideIcons.history, size: 14, color: Color(0xFF2563EB)),
+                          label: const Text(
+                            'View Payment History',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF2563EB),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                final paidAmount =
+                                    double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                                if (paidAmount <= 0) {
+                                  AppSnackbar.show(
+                                    context,
+                                    'Please enter a valid payment amount',
+                                    type: SnackType.warning,
+                                  );
+                                  return;
+                                }
 
-                              try {
-                                final invId = (inv['id'] ?? inv['invNumber'] ?? '').toString();
-                                await ref
-                                    .read(accountingStateProvider.notifier)
-                                    .recordInvoicePayment(
-                                      invoiceId: invId,
-                                      amount: paidAmount,
-                                      mode: paymentMode,
-                                      notes: refCtrl.text.trim().isNotEmpty
-                                          ? refCtrl.text.trim()
-                                          : 'Invoice payment recorded from Accounting',
-                                    );
-                                if (!ctx.mounted) return;
-                                Navigator.pop(ctx);
-                                AppSnackbar.show(
-                                  context,
-                                  'Payment of ₹${_formatIndianCurrency(paidAmount)} recorded for ${inv['partyName']}',
-                                  type: SnackType.success,
-                                );
-                              } catch (e) {
-                                if (!context.mounted) return;
-                                AppSnackbar.show(
-                                  context,
-                                  'Failed to record invoice payment: $e',
-                                  type: SnackType.error,
-                                );
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF2563EB),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
+                                try {
+                                  final invId = (inv['id'] ?? inv['invNumber'] ?? '').toString();
+                                  final combinedNotes = [
+                                    if (refCtrl.text.trim().isNotEmpty) 'Ref: ${refCtrl.text.trim()}',
+                                    if (notesCtrl.text.trim().isNotEmpty) notesCtrl.text.trim(),
+                                  ].join(' | ');
+                                  await ref
+                                      .read(accountingStateProvider.notifier)
+                                      .recordInvoicePayment(
+                                        invoiceId: invId,
+                                        amount: paidAmount,
+                                        mode: paymentMode,
+                                        notes: combinedNotes.isNotEmpty
+                                            ? combinedNotes
+                                            : 'Invoice payment recorded from Accounting',
+                                      );
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  AppSnackbar.show(
+                                    context,
+                                    'Payment of ₹${_formatIndianCurrency(paidAmount)} recorded for ${inv['partyName']}',
+                                    type: SnackType.success,
+                                  );
+                                } catch (e) {
+                                  if (!context.mounted) return;
+                                  AppSnackbar.show(
+                                    context,
+                                    'Failed to record invoice payment: $e',
+                                    type: SnackType.error,
+                                  );
+                                }
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF6D28D9),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: const Text(
+                                'Save Collection',
+                                style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),
-                            child: const Text(
-                              'Confirm Payment',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -8158,16 +8414,62 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     String entryType = 'Income / Sales';
     DateTime selectedDate = DateTime.now();
     final customerNameCtrl = TextEditingController();
+    final customerFocusNode = FocusNode();
+    bool showCustomerDropdown = false;
     String category = 'Sales Revenue';
     String paymentMode = 'Cash in Hand';
     final amountCtrl = TextEditingController(text: '0.00');
     final notesCtrl = TextEditingController();
 
+    final initialState = ref.read(accountingStateProvider);
+    if (!initialState.customers.isLoaded && !initialState.customers.isLoading) {
+      ref.read(accountingStateProvider.notifier).refreshCustomers();
+    }
+    if (!initialState.bankAccounts.isLoaded && !initialState.bankAccounts.isLoading) {
+      ref.read(accountingStateProvider.notifier).loadTabIfNeeded(4);
+    }
+
+    List<String> categoriesForType(String type) {
+      if (type == 'Income / Sales') {
+        return const ['Sales Revenue', 'Other Income'];
+      }
+      if (type == 'Expense') {
+        return const [
+          'Rent & Utilities',
+          'Salary & Wages',
+          'Office Expenses',
+          'Utilities',
+          'Marketing',
+          'Raw Materials',
+          'Consulting',
+          'Other',
+        ];
+      }
+      return const ['Contra', 'Adjustment', 'Other'];
+    }
+
     showDialog(
       context: context,
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (dialogCtx, setModalState) {
+        return Consumer(
+          builder: (consumerCtx, modalRef, _) {
+            final accState = modalRef.watch(accountingStateProvider);
+            final registeredCustomers = accState.aggregatedCustomers;
+            final bankModes = accState.bankAccounts.data
+                .map((b) => b.bankName.trim())
+                .where((n) => n.isNotEmpty)
+                .toList();
+            final availableModes = <String>{
+              ...bankModes,
+              'Cash in Hand',
+              'UPI / Razorpay',
+              'Bank Transfer',
+            }.toList();
+            if (!availableModes.contains(paymentMode)) {
+              paymentMode = availableModes.first;
+            }
+            return StatefulBuilder(
+              builder: (dialogCtx, setModalState) {
             final screenWidth = MediaQuery.of(dialogCtx).size.width;
             final isMobile = screenWidth < 500;
 
@@ -8293,7 +8595,13 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                     ],
                                     onChanged: (val) {
                                       if (val != null) {
-                                        setModalState(() => entryType = val);
+                                        setModalState(() {
+                                          entryType = val;
+                                          final validCats = categoriesForType(val);
+                                          if (!validCats.contains(category)) {
+                                            category = validCats.first;
+                                          }
+                                        });
                                       }
                                     },
                                   ),
@@ -8392,7 +8700,13 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                           ],
                           onChanged: (val) {
                             if (val != null) {
-                              setModalState(() => entryType = val);
+                              setModalState(() {
+                                entryType = val;
+                                final validCats = categoriesForType(val);
+                                if (!validCats.contains(category)) {
+                                  category = validCats.first;
+                                }
+                              });
                             }
                           },
                         ),
@@ -8443,32 +8757,304 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                       const SizedBox(height: 14),
 
                       // Row 2: Customer Name
-                      buildLabel('Customer Name'),
-                      TextField(
-                        controller: customerNameCtrl,
-                        decoration: InputDecoration(
-                          hintText: 'Customer Name',
-                          hintStyle: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF94A3B8),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                        ),
+                      Builder(
+                        builder: (_) {
+                          final q = customerNameCtrl.text.trim().toLowerCase();
+                          final filteredCustomers = q.isEmpty
+                              ? registeredCustomers
+                              : registeredCustomers
+                                  .where((c) =>
+                                      c.name.toLowerCase().contains(q) ||
+                                      c.phone.toLowerCase().contains(q))
+                                  .toList();
+                          final isCustLoading = accState.customers.isLoading;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Customer Name',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF334155),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (isCustLoading)
+                                            const Padding(
+                                              padding:
+                                                  EdgeInsets.only(right: 6),
+                                              child: SizedBox(
+                                                width: 10,
+                                                height: 10,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 1.8,
+                                                  color: Color(0xFF059669),
+                                                ),
+                                              ),
+                                            ),
+                                          Flexible(
+                                            child: Text(
+                                              '${registeredCustomers.length} registered customers available',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF059669),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextField(
+                                controller: customerNameCtrl,
+                                focusNode: customerFocusNode,
+                                onTap: () {
+                                  if (!showCustomerDropdown) {
+                                    setModalState(() => showCustomerDropdown = true);
+                                  }
+                                },
+                                onChanged: (_) {
+                                  setModalState(() => showCustomerDropdown = true);
+                                },
+                                decoration: InputDecoration(
+                                  hintText: 'Search or enter customer name...',
+                                  hintStyle: const TextStyle(
+                                    fontSize: 13,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      showCustomerDropdown
+                                          ? LucideIcons.chevronUp
+                                          : LucideIcons.chevronDown,
+                                      size: 16,
+                                      color: const Color(0xFF64748B),
+                                    ),
+                                    onPressed: () {
+                                      setModalState(() =>
+                                          showCustomerDropdown = !showCustomerDropdown);
+                                    },
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(
+                                      color: showCustomerDropdown
+                                          ? const Color(0xFF2563EB)
+                                          : const Color(0xFFE2E8F0),
+                                      width: showCustomerDropdown ? 1.5 : 1.0,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFF2563EB),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                ),
+                              ),
+                              if (showCustomerDropdown) ...[
+                                const SizedBox(height: 4),
+                                Container(
+                                  constraints: const BoxConstraints(maxHeight: 220),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                        color: const Color(0xFFE2E8F0)),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x14000000),
+                                        blurRadius: 12,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: accState.customers.hasError &&
+                                          registeredCustomers.isEmpty
+                                      ? Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  accState.customers.error ??
+                                                      'Unable to load customers',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: Color(0xFFDC2626),
+                                                  ),
+                                                ),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => modalRef
+                                                    .read(accountingStateProvider
+                                                        .notifier)
+                                                    .refreshCustomers(),
+                                                child: const Text('Retry'),
+                                              ),
+                                            ],
+                                          ),
+                                        )
+                                      : filteredCustomers.isEmpty
+                                          ? Padding(
+                                              padding: const EdgeInsets.all(14),
+                                              child: Text(
+                                                isCustLoading
+                                                    ? 'Loading registered customers...'
+                                                    : 'No matching customers found.',
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            )
+                                          : ListView.separated(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      vertical: 4),
+                                              shrinkWrap: true,
+                                              itemCount:
+                                                  filteredCustomers.length,
+                                              separatorBuilder: (_, _) =>
+                                                  const Divider(
+                                                height: 1,
+                                                color: Color(0xFFF1F5F9),
+                                              ),
+                                              itemBuilder: (ctx, idx) {
+                                                final c =
+                                                    filteredCustomers[idx];
+                                                return InkWell(
+                                                  onTap: () {
+                                                    setModalState(() {
+                                                      customerNameCtrl.text =
+                                                          c.name;
+                                                      showCustomerDropdown =
+                                                          false;
+                                                    });
+                                                    customerFocusNode.unfocus();
+                                                  },
+                                                  child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 14,
+                                                      vertical: 10,
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                c.name,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style:
+                                                                    const TextStyle(
+                                                                  fontSize: 13,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: Color(
+                                                                      0xFF0F172A),
+                                                                ),
+                                                              ),
+                                                              if (c.phone
+                                                                  .trim()
+                                                                  .isNotEmpty) ...[
+                                                                const SizedBox(
+                                                                    height: 2),
+                                                                Text(
+                                                                  'Phone: ${c.phone.trim()}',
+                                                                  style:
+                                                                      const TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                    color: Color(
+                                                                        0xFF64748B),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        if (c.outstanding >
+                                                            0) ...[
+                                                          const SizedBox(
+                                                              width: 8),
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 3,
+                                                            ),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: const Color(
+                                                                  0xFFFEE2E2),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          6),
+                                                            ),
+                                                            child: Text(
+                                                              'Due: ₹${_formatIndianCurrency(c.outstanding)}',
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: Color(
+                                                                    0xFFDC2626),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 14),
 
@@ -8504,44 +9090,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                             vertical: 12,
                                           ),
                                     ),
-                                    items: const [
-                                      DropdownMenuItem(
-                                        value: 'Sales Revenue',
-                                        child: Text('Sales Revenue'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Rent',
-                                        child: Text('Rent'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Consulting',
-                                        child: Text('Consulting'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Raw Materials',
-                                        child: Text('Raw Materials'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Salary & Wages',
-                                        child: Text('Salary & Wages'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Office Expenses',
-                                        child: Text('Office Expenses'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'oeirhfb',
-                                        child: Text('oeirhfb'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Utilities',
-                                        child: Text('Utilities'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'Other',
-                                        child: Text('Other'),
-                                      ),
-                                    ],
+                                    items: categoriesForType(entryType)
+                                        .map(
+                                          (c) => DropdownMenuItem(
+                                            value: c,
+                                            child: Text(c),
+                                          ),
+                                        )
+                                        .toList(),
                                     onChanged: (val) {
                                       if (val != null) {
                                         setModalState(() => category = val);
@@ -8580,25 +9136,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                             vertical: 12,
                                           ),
                                     ),
-                                    items: [
-                                      for (final b in _bankAccounts)
-                                        DropdownMenuItem(
-                                          value: b.name,
-                                          child: Text(b.name),
-                                        ),
-                                      const DropdownMenuItem(
-                                        value: 'Cash in Hand',
-                                        child: Text('Cash in Hand'),
-                                      ),
-                                      const DropdownMenuItem(
-                                        value: 'UPI / Razorpay',
-                                        child: Text('UPI / Razorpay'),
-                                      ),
-                                      const DropdownMenuItem(
-                                        value: 'Bank Transfer',
-                                        child: Text('Bank Transfer'),
-                                      ),
-                                    ],
+                                    items: availableModes
+                                        .map(
+                                          (m) => DropdownMenuItem(
+                                            value: m,
+                                            child: Text(m),
+                                          ),
+                                        )
+                                        .toList(),
                                     onChanged: (val) {
                                       if (val != null) {
                                         setModalState(() => paymentMode = val);
@@ -8624,44 +9169,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                               vertical: 12,
                             ),
                           ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'Sales Revenue',
-                              child: Text('Sales Revenue'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Rent',
-                              child: Text('Rent'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Consulting',
-                              child: Text('Consulting'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Raw Materials',
-                              child: Text('Raw Materials'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Salary & Wages',
-                              child: Text('Salary & Wages'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Office Expenses',
-                              child: Text('Office Expenses'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'oeirhfb',
-                              child: Text('oeirhfb'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Utilities',
-                              child: Text('Utilities'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Other',
-                              child: Text('Other'),
-                            ),
-                          ],
+                          items: categoriesForType(entryType)
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c,
+                                  child: Text(c),
+                                ),
+                              )
+                              .toList(),
                           onChanged: (val) {
                             if (val != null) {
                               setModalState(() => category = val);
@@ -8682,25 +9197,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                               vertical: 12,
                             ),
                           ),
-                          items: [
-                            for (final b in _bankAccounts)
-                              DropdownMenuItem(
-                                value: b.name,
-                                child: Text(b.name),
-                              ),
-                            const DropdownMenuItem(
-                              value: 'Cash in Hand',
-                              child: Text('Cash in Hand'),
-                            ),
-                            const DropdownMenuItem(
-                              value: 'UPI / Razorpay',
-                              child: Text('UPI / Razorpay'),
-                            ),
-                            const DropdownMenuItem(
-                              value: 'Bank Transfer',
-                              child: Text('Bank Transfer'),
-                            ),
-                          ],
+                          items: availableModes
+                              .map(
+                                (m) => DropdownMenuItem(
+                                  value: m,
+                                  child: Text(m),
+                                ),
+                              )
+                              .toList(),
                           onChanged: (val) {
                             if (val != null) {
                               setModalState(() => paymentMode = val);
@@ -8802,10 +9306,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                             final isExpense = entryType == 'Expense';
                             final dateFormatted =
                                 '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
-                            final itemCategory =
-                                customerNameCtrl.text.trim().isNotEmpty
-                                    ? customerNameCtrl.text.trim()
-                                    : category;
+                            final custName = customerNameCtrl.text.trim();
+                            final combinedNotes = [
+                              if (custName.isNotEmpty) 'Customer: $custName',
+                              if (notesCtrl.text.trim().isNotEmpty)
+                                notesCtrl.text.trim(),
+                            ].join(' | ');
 
                             try {
                               await ref
@@ -8814,9 +9320,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                     entryType: isExpense ? 'expense' : 'income',
                                     date: dateFormatted,
                                     amount: amt,
-                                    category: itemCategory,
+                                    category: category,
                                     mode: paymentMode,
-                                    notes: notesCtrl.text.trim(),
+                                    notes: combinedNotes,
                                     status: 'Completed',
                                   );
                               if (!ctx.mounted) return;
@@ -8859,6 +9365,8 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                   ),
                 ),
               ),
+            );
+              },
             );
           },
         );
@@ -10227,9 +10735,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   String _formatIndianCurrency(double amount) {
-    if (amount == 0) return '0';
+    if (amount == 0 || !amount.isFinite) return '0';
     final isNegative = amount < 0;
     final absAmount = amount.abs();
+    if (absAmount >= 1e21) {
+      return '${isNegative ? '-' : ''}${absAmount.toStringAsExponential(2)}';
+    }
 
     String fixedStr;
     if (absAmount == absAmount.roundToDouble()) {

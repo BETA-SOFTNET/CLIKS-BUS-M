@@ -114,11 +114,27 @@ class ProfitLossModel {
   });
 
   factory ProfitLossModel.fromJson(Map<String, dynamic> json) {
-    final totalInc = _toDouble(json['totalIncome'] ?? json['total_income'] ?? json['grossRevenue'] ?? json['revenue']);
-    final totalExp = _toDouble(json['totalExpenses'] ?? json['total_expenses'] ?? json['expenses']);
-    final net = json.containsKey('netProfit') || json.containsKey('net_profit')
-        ? _toDouble(json['netProfit'] ?? json['net_profit'])
-        : (totalInc - totalExp);
+    var totalInc = _toDouble(
+      json['totalIncome'] ??
+          json['total_income'] ??
+          json['grossRevenue'] ??
+          json['gross_revenue'] ??
+          json['totalRevenue'] ??
+          json['total_revenue'] ??
+          json['grossIncome'] ??
+          json['gross_income'] ??
+          json['revenue'] ??
+          json['income'] ??
+          json['totalSales'] ??
+          json['total_sales'],
+    );
+    final totalExp = _toDouble(
+      json['totalExpenses'] ??
+          json['total_expenses'] ??
+          json['expenses'] ??
+          json['totalExpense'] ??
+          json['total_expense'],
+    );
 
     final revList = _extractList(json['revenueBreakdown'] ?? json['revenue_breakdown'] ?? json['incomeByCategory'])
         .map(ProfitLossCategoryItem.fromJson)
@@ -126,6 +142,18 @@ class ProfitLossModel {
     final expList = _extractList(json['expenseBreakdown'] ?? json['expense_breakdown'] ?? json['expensesByCategory'])
         .map(ProfitLossCategoryItem.fromJson)
         .toList();
+
+    final hasExplicitNet = json.containsKey('netProfit') || json.containsKey('net_profit');
+    final rawNet = hasExplicitNet ? _toDouble(json['netProfit'] ?? json['net_profit']) : 0.0;
+
+    if (totalInc == 0.0 && revList.isNotEmpty) {
+      totalInc = revList.fold<double>(0.0, (sum, item) => sum + item.amount);
+    }
+    if (totalInc == 0.0 && hasExplicitNet && rawNet != 0.0) {
+      totalInc = rawNet + totalExp;
+    }
+
+    final net = hasExplicitNet ? rawNet : (totalInc - totalExp);
 
     return ProfitLossModel(
       totalIncome: totalInc,
@@ -461,14 +489,60 @@ class CustomerSummaryModel {
     this.outstanding = 0.0,
   });
 
-  factory CustomerSummaryModel.fromJson(Map<String, dynamic> json) {
+  CustomerSummaryModel copyWith({
+    String? id,
+    String? name,
+    String? businessName,
+    String? phone,
+    String? email,
+    double? outstanding,
+  }) {
     return CustomerSummaryModel(
-      id: _toStr(json['id'] ?? json['_id']),
-      name: _toStr(json['name'] ?? json['customer_name'], 'Customer'),
+      id: id ?? this.id,
+      name: name ?? this.name,
+      businessName: businessName ?? this.businessName,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      outstanding: outstanding ?? this.outstanding,
+    );
+  }
+
+  factory CustomerSummaryModel.fromJson(Map<String, dynamic> json) {
+    final custName = _toStr(
+      json['name'] ??
+          json['customer_name'] ??
+          json['customerName'] ??
+          json['business_name'] ??
+          json['businessName'] ??
+          json['company_name'] ??
+          json['companyName'],
+      'Customer',
+    );
+    return CustomerSummaryModel(
+      id: _toStr(json['id'] ?? json['_id'] ?? json['customer_id'] ?? json['customerId']),
+      name: custName,
       businessName: _toStr(json['business_name'] ?? json['businessName']),
-      phone: _toStr(json['phone'] ?? json['mobile']),
-      email: _toStr(json['email']),
-      outstanding: _toDouble(json['outstanding'] ?? json['balance'] ?? json['pending_amount']),
+      phone: _toStr(
+        json['phone'] ??
+            json['mobile'] ??
+            json['phone_number'] ??
+            json['phoneNumber'] ??
+            json['mobile_number'] ??
+            json['contact'],
+      ),
+      email: _toStr(json['email'] ?? json['customer_email']),
+      outstanding: _toDouble(
+        json['outstanding'] ??
+            json['outstanding_balance'] ??
+            json['outstandingBalance'] ??
+            json['balance'] ??
+            json['pending_amount'] ??
+            json['pendingAmount'] ??
+            json['due_amount'] ??
+            json['dueAmount'] ??
+            json['total_due'] ??
+            json['totalDue'],
+      ),
     );
   }
 }

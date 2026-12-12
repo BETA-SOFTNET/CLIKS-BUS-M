@@ -339,9 +339,10 @@ class AccountingRepository {
       accountEmail: accountEmail,
       branchId: branchId,
     );
-    return extractJsonList(data, const ['customers', 'items', 'records', 'rows'])
-        .map(CustomerSummaryModel.fromJson)
-        .toList();
+    return extractJsonList(
+      data,
+      const ['customers', 'customerList', 'customer_list', 'items', 'records', 'rows'],
+    ).map(CustomerSummaryModel.fromJson).toList();
   }
 
   // H. GST Reconciliations

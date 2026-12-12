@@ -321,6 +321,37 @@ void main() {
       // Account B's state MUST NOT be overwritten by Account A's stale response!
       expect(notifier.state.profitLoss.data.totalIncome, 9999);
     });
+
+    test('derives Gross Revenue from revenueBreakdown or netProfit + totalExpenses when totalIncome is 0', () async {
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/accounting/profit-loss')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'totalIncome': 0,
+                'totalExpenses': 120000,
+                'netProfit': 130000,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+      });
+
+      final repo = AccountingRepository(
+        apiService: AccountingApiService(
+          client: client,
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'token',
+        ),
+      );
+      final pl = await repo.getProfitLoss();
+      expect(pl.totalIncome, 250000);
+      expect(pl.totalExpenses, 120000);
+      expect(pl.netProfit, 130000);
+    });
   });
 
   group('AccountingPage Widget Rendering & Responsive Overflow Check', () {
@@ -376,6 +407,139 @@ void main() {
         expect(find.textContaining('1,30,000'), findsWidgets);
         expect(tester.takeException(), isNull);
       }
+
+      addTearDown(tester.view.resetPhysicalSize);
+    });
+
+    testWidgets('New Financial Entry modal renders account-aggregated GET /crm/customers list with phone and Due badge', (tester) async {
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/crm/customers')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {'id': 'C-1', 'name': 'sdkhjcb', 'phone': '9283923847', 'outstanding': 0},
+                {'id': 'C-2', 'name': 'ramani', 'phone': '9952542226', 'outstanding': 0},
+                {'id': 'C-3', 'name': 'NIIT400', 'phone': '9456161498', 'outstanding': 566},
+              ],
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/billing/invoices')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {'id': 'INV-1', 'invoice_number': 'INV-101', 'customer_id': 'C-2', 'customer_name': 'ramani', 'total_amount': 6074, 'paid_amount': 0, 'pending_amount': 6074, 'status': 'Overdue'},
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = AccountingRepository(
+        apiService: AccountingApiService(
+          client: client,
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'token',
+        ),
+      );
+
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [accountingRepositoryProvider.overrideWithValue(repo)],
+          child: const MaterialApp(home: Scaffold(body: AccountingPage())),
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+
+      await tester.tap(find.text('Record Entry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('3 registered customers available'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextField, 'Search or enter customer name...'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('sdkhjcb'), findsOneWidget);
+      expect(find.text('Phone: 9283923847'), findsOneWidget);
+      expect(find.text('ramani'), findsOneWidget);
+      expect(find.text('Phone: 9952542226'), findsOneWidget);
+      expect(find.text('Due: ₹6,074'), findsOneWidget);
+      expect(find.text('Due: ₹566'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Search or enter customer name...'), 'ram');
+      await tester.pumpAndSettle();
+
+      expect(find.text('ramani'), findsOneWidget);
+      expect(find.text('sdkhjcb'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      addTearDown(tester.view.resetPhysicalSize);
+    });
+
+    testWidgets('Receivables & Payables paginates 6 invoices per page and navigates pages cleanly', (tester) async {
+      final invoices = List.generate(
+        8,
+        (i) => {
+          'id': 'INV-$i',
+          'invoice_number': 'MS-${100 + i}',
+          'customer_name': 'Party $i',
+          'due_date': '2026-11-06',
+          'total_amount': 1000,
+          'paid_amount': i == 0 ? 0 : 1000,
+          'pending_amount': i == 0 ? 1000 : 0,
+          'status': i == 0 ? 'Overdue' : 'Paid',
+        },
+      );
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/billing/invoices')) {
+          return http.Response(jsonEncode({'success': true, 'data': invoices}), 200);
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = AccountingRepository(
+        apiService: AccountingApiService(
+          client: client,
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'token',
+        ),
+      );
+
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [accountingRepositoryProvider.overrideWithValue(repo)],
+          child: const MaterialApp(home: Scaffold(body: AccountingPage())),
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+
+      await tester.tap(find.text('Receivables & Payables'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing 1 - 6 of 8 invoices'), findsOneWidget);
+      expect(find.text('Party 0'), findsOneWidget);
+      expect(find.text('Party 6'), findsNothing);
+
+      final nextBtn = find.byTooltip('Next page');
+      await tester.ensureVisible(nextBtn);
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing 7 - 8 of 8 invoices'), findsOneWidget);
+      expect(find.text('Party 6'), findsOneWidget);
+      expect(find.text('Party 0'), findsNothing);
+      expect(tester.takeException(), isNull);
 
       addTearDown(tester.view.resetPhysicalSize);
     });

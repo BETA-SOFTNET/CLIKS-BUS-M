@@ -128,6 +128,35 @@ class AccountingState {
       ledgerEntries: ledgerEntries ?? this.ledgerEntries,
     );
   }
+
+  /// Customers from GET /crm/customers enriched/aggregated with any pending
+  /// invoice dues from the active account's receivables.
+  List<CustomerSummaryModel> get aggregatedCustomers {
+    final Map<String, double> dueById = {};
+    final Map<String, double> dueByName = {};
+    for (final inv in receivables.data) {
+      if (inv.pendingAmount <= 0) continue;
+      if (inv.customerId.trim().isNotEmpty) {
+        dueById[inv.customerId.trim()] =
+            (dueById[inv.customerId.trim()] ?? 0.0) + inv.pendingAmount;
+      }
+      final nameKey = inv.customerName.trim().toLowerCase();
+      if (nameKey.isNotEmpty) {
+        dueByName[nameKey] = (dueByName[nameKey] ?? 0.0) + inv.pendingAmount;
+      }
+    }
+
+    return customers.data.map((c) {
+      if (c.outstanding > 0) return c;
+      final byId = c.id.trim().isNotEmpty ? dueById[c.id.trim()] : null;
+      final byName = dueByName[c.name.trim().toLowerCase()];
+      final derivedDue = byId ?? byName ?? 0.0;
+      if (derivedDue > 0) {
+        return c.copyWith(outstanding: derivedDue);
+      }
+      return c;
+    }).toList();
+  }
 }
 
 class AccountingStateNotifier extends StateNotifier<AccountingState> {
@@ -183,8 +212,15 @@ class AccountingStateNotifier extends StateNotifier<AccountingState> {
       _fetchSettings(force: false),
       _fetchProfitLoss(force: false),
       _fetchBalanceSheet(force: false),
+      _fetchCustomers(force: false),
+      _fetchReceivables(force: false),
+      _fetchBankAccounts(force: false),
       loadTabIfNeeded(activeTabIndex, force: false),
     ]);
+  }
+
+  Future<void> refreshCustomers() async {
+    await _fetchCustomers(force: true);
   }
 
   Future<void> loadTabIfNeeded(int tabIndex, {bool force = false}) async {

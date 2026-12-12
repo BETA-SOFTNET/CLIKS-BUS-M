@@ -47,18 +47,79 @@ class AccountingApiService {
         _client = client ?? http.Client(),
         _tokenResolver = tokenResolver ?? _defaultTokenResolver;
 
+  static final Map<String, Future<String?>> _inFlightSso = {};
+
+  static Future<String?> _exchangeBnxForCliksToken(
+    String emailKey,
+    String bnxToken,
+  ) async {
+    final endpoints = <String>[
+      '$defaultBaseUrl/auth/sso',
+      'https://cliks.beta-softnet.com/api/v1/auth/sso',
+    ];
+    for (final url in endpoints) {
+      try {
+        final res = await http
+            .post(
+              Uri.parse(url),
+              headers: const {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: json.encode({'bnxToken': bnxToken}),
+            )
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode == 200) {
+          final decoded = json.decode(res.body);
+          if (decoded is Map) {
+            final data = decoded['data'];
+            final token = (data is Map ? data['accessToken'] : decoded['accessToken'])?.toString();
+            if (token != null && TokenService.isValidJwt(token)) {
+              if (emailKey.isNotEmpty) {
+                await TokenService.saveCliksAccessToken(token, emailKey);
+              }
+              return token;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   static Future<String?> _defaultTokenResolver(String? accountEmail) async {
-    final normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
+    var normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
+    if (normalizedEmail.isEmpty) {
+      normalizedEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    }
+
     if (normalizedEmail.isNotEmpty) {
       final cliksToken = await TokenService.getCliksAccessToken(normalizedEmail);
       if (cliksToken != null && TokenService.isValidJwt(cliksToken)) {
         return cliksToken;
       }
-      final accountToken = await TokenService.getTokenForAccount(normalizedEmail);
-      if (accountToken != null && accountToken.isNotEmpty) {
-        return accountToken;
+      final bnxToken = await TokenService.getTokenForAccount(normalizedEmail);
+      if (bnxToken != null && TokenService.isValidJwt(bnxToken)) {
+        final existing = _inFlightSso[normalizedEmail];
+        final future = existing ?? _exchangeBnxForCliksToken(normalizedEmail, bnxToken);
+        _inFlightSso[normalizedEmail] = future;
+        try {
+          final ssoToken = await future;
+          if (ssoToken != null && ssoToken.isNotEmpty) {
+            return ssoToken;
+          }
+        } finally {
+          if (identical(_inFlightSso[normalizedEmail], future)) {
+            _inFlightSso.remove(normalizedEmail);
+          }
+        }
+      }
+      final fallbackAccountToken = await TokenService.getTokenForAccount(normalizedEmail);
+      if (fallbackAccountToken != null && fallbackAccountToken.isNotEmpty) {
+        return fallbackAccountToken;
       }
     }
+
     final activeCliks = await TokenService.getCliksAccessToken();
     if (activeCliks != null && TokenService.isValidJwt(activeCliks)) {
       return activeCliks;
