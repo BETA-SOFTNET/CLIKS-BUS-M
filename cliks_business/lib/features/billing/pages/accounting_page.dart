@@ -6,10 +6,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../data/models/payment_models.dart';
-import '../../../data/repositories/payments_repository.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
+import '../accounting/models/accounting_models.dart';
 import '../providers/accounting_provider.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -55,7 +54,7 @@ class _DayBookItem {
   final String mode;
   final String type; // 'EXPENSE' or 'INCOME'
   final double amount;
-  final bool isSpecialHighlight;
+  final bool isSpecialHighlight = false;
 
   _DayBookItem({
     required this.id,
@@ -64,7 +63,6 @@ class _DayBookItem {
     required this.mode,
     required this.type,
     required this.amount,
-    this.isSpecialHighlight = false,
   });
 }
 
@@ -93,48 +91,75 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     'Day Book',
   ];
 
-  // Bank accounts dataset (fetched dynamically from GET /api/v1/bank-accounts)
-  final List<_BankAccountData> _bankAccounts = [];
-
-  Future<void> _fetchBankAccounts() async {
-    try {
-      final accounts = await PaymentsRepository.getBankAccounts();
-      if (mounted && accounts.isNotEmpty) {
-        setState(() {
-          _bankAccounts.clear();
-          for (int i = 0; i < accounts.length; i++) {
-            final a = accounts[i];
-            _bankAccounts.add(
-              _BankAccountData(
-                id: a.id.toString(),
-                name: a.accountName,
-                holder: a.accountHolder,
-                balance: a.balance,
-                income: 0.0,
-                expenses: 0.0,
-                lastTxn: 'Active',
-                isHighlighted: i == 0,
-                accountNumber: a.accountNumber,
-                ifsc: a.ifsc,
-                branch: a.branch,
-                accountType: a.accountType,
-                status: a.status,
-              ),
-            );
-          }
-        });
-      }
-    } catch (_) {}
+  // Bank accounts mapped reactively from accountingStateProvider
+  List<_BankAccountData> get _bankAccounts {
+    final accounts = ref.read(accountingStateProvider).bankAccounts.data;
+    return [
+      for (int i = 0; i < accounts.length; i++)
+        _BankAccountData(
+          id: accounts[i].id,
+          name: accounts[i].bankName,
+          holder: accounts[i].accountHolder,
+          balance: accounts[i].currentBalance,
+          income: accounts[i].totalIncome,
+          expenses: accounts[i].totalExpenses,
+          lastTxn: accounts[i].lastTransactionDate.isNotEmpty
+              ? accounts[i].lastTransactionDate
+              : 'No transactions yet',
+          isHighlighted: i == 0,
+          accountNumber: accounts[i].maskedAccountNumber,
+          ifsc: accounts[i].ifsc,
+          branch: accounts[i].branch,
+          accountType: accounts[i].accountType,
+          status: accounts[i].status,
+        ),
+    ];
   }
 
-  // Day Book dataset (Image 3)
-  late List<_DayBookItem> _dayBookRecords;
+  // Day Book dataset mapped reactively from accountingStateProvider
+  List<_DayBookItem> get _dayBookRecords {
+    final entries = ref.read(accountingStateProvider).ledgerEntries.data;
+    final list = entries
+        .map(
+          (e) => _DayBookItem(
+            id: e.id,
+            date: e.date,
+            category: e.category,
+            mode: e.mode,
+            type: e.isIncome ? 'INCOME' : 'EXPENSE',
+            amount: e.amount,
+          ),
+        )
+        .toList();
+    list.sort((a, b) {
+      int cmp = 0;
+      switch (_sortColumn) {
+        case 'date':
+          cmp = a.date.compareTo(b.date);
+          break;
+        case 'category':
+          cmp = a.category.compareTo(b.category);
+          break;
+        case 'mode':
+          cmp = a.mode.compareTo(b.mode);
+          break;
+        case 'type':
+          cmp = a.type.compareTo(b.type);
+          break;
+        case 'amount':
+          cmp = a.amount.compareTo(b.amount);
+          break;
+      }
+      return _sortAscending ? cmp : -cmp;
+    });
+    return list;
+  }
 
   // Sorting state for Day Book table
   String _sortColumn = 'date';
   bool _sortAscending = false;
 
-  // Receivables & Payables state (Images 4 & 5)
+  // Receivables & Payables state
   final ScrollController _mobileTabScrollController = ScrollController();
   final TextEditingController _rpSearchController = TextEditingController();
   final TextEditingController _rpMinController = TextEditingController();
@@ -144,55 +169,38 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   DateTime? _rpToDate;
   bool _showAllPartyView = false;
   String? _selectedCustomerProfileName;
-  bool _isLoadingReceivables = false;
-  DateTime _rpLastUpdated = DateTime.now();
+  bool get _isLoadingReceivables {
+    final s = ref.read(accountingStateProvider);
+    return s.receivables.isLoading || s.payables.isLoading;
+  }
 
-  List<Map<String, dynamic>> _invoicesList = [];
-  List<PaymentTransaction> _receivableTxns = [];
-  List<PaymentTransaction> _payableTxns = [];
-  OutstandingStats? _outstandingStats;
+  DateTime get _rpLastUpdated =>
+      ref.read(accountingStateProvider).receivables.lastFetchedAt ??
+      DateTime.now();
+
+  List<Map<String, dynamic>> get _invoicesList {
+    final invoices = ref.read(accountingStateProvider).receivables.data;
+    return invoices.map((inv) {
+      return <String, dynamic>{
+        'id': inv.id,
+        'partyName': inv.customerName,
+        'clientEmail': '',
+        'invNumber': inv.invoiceNumber,
+        'dueDate': inv.dueDate,
+        'totalAmount': inv.totalAmount,
+        'paidAmount': inv.paidAmount,
+        'pendingAmount': inv.pendingAmount,
+        'status': inv.status,
+      };
+    }).toList();
+  }
+
   int? _cashBankShowLimit = 3; // 3, 6, or null (All)
 
   Future<void> _fetchReceivablesData() async {
-    if (mounted) setState(() => _isLoadingReceivables = true);
-    try {
-      final results = await Future.wait([
-        PaymentsRepository.getPaymentReports().catchError(
-          (_) => PaymentReports(receivables: const [], payables: const [], accounts: const [], overdueInvoices: const []),
-        ),
-        PaymentsRepository.getOutstandingStats().catchError((_) => null),
-      ]);
-      if (!mounted) return;
-      final reports = results[0] as PaymentReports;
-      final stats = results[1] as OutstandingStats?;
-
-      final mappedInvoices = reports.overdueInvoices.map((inv) {
-        final dueAmt = inv.dueAmount > 0 ? inv.dueAmount : (inv.totalAmount - inv.paidAmount).clamp(0.0, double.infinity);
-        final statusStr = dueAmt <= 0 ? 'Paid' : (inv.status.isNotEmpty ? inv.status : 'Overdue');
-        return <String, dynamic>{
-          'id': inv.id,
-          'partyName': inv.clientName,
-          'clientEmail': inv.clientEmail ?? '',
-          'invNumber': inv.invoiceNumber,
-          'dueDate': inv.dueDate ?? '',
-          'totalAmount': inv.totalAmount,
-          'paidAmount': inv.paidAmount,
-          'pendingAmount': dueAmt,
-          'status': statusStr,
-        };
-      }).toList();
-
-      setState(() {
-        _invoicesList = mappedInvoices;
-        _receivableTxns = reports.receivables;
-        _payableTxns = reports.payables;
-        _outstandingStats = stats;
-        _rpLastUpdated = DateTime.now();
-        _isLoadingReceivables = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingReceivables = false);
-    }
+    await ref
+        .read(accountingStateProvider.notifier)
+        .loadTabIfNeeded(2, force: true);
   }
 
   DateTime? _parseInvoiceDueDate(String? raw) {
@@ -213,12 +221,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   double get _totalReceivables {
-    final invSum = _invoicesList.fold<double>(
+    return _invoicesList.fold<double>(
       0.0,
       (sum, inv) => sum + ((inv['pendingAmount'] as num?)?.toDouble() ?? 0.0),
     );
-    if (invSum > 0) return invSum;
-    return _outstandingStats?.receivables ?? 0.0;
   }
 
   int get _pendingInvoicesCount => _invoicesList
@@ -288,134 +294,18 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     }).toList();
   }
 
-  final List<Map<String, dynamic>> _partyDataset = [
-    {
-      'name': 'Acme Technologies',
-      'inv': 'INV-2026-041',
-      'dueDate': '12-08-2026',
-      'amount': 45000.0,
-      'status': 'Pending',
-      'phone': '+91 98765 43210',
-    },
-    {
-      'name': 'Ravi Traders',
-      'inv': 'INV-2026-038',
-      'dueDate': '01-08-2026',
-      'amount': 18500.0,
-      'status': 'Overdue',
-      'phone': '+91 98123 45678',
-    },
-    {
-      'name': 'Global Logistics',
-      'inv': 'INV-2026-045',
-      'dueDate': '18-08-2026',
-      'amount': 28000.0,
-      'status': 'Pending',
-      'phone': '+91 99887 76655',
-    },
-    {
-      'name': 'Zenith Retail',
-      'inv': 'INV-2026-029',
-      'dueDate': '25-07-2026',
-      'amount': 12000.0,
-      'status': 'Overdue',
-      'phone': '+91 97654 32109',
-    },
-    {
-      'name': 'Metro Suppliers',
-      'inv': 'INV-2026-015',
-      'dueDate': '10-07-2026',
-      'amount': 0.0,
-      'status': 'Paid',
-      'phone': '+91 91234 56789',
-    },
-  ];
-
   @override
   void initState() {
     super.initState();
-    _fetchBankAccounts();
-    _fetchReceivablesData();
     _rpSearchController.addListener(() => setState(() {}));
     _rpMinController.addListener(() => setState(() {}));
     _rpMaxController.addListener(() => setState(() {}));
-
-    // Initialize Day Book records matching Image 3 exactly
-    _dayBookRecords = [
-      _DayBookItem(
-        id: 'db-0',
-        date: '2026-10-14',
-        category: 'Rent',
-        mode: 'UPI / Razorpay',
-        type: 'EXPENSE',
-        amount: 10000.0,
-      ),
-      _DayBookItem(
-        id: 'db-1',
-        date: '2026-09-29',
-        category: 'oeirhfb',
-        mode: 'UPI / Razorpay',
-        type: 'EXPENSE',
-        amount: 200.0,
-        isSpecialHighlight: true, // Soft pink row tint in Image 3
-      ),
-      _DayBookItem(
-        id: 'db-2',
-        date: '2026-09-14',
-        category: 'Rent',
-        mode: 'UPI / Razorpay',
-        type: 'EXPENSE',
-        amount: 10000.0,
-      ),
-      _DayBookItem(
-        id: 'db-3',
-        date: '2026-09-15',
-        category: 'Sales Revenue',
-        mode: 'UPI / Razorpay',
-        type: 'INCOME',
-        amount: 201780.0,
-      ),
-      _DayBookItem(
-        id: 'db-4',
-        date: '2026-08-02',
-        category: 'Sales Revenue',
-        mode: 'Cash in Hand',
-        type: 'INCOME',
-        amount: 1000.0,
-      ),
-      _DayBookItem(
-        id: 'db-5',
-        date: '2026-08-01',
-        category: 'Sales Revenue',
-        mode: 'Cash in Hand',
-        type: 'INCOME',
-        amount: 240000.0,
-      ),
-      _DayBookItem(
-        id: 'db-6',
-        date: '2026-08-20',
-        category: 'Sales Revenue',
-        mode: 'Cash in Hand',
-        type: 'INCOME',
-        amount: 25000.0,
-      ),
-      _DayBookItem(
-        id: 'db-7',
-        date: '2026-08-14',
-        category: 'Sales Revenue',
-        mode: 'Cash in Hand',
-        type: 'INCOME',
-        amount: 200000.0,
-      ),
-      _DayBookItem(
-        id: 'db-8',
-        date: '2026-08-04',
-        category: 'Sales Revenue',
-        mode: 'Cash in Hand',
-        type: 'INCOME',
-        amount: 39100.0,
-      ),
-    ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(accountingStateProvider.notifier)
+          .initializeIfNeeded(activeTabIndex: _activeTab);
+    });
   }
 
   @override
@@ -428,13 +318,25 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // CALCULATED METRICS
+  // CALCULATED METRICS (API-DRIVEN FROM ACCOUNTING STATE PROVIDER)
   // ══════════════════════════════════════════════════════════════════════════
-  double _grossRevenue = 1000000706880.0;
-  double _totalExpenses = 98866717.40;
-  double get _netProfit => _grossRevenue - _totalExpenses;
-  final double _gstPayable = 3962249874.20;
-  double _totalCashBalance = 0.0;
+  double get _grossRevenue =>
+      ref.read(accountingStateProvider).profitLoss.data.totalIncome;
+  double get _totalExpenses =>
+      ref.read(accountingStateProvider).profitLoss.data.totalExpenses;
+  double get _netProfit =>
+      ref.read(accountingStateProvider).profitLoss.data.netProfit;
+  double get _gstPayable {
+    final s = ref.read(accountingStateProvider);
+    if (s.balanceSheet.data.gstPayable != 0) {
+      return s.balanceSheet.data.gstPayable;
+    }
+    return s.gstReconciliations.data
+        .fold(0.0, (sum, g) => sum + g.gstPayable);
+  }
+
+  double get _totalCashBalance =>
+      ref.read(accountingStateProvider).balanceSheet.data.cashInHand;
 
   double get _totalBankBalance {
     return _bankAccounts.fold(0.0, (sum, b) => sum + b.balance);
@@ -853,7 +755,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: InkWell(
-                onTap: () => setState(() => _activeTab = index),
+                onTap: () => _selectTab(index),
                 borderRadius: BorderRadius.circular(8),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
@@ -947,7 +849,119 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     }
   }
 
+  List<ProfitLossCategoryItem> get _derivedRevenueBreakdown {
+    final s = ref.read(accountingStateProvider);
+    final pl = s.profitLoss.data;
+    if (pl.revenueBreakdown.isNotEmpty) return pl.revenueBreakdown;
+    final Map<String, double> grouped = {};
+    for (final e in s.ledgerEntries.data.where((x) => x.isIncome)) {
+      final cat = e.category.trim().isEmpty ? 'Income' : e.category.trim();
+      grouped[cat] = (grouped[cat] ?? 0.0) + e.amount;
+    }
+    if (grouped.isNotEmpty) {
+      return grouped.entries
+          .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
+          .toList()
+        ..sort((a, b) => b.amount.compareTo(a.amount));
+    }
+    if (pl.totalIncome > 0) {
+      return [ProfitLossCategoryItem(category: 'Total Income', amount: pl.totalIncome)];
+    }
+    return const [];
+  }
+
+  List<ProfitLossCategoryItem> get _derivedExpenseBreakdown {
+    final s = ref.read(accountingStateProvider);
+    final pl = s.profitLoss.data;
+    if (pl.expenseBreakdown.isNotEmpty) return pl.expenseBreakdown;
+    final Map<String, double> grouped = {};
+    for (final e in s.ledgerEntries.data.where((x) => !x.isIncome)) {
+      final cat = e.category.trim().isEmpty ? 'Expense' : e.category.trim();
+      grouped[cat] = (grouped[cat] ?? 0.0) + e.amount;
+    }
+    if (grouped.isEmpty && s.expenses.data.isNotEmpty) {
+      for (final ex in s.expenses.data) {
+        final cat = ex.category.trim().isEmpty ? 'Expense' : ex.category.trim();
+        grouped[cat] = (grouped[cat] ?? 0.0) + ex.amount;
+      }
+    }
+    if (grouped.isNotEmpty) {
+      return grouped.entries
+          .map((e) => ProfitLossCategoryItem(category: e.key, amount: e.value))
+          .toList()
+        ..sort((a, b) => b.amount.compareTo(a.amount));
+    }
+    if (pl.totalExpenses > 0) {
+      return [ProfitLossCategoryItem(category: 'Total Expenses', amount: pl.totalExpenses)];
+    }
+    return const [];
+  }
+
+  Widget _buildAccountingInlineState({
+    required bool isLoading,
+    required String? error,
+    required VoidCallback onRetry,
+    String emptyMessage = 'No records available yet.',
+  }) {
+    if (isLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.2),
+          ),
+        ),
+      );
+    }
+    if (error != null && error.isNotEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Row(
+          children: [
+            const Icon(LucideIcons.alertCircle, color: Color(0xFFDC2626), size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                error,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF991B1B)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: onRetry,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: Text(
+          emptyMessage,
+          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMacOsRevenueBreakdown() {
+    final plState = ref.read(accountingStateProvider).profitLoss;
+    final items = _derivedRevenueBreakdown;
+    final total = plState.data.totalIncome > 0
+        ? plState.data.totalIncome
+        : items.fold<double>(0.0, (s, e) => s + e.amount);
+
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -986,7 +1000,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Flexible(
+                  const Flexible(
                     child: Text(
                       'Revenue Breakdown',
                       overflow: TextOverflow.ellipsis,
@@ -1007,9 +1021,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                   color: const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text(
-                  '3 Sources',
-                  style: TextStyle(
+                child: Text(
+                  '${items.length} ${items.length == 1 ? 'Source' : 'Sources'}',
+                  style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF475569),
@@ -1021,21 +1035,24 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           const SizedBox(height: 18),
           const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 16),
-          _buildMacOsRevenueItem(
-            label: 'Sales Revenue',
-            amount: '₹10,00,00,07,06,880',
-            pct: '100%',
-          ),
-          _buildMacOsRevenueItem(
-            label: 'Service Income',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsRevenueItem(
-            label: 'Other Income',
-            amount: '₹0',
-            pct: '0%',
-          ),
+          if (items.isEmpty)
+            _buildAccountingInlineState(
+              isLoading: plState.isLoading,
+              error: plState.hasError ? plState.error : null,
+              emptyMessage: 'No revenue records for this period.',
+              onRetry: () => ref
+                  .read(accountingStateProvider.notifier)
+                  .loadTabIfNeeded(0, force: true),
+            )
+          else
+            ...items.map((item) {
+              final pctVal = total > 0 ? ((item.amount / total) * 100).round() : 0;
+              return _buildMacOsRevenueItem(
+                label: item.category,
+                amount: '₹${_formatNumber(item.amount)}',
+                pct: '$pctVal%',
+              );
+            }),
         ],
       ),
     );
@@ -1116,6 +1133,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   Widget _buildMacOsExpenseBreakdown() {
+    final plState = ref.read(accountingStateProvider).profitLoss;
+    final items = _derivedExpenseBreakdown;
+    final total = plState.data.totalExpenses > 0
+        ? plState.data.totalExpenses
+        : items.fold<double>(0.0, (s, e) => s + e.amount);
+
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -1154,7 +1177,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Flexible(
+                  const Flexible(
                     child: Text(
                       'Expense Breakdown',
                       overflow: TextOverflow.ellipsis,
@@ -1175,9 +1198,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                   color: const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text(
-                  '13 Categories',
-                  style: TextStyle(
+                child: Text(
+                  '${items.length} ${items.length == 1 ? 'Category' : 'Categories'}',
+                  style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF475569),
@@ -1189,71 +1212,24 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           const SizedBox(height: 18),
           const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 16),
-          _buildMacOsExpenseItem(
-            label: 'Office Expenses',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Rent & Utilities',
-            amount: '₹30,000',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Salary & Wages',
-            amount: '₹65,200',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Marketing & Advertising',
-            amount: '₹50,000',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Travel & Meals',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Vehicle Expenses',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Software & Subscription',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Repairs & Maintenance',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Bank Charges',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Taxes & Government Fees',
-            amount: '₹2,02,821.4',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Insurance',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Inventory Purchase',
-            amount: '₹0',
-            pct: '0%',
-          ),
-          _buildMacOsExpenseItem(
-            label: 'Miscellaneous',
-            amount: '₹9,85,18,696',
-            pct: '100%',
-          ),
+          if (items.isEmpty)
+            _buildAccountingInlineState(
+              isLoading: plState.isLoading,
+              error: plState.hasError ? plState.error : null,
+              emptyMessage: 'No expense records for this period.',
+              onRetry: () => ref
+                  .read(accountingStateProvider.notifier)
+                  .loadTabIfNeeded(0, force: true),
+            )
+          else
+            ...items.map((item) {
+              final pctVal = total > 0 ? ((item.amount / total) * 100).round() : 0;
+              return _buildMacOsExpenseItem(
+                label: item.category,
+                amount: '₹${_formatNumber(item.amount)}',
+                pct: '$pctVal%',
+              );
+            }),
         ],
       ),
     );
@@ -1336,8 +1312,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ══════════════════════════════════════════════════════════════════════════
   // MAIN BUILD
   // ══════════════════════════════════════════════════════════════════════════
+  void _selectTab(int index) {
+    setState(() => _activeTab = index);
+    ref.read(accountingStateProvider.notifier).loadTabIfNeeded(index);
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(accountingStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
     final platform = Theme.of(context).platform;
@@ -1606,7 +1588,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ═══════════════════════════════════════════════════════════════
   void _changeMobileTab(int index) {
     if (index < 0 || index > 6) return;
-    setState(() => _activeTab = index);
+    _selectTab(index);
     if (_mobileTabScrollController.hasClients) {
       final approxTabWidth = 105.0;
       final target = (index * approxTabWidth) - 50.0;
@@ -1646,7 +1628,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                 builder: (tabContext) {
                   return GestureDetector(
                     onTap: () {
-                      setState(() => _activeTab = index);
+                      _selectTab(index);
                       Scrollable.ensureVisible(
                         tabContext,
                         duration: const Duration(milliseconds: 250),
@@ -2289,7 +2271,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: InkWell(
-              onTap: () => setState(() => _activeTab = index),
+              onTap: () => _selectTab(index),
               borderRadius: BorderRadius.circular(10),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
@@ -2979,13 +2961,52 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // TAB 5: GST (IMAGE 2)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildGSTTab(bool isMobile, double screenWidth) {
+    final s = ref.read(accountingStateProvider);
+    final gstState = s.gstReconciliations;
+    final bs = s.balanceSheet.data;
+
+    if (gstState.isLoading && !gstState.isLoaded) {
+      return _buildAccountingInlineState(
+        isLoading: true,
+        error: null,
+        onRetry: () {},
+      );
+    }
+    if (gstState.hasError && !gstState.isLoaded) {
+      return _buildAccountingInlineState(
+        isLoading: false,
+        error: gstState.error,
+        onRetry: () => ref
+            .read(accountingStateProvider.notifier)
+            .loadTabIfNeeded(5, force: true),
+      );
+    }
+
+    final recs = gstState.data;
+    final gstr1 = recs.cast<GstReconciliationModel?>().firstWhere(
+          (r) => r!.returnType.toUpperCase().contains('GSTR-1') ||
+              r.returnType.toUpperCase().contains('GSTR1'),
+          orElse: () => recs.isNotEmpty ? recs.first : null,
+        );
+    final gstr3b = recs.cast<GstReconciliationModel?>().firstWhere(
+          (r) => r!.returnType.toUpperCase().contains('GSTR-3B') ||
+              r.returnType.toUpperCase().contains('GSTR3B'),
+          orElse: () => recs.length > 1 ? recs[1] : null,
+        );
+    final totalItc = recs.fold<double>(0.0, (sum, r) => sum + r.inputTaxCredit);
+    final periodLabel = gstr1?.period.isNotEmpty == true
+        ? 'Period: ${gstr1!.period}'
+        : 'Current Period';
+
     final gstr1Card = _buildGstBentoCard(
       title: 'GSTR-1 Summary',
-      period: 'Period: October 2026',
-      badgeText: 'Action Needed',
+      period: periodLabel,
+      badgeText: gstr1?.filingStatus.isNotEmpty == true
+          ? gstr1!.filingStatus
+          : (recs.isEmpty ? 'No Data' : 'Available'),
       badgeColor: const Color(0xFFD97706),
       badgeBgColor: const Color(0xFFFEF3C7),
-      amount: '₹3,96,22,49,874.28',
+      amount: '₹${_formatNumber(gstr1?.gstPayable ?? bs.gstPayable)}',
       isMobile: isMobile,
       onViewDetail: () =>
           ref.read(navigationProvider.notifier).setRoute(AppRoute.gst),
@@ -2993,11 +3014,15 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
 
     final gstr3bCard = _buildGstBentoCard(
       title: 'GSTR-3B Summary',
-      period: 'Period: October 2026',
-      badgeText: 'Ready',
+      period: gstr3b?.period.isNotEmpty == true
+          ? 'Period: ${gstr3b!.period}'
+          : periodLabel,
+      badgeText: gstr3b?.filingStatus.isNotEmpty == true
+          ? gstr3b!.filingStatus
+          : (recs.isEmpty ? 'No Data' : 'Available'),
       badgeColor: const Color(0xFFD97706),
       badgeBgColor: const Color(0xFFFEF3C7),
-      amount: '₹0',
+      amount: '₹${_formatNumber(gstr3b?.gstPayable ?? 0.0)}',
       isMobile: isMobile,
       onViewDetail: () =>
           ref.read(navigationProvider.notifier).setRoute(AppRoute.gst),
@@ -3005,11 +3030,11 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
 
     final itcCard = _buildGstBentoCard(
       title: 'ITC Summary',
-      period: 'Period: October 2026',
-      badgeText: 'Auto-populated',
+      period: periodLabel,
+      badgeText: recs.isNotEmpty ? 'From Reconciliations' : 'No Data',
       badgeColor: const Color(0xFFD97706),
       badgeBgColor: const Color(0xFFFEF3C7),
-      amount: '₹9,18,822',
+      amount: '₹${_formatNumber(totalItc)}',
       isMobile: isMobile,
       onViewDetail: () =>
           ref.read(navigationProvider.notifier).setRoute(AppRoute.gst),
@@ -3240,6 +3265,39 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // TAB 6: DAY BOOK TABLE (IMAGE 3)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildDayBookTab(bool isMobile, double screenWidth) {
+    final ledgerState = ref.read(accountingStateProvider).ledgerEntries;
+    if (ledgerState.isLoading && _dayBookRecords.isEmpty) {
+      return _buildAccountingInlineState(
+        isLoading: true,
+        error: null,
+        onRetry: () {},
+      );
+    }
+    if (ledgerState.hasError && _dayBookRecords.isEmpty) {
+      return _buildAccountingInlineState(
+        isLoading: false,
+        error: ledgerState.error,
+        onRetry: () => ref
+            .read(accountingStateProvider.notifier)
+            .loadTabIfNeeded(6, force: true),
+      );
+    }
+    if (!isMobile && _dayBookRecords.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: _buildAccountingInlineState(
+          isLoading: false,
+          error: null,
+          emptyMessage: 'No ledger transactions recorded yet.',
+          onRetry: () {},
+        ),
+      );
+    }
     final tableWidget = Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -3758,28 +3816,6 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
         _sortColumn = colKey;
         _sortAscending = true;
       }
-
-      _dayBookRecords.sort((a, b) {
-        int cmp = 0;
-        switch (colKey) {
-          case 'date':
-            cmp = a.date.compareTo(b.date);
-            break;
-          case 'category':
-            cmp = a.category.compareTo(b.category);
-            break;
-          case 'mode':
-            cmp = a.mode.compareTo(b.mode);
-            break;
-          case 'type':
-            cmp = a.type.compareTo(b.type);
-            break;
-          case 'amount':
-            cmp = a.amount.compareTo(b.amount);
-            break;
-        }
-        return _sortAscending ? cmp : -cmp;
-      });
     });
   }
 
@@ -3787,6 +3823,16 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // TAB 0: P & L (IMAGES 1 & 2)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildPLTab(bool isMobile, double screenWidth) {
+    final plState = ref.read(accountingStateProvider).profitLoss;
+    final revItems = _derivedRevenueBreakdown;
+    final expItems = _derivedExpenseBreakdown;
+    final revTotal = plState.data.totalIncome > 0
+        ? plState.data.totalIncome
+        : revItems.fold<double>(0.0, (s, e) => s + e.amount);
+    final expTotal = plState.data.totalExpenses > 0
+        ? plState.data.totalExpenses
+        : expItems.fold<double>(0.0, (s, e) => s + e.amount);
+
     final revenueCard = Container(
       padding: EdgeInsets.all(isMobile ? 12 : 20),
       decoration: BoxDecoration(
@@ -3827,24 +3873,26 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
             ],
           ),
           SizedBox(height: isMobile ? 12 : 18),
-          _buildPLRevenueItem(
-            label: 'Sales Revenue',
-            amount: '₹10,00,00,07,06,880',
-            pct: '100%',
-            isMobile: isMobile,
-          ),
-          _buildPLRevenueItem(
-            label: 'Service Income',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLRevenueItem(
-            label: 'Other Income',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
+          if (revItems.isEmpty)
+            _buildAccountingInlineState(
+              isLoading: plState.isLoading,
+              error: plState.hasError ? plState.error : null,
+              emptyMessage: 'No revenue records for this period.',
+              onRetry: () => ref
+                  .read(accountingStateProvider.notifier)
+                  .loadTabIfNeeded(0, force: true),
+            )
+          else
+            ...revItems.map((item) {
+              final pctVal =
+                  revTotal > 0 ? ((item.amount / revTotal) * 100).round() : 0;
+              return _buildPLRevenueItem(
+                label: item.category,
+                amount: '₹${_formatNumber(item.amount)}',
+                pct: '$pctVal%',
+                isMobile: isMobile,
+              );
+            }),
         ],
       ),
     );
@@ -3889,84 +3937,26 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
             ],
           ),
           SizedBox(height: isMobile ? 12 : 18),
-          _buildPLExpenseItem(
-            label: 'Office Expenses',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Rent & Utilities',
-            amount: '₹30,000',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Salary & Wages',
-            amount: '₹65,200',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Marketing & Advertising',
-            amount: '₹50,000',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Travel & Meals',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Vehicle Expenses',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Software & Subscription',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Repairs & Maintenance',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Bank Charges',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Taxes & Government Fees',
-            amount: '₹2,02,821.4',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Insurance',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Inventory Purchase',
-            amount: '₹0',
-            pct: '0%',
-            isMobile: isMobile,
-          ),
-          _buildPLExpenseItem(
-            label: 'Miscellaneous',
-            amount: '₹9,85,18,696',
-            pct: '100%',
-            isMobile: isMobile,
-          ),
+          if (expItems.isEmpty)
+            _buildAccountingInlineState(
+              isLoading: plState.isLoading,
+              error: plState.hasError ? plState.error : null,
+              emptyMessage: 'No expense records for this period.',
+              onRetry: () => ref
+                  .read(accountingStateProvider.notifier)
+                  .loadTabIfNeeded(0, force: true),
+            )
+          else
+            ...expItems.map((item) {
+              final pctVal =
+                  expTotal > 0 ? ((item.amount / expTotal) * 100).round() : 0;
+              return _buildPLExpenseItem(
+                label: item.category,
+                amount: '₹${_formatNumber(item.amount)}',
+                pct: '$pctVal%',
+                isMobile: isMobile,
+              );
+            }),
         ],
       ),
     );
@@ -4125,6 +4115,24 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // TAB 1: BALANCE SHEET (IMAGE 3)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildBalanceSheetTab(bool isMobile, double screenWidth) {
+    final bsState = ref.read(accountingStateProvider).balanceSheet;
+    final bs = bsState.data;
+    if (bsState.isLoading && !bsState.isLoaded) {
+      return _buildAccountingInlineState(
+        isLoading: true,
+        error: null,
+        onRetry: () {},
+      );
+    }
+    if (bsState.hasError && !bsState.isLoaded) {
+      return _buildAccountingInlineState(
+        isLoading: false,
+        error: bsState.error,
+        onRetry: () => ref
+            .read(accountingStateProvider.notifier)
+            .loadTabIfNeeded(1, force: true),
+      );
+    }
     final assetsCard = Container(
       padding: EdgeInsets.all(isMobile ? 12 : 20),
       decoration: BoxDecoration(
@@ -4186,31 +4194,31 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           SizedBox(height: isMobile ? 12 : 18),
           _buildBalanceSheetRow(
             label: 'Cash in Hand',
-            amount: '₹0',
+            amount: '₹${_formatNumber(bs.cashInHand)}',
             isPink: false,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Bank Balance',
-            amount: '₹5,05,000',
+            amount: '₹${_formatNumber(bs.bankBalance)}',
             isPink: false,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Inventory Value',
-            amount: '₹80,87,81,36,83,773.3',
+            amount: '₹${_formatNumber(bs.inventoryValue)}',
             isPink: false,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Accounts Receivable',
-            amount: '₹9,18,822',
+            amount: '₹${_formatNumber(bs.accountsReceivable)}',
             isPink: false,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Fixed Assets',
-            amount: '₹0',
+            amount: '₹${_formatNumber(bs.fixedAssets)}',
             isPink: false,
             isMobile: isMobile,
           ),
@@ -4246,7 +4254,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
                     child: Text(
-                      '₹80,87,81,51,07,595.3',
+                      '₹${_formatNumber(bs.totalAssets)}',
                       style: TextStyle(
                         fontSize: isMobile ? 13 : 14.5,
                         fontWeight: FontWeight.w900,
@@ -4324,34 +4332,41 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           SizedBox(height: isMobile ? 12 : 18),
           _buildBalanceSheetRow(
             label: 'Accounts Payable',
-            amount: '₹-9,71,63,707',
+            amount: '₹${_formatNumber(bs.accountsPayable)}',
             isPink: true,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'GST Payable',
-            amount: '₹3,96,22,49,874.28',
+            amount: '₹${_formatNumber(bs.gstPayable)}',
             isPink: true,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Loans / Credit',
-            amount: '₹0',
+            amount: '₹${_formatNumber(bs.loansCredit)}',
             isPink: true,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: "Owner's Equity",
-            amount: '₹90,83,84,88,49,264.62',
+            amount: '₹${_formatNumber(bs.ownersEquity)}',
             isPink: true,
             isMobile: isMobile,
           ),
           _buildBalanceSheetRow(
             label: 'Retained Earnings',
-            amount: '₹0',
+            amount: '₹${_formatNumber(bs.retainedEarnings)}',
             isPink: true,
             isMobile: isMobile,
           ),
+          if (bs.otherLiabilities != 0)
+            _buildBalanceSheetRow(
+              label: 'Other Liabilities',
+              amount: '₹${_formatNumber(bs.otherLiabilities)}',
+              isPink: true,
+              isMobile: isMobile,
+            ),
           const SizedBox(height: 6),
           Container(
             padding: EdgeInsets.symmetric(
@@ -4384,7 +4399,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
                     child: Text(
-                      '₹90,87,71,39,35,431.9',
+                      '₹${_formatNumber(bs.totalLiabilitiesAndEquity)}',
                       style: TextStyle(
                         fontSize: isMobile ? 13 : 14.5,
                         fontWeight: FontWeight.w900,
@@ -5888,19 +5903,26 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   Widget _buildCustomerOutstandingProfilesView(bool isMobile, double screenWidth) {
     // Group invoices & receivable transactions by customer name dynamically
     final Map<String, Map<String, dynamic>> profilesMap = {};
+    final customers = ref.read(accountingStateProvider).customers.data;
+    final Map<String, CustomerSummaryModel> customerByName = {
+      for (final c in customers) c.name.trim().toLowerCase(): c,
+    };
 
     for (final inv in _invoicesList) {
       final name = (inv['partyName'] ?? 'General Customer').toString().trim();
       if (name.isEmpty) continue;
+      final cust = customerByName[name.toLowerCase()];
       final entry = profilesMap.putIfAbsent(name, () => {
             'name': name,
-            'email': (inv['clientEmail'] ?? '').toString(),
-            'contact': 'No Contact',
+            'email': cust?.email.isNotEmpty == true
+                ? cust!.email
+                : (inv['clientEmail'] ?? '').toString(),
+            'contact': cust?.phone.isNotEmpty == true ? cust!.phone : 'No Contact',
             'outstanding': 0.0,
             'paid': 0.0,
             'invoiceCount': 0,
             'dueInvoices': <Map<String, dynamic>>[],
-            'payments': <PaymentTransaction>[],
+            'payments': <Map<String, dynamic>>[],
             'lastPaymentDate': null as DateTime?,
           });
       entry['invoiceCount'] = (entry['invoiceCount'] as int) + 1;
@@ -5911,33 +5933,30 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
       if (pending > 0) {
         (entry['dueInvoices'] as List<Map<String, dynamic>>).add(inv);
       }
-      if ((entry['email'] as String).isEmpty &&
-          (inv['clientEmail'] ?? '').toString().isNotEmpty) {
-        entry['email'] = inv['clientEmail'].toString();
+      if (paid > 0) {
+        (entry['payments'] as List<Map<String, dynamic>>).add({
+          'date': inv['dueDate'] ?? '',
+          'ref': inv['invNumber'] ?? '',
+          'mode': 'Invoice Payment',
+          'amount': paid,
+        });
       }
     }
 
-    for (final tx in _receivableTxns) {
-      final name = tx.partyName.trim();
+    for (final cust in customers) {
+      final name = cust.name.trim();
       if (name.isEmpty) continue;
-      final entry = profilesMap.putIfAbsent(name, () => {
+      profilesMap.putIfAbsent(name, () => {
             'name': name,
-            'email': '',
-            'contact': 'No Contact',
-            'outstanding': 0.0,
+            'email': cust.email,
+            'contact': cust.phone.isNotEmpty ? cust.phone : 'No Contact',
+            'outstanding': cust.outstanding,
             'paid': 0.0,
             'invoiceCount': 0,
             'dueInvoices': <Map<String, dynamic>>[],
-            'payments': <PaymentTransaction>[],
+            'payments': <Map<String, dynamic>>[],
             'lastPaymentDate': null as DateTime?,
           });
-      (entry['payments'] as List<PaymentTransaction>).add(tx);
-      entry['paid'] = (entry['paid'] as double) + tx.amount;
-      final txDate = tx.createdAt;
-      final prevLast = entry['lastPaymentDate'] as DateTime?;
-      if (txDate != null && (prevLast == null || txDate.isAfter(prevLast))) {
-        entry['lastPaymentDate'] = txDate;
-      }
     }
 
     final profiles = profilesMap.values.toList();
@@ -6160,7 +6179,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           ? '${lastPayDt.day.toString().padLeft(2, '0')}-${lastPayDt.month.toString().padLeft(2, '0')}-${lastPayDt.year}'
           : '—';
       final dueInvoices = selectedProfile['dueInvoices'] as List<Map<String, dynamic>>;
-      final payments = selectedProfile['payments'] as List<PaymentTransaction>;
+      final payments = selectedProfile['payments'] as List<Map<String, dynamic>>;
 
       detailCard = Container(
         padding: EdgeInsets.all(isMobile ? 14 : 22),
@@ -6356,10 +6375,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
               )
             else
               ...payments.map((tx) {
-                final dt = tx.createdAt;
-                final dtStr = dt != null
-                    ? '${dt.day.toString().padLeft(2, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.year}'
-                    : '—';
+                final dtStr = (tx['date'] ?? '—').toString();
+                final refStr = (tx['ref'] ?? '—').toString();
+                final modeStr = (tx['mode'] ?? 'Payment').toString();
+                final amtVal = (tx['amount'] as num?)?.toDouble() ?? 0.0;
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   decoration: const BoxDecoration(
@@ -6367,10 +6386,10 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                   ),
                   child: Row(
                     children: [
-                      Expanded(flex: 2, child: Text(dtStr, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
-                      Expanded(flex: 2, child: Text(tx.referenceNumber.isNotEmpty ? tx.referenceNumber : '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-                      Expanded(flex: 2, child: Text(tx.paymentMode, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF475569)))),
-                      Expanded(flex: 2, child: Text('₹${_formatIndianCurrency(tx.amount)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                      Expanded(flex: 2, child: Text(dtStr.isNotEmpty ? dtStr : '—', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+                      Expanded(flex: 2, child: Text(refStr.isNotEmpty ? refStr : '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                      Expanded(flex: 2, child: Text(modeStr, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF475569)))),
+                      Expanded(flex: 2, child: Text('₹${_formatIndianCurrency(amtVal)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
                     ],
                   ),
                 );
@@ -6953,112 +6972,134 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // DIALOGS & ACTION HANDLERS
   // ══════════════════════════════════════════════════════════════════════════
   void _openLedgerSettingsModal(BuildContext context, String section) {
+    final currentSettings = ref.read(accountingStateProvider).settings.data;
+    bool autoSync = currentSettings.autoSyncInvoices;
     showDialog(
       context: context,
       builder: (ctx) {
-        return Dialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 480),
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return StatefulBuilder(
+          builder: (dialogCtx, setModalState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 480),
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '$section Ledger Setup',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$section Ledger Setup',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Manage and customize account classification heads for $section.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF64748B),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      icon: const Icon(LucideIcons.x, size: 18),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Auto-reconcile balance with active ledger',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch.adaptive(
+                            value: autoSync,
+                            activeColor: const Color(0xFF2563EB),
+                            onChanged: (v) => setModalState(() => autoSync = v),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(accountingStateProvider.notifier)
+                                .updateSettings({
+                              ...currentSettings.toUpdateJson(),
+                              'auto_sync_invoices': autoSync,
+                            });
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            AppSnackbar.show(
+                              context,
+                              '$section settings updated successfully',
+                              type: SnackType.success,
+                            );
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            AppSnackbar.show(
+                              context,
+                              'Failed to update settings: $e',
+                              type: SnackType.error,
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2563EB),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Save Changes',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Manage and customize account classification heads for $section.',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Auto-reconcile balance with active ledger',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Switch.adaptive(
-                        value: true,
-                        activeColor: const Color(0xFF2563EB),
-                        onChanged: (v) {},
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      AppSnackbar.show(
-                        context,
-                        '$section settings updated successfully',
-                        type: SnackType.success,
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child: const Text(
-                      'Save Changes',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -7252,89 +7293,72 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   void _showInvoicePaymentsHistory(BuildContext context, String invId) {
+    final matching = _invoicesList.where(
+      (i) => i['invNumber'] == invId || i['id'] == invId,
+    ).toList();
     showDialog(
       context: context,
       builder: (ctx) {
-        return FutureBuilder<List<InvoicePayment>>(
-          future: PaymentsRepository.getInvoicePayments(invId),
-          builder: (ctx, snapshot) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 420),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 420),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Payment History - $invId',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          icon: const Icon(LucideIcons.x, size: 16),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (snapshot.connectionState == ConnectionState.waiting)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                      )
-                    else if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(
-                          child: Text(
-                            'No recorded payments found for this invoice yet.',
-                            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: snapshot.data!.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (ctx, i) {
-                            final p = snapshot.data![i];
-                            final ref = p.referenceNumber;
-                            final date = p.paymentDate;
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                '₹${_formatIndianCurrency(p.amount)} via ${p.paymentMethod}',
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                              ),
-                              subtitle: Text(
-                                (ref != null && ref.isNotEmpty) ? 'Ref: $ref' : 'Payment captured',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                              ),
-                              trailing: Text(
-                                (date != null && date.isNotEmpty)
-                                    ? (date.contains('T') ? date.split('T').first : date)
-                                    : 'Completed',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF166534)),
-                              ),
-                            );
-                          },
-                        ),
+                    Expanded(
+                      child: Text(
+                        'Payment Summary - $invId',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(LucideIcons.x, size: 16),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
                   ],
                 ),
-              ),
-            );
-          },
+                const SizedBox(height: 12),
+                if (matching.isEmpty || ((matching.first['paidAmount'] as num?)?.toDouble() ?? 0.0) <= 0)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(
+                      child: Text(
+                        'No recorded payments found for this invoice yet.',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Paid: ₹${_formatIndianCurrency((matching.first['paidAmount'] as num).toDouble())}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    subtitle: Text(
+                      'Pending: ₹${_formatIndianCurrency((matching.first['pendingAmount'] as num).toDouble())}',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
+                    trailing: Text(
+                      (matching.first['status'] ?? 'Active').toString(),
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF166534)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -7545,31 +7569,18 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                               }
 
                               try {
-                                final invId = inv['invNumber'] ?? inv['id'] ?? 'INV';
-                                final req = RecordInvoicePaymentRequest(
-                                  amount: paidAmount,
-                                  paymentMode: paymentMode,
-                                  referenceNumber: refCtrl.text.trim().isNotEmpty
-                                      ? refCtrl.text.trim()
-                                      : null,
-                                  notes: 'Invoice payment recorded from Accounting',
-                                );
-                                await PaymentsRepository.recordInvoicePayment(invId, req);
-
-                                setState(() {
-                                  final currentPending =
-                                      ((inv['pendingAmount'] as num?)?.toDouble() ?? 0.0);
-                                  final newPending =
-                                      (currentPending - paidAmount).clamp(
-                                    0.0,
-                                    double.infinity,
-                                  );
-                                  inv['pendingAmount'] = newPending;
-                                  if (newPending == 0.0) {
-                                    inv['status'] = 'Paid';
-                                  }
-                                });
-                                _fetchReceivablesData();
+                                final invId = (inv['id'] ?? inv['invNumber'] ?? '').toString();
+                                await ref
+                                    .read(accountingStateProvider.notifier)
+                                    .recordInvoicePayment(
+                                      invoiceId: invId,
+                                      amount: paidAmount,
+                                      mode: paymentMode,
+                                      notes: refCtrl.text.trim().isNotEmpty
+                                          ? refCtrl.text.trim()
+                                          : 'Invoice payment recorded from Accounting',
+                                    );
+                                if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
                                 AppSnackbar.show(
                                   context,
@@ -7577,6 +7588,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                   type: SnackType.success,
                                 );
                               } catch (e) {
+                                if (!context.mounted) return;
                                 AppSnackbar.show(
                                   context,
                                   'Failed to record invoice payment: $e',
@@ -7614,36 +7626,29 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // TAB 3: EXPENSES
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildExpensesTab(bool isMobile) {
-    final entries = ref.watch(accountingEntriesProvider);
-    final expenseEntries = entries.where((e) => e.entryType == 'Expense').toList();
+    final s = ref.read(accountingStateProvider);
+    final expState = s.expenses;
 
     final List<Map<String, dynamic>> rows = [];
-    for (final e in expenseEntries) {
+    for (final e in expState.data) {
       rows.add({
         'category': e.category,
-        'description': e.title,
-        'date': e.date,
-        'status': 'Posted',
+        'description': e.description.isNotEmpty ? e.description : e.category,
+        'date': e.date.isNotEmpty ? e.date : '—',
+        'status': e.status.isNotEmpty ? e.status : 'Completed',
         'amount': e.amount,
-      });
-    }
-    for (final p in _payableTxns) {
-      final dt = p.createdAt;
-      final dtStr = dt != null
-          ? '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}'
-          : '—';
-      rows.add({
-        'category': p.paymentMode.isNotEmpty ? p.paymentMode : 'Inventory Purchases',
-        'description': p.partyName.isNotEmpty ? 'Payment to ${p.partyName}' : 'Supplier Payment',
-        'date': dtStr,
-        'status': p.status.isNotEmpty ? p.status : 'Paid',
-        'amount': p.amount,
       });
     }
 
     double totalMtd = 0.0;
     double operatingCosts = 0.0;
-    double payablesBalance = _outstandingStats?.payables ?? 0.0;
+    double payablesBalance = s.balanceSheet.data.accountsPayable;
+    if (payablesBalance == 0.0 && s.payables.data.isNotEmpty) {
+      payablesBalance = s.payables.data.fold<double>(
+        0.0,
+        (sum, p) => sum + p.outstandingAmount,
+      );
+    }
     final Map<String, double> catTotals = {};
 
     for (final r in rows) {
@@ -7651,11 +7656,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
       final cat = r['category'].toString();
       final status = r['status'].toString().toLowerCase();
       totalMtd += amt;
-      if (cat.toLowerCase().contains('purchase') || status == 'pending') {
-        if (_outstandingStats == null || _outstandingStats!.payables == 0) {
-          payablesBalance += amt;
-        }
-      } else {
+      if (!cat.toLowerCase().contains('purchase') && status != 'pending') {
         operatingCosts += amt;
       }
       catTotals[cat] = (catTotals[cat] ?? 0.0) + amt;
@@ -8784,7 +8785,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             final rawAmt = amountCtrl.text
                                 .replaceAll(',', '')
                                 .trim();
@@ -8799,68 +8800,40 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                             }
 
                             final isExpense = entryType == 'Expense';
-                            final typeStr = isExpense ? 'EXPENSE' : 'INCOME';
                             final dateFormatted =
                                 '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
                             final itemCategory =
                                 customerNameCtrl.text.trim().isNotEmpty
-                                ? customerNameCtrl.text.trim()
-                                : category;
+                                    ? customerNameCtrl.text.trim()
+                                    : category;
 
-                            setState(() {
-                              _dayBookRecords.insert(
-                                0,
-                                _DayBookItem(
-                                  id: 'db-${DateTime.now().millisecondsSinceEpoch}',
-                                  date: dateFormatted,
-                                  category: itemCategory,
-                                  mode: paymentMode,
-                                  type: typeStr,
-                                  amount: amt,
-                                ),
+                            try {
+                              await ref
+                                  .read(accountingStateProvider.notifier)
+                                  .createLedgerEntry(
+                                    entryType: isExpense ? 'expense' : 'income',
+                                    date: dateFormatted,
+                                    amount: amt,
+                                    category: itemCategory,
+                                    mode: paymentMode,
+                                    notes: notesCtrl.text.trim(),
+                                    status: 'Completed',
+                                  );
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              AppSnackbar.show(
+                                context,
+                                'Financial entry saved successfully!',
+                                type: SnackType.success,
                               );
-
-                              // Update bank balance if paymentMode matches a bank
-                              for (int i = 0; i < _bankAccounts.length; i++) {
-                                if (_bankAccounts[i].name.toLowerCase() ==
-                                    paymentMode.toLowerCase()) {
-                                  if (isExpense) {
-                                    _bankAccounts[i].balance =
-                                        (_bankAccounts[i].balance - amt).clamp(
-                                          0,
-                                          double.infinity,
-                                        );
-                                    _bankAccounts[i].expenses += amt;
-                                  } else {
-                                    _bankAccounts[i].balance += amt;
-                                    _bankAccounts[i].income += amt;
-                                  }
-                                  _bankAccounts[i].lastTxn = 'Today';
-                                }
-                              }
-
-                              if (paymentMode == 'Cash in Hand') {
-                                if (isExpense) {
-                                  _totalCashBalance = (_totalCashBalance - amt)
-                                      .clamp(0, double.infinity);
-                                } else {
-                                  _totalCashBalance += amt;
-                                }
-                              }
-
-                              if (isExpense) {
-                                _totalExpenses += amt;
-                              } else {
-                                _grossRevenue += amt;
-                              }
-                            });
-
-                            Navigator.pop(ctx);
-                            AppSnackbar.show(
-                              context,
-                              'Financial entry saved successfully!',
-                              type: SnackType.success,
-                            );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              AppSnackbar.show(
+                                context,
+                                'Failed to save entry: $e',
+                                type: SnackType.error,
+                              );
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(
@@ -9264,37 +9237,17 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                       : (bName.isNotEmpty ? bName : 'Account');
 
                               try {
-                                final req = CreateBankAccountRequest(
-                                  bankName: effectiveName,
-                                  accountHolder: effectiveHolder,
-                                  accountNumber: accNum,
-                                  ifsc: ifsc,
-                                  branch: branch,
-                                  openingBalance: bal,
-                                  accountType: selectedAccountType,
-                                );
-                                final created = await PaymentsRepository.createBankAccount(req);
-
-                                setState(() {
-                                  _bankAccounts.add(
-                                    _BankAccountData(
-                                      id: created.id.toString(),
-                                      name: created.accountName,
-                                      holder: created.accountHolder,
-                                      balance: created.balance,
-                                      income: 0.0,
-                                      expenses: 0.0,
-                                      lastTxn: 'Opening Balance',
-                                      isHighlighted: false,
-                                      accountNumber: created.accountNumber,
-                                      ifsc: created.ifsc,
-                                      branch: created.branch,
-                                      accountType: created.accountType,
-                                      status: created.status,
-                                    ),
-                                  );
-                                });
-
+                                await ref
+                                    .read(accountingStateProvider.notifier)
+                                    .createBankAccount(
+                                      bankName: effectiveName,
+                                      accountHolder: effectiveHolder,
+                                      accountNumber: accNum,
+                                      ifsc: ifsc,
+                                      branch: branch,
+                                      currentBalance: bal,
+                                    );
+                                if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
                                 AppSnackbar.show(
                                   context,
@@ -9302,6 +9255,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                   type: SnackType.success,
                                 );
                               } catch (e) {
+                                if (!context.mounted) return;
                                 AppSnackbar.show(
                                   context,
                                   'Failed to create bank account: $e',
@@ -9541,6 +9495,74 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                         );
                       },
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openBankTxModal(context, bank, isDeposit: true);
+                        },
+                        icon: const Icon(LucideIcons.arrowDownLeft, size: 14, color: Color(0xFF16A34A)),
+                        label: const Text('Deposit', style: TextStyle(fontSize: 12)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openBankTxModal(context, bank, isDeposit: false);
+                        },
+                        icon: const Icon(LucideIcons.arrowUpRight, size: 14, color: Color(0xFFDC2626)),
+                        label: const Text('Withdraw', style: TextStyle(fontSize: 12)),
+                      ),
+                      if (_bankAccounts.length > 1)
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _openBankTransferModal(context, bank);
+                          },
+                          icon: const Icon(LucideIcons.arrowLeftRight, size: 14, color: Color(0xFF2563EB)),
+                          label: const Text('Transfer', style: TextStyle(fontSize: 12)),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              title: const Text('Delete Bank Account?'),
+                              content: Text('Delete ${bank.name}? This cannot be undone.'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dCtx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(dCtx, true),
+                                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+                                  child: const Text('Delete', style: TextStyle(color: Colors.white)),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirm != true) return;
+                          try {
+                            await ref.read(accountingStateProvider.notifier).deleteBankAccount(bank.id);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              AppSnackbar.show(context, 'Bank account deleted', type: SnackType.success);
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppSnackbar.show(context, 'Delete failed: $e', type: SnackType.error);
+                            }
+                          }
+                        },
+                        icon: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFDC2626)),
+                        label: const Text('Delete', style: TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
 
@@ -10022,6 +10044,177 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openBankTxModal(
+    BuildContext context,
+    _BankAccountData bank, {
+    required bool isDeposit,
+  }) {
+    final amtCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    final now = DateTime.now();
+    final dateStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${isDeposit ? 'Deposit to' : 'Withdraw from'} ${bank.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: amtCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Amount (₹)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: notesCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Notes',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+              if (amt <= 0) {
+                AppSnackbar.show(context, 'Enter an amount greater than 0', type: SnackType.warning);
+                return;
+              }
+              try {
+                final notifier = ref.read(accountingStateProvider.notifier);
+                if (isDeposit) {
+                  await notifier.depositToAccount(
+                    accountId: bank.id,
+                    amount: amt,
+                    notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : 'Cash deposit',
+                    date: dateStr,
+                  );
+                } else {
+                  await notifier.withdrawFromAccount(
+                    accountId: bank.id,
+                    amount: amt,
+                    notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : 'Cash withdrawal',
+                    date: dateStr,
+                  );
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) {
+                  AppSnackbar.show(
+                    context,
+                    '${isDeposit ? 'Deposit' : 'Withdrawal'} recorded successfully',
+                    type: SnackType.success,
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  AppSnackbar.show(context, 'Transaction failed: $e', type: SnackType.error);
+                }
+              }
+            },
+            child: Text(isDeposit ? 'Confirm Deposit' : 'Confirm Withdraw'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openBankTransferModal(BuildContext context, _BankAccountData fromBank) {
+    final others = _bankAccounts.where((b) => b.id != fromBank.id).toList();
+    if (others.isEmpty) return;
+    String toAccId = others.first.id;
+    final amtCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setModalState) => AlertDialog(
+          title: Text('Transfer from ${fromBank.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: toAccId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Destination Account',
+                  border: OutlineInputBorder(),
+                ),
+                items: others
+                    .map((b) => DropdownMenuItem(value: b.id, child: Text(b.name)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => toAccId = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amtCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Amount (₹)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: notesCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Notes',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                if (amt <= 0) {
+                  AppSnackbar.show(context, 'Enter an amount greater than 0', type: SnackType.warning);
+                  return;
+                }
+                try {
+                  await ref.read(accountingStateProvider.notifier).transferBetweenAccounts(
+                        fromAccId: int.tryParse(fromBank.id) ?? fromBank.id,
+                        toAccId: int.tryParse(toAccId) ?? toAccId,
+                        amount: amt,
+                        notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : 'Internal transfer',
+                      );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    AppSnackbar.show(context, 'Transfer completed successfully', type: SnackType.success);
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    AppSnackbar.show(context, 'Transfer failed: $e', type: SnackType.error);
+                  }
+                }
+              },
+              child: const Text('Confirm Transfer'),
+            ),
+          ],
+        ),
       ),
     );
   }
