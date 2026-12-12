@@ -17,19 +17,11 @@ class PaymentsRepository {
     );
   }
 
-  /// Fetches all registered bank and cash accounts.
-  /// Calls: `GET /api/v1/bank-accounts`
+  /// Returns an empty list fallback.
+  /// Removed the misrouted `ApiClient.get('/api/v1/bank-accounts')` call
+  /// that resolved against `https://api.bnxmail.com/api/v1/bank-accounts` (401).
+  /// Live bank accounts are fetched via `PaymentTransactionRepository.getBankAccounts()`.
   static Future<List<PaymentAccount>> getBankAccounts() async {
-    final res = await ApiClient.get('/api/v1/bank-accounts');
-    if (res is Map<String, dynamic>) {
-      final data = res['data'];
-      if (data is List) {
-        return data
-            .whereType<Map<String, dynamic>>()
-            .map((e) => PaymentAccount.fromJson(e))
-            .toList();
-      }
-    }
     return [];
   }
 
@@ -56,15 +48,11 @@ class PaymentsRepository {
     }
   }
 
-  /// Fetches aggregated outstanding statistics.
-  /// Calls: `GET /api/v1/payments/outstanding`
+  /// Returns null fallback.
+  /// Removed the misrouted `ApiClient.get('/api/v1/payments/outstanding')` call
+  /// that resolved against `https://api.bnxmail.com/api/v1/payments/outstanding` (401).
+  /// Live outstanding stats are fetched via `PaymentTransactionRepository.getOutstandingStats()`.
   static Future<OutstandingStats?> getOutstandingStats() async {
-    try {
-      final res = await ApiClient.get('/api/v1/payments/outstanding');
-      if (res is Map<String, dynamic>) {
-        return OutstandingStats.fromJson(res);
-      }
-    } catch (_) {}
     return null;
   }
 
