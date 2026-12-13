@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../expenses/models/expenses_models.dart';
+import '../expenses/providers/expenses_state_provider.dart';
 
 // ─── DATA MODELS ──────────────────────────────────────────────
 
@@ -63,20 +65,26 @@ class SubscriptionRecordItem {
 
 class BudgetRecordItem {
   String categoryGroup;
+  String budgetMonth;
   String teamMembers;
   double monthlyBudget;
+  double carriedForward;
   double actualSpent;
   double remainingBudget;
   String status;
 
   BudgetRecordItem({
     required this.categoryGroup,
+    this.budgetMonth = 'December 2026',
     required this.teamMembers,
     required this.monthlyBudget,
+    this.carriedForward = 0.0,
     required this.actualSpent,
     required this.remainingBudget,
     this.status = 'OPTIMAL',
   });
+
+  double get effectiveLimit => monthlyBudget + carriedForward;
 }
 
 class ReimbursementClaimItem {
@@ -149,59 +157,225 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   // 1: Recurring Subscriptions (Royal Blue #2563EB - Image 2)
   // 2: Department Budgets & Limits (Solid Purple #7C3AED - Image 6)
   // 3: Staff Reimbursements (Solid Emerald Green #059669 - Image 8)
-  int _activeTab = 2;
+  int _activeTab = 0;
 
   final TextEditingController _searchCtrl = TextEditingController();
   String _selectedCategory = 'All Categories';
   String _selectedMode = 'All Modes';
+  String _budgetMonthFilter = 'All Months';
+  final TextEditingController _claimsSearchCtrl = TextEditingController();
+  String _claimsStatusFilter = 'All Claims';
 
-  late List<ExpenseRecordItem> _expenses;
-  late List<SubscriptionRecordItem> _subscriptions;
-  late List<BudgetRecordItem> _budgets;
-  late List<ReimbursementClaimItem> _claims;
+  List<ExpenseRecordItem> get _expenses {
+    final items = ref.read(expensesStateProvider).expenses.data;
+    return items
+        .map(
+          (e) => ExpenseRecordItem(
+            voucherNo: e.voucherNo,
+            date: e.date,
+            category: e.category,
+            description: e.description.isNotEmpty ? e.description : e.title,
+            payee: e.payee,
+            subtotal: e.subtotal,
+            gstRate: e.gstRate,
+            gstAmount: e.gstAmount,
+            itcClaim: e.itcClaim,
+            totalPaid: e.totalPaid,
+            paymentMode: e.paymentMode,
+            ref: e.ref,
+          ),
+        )
+        .toList();
+  }
+
+  List<SubscriptionRecordItem> get _subscriptions {
+    final items = ref.read(expensesStateProvider).recurring.data;
+    return items
+        .map(
+          (s) => SubscriptionRecordItem(
+            id: s.id,
+            name: s.title,
+            vendor: s.vendor,
+            category: s.category,
+            frequency: s.frequency,
+            nextDueDate: s.nextDueDate,
+            status: s.status.toUpperCase(),
+            autoPost: s.autoPost.toUpperCase(),
+            cost: s.amount,
+          ),
+        )
+        .toList();
+  }
+
+  List<BudgetRecordItem> get _budgets {
+    final items = ref.read(expensesStateProvider).budgets.data;
+    return items
+        .map(
+          (b) => BudgetRecordItem(
+            categoryGroup: b.categoryGroup,
+            budgetMonth: b.budgetMonth,
+            teamMembers: b.teamMembers,
+            monthlyBudget: b.monthlyBudget,
+            carriedForward: b.carriedForward,
+            actualSpent: b.actualSpent,
+            remainingBudget: b.remainingBalance,
+            status: b.status,
+          ),
+        )
+        .toList();
+  }
+
+  List<ReimbursementClaimItem> get _claims {
+    final items = ref.read(expensesStateProvider).claims.data;
+    return items
+        .map(
+          (c) => ReimbursementClaimItem(
+            claimId: c.id,
+            employee: c.employeeName,
+            description: c.description,
+            date: c.date,
+            time: c.time,
+            amount: c.amount,
+            receipt: c.receipt,
+            status: c.status,
+          ),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
-    _expenses = [];
-    _subscriptions = [];
-    _budgets = [
-      BudgetRecordItem(
-        categoryGroup: 'oeirhfb',
-        teamMembers: '2 Members',
-        monthlyBudget: 1000.0,
-        actualSpent: 200.0,
-        remainingBudget: 800.0,
-        status: 'OPTIMAL',
+    Future.microtask(() {
+      if (!mounted) return;
+      ref
+          .read(expensesStateProvider.notifier)
+          .initializeIfNeeded(activeTabIndex: _activeTab);
+    });
+  }
+
+  void _selectTab(int index) {
+    if (_activeTab != index) {
+      setState(() => _activeTab = index);
+    }
+    ref.read(expensesStateProvider.notifier).loadTabIfNeeded(index);
+  }
+
+  Widget _buildExpensesInlineState({
+    required bool isLoading,
+    required String? error,
+    required bool hasData,
+    required VoidCallback onRetry,
+    required String emptyTitle,
+    required String emptySubtitle,
+  }) {
+    if (isLoading && !hasData) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Loading expenses data...',
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (error != null && !hasData) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                LucideIcons.alertCircle,
+                size: 30,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                error,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(LucideIcons.refreshCw, size: 14),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              LucideIcons.inbox,
+              size: 28,
+              color: Color(0xFF94A3B8),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              emptyTitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF334155),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              emptySubtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
       ),
-      BudgetRecordItem(
-        categoryGroup: 'Hr team',
-        teamMembers: '2 Members',
-        monthlyBudget: 1000000.0,
-        actualSpent: 0.0,
-        remainingBudget: 1000000.0,
-        status: 'OPTIMAL',
-      ),
-    ];
-    _claims = [];
+    );
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _claimsSearchCtrl.dispose();
     super.dispose();
   }
 
   double get _totalOperationalCosts {
-    return _expenses.fold<double>(0, (sum, e) => sum + e.totalPaid);
+    return ref.read(expensesStateProvider).totalOperationalCostsMtd;
   }
 
   double get _totalItcCredits {
-    return _expenses.fold<double>(0, (sum, e) => sum + e.itcClaim);
+    return ref.read(expensesStateProvider).totalItcCredits;
   }
 
   int get _activeSubscriptionsCount {
-    return _subscriptions.where((s) => s.status.toLowerCase() == 'active').length;
+    return ref.read(expensesStateProvider).activeMonthlyRecurringsCount;
   }
 
   List<ExpenseRecordItem> get _filteredExpenses {
@@ -224,23 +398,32 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
 
   // ─── ACTION MODALS ──────────────────────────────────────────
 
+  void _showFeedbackSnackBar(String message, {bool isError = false, Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor:
+            color ?? (isError ? const Color(0xFFDC2626) : const Color(0xFF166534)),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
   void _openRecordExpenseDialog() {
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _RecordExpenseDialog(
-        onSave: (newExpense) {
-          setState(() {
-            _expenses.insert(0, newExpense);
-            _activeTab = 0;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Expense "${newExpense.voucherNo}" posted successfully.'),
-              backgroundColor: const Color(0xFF166534),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
+        onSubmit: (payload) async {
+          await ref
+              .read(expensesStateProvider.notifier)
+              .createExpense(payload);
+          if (!mounted) return;
+          _selectTab(0);
+          _showFeedbackSnackBar(
+            'Expense "${payload['title'] ?? 'record'}" posted successfully.',
           );
         },
       ),
@@ -252,70 +435,76 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _LodgeStaffClaimDialog(
-        onLodge: (newClaim) {
-          setState(() {
-            _claims.insert(0, newClaim);
-            _activeTab = 3; // Switch to reimbursements
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Reimbursement claim "${newClaim.claimId}" lodged.'),
-              backgroundColor: const Color(0xFF7C3AED),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
+        onSubmit: (payload) async {
+          await ref
+              .read(expensesStateProvider.notifier)
+              .createClaim(payload);
+          if (!mounted) return;
+          _selectTab(3);
+          _showFeedbackSnackBar(
+            'Reimbursement claim for "${payload['employee_name'] ?? 'staff'}" lodged.',
+            color: const Color(0xFF7C3AED),
           );
         },
       ),
     );
   }
 
-  void _openAddSubscriptionDialog() {
+  void _openAddSubscriptionDialog({RecurringExpenseModel? initialSubscription}) {
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _AddRecurringSubscriptionDialog(
-        onAdd: (newSub) {
-          setState(() {
-            _subscriptions.insert(0, newSub);
-            _activeTab = 1;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Subscription "${newSub.name}" created.'),
-              backgroundColor: const Color(0xFF2563EB),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        initialSubscription: initialSubscription,
+        onSubmit: (payload) async {
+          final notifier = ref.read(expensesStateProvider.notifier);
+          if (initialSubscription == null) {
+            await notifier.createRecurring(payload);
+            if (!mounted) return;
+            _selectTab(1);
+            _showFeedbackSnackBar(
+              'Subscription "${payload['title'] ?? ''}" created.',
+              color: const Color(0xFF2563EB),
+            );
+          } else {
+            await notifier.updateRecurring(initialSubscription.id, payload);
+            if (!mounted) return;
+            _selectTab(1);
+            _showFeedbackSnackBar(
+              'Subscription "${payload['title'] ?? initialSubscription.title}" updated.',
+              color: const Color(0xFF2563EB),
+            );
+          }
         },
       ),
     );
   }
 
-  void _openSetTeamBudgetDialog({BudgetRecordItem? initialBudget}) {
+  void _openSetTeamBudgetDialog({ExpenseBudgetModel? initialBudget}) {
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _SetTeamBudgetDialog(
         initialBudget: initialBudget,
-        onSave: (savedBudget) {
-          setState(() {
-            if (initialBudget == null) {
-              _budgets.insert(0, savedBudget);
-            }
-            _activeTab = 2; // Stay on budgets
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(initialBudget == null
-                  ? 'Budget limit for "${savedBudget.categoryGroup}" set successfully.'
-                  : 'Budget for "${savedBudget.categoryGroup}" updated successfully.'),
-              backgroundColor: const Color(0xFF7C3AED),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        onSubmit: (payload) async {
+          final notifier = ref.read(expensesStateProvider.notifier);
+          if (initialBudget == null) {
+            await notifier.createBudget(payload);
+            if (!mounted) return;
+            _selectTab(2);
+            _showFeedbackSnackBar(
+              'Budget limit for "${payload['category'] ?? ''}" set successfully.',
+              color: const Color(0xFF7C3AED),
+            );
+          } else {
+            await notifier.updateBudget(initialBudget.id, payload);
+            if (!mounted) return;
+            _selectTab(2);
+            _showFeedbackSnackBar(
+              'Budget for "${payload['category'] ?? initialBudget.categoryGroup}" updated successfully.',
+              color: const Color(0xFF7C3AED),
+            );
+          }
         },
       ),
     );
@@ -327,48 +516,238 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _RecordSpendingDialog(
         budget: b,
-        onConfirm: (amount, desc) {
-          setState(() {
-            b.actualSpent += amount;
-            b.remainingBudget = math.max(0, b.monthlyBudget - b.actualSpent);
-            final voucherNum = 100 + math.Random().nextInt(900);
-            final now = DateTime.now();
-            final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
-            _expenses.insert(
-              0,
-              ExpenseRecordItem(
-                voucherNo: 'VCH-2026-$voucherNum',
-                date: dateStr,
-                category: b.categoryGroup,
-                description: desc.isNotEmpty ? desc : '${b.categoryGroup} operational expense',
-                payee: b.categoryGroup,
-                subtotal: amount,
-                gstRate: '0% Excluded',
-                gstAmount: 0.0,
-                itcClaim: 0.0,
-                totalPaid: amount,
-                paymentMode: 'Net Banking',
-                ref: 'SPEND/AUTO',
-              ),
-            );
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Spending of ${_formatIndianCurrency(amount)} recorded for ${b.categoryGroup}.'),
-              backgroundColor: const Color(0xFF166534),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
+        onSubmit: (payload, amount) async {
+          await ref.read(expensesStateProvider.notifier).createExpense(payload);
+          await ref
+              .read(expensesStateProvider.notifier)
+              .loadTabIfNeeded(2, force: true);
+          if (!mounted) return;
+          _showFeedbackSnackBar(
+            'Spending of ${_formatIndianCurrency(amount)} recorded for ${b.categoryGroup}.',
           );
         },
       ),
     );
   }
 
+  RecurringExpenseModel? _findRecurringModel(String id) {
+    final items = ref.read(expensesStateProvider).recurring.data;
+    for (final item in items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  ExpenseBudgetModel? _findBudgetModel(BudgetRecordItem b) {
+    final items = ref.read(expensesStateProvider).budgets.data;
+    for (final item in items) {
+      if (item.categoryGroup == b.categoryGroup &&
+          item.budgetMonth == b.budgetMonth) {
+        return item;
+      }
+    }
+    for (final item in items) {
+      if (item.categoryGroup == b.categoryGroup) return item;
+    }
+    return null;
+  }
+
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    String confirmLabel = 'Delete',
+    Color confirmColor = const Color(0xFFDC2626),
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(message, style: const TextStyle(fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: confirmColor,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _handleSendWhatsAppReminder(SubscriptionRecordItem sub) async {
+    try {
+      final msg = await ref
+          .read(expensesStateProvider.notifier)
+          .sendRecurringReminder(sub.id, channel: 'whatsapp');
+      _showFeedbackSnackBar(
+        msg.isNotEmpty ? msg : 'WhatsApp reminder sent for "${sub.name}".',
+      );
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  void _handleUnsupportedEmailReminder(SubscriptionRecordItem sub) {
+    _showFeedbackSnackBar(
+      'Email reminder channel is not supported by the current backend API for "${sub.name}". Use WA reminder instead.',
+      isError: true,
+    );
+  }
+
+  Future<void> _handleToggleRecurringStatus(SubscriptionRecordItem sub) async {
+    final isCurrentlyActive = sub.status.toUpperCase() == 'ACTIVE';
+    final nextStatus = isCurrentlyActive ? 'paused' : 'active';
+    try {
+      await ref
+          .read(expensesStateProvider.notifier)
+          .updateRecurring(sub.id, {'status': nextStatus});
+      _showFeedbackSnackBar(
+        isCurrentlyActive
+            ? 'Subscription "${sub.name}" paused.'
+            : 'Subscription "${sub.name}" resumed.',
+        color: const Color(0xFF2563EB),
+      );
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleDeleteSubscription(SubscriptionRecordItem sub) async {
+    final confirmed = await _confirmAction(
+      title: 'Delete Subscription',
+      message: 'Delete recurring subscription "${sub.name}"?',
+    );
+    if (!confirmed) return;
+    try {
+      await ref
+          .read(expensesStateProvider.notifier)
+          .deleteRecurring(sub.id);
+      _showFeedbackSnackBar('Subscription "${sub.name}" deleted.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleDeleteBudget(BudgetRecordItem b) async {
+    final model = _findBudgetModel(b);
+    if (model == null) return;
+    final confirmed = await _confirmAction(
+      title: 'Delete Budget',
+      message: 'Delete budget limit for "${b.categoryGroup}"?',
+    );
+    if (!confirmed) return;
+    try {
+      await ref.read(expensesStateProvider.notifier).deleteBudget(model.id);
+      _showFeedbackSnackBar('Budget for "${b.categoryGroup}" deleted.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleApproveClaim(ReimbursementClaimItem c) async {
+    try {
+      await ref.read(expensesStateProvider.notifier).approveClaim(c.claimId);
+      _showFeedbackSnackBar('Claim "${c.claimId}" approved.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handlePayClaim(ReimbursementClaimItem c) async {
+    try {
+      await ref.read(expensesStateProvider.notifier).payClaim(c.claimId);
+      _showFeedbackSnackBar('Claim "${c.claimId}" marked as paid.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleRejectClaim(ReimbursementClaimItem c) async {
+    final reasonCtrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text(
+          'Reject Reimbursement Claim',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: TextField(
+          controller: reasonCtrl,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Rejection Reason *',
+            hintText: 'e.g. Insufficient supporting documents',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = reasonCtrl.text.trim();
+              if (text.isEmpty) return;
+              Navigator.of(ctx).pop(text);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Reject Claim'),
+          ),
+        ],
+      ),
+    );
+    reasonCtrl.dispose();
+    if (reason == null || reason.isEmpty) return;
+    try {
+      await ref
+          .read(expensesStateProvider.notifier)
+          .rejectClaim(c.claimId, reason);
+      _showFeedbackSnackBar('Claim "${c.claimId}" rejected.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleDeleteClaim(ReimbursementClaimItem c) async {
+    final confirmed = await _confirmAction(
+      title: 'Delete Claim',
+      message: 'Delete reimbursement claim "${c.claimId}"?',
+    );
+    if (!confirmed) return;
+    try {
+      await ref.read(expensesStateProvider.notifier).deleteClaim(c.claimId);
+      _showFeedbackSnackBar('Claim "${c.claimId}" deleted.');
+    } catch (e) {
+      _showFeedbackSnackBar(e.toString(), isError: true);
+    }
+  }
+
   // ─── BUILD ROOT ──────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(expensesStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 768;
     final isDesktop = !isMobile || screenWidth >= 768 || Theme.of(context).platform == TargetPlatform.macOS;
@@ -662,7 +1041,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                 builder: (tabContext) {
                   return GestureDetector(
                     onTap: () {
-                      setState(() => _activeTab = index);
+                      _selectTab(index);
                       Scrollable.ensureVisible(
                         tabContext,
                         duration: const Duration(milliseconds: 250),
@@ -964,60 +1343,6 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   // 2. METRIC STAT CARDS
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMetricCards(bool isMobile) {
-    // In Tab 2 (Department Budgets) and Tab 3 (Staff Reimbursements),
-    // display the single wide card matching Image 6 & 8:
-    if (_activeTab == 2 || _activeTab == 3) {
-      return Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'TOTAL OPERATIONAL COSTS (MTD)',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF64748B),
-                letterSpacing: 0.3,
-              ),
-            ),
-            const SizedBox(height: 8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _totalOperationalCosts > 0
-                    ? _formatIndianCurrency(_totalOperationalCosts)
-                    : '₹3,14,61,64,99,53,93,93,80,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // In Tab 0 and Tab 1, display 3 cards matching Image 1 & 2:
     return LayoutBuilder(
       builder: (context, constraints) {
         final card1 = _buildSingleMetricCard(
@@ -1200,7 +1525,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () => setState(() => _activeTab = index),
+                onTap: () => _selectTab(index),
                 borderRadius: BorderRadius.circular(10),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
@@ -1317,6 +1642,8 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                     items: [
                       'All Categories',
                       'Rent',
+                      'Freight & Logistics',
+                      'sridharan',
                       'Utilities',
                       'Office Supplies',
                       'Software',
@@ -1431,7 +1758,34 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       ),
 
                       // Rows
-                      if (_filteredExpenses.isEmpty)
+                      if (ref.read(expensesStateProvider).expenses.isLoading &&
+                          _expenses.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(0, force: true),
+                          emptyTitle: 'No operational expenses recorded yet.',
+                          emptySubtitle:
+                              'Click "+ Record Expense" at the top to log operational costs and ITC claims.',
+                        )
+                      else if (ref.read(expensesStateProvider).expenses.error !=
+                              null &&
+                          _expenses.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: false,
+                          error: ref.read(expensesStateProvider).expenses.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(0, force: true),
+                          emptyTitle: 'No operational expenses recorded yet.',
+                          emptySubtitle:
+                              'Click "+ Record Expense" at the top to log operational costs and ITC claims.',
+                        )
+                      else if (_filteredExpenses.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 50),
                           child: Center(
@@ -1766,7 +2120,34 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       ),
 
                       // Rows
-                      if (_subscriptions.isEmpty)
+                      if (ref.read(expensesStateProvider).recurring.isLoading &&
+                          _subscriptions.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(1, force: true),
+                          emptyTitle: 'No active recurring subscriptions found.',
+                          emptySubtitle:
+                              'Click "+ Add Subscription" to automate vendor and tool bills.',
+                        )
+                      else if (ref.read(expensesStateProvider).recurring.error !=
+                              null &&
+                          _subscriptions.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: false,
+                          error: ref.read(expensesStateProvider).recurring.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(1, force: true),
+                          emptyTitle: 'No active recurring subscriptions found.',
+                          emptySubtitle:
+                              'Click "+ Add Subscription" to automate vendor and tool bills.',
+                        )
+                      else if (_subscriptions.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 60),
                           child: Center(
@@ -1927,42 +2308,40 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                                     spacing: 4,
                                     runSpacing: 4,
                                     children: [
-                                      _buildSubActionChip(
-                                        label: 'WA',
-                                        bgColor: const Color(0xFFDCFCE7),
-                                        textColor: const Color(0xFF166534),
-                                        onTap: () {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('WhatsApp reminder sent for "${sub.name}"')),
-                                          );
-                                        },
-                                      ),
-                                      _buildSubActionChip(
-                                        label: 'Email',
-                                        bgColor: const Color(0xFFEEF2FF),
-                                        textColor: const Color(0xFF4F46E5),
-                                        onTap: () {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Email reminder sent for "${sub.name}"')),
-                                          );
-                                        },
-                                      ),
-                                      _buildSubActionChip(
-                                        label: 'Delete',
-                                        bgColor: const Color(0xFFFEE2E2),
-                                        textColor: const Color(0xFFDC2626),
-                                        onTap: () {
-                                          setState(() => _subscriptions.remove(sub));
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text('Subscription "${sub.name}" removed.'),
-                                              backgroundColor: const Color(0xFFDC2626),
-                                              behavior: SnackBarBehavior.floating,
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                            ),
-                                          );
-                                        },
-                                      ),
+                                        _buildSubActionChip(
+                                          label: 'WA',
+                                          bgColor: const Color(0xFFDCFCE7),
+                                          textColor: const Color(0xFF166534),
+                                          onTap: () => _handleSendWhatsAppReminder(sub),
+                                        ),
+                                        _buildSubActionChip(
+                                          label: 'Email',
+                                          bgColor: const Color(0xFFEEF2FF),
+                                          textColor: const Color(0xFF4F46E5),
+                                          onTap: () => _handleUnsupportedEmailReminder(sub),
+                                        ),
+                                        _buildSubActionChip(
+                                          label: sub.status.toUpperCase() == 'ACTIVE'
+                                              ? 'Pause'
+                                              : 'Resume',
+                                          bgColor: const Color(0xFFFEF3C7),
+                                          textColor: const Color(0xFFB45309),
+                                          onTap: () => _handleToggleRecurringStatus(sub),
+                                        ),
+                                        _buildSubActionChip(
+                                          label: 'Edit',
+                                          bgColor: const Color(0xFFEFF6FF),
+                                          textColor: const Color(0xFF2563EB),
+                                          onTap: () => _openAddSubscriptionDialog(
+                                            initialSubscription: _findRecurringModel(sub.id),
+                                          ),
+                                        ),
+                                        _buildSubActionChip(
+                                          label: 'Delete',
+                                          bgColor: const Color(0xFFFEE2E2),
+                                          textColor: const Color(0xFFDC2626),
+                                          onTap: () => _handleDeleteSubscription(sub),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -2029,35 +2408,86 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row with Title and + Set Budget Limit (Image 6)
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
+          // Header Row with Title, Subtitle, Month Filter and + Set Budget Limit (Image 3)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Departmental Budgets & Spending Limits',
-                style: TextStyle(
-                  fontSize: isMobile ? 14 : 18,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Departmental Budgets & Spending Limits',
+                      style: TextStyle(
+                        fontSize: isMobile ? 14 : 18,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Track monthly department allocations, team quotas, and auto-carry forward unused balances.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
+                  ],
                 ),
               ),
-              ElevatedButton.icon(
-                onPressed: _openSetTeamBudgetDialog,
-                icon: Icon(LucideIcons.plus, size: isMobile ? 13 : 14),
-                label: Text(
-                  'Set Budget Limit',
-                  style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFBE185D),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: isMobile ? 7 : 9),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
+              const SizedBox(width: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Month:',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _budgetMonthFilter,
+                            icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
+                            items: const ['All Months', 'December 2026', 'November 2026']
+                                .map((m) => DropdownMenuItem(
+                                      value: m,
+                                      child: Text(m, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                                    ))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _budgetMonthFilter = v);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: _openSetTeamBudgetDialog,
+                    icon: Icon(LucideIcons.plus, size: isMobile ? 13 : 14),
+                    label: Text(
+                      'Set Budget Limit',
+                      style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFBE185D),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: isMobile ? 7 : 9),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -2093,18 +2523,61 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                         ),
                         child: Row(
                           children: const [
-                            Expanded(flex: 18, child: _TableHeaderText('CATEGORY GROUP')),
-                            Expanded(flex: 16, child: _TableHeaderText('TEAM MEMBERS')),
-                            Expanded(flex: 16, child: _TableHeaderText('MONTHLY BUDGET')),
-                            Expanded(flex: 14, child: _TableHeaderText('ACTUAL SPENT')),
-                            Expanded(flex: 16, child: _TableHeaderText('REMAINING BUDGET')),
-                            Expanded(flex: 12, child: _TableHeaderText('STATUS')),
-                            Expanded(flex: 16, child: _TableHeaderText('SPEND')),
-                            Expanded(flex: 14, child: _TableHeaderText('ACTIONS')),
+                            Expanded(flex: 15, child: _TableHeaderText('CATEGORY GROUP')),
+                            Expanded(flex: 14, child: _TableHeaderText('BUDGET MONTH')),
+                            Expanded(flex: 13, child: _TableHeaderText('MONTHLY BUDGET')),
+                            Expanded(flex: 13, child: _TableHeaderText('CARRIED FORWARD')),
+                            Expanded(flex: 13, child: _TableHeaderText('EFFECTIVE LIMIT')),
+                            Expanded(flex: 12, child: _TableHeaderText('ACTUAL SPENT')),
+                            Expanded(flex: 14, child: _TableHeaderText('REMAINING BALANCE')),
+                            Expanded(flex: 11, child: _TableHeaderText('STATUS')),
+                            Expanded(flex: 24, child: _TableHeaderText('ACTIONS')),
                           ],
                         ),
                       ),
-                      ..._budgets.map((b) {
+                      if (ref.read(expensesStateProvider).budgets.isLoading &&
+                          _budgets.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(2, force: true),
+                          emptyTitle: 'No department budgets configured yet.',
+                          emptySubtitle:
+                              'Click "+ Set Budget Limit" to allocate a department budget.',
+                        )
+                      else if (ref.read(expensesStateProvider).budgets.error !=
+                              null &&
+                          _budgets.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: false,
+                          error: ref.read(expensesStateProvider).budgets.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(2, force: true),
+                          emptyTitle: 'No department budgets configured yet.',
+                          emptySubtitle:
+                              'Click "+ Set Budget Limit" to allocate a department budget.',
+                        )
+                      else if (_budgets.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: false,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(2, force: true),
+                          emptyTitle: 'No department budgets configured yet.',
+                          emptySubtitle:
+                              'Click "+ Set Budget Limit" to allocate a department budget.',
+                        )
+                      else
+                      ..._budgets
+                          .where((b) => _budgetMonthFilter == 'All Months' || b.budgetMonth == _budgetMonthFilter)
+                          .map((b) {
                         return Container(
                           padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: isMobile ? 7 : 16),
                           decoration: const BoxDecoration(
@@ -2112,17 +2585,16 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           ),
                           child: Row(
                             children: [
-                              // CATEGORY GROUP (Purple/indigo link style)
                               Expanded(
-                                flex: 18,
+                                flex: 15,
                                 child: Material(
                                   color: Colors.transparent,
                                   child: InkWell(
-                                    onTap: () => _openSetTeamBudgetDialog(initialBudget: b),
+                                    onTap: () => _openSetTeamBudgetDialog(initialBudget: _findBudgetModel(b)),
                                     child: Text(
                                       b.categoryGroup,
                                       style: TextStyle(
-                                        fontSize: isMobile ? 11.5 : 13.5,
+                                        fontSize: isMobile ? 11.5 : 13,
                                         fontWeight: FontWeight.bold,
                                         color: const Color(0xFF6D28D9),
                                         decoration: TextDecoration.underline,
@@ -2131,53 +2603,62 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                                   ),
                                 ),
                               ),
-                              // TEAM MEMBERS
-                              Expanded(
-                                flex: 16,
-                                child: Text(
-                                  b.teamMembers,
-                                  style: TextStyle(fontSize: isMobile ? 11 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
-                                ),
-                              ),
-                              // MONTHLY BUDGET (Dark green)
-                              Expanded(
-                                flex: 16,
-                                child: Text(
-                                  _formatIndianCurrency(b.monthlyBudget),
-                                  style: TextStyle(fontSize: isMobile ? 12 : 13.5, fontWeight: FontWeight.bold, color: const Color(0xFF065F46)),
-                                ),
-                              ),
-                              // ACTUAL SPENT (Purple)
                               Expanded(
                                 flex: 14,
                                 child: Text(
-                                  _formatIndianCurrency(b.actualSpent),
-                                  style: TextStyle(fontSize: isMobile ? 12 : 13.5, fontWeight: FontWeight.bold, color: const Color(0xFF7C3AED)),
+                                  b.budgetMonth,
+                                  style: TextStyle(fontSize: isMobile ? 11 : 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF0F172A)),
                                 ),
                               ),
-                              // REMAINING BUDGET (Green)
                               Expanded(
-                                flex: 16,
+                                flex: 13,
                                 child: Text(
-                                  _formatIndianCurrency(b.remainingBudget),
-                                  style: TextStyle(fontSize: isMobile ? 12 : 13.5, fontWeight: FontWeight.bold, color: const Color(0xFF059669)),
+                                  _formatIndianCurrency(b.monthlyBudget),
+                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
                                 ),
                               ),
-                              // STATUS (OPTIMAL badge)
+                              Expanded(
+                                flex: 13,
+                                child: Text(
+                                  _formatIndianCurrency(b.carriedForward),
+                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, color: const Color(0xFF94A3B8)),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 13,
+                                child: Text(
+                                  _formatIndianCurrency(b.effectiveLimit),
+                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
+                                ),
+                              ),
                               Expanded(
                                 flex: 12,
+                                child: Text(
+                                  _formatIndianCurrency(b.actualSpent),
+                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF7C3AED)),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 14,
+                                child: Text(
+                                  _formatIndianCurrency(b.remainingBudget),
+                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF059669)),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 11,
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: Container(
                                     padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: isMobile ? 2.5 : 3),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFDCFCE7),
-                                      borderRadius: BorderRadius.circular(4),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
                                       b.status,
                                       style: TextStyle(
-                                        fontSize: isMobile ? 9.5 : 10.5,
+                                        fontSize: isMobile ? 9.5 : 10,
                                         fontWeight: FontWeight.bold,
                                         color: const Color(0xFF166534),
                                       ),
@@ -2185,93 +2666,57 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                                   ),
                                 ),
                               ),
-                              // SPEND button ($ Record Spending)
                               Expanded(
-                                flex: 16,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
+                                flex: 24,
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    InkWell(
                                       onTap: () => _openRecordSpendingDialog(b),
                                       borderRadius: BorderRadius.circular(6),
                                       child: Container(
-                                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: isMobile ? 3 : 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFFDCFCE7),
+                                          color: const Color(0xFF059669),
                                           borderRadius: BorderRadius.circular(6),
                                         ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text('\$ ', style: TextStyle(fontSize: isMobile ? 9.5 : 11, fontWeight: FontWeight.bold, color: const Color(0xFF166534))),
-                                              Text('Record Spending', style: TextStyle(fontSize: isMobile ? 9.5 : 11, fontWeight: FontWeight.bold, color: const Color(0xFF166534))),
-                                            ],
-                                          ),
+                                        child: const Text(
+                                          '+ Record Expense',
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ),
-                              // ACTIONS (Edit & Delete)
-                              Expanded(
-                                flex: 14,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Row(
-                                    children: [
-                                      Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          onTap: () => _openSetTeamBudgetDialog(initialBudget: b),
-                                          borderRadius: BorderRadius.circular(4),
-                                          child: Container(
-                                            padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 7, vertical: isMobile ? 2.5 : 3),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFEFF6FF),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text('Edit', style: TextStyle(fontSize: isMobile ? 9.5 : 11, fontWeight: FontWeight.bold, color: const Color(0xFF2563EB))),
-                                          ),
+                                    InkWell(
+                                      onTap: () => _openSetTeamBudgetDialog(initialBudget: _findBudgetModel(b)),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEFF6FF),
+                                          borderRadius: BorderRadius.circular(6),
                                         ),
+                                        child: const Text('Edit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
                                       ),
-                                      SizedBox(width: isMobile ? 4 : 6),
-                                    Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        onTap: () {
-                                          setState(() => _budgets.remove(b));
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text('Budget for "${b.categoryGroup}" deleted.'),
-                                              backgroundColor: const Color(0xFFDC2626),
-                                              behavior: SnackBarBehavior.floating,
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                            ),
-                                          );
-                                        },
-                                        borderRadius: BorderRadius.circular(4),
-                                        child: Container(
-                                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 7, vertical: isMobile ? 2.5 : 3),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFEE2E2),
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          child: Text('Delete', style: TextStyle(fontSize: isMobile ? 9.5 : 11, fontWeight: FontWeight.bold, color: const Color(0xFFDC2626))),
+                                    ),
+                                    InkWell(
+                                      onTap: () => _handleDeleteBudget(b),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEE2E2),
+                                          borderRadius: BorderRadius.circular(6),
                                         ),
+                                        child: const Text('Delete', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
                         );
                       }),
                     ],
@@ -2306,14 +2751,100 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header inside white card (Image 8)
-          Text(
-            'Employee Reimbursements & Travel claims',
-            style: TextStyle(
-              fontSize: isMobile ? 14 : 18,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F172A),
-            ),
+          // Header inside white card with Search & Status Filter (Image 5)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Employee Reimbursements & Travel claims',
+                      style: TextStyle(
+                        fontSize: isMobile ? 14 : 18,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Review claims, approve or reject expenses, and disburse reimbursements.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 220,
+                    height: 36,
+                    child: TextField(
+                      controller: _claimsSearchCtrl,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(fontSize: 12),
+                      decoration: InputDecoration(
+                        hintText: 'Search by ID, staff, purpose...',
+                        hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                        prefixIcon: const Icon(LucideIcons.search, size: 14, color: Color(0xFF94A3B8)),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Status:',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _claimsStatusFilter,
+                            icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
+                            items: [
+                              DropdownMenuItem(
+                                value: 'All Claims',
+                                child: Text('All Claims (${_claims.length})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              ),
+                              const DropdownMenuItem(value: 'PAID', child: Text('PAID', style: TextStyle(fontSize: 12))),
+                              const DropdownMenuItem(value: 'APPROVED', child: Text('APPROVED', style: TextStyle(fontSize: 12))),
+                              const DropdownMenuItem(value: 'UNDER REVIEW', child: Text('UNDER REVIEW', style: TextStyle(fontSize: 12))),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => _claimsStatusFilter = v);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
           ),
           SizedBox(height: isMobile ? 10 : 18),
 
@@ -2344,18 +2875,45 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                         ),
                         child: Row(
                           children: const [
-                            Expanded(flex: 14, child: _TableHeaderText('CLAIM ID')),
-                            Expanded(flex: 18, child: _TableHeaderText('EMPLOYEE PROFILE')),
-                            Expanded(flex: 22, child: _TableHeaderText('CLAIM PURPOSE DESCRIPTION')),
-                            Expanded(flex: 14, child: _TableHeaderText('LODGE DATE')),
-                            Expanded(flex: 16, child: _TableHeaderText('RECEIPT DETAILS')),
-                            Expanded(flex: 12, child: _TableHeaderText('STATUS')),
-                            Expanded(flex: 14, child: _TableHeaderText('CLAIM AMOUNT')),
-                            Expanded(flex: 12, child: _TableHeaderText('ACTIONS')),
+                            Expanded(flex: 15, child: _TableHeaderText('CLAIM ID')),
+                            Expanded(flex: 14, child: _TableHeaderText('EMPLOYEE PROFILE')),
+                            Expanded(flex: 18, child: _TableHeaderText('CLAIM PURPOSE DESCRIPTION')),
+                            Expanded(flex: 12, child: _TableHeaderText('LODGE DATE')),
+                            Expanded(flex: 18, child: _TableHeaderText('SUPPORTING DOCUMENTS')),
+                            Expanded(flex: 11, child: _TableHeaderText('STATUS')),
+                            Expanded(flex: 12, child: _TableHeaderText('CLAIM AMOUNT')),
+                            Expanded(flex: 20, child: _TableHeaderText('ACTIONS')),
                           ],
                         ),
                       ),
-                      if (_claims.isEmpty)
+                      if (ref.read(expensesStateProvider).claims.isLoading &&
+                          _claims.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(3, force: true),
+                          emptyTitle: 'No staff reimbursement claims lodged yet.',
+                          emptySubtitle:
+                              'Click "Lodge Staff Claim" at the top to file an employee expense reimbursement.',
+                        )
+                      else if (ref.read(expensesStateProvider).claims.error !=
+                              null &&
+                          _claims.isEmpty)
+                        _buildExpensesInlineState(
+                          isLoading: false,
+                          error: ref.read(expensesStateProvider).claims.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(expensesStateProvider.notifier)
+                              .loadTabIfNeeded(3, force: true),
+                          emptyTitle: 'No staff reimbursement claims lodged yet.',
+                          emptySubtitle:
+                              'Click "Lodge Staff Claim" at the top to file an employee expense reimbursement.',
+                        )
+                      else if (_claims.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 50),
                           child: Center(
@@ -2378,7 +2936,25 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           ),
                         )
                       else
-                        ..._claims.map((c) {
+                        ..._claims.where((c) {
+                          final q = _claimsSearchCtrl.text.trim().toLowerCase();
+                          final matchQ = q.isEmpty ||
+                              c.claimId.toLowerCase().contains(q) ||
+                              c.employee.toLowerCase().contains(q) ||
+                              c.description.toLowerCase().contains(q);
+                          final matchS = _claimsStatusFilter == 'All Claims' ||
+                              c.status.toUpperCase() == _claimsStatusFilter;
+                          return matchQ && matchS;
+                        }).map((c) {
+                          final isPaid = c.status.toUpperCase() == 'PAID';
+                          final isApproved = c.status.toUpperCase() == 'APPROVED';
+                          final statusBg = isPaid
+                              ? const Color(0xFFDCFCE7)
+                              : (isApproved ? const Color(0xFFDBEAFE) : const Color(0xFFFEE2E2));
+                          final statusFg = isPaid
+                              ? const Color(0xFF166534)
+                              : (isApproved ? const Color(0xFF1D4ED8) : const Color(0xFF991B1B));
+                          final hasViewFile = c.receipt.contains('View File') || c.receipt.contains('.txt') || c.receipt.contains('upli');
                           return Container(
                             padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: isMobile ? 7 : 16),
                             decoration: const BoxDecoration(
@@ -2386,40 +2962,93 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                             ),
                             child: Row(
                               children: [
-                                Expanded(flex: 14, child: Text(c.claimId, style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF065F46)))),
-                                Expanded(flex: 18, child: Text(c.employee, style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)))),
-                                Expanded(flex: 22, child: Text(c.description, style: TextStyle(fontSize: isMobile ? 11 : 12.5, color: const Color(0xFF475569)))),
-                                Expanded(flex: 14, child: Text(c.date, style: TextStyle(fontSize: isMobile ? 11 : 12, color: const Color(0xFF64748B)))),
-                                Expanded(flex: 16, child: Text(c.receipt, style: TextStyle(fontSize: isMobile ? 11 : 12, color: const Color(0xFF2563EB)))),
+                                Expanded(flex: 15, child: Text(c.claimId, style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.bold, color: const Color(0xFF065F46)))),
+                                Expanded(flex: 14, child: Text(c.employee, style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)))),
+                                Expanded(flex: 18, child: Text(c.description, style: TextStyle(fontSize: isMobile ? 11 : 12.5, color: const Color(0xFF475569)))),
+                                Expanded(flex: 12, child: Text(c.date, style: TextStyle(fontSize: isMobile ? 11 : 12, color: const Color(0xFF64748B)))),
                                 Expanded(
-                                  flex: 12,
+                                  flex: 18,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(c.receipt, style: TextStyle(fontSize: isMobile ? 11 : 12, color: const Color(0xFF475569))),
+                                      if (hasViewFile)
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            'View File',
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6D28D9)),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 11,
                                   child: Align(
                                     alignment: Alignment.centerLeft,
                                     child: Container(
                                       padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: isMobile ? 2.5 : 3),
-                                      decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(4)),
-                                      child: Text(c.status, style: TextStyle(fontSize: isMobile ? 9.5 : 10.5, fontWeight: FontWeight.bold, color: const Color(0xFF166534))),
+                                      decoration: BoxDecoration(color: statusBg, borderRadius: BorderRadius.circular(10)),
+                                      child: Text(c.status, style: TextStyle(fontSize: isMobile ? 9.5 : 10, fontWeight: FontWeight.bold, color: statusFg)),
                                     ),
                                   ),
                                 ),
-                                Expanded(flex: 14, child: Text(_formatIndianCurrency(c.amount), style: TextStyle(fontSize: isMobile ? 12 : 13.5, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)))),
+                                Expanded(flex: 12, child: Text(_formatIndianCurrency(c.amount), style: TextStyle(fontSize: isMobile ? 12 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF6D28D9)))),
                                 Expanded(
-                                  flex: 12,
-                                  child: IconButton(
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    icon: Icon(LucideIcons.trash2, size: isMobile ? 13 : 15, color: const Color(0xFFDC2626)),
-                                    onPressed: () {
-                                      setState(() => _claims.remove(c));
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Claim "${c.claimId}" deleted.'),
-                                          backgroundColor: const Color(0xFFDC2626),
-                                          behavior: SnackBarBehavior.floating,
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  flex: 20,
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (isPaid)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                          decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(6)),
+                                          child: const Text('✓ Paid & Settled', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
+                                        )
+                                      else ...[
+                                        if (!isApproved && c.status.toUpperCase() != 'REJECTED')
+                                          InkWell(
+                                            onTap: () => _handleApproveClaim(c),
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                              decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(6)),
+                                              child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
+                                            ),
+                                          ),
+                                        if (c.status.toUpperCase() != 'REJECTED')
+                                          InkWell(
+                                            onTap: () => _handlePayClaim(c),
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                              decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(6)),
+                                              child: const Text('Mark as Paid', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8))),
+                                            ),
+                                          ),
+                                        if (c.status.toUpperCase() != 'REJECTED')
+                                          InkWell(
+                                            onTap: () => _handleRejectClaim(c),
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                              decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
+                                              child: const Text('Reject', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
+                                            ),
+                                          ),
+                                      ],
+                                      InkWell(
+                                        onTap: () => _handleDeleteClaim(c),
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                          decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
+                                          child: const Text('Delete', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
                                         ),
-                                      );
-                                    },
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -2438,6 +3067,20 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   Widget _buildMobileExpenseRegisterList() {
+    final expAsync = ref.read(expensesStateProvider).expenses;
+    if ((expAsync.isLoading || expAsync.error != null) && _expenses.isEmpty) {
+      return _buildExpensesInlineState(
+        isLoading: expAsync.isLoading,
+        error: expAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(expensesStateProvider.notifier)
+            .loadTabIfNeeded(0, force: true),
+        emptyTitle: 'No operational expenses recorded yet.',
+        emptySubtitle:
+            'Click "+ Record Expense" at the top to log operational costs and ITC claims.',
+      );
+    }
     if (_filteredExpenses.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -2528,30 +3171,38 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               // Row 2: Category, Voucher & Mode
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      exp.voucherNo,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF065F46),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        exp.voucherNo,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF065F46),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    exp.category,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
+                  Expanded(
+                    child: Text(
+                      exp.category,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
@@ -2608,13 +3259,18 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'GST Subtotal: ${_formatIndianCurrency(exp.subtotal)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
+                  Expanded(
+                    child: Text(
+                      'GST Subtotal: ${_formatIndianCurrency(exp.subtotal)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
@@ -2640,6 +3296,20 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   Widget _buildMobileSubscriptionsList() {
+    final recAsync = ref.read(expensesStateProvider).recurring;
+    if ((recAsync.isLoading || recAsync.error != null) && _subscriptions.isEmpty) {
+      return _buildExpensesInlineState(
+        isLoading: recAsync.isLoading,
+        error: recAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(expensesStateProvider.notifier)
+            .loadTabIfNeeded(1, force: true),
+        emptyTitle: 'No active recurring subscriptions found.',
+        emptySubtitle:
+            'Click "+ Add Subscription" to automate vendor and tool bills.',
+      );
+    }
     if (_subscriptions.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -2854,6 +3524,21 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   Widget _buildMobileBudgetsList() {
+    final budAsync = ref.read(expensesStateProvider).budgets;
+    if ((budAsync.isLoading || budAsync.error != null || _budgets.isEmpty) &&
+        _budgets.isEmpty) {
+      return _buildExpensesInlineState(
+        isLoading: budAsync.isLoading,
+        error: budAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(expensesStateProvider.notifier)
+            .loadTabIfNeeded(2, force: true),
+        emptyTitle: 'No department budgets configured yet.',
+        emptySubtitle:
+            'Click "+ Set Budget Limit" to allocate a department budget.',
+      );
+    }
     return Column(
       children: _budgets.map((b) {
         final spentPct = b.monthlyBudget > 0
@@ -2885,7 +3570,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => _openSetTeamBudgetDialog(initialBudget: b),
+                      onTap: () => _openSetTeamBudgetDialog(initialBudget: _findBudgetModel(b)),
                       child: Text(
                         b.categoryGroup,
                         style: const TextStyle(
@@ -3094,8 +3779,9 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           size: 14,
                           color: Color(0xFF64748B),
                         ),
-                        onPressed: () =>
-                            _openSetTeamBudgetDialog(initialBudget: b),
+                        onPressed: () => _openSetTeamBudgetDialog(
+                          initialBudget: _findBudgetModel(b),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       IconButton(
@@ -3106,21 +3792,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           size: 14,
                           color: Color(0xFFDC2626),
                         ),
-                        onPressed: () {
-                          setState(() => _budgets.remove(b));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Budget for "${b.categoryGroup}" removed.',
-                              ),
-                              backgroundColor: const Color(0xFFDC2626),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: () => _handleDeleteBudget(b),
                       ),
                     ],
                   ),
@@ -3134,6 +3806,20 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   Widget _buildMobileClaimsList() {
+    final clmAsync = ref.read(expensesStateProvider).claims;
+    if ((clmAsync.isLoading || clmAsync.error != null) && _claims.isEmpty) {
+      return _buildExpensesInlineState(
+        isLoading: clmAsync.isLoading,
+        error: clmAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(expensesStateProvider.notifier)
+            .loadTabIfNeeded(3, force: true),
+        emptyTitle: 'No staff reimbursement claims lodged yet.',
+        emptySubtitle:
+            'Click "Lodge Staff Claim" at the top to file an employee expense reimbursement.',
+      );
+    }
     if (_claims.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -3228,19 +3914,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       size: 14,
                       color: Color(0xFFDC2626),
                     ),
-                    onPressed: () {
-                      setState(() => _claims.remove(c));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Claim "${c.claimId}" deleted.'),
-                          backgroundColor: const Color(0xFFDC2626),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      );
-                    },
+                    onPressed: () => _handleDeleteClaim(c),
                   ),
                 ],
               ),
@@ -3374,9 +4048,9 @@ class _TableHeaderText extends StatelessWidget {
 // ─── 1. RECORD BUSINESS EXPENSE MODAL (Image 5) ───────────────
 
 class _RecordExpenseDialog extends StatefulWidget {
-  final void Function(ExpenseRecordItem newExpense) onSave;
+  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
-  const _RecordExpenseDialog({required this.onSave});
+  const _RecordExpenseDialog({required this.onSubmit});
 
   @override
   State<_RecordExpenseDialog> createState() => _RecordExpenseDialogState();
@@ -3386,11 +4060,27 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
   String _category = 'Rent';
   String _gstRate = '0% Excluded';
   String _paymentMode = 'UPI';
+  bool _gstExclusive = true;
+  bool _isSubmitting = false;
+  String? _errorText;
 
   final _descCtrl = TextEditingController();
   final _payeeCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _refCtrl = TextEditingController();
+
+  static const _allCategories = <String>[
+    'Rent',
+    'Factory & Machinery',
+    'Software & SaaS',
+    'Freight & Logistics',
+    'Marketing & Ads',
+    'Legal & Audit',
+    'Utilities',
+    'Office Supplies',
+    'Salaries',
+    'Maintenance',
+  ];
 
   @override
   void dispose() {
@@ -3401,44 +4091,310 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final subtotal = double.tryParse(_amountCtrl.text.trim()) ?? 5000.0;
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final entered = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    final desc = _descCtrl.text.trim();
+    final payee = _payeeCtrl.text.trim();
+    if (entered <= 0) {
+      setState(() => _errorText = 'Please enter a valid expense amount (> 0).');
+      return;
+    }
+    if (desc.isEmpty) {
+      setState(() => _errorText = 'Please enter an expense description.');
+      return;
+    }
     double gstPct = 0;
     if (_gstRate.contains('5%')) gstPct = 0.05;
     if (_gstRate.contains('12%')) gstPct = 0.12;
     if (_gstRate.contains('18%')) gstPct = 0.18;
     if (_gstRate.contains('28%')) gstPct = 0.28;
 
-    final gstAmount = subtotal * gstPct;
-    final itcClaim = gstAmount;
-    final totalPaid = subtotal + gstAmount;
+    final double subtotal;
+    final double gstAmount;
+    final double totalPaid;
+    if (_gstExclusive) {
+      subtotal = entered;
+      gstAmount = subtotal * gstPct;
+      totalPaid = subtotal + gstAmount;
+    } else {
+      totalPaid = entered;
+      subtotal = gstPct > 0 ? (entered / (1 + gstPct)) : entered;
+      gstAmount = totalPaid - subtotal;
+    }
 
-    final voucherNum = 100 + math.Random().nextInt(900);
     final now = DateTime.now();
-    final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+    final dateStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-    final exp = ExpenseRecordItem(
-      voucherNo: 'VCH-2026-$voucherNum',
-      date: dateStr,
-      category: _category,
-      description: _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : 'Office space rent',
-      payee: _payeeCtrl.text.trim().isNotEmpty ? _payeeCtrl.text.trim() : 'Jino Merchant',
-      subtotal: subtotal,
-      gstRate: _gstRate,
-      gstAmount: gstAmount,
-      itcClaim: itcClaim,
-      totalPaid: totalPaid,
-      paymentMode: _paymentMode,
-      ref: _refCtrl.text.trim().isNotEmpty ? _refCtrl.text.trim() : 'UPI/123456',
-    );
+    final payload = <String, dynamic>{
+      'title': desc,
+      'description': desc,
+      'category': _category,
+      'amount': totalPaid,
+      'subtotal': subtotal,
+      'gst_amount': gstAmount,
+      'gst_rate': _gstRate,
+      'date': dateStr,
+      'payment_mode': _paymentMode,
+      if (payee.isNotEmpty) 'payee': payee,
+      if (_refCtrl.text.trim().isNotEmpty) 'notes': _refCtrl.text.trim(),
+      if (_refCtrl.text.trim().isNotEmpty) 'reference': _refCtrl.text.trim(),
+    };
 
-    widget.onSave(exp);
-    Navigator.of(context).pop();
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isNarrow = screenWidth < 680;
     final maxHeight = MediaQuery.of(context).size.height * 0.9;
+
+    final leftColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Expense Category *',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF334155),
+              ),
+            ),
+            TextButton(
+              onPressed: () {},
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                '+ Custom Category',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF6D28D9),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        _buildDropdownContainer(
+          value: _category,
+          items: _allCategories,
+          onChanged: (v) => setState(() => _category = v),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: const [
+            'Factory & Machinery',
+            'Software & SaaS',
+            'Freight & Logistics',
+            'Marketing & Ads',
+            'Legal & Audit',
+          ].map((cat) {
+            final selected = _category == cat;
+            return InkWell(
+              onTap: () => setState(() => _category = cat),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFFEDE9FE) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: selected ? const Color(0xFF7C3AED) : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Text(
+                  cat,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? const Color(0xFF6D28D9) : const Color(0xFF475569),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Subcategory / Expense Description *',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF334155),
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildField(_descCtrl, 'Example : Office space rent or Annual software license'),
+        const SizedBox(height: 14),
+        const Text(
+          'Payee / Merchant Profile *',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF334155),
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildField(_payeeCtrl, 'Example : Property Landlord / AWS / Vendor'),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Payment Mode',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _buildDropdownContainer(
+                    value: _paymentMode,
+                    items: ['UPI', 'Net Banking', 'Credit Card', 'Debit Card', 'Cash'],
+                    onChanged: (v) => setState(() => _paymentMode = v),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Ref / UPI Reference',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _buildField(_refCtrl, 'e.g. UPI/12345678'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final rightColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Flexible(
+              child: Text(
+                'Expense Amount (₹) *',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => setState(() => _gstExclusive = true),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '+ GST (Exclusive)',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: _gstExclusive ? Colors.white : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _gstExclusive = false),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: !_gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Incl. GST (Total)',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: !_gstExclusive ? Colors.white : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _buildField(_amountCtrl, 'e.g. 50000', isNumeric: true),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _buildDropdownContainer(
+                value: _gstRate,
+                items: ['0% Excluded', '5% GST', '12% GST', '18% GST', '28% GST'],
+                onChanged: (v) => setState(() => _gstRate = v),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -3446,8 +4402,11 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: Container(
-          width: 480,
-          constraints: BoxConstraints(maxWidth: 500, maxHeight: maxHeight),
+          width: isNarrow ? 500 : 820,
+          constraints: BoxConstraints(
+            maxWidth: isNarrow ? 520 : 840,
+            maxHeight: maxHeight,
+          ),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
@@ -3459,148 +4418,128 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
               ),
             ],
           ),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(26),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header (Image 5)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Soft Lavender Header
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF5F3FF),
+                  border: Border(bottom: BorderSide(color: Color(0xFFEDE9FE))),
+                ),
+                child: Row(
                   children: [
-                    const Text(
-                      'Record Business Expense',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF6D28D9),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDE9FE),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(LucideIcons.receipt, size: 18, color: Color(0xFF6D28D9)),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Record Business Expense',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Track company operational expenditures, allocate unique categories, and manage GST ITC claims',
+                            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                        ],
                       ),
                     ),
-                    InkWell(
-                      onTap: () => Navigator.of(context).pop(),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(16),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isNarrow) ...[
+                        leftColumn,
+                        const SizedBox(height: 16),
+                        rightColumn,
+                      ] else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 11, child: leftColumn),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 10, child: rightColumn),
+                          ],
                         ),
-                        child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Expense Category
-                const Text('Expense Category', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                _buildDropdownContainer(
-                  value: _category,
-                  items: ['Rent', 'Utilities', 'Software', 'Office Supplies', 'Salaries', 'Marketing', 'Maintenance'],
-                  onChanged: (v) => setState(() => _category = v),
-                ),
-                const SizedBox(height: 16),
-
-                // Subcategory / Spares description
-                const Text('Subcategory / Spares description', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                _buildField(_descCtrl, 'Example : Office space rent'),
-                const SizedBox(height: 16),
-
-                // Payee / Merchant Profile
-                const Text('Payee / Merchant Profile', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                _buildField(_payeeCtrl, 'Example : Jino Merchant'),
-                const SizedBox(height: 16),
-
-                // Expense Amount & GST % (Image 5)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 16),
+                      if (_errorText != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEE2E2),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            _errorText!,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          const Text('Expense Amount (INR)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                          const SizedBox(height: 6),
-                          _buildField(_amountCtrl, 'Example : 5000', isNumeric: true),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('GST % Percentage', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                          const SizedBox(height: 6),
-                          _buildDropdownContainer(
-                            value: _gstRate,
-                            items: ['0% Excluded', '5% GST', '12% GST', '18% GST', '28% GST'],
-                            onChanged: (v) => setState(() => _gstRate = v),
+                          OutlinedButton(
+                            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: const Text(
+                              'Cancel',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton(
+                            onPressed: _isSubmitting ? null : _submit,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF6D28D9),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: Text(
+                              _isSubmitting ? 'Posting...' : 'Settle & Post Expense',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // Payment Mode & Ref / UPI Reference (Image 5)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Payment Mode', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                          const SizedBox(height: 6),
-                          _buildDropdownContainer(
-                            value: _paymentMode,
-                            items: ['UPI', 'Net Banking', 'Credit Card', 'Debit Card', 'Cash'],
-                            onChanged: (v) => setState(() => _paymentMode = v),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Ref / UPI reference', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                          const SizedBox(height: 6),
-                          _buildField(_refCtrl, 'Example : UPI/123456'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // Settle & Post Expense (Purple #7C3AED as in Image 5)
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF7C3AED),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text(
-                      'Settle & Post Expense',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                    ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -3665,22 +4604,41 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
 
 // ─── 2. LODGE STAFF CLAIM MODAL (Image 4) ─────────────────────
 
-class _LodgeStaffClaimDialog extends StatefulWidget {
-  final void Function(ReimbursementClaimItem newClaim) onLodge;
+class _LodgeStaffClaimDialog extends ConsumerStatefulWidget {
+  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
-  const _LodgeStaffClaimDialog({required this.onLodge});
+  const _LodgeStaffClaimDialog({required this.onSubmit});
 
   @override
-  State<_LodgeStaffClaimDialog> createState() => _LodgeStaffClaimDialogState();
+  ConsumerState<_LodgeStaffClaimDialog> createState() =>
+      _LodgeStaffClaimDialogState();
 }
 
-class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
-  final _employeeCtrl = TextEditingController(text: 'Karan Mehra (Inventory)');
-  final _descCtrl = TextEditingController(text: 'Client Sample Box Dispatches');
-  final _dateCtrl = TextEditingController(text: '14/10/2026');
-  final _timeCtrl = TextEditingController(text: '11:29 AM');
+class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> {
+  final _employeeCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
+  final _dateCtrl = TextEditingController(
+    text: () {
+      final now = DateTime.now();
+      return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    }(),
+  );
+  final _timeCtrl = TextEditingController(text: '09:35 AM');
   final _amountCtrl = TextEditingController();
   final _receiptCtrl = TextEditingController();
+  StaffEmployeeModel? _selectedEmployee;
+  bool _isSubmitting = false;
+  String? _errorText;
+
+  static const _sampleDescriptions = [
+    'Travel & Taxi Fare',
+    'Client Lunch & Refreshment',
+    'Courier & Dispatches',
+    'Hotel & Stay',
+    'Office Supplies',
+    'Fuel / Petrol Allowance',
+    'Emergency Repairs',
+  ];
 
   @override
   void dispose() {
@@ -3693,22 +4651,51 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 1500.0;
-    final claimNum = 800 + math.Random().nextInt(199);
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final employeeName = _employeeCtrl.text.trim();
+    final desc = _descCtrl.text.trim();
+    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    if (employeeName.isEmpty) {
+      setState(() => _errorText = 'Please select or enter an employee.');
+      return;
+    }
+    if (desc.isEmpty) {
+      setState(() => _errorText = 'Please enter an expense purpose.');
+      return;
+    }
+    if (amt <= 0) {
+      setState(() => _errorText = 'Please enter a valid claim amount (> 0).');
+      return;
+    }
 
-    final newClaim = ReimbursementClaimItem(
-      claimId: 'CLM-$claimNum',
-      employee: _employeeCtrl.text.trim().isNotEmpty ? _employeeCtrl.text.trim() : 'Karan Mehra (Inventory)',
-      description: _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : 'Client Sample Box Dispatches',
-      date: _dateCtrl.text.trim(),
-      time: _timeCtrl.text.trim(),
-      amount: amt,
-      receipt: _receiptCtrl.text.trim().isNotEmpty ? _receiptCtrl.text.trim() : 'Receipt_Ref.pdf',
-    );
+    final payload = <String, dynamic>{
+      if (_selectedEmployee != null && _selectedEmployee!.id.isNotEmpty)
+        'employee_id': _selectedEmployee!.id,
+      'employee_name': employeeName,
+      'description': desc,
+      'date': _dateCtrl.text.trim(),
+      'time': _timeCtrl.text.trim(),
+      'amount': amt,
+      if (_receiptCtrl.text.trim().isNotEmpty)
+        'receipt': _receiptCtrl.text.trim(),
+    };
 
-    widget.onLodge(newClaim);
-    Navigator.of(context).pop();
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
   }
 
   @override
@@ -3721,8 +4708,8 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: Container(
-          width: 480,
-          constraints: BoxConstraints(maxWidth: 500, maxHeight: maxHeight),
+          width: 500,
+          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
@@ -3741,18 +4728,31 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header (Image 4)
+                // Header (Images 1 & 2)
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Lodge Staff Claim',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Staff Reimbursement Claim',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 3),
+                          Text(
+                            'Submit out-of-pocket business expenses paid by staff to be reviewed and reimbursed.',
+                            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
                       onTap: () => Navigator.of(context).pop(),
                       borderRadius: BorderRadius.circular(20),
@@ -3770,28 +4770,126 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
                 ),
                 const SizedBox(height: 18),
 
-                // Employee Profile Name
-                const Text('Employee Profile Name', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                _buildField(_employeeCtrl, 'Karan Mehra (Inventory)'),
+                // Employee Profile Name * + real backend staff count
+                Builder(
+                  builder: (context) {
+                    final employeesState = ref.watch(expensesStateProvider).employees;
+                    final employees = employeesState.data;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Employee Profile Name *',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                            ),
+                            Text(
+                              employeesState.isLoading
+                                  ? 'Loading staff...'
+                                  : '${employees.length} Staff Available',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6D28D9)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        _buildField(_employeeCtrl, 'Select or type employee name...'),
+                        const SizedBox(height: 8),
+                        if (employees.isNotEmpty)
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text('Staff:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                              ...employees.map((emp) {
+                                return InkWell(
+                                  onTap: () => setState(() {
+                                    _selectedEmployee = emp;
+                                    _employeeCtrl.text = emp.name;
+                                  }),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: _selectedEmployee?.id == emp.id
+                                          ? const Color(0xFFF3E8FF)
+                                          : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: _selectedEmployee?.id == emp.id
+                                            ? const Color(0xFF7C3AED)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      emp.name,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ],
+                          )
+                        else if (employeesState.error != null)
+                          Text(
+                            employeesState.error!,
+                            style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
+                          ),
+                      ],
+                    );
+                  },
+                ),
                 const SizedBox(height: 16),
 
-                // Out-of-pocket Description
-                const Text('Out-of-pocket Description', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                // Out-of-pocket Description / Expense Purpose *
+                const Text(
+                  'Out-of-pocket Description / Expense Purpose *',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                ),
                 const SizedBox(height: 6),
-                _buildField(_descCtrl, 'Client Sample Box Dispatches'),
+                _buildField(_descCtrl, 'e.g. Client visit taxi fare, team refreshments, emergency supplies'),
+                const SizedBox(height: 10),
+                const Text(
+                  'COMMON SAMPLE DESCRIPTIONS (CLICK TO FILL):',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.4),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _sampleDescriptions.map((sample) {
+                    return InkWell(
+                      onTap: () => setState(() => _descCtrl.text = sample),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Text(sample, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                      ),
+                    );
+                  }).toList(),
+                ),
                 const SizedBox(height: 16),
 
-                // Date & Time (Image 4)
+                // Date & Time
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Date', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                          const Text('Date', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                           const SizedBox(height: 6),
-                          _buildIconField(_dateCtrl, '14/10/2026', LucideIcons.calendar),
+                          _buildIconField(_dateCtrl, '13/12/2026', LucideIcons.calendar),
+                          const SizedBox(height: 4),
+                          const Text('Past or today only (No future dates)', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
                         ],
                       ),
                     ),
@@ -3800,9 +4898,9 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                          const Text('Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                           const SizedBox(height: 6),
-                          _buildIconField(_timeCtrl, '11:29 AM', LucideIcons.clock),
+                          _buildIconField(_timeCtrl, '09:35 AM', LucideIcons.clock),
                         ],
                       ),
                     ),
@@ -3811,13 +4909,13 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
                 const SizedBox(height: 16),
 
                 // Claim Amount (INR)
-                const Text('Claim Amount (INR)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                const Text('Claim Amount (INR)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                 const SizedBox(height: 6),
                 _buildField(_amountCtrl, 'e.g. 1500', isNumeric: true),
                 const SizedBox(height: 16),
 
                 // Receipt / Reference #1 (Optional)
-                const Text('Receipt / Reference #1 (Optional)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                const Text('Receipt / Reference #1 (Optional)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                 const SizedBox(height: 6),
                 Container(
                   height: 44,
@@ -3856,13 +4954,13 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
                 ),
                 const SizedBox(height: 14),
 
-                // + Add Another Receipt / Proof (Dashed button)
+                // + Add Another Receipt / Proof
                 Container(
                   width: double.infinity,
                   height: 40,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFC084FC), style: BorderStyle.solid),
+                    border: Border.all(color: const Color(0xFFC084FC)),
                   ),
                   child: const Center(
                     child: Text(
@@ -3875,23 +4973,38 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                if (_errorText != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _errorText!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
-                // Lodge Reimbursement Claim (Purple #7C3AED as in Image 4)
+                // Submit Reimbursement Claim
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _submit,
+                    onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF7C3AED),
+                      backgroundColor: const Color(0xFF6D28D9),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      'Lodge Reimbursement Claim',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    child: Text(
+                      _isSubmitting ? 'Submitting...' : 'Submit Reimbursement Claim',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -3953,24 +5066,59 @@ class _LodgeStaffClaimDialogState extends State<_LodgeStaffClaimDialog> {
 // ─── 3. ADD RECURRING SUBSCRIPTION MODAL (Image 3) ────────────
 
 class _AddRecurringSubscriptionDialog extends StatefulWidget {
-  final void Function(SubscriptionRecordItem newSub) onAdd;
+  final RecurringExpenseModel? initialSubscription;
+  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
-  const _AddRecurringSubscriptionDialog({required this.onAdd});
+  const _AddRecurringSubscriptionDialog({
+    this.initialSubscription,
+    required this.onSubmit,
+  });
 
   @override
-  State<_AddRecurringSubscriptionDialog> createState() => _AddRecurringSubscriptionDialogState();
+  State<_AddRecurringSubscriptionDialog> createState() =>
+      _AddRecurringSubscriptionDialogState();
 }
 
-class _AddRecurringSubscriptionDialogState extends State<_AddRecurringSubscriptionDialog> {
+class _AddRecurringSubscriptionDialogState
+    extends State<_AddRecurringSubscriptionDialog> {
   final _nameCtrl = TextEditingController();
   final _vendorCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
-  final _dateCtrl = TextEditingController(text: '14/10/2026');
+  final _dateCtrl = TextEditingController(
+    text: () {
+      final now = DateTime.now();
+      return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    }(),
+  );
 
   String _category = 'Rent';
   String _frequency = 'Monthly';
   String _autoPost = 'Active (Auto-Create)';
   String _status = 'Active';
+  bool _isSubmitting = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialSubscription;
+    if (initial != null) {
+      _nameCtrl.text = initial.title;
+      _vendorCtrl.text = initial.vendor;
+      _amountCtrl.text = initial.amount.toStringAsFixed(0);
+      if (initial.nextDueDate.isNotEmpty) {
+        _dateCtrl.text = initial.nextDueDate;
+      }
+      if (initial.category.isNotEmpty) _category = initial.category;
+      if (initial.frequency.isNotEmpty) {
+        _frequency = initial.frequency[0].toUpperCase() +
+            initial.frequency.substring(1).toLowerCase();
+      }
+      if (initial.status.toLowerCase() == 'paused') {
+        _status = 'Paused';
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -3981,26 +5129,46 @@ class _AddRecurringSubscriptionDialogState extends State<_AddRecurringSubscripti
     super.dispose();
   }
 
-  void _submit() {
-    final name = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'AWS Cloud Server';
-    final vendor = _vendorCtrl.text.trim().isNotEmpty ? _vendorCtrl.text.trim() : 'Amazon Web Services';
-    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 5000.0;
-    final subId = 101 + math.Random().nextInt(899);
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final name = _nameCtrl.text.trim();
+    final vendor = _vendorCtrl.text.trim();
+    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    if (name.isEmpty) {
+      setState(() => _errorText = 'Please enter a subscription name.');
+      return;
+    }
+    if (amt <= 0) {
+      setState(() => _errorText = 'Please enter a valid amount (> 0).');
+      return;
+    }
 
-    final sub = SubscriptionRecordItem(
-      id: 'SUB-$subId',
-      name: name,
-      vendor: vendor,
-      category: _category,
-      frequency: _frequency,
-      nextDueDate: _dateCtrl.text.trim(),
-      status: _status,
-      autoPost: _autoPost,
-      cost: amt,
-    );
+    final payload = <String, dynamic>{
+      'title': name,
+      if (vendor.isNotEmpty) 'vendor': vendor,
+      'category': _category,
+      'amount': amt,
+      'frequency': _frequency.toLowerCase(),
+      'next_due_date': _dateCtrl.text.trim(),
+      'status': _status.toLowerCase(),
+      'auto_post': _autoPost.toLowerCase().contains('active'),
+    };
 
-    widget.onAdd(sub);
-    Navigator.of(context).pop();
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
   }
 
   @override
@@ -4189,23 +5357,42 @@ class _AddRecurringSubscriptionDialogState extends State<_AddRecurringSubscripti
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                if (_errorText != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _errorText!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
-                // Create Subscription button (Slate-blue style as in Image 3)
+                // Create/Update Subscription button
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _submit,
+                    onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF64748B),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      'Create Subscription',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    child: Text(
+                      _isSubmitting
+                          ? 'Saving...'
+                          : (widget.initialSubscription != null
+                              ? 'Update Subscription'
+                              : 'Create Subscription'),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -4276,10 +5463,10 @@ class _AddRecurringSubscriptionDialogState extends State<_AddRecurringSubscripti
 // ─── 4. SET TEAM BUDGET MODAL (Image 7) ───────────────────────
 
 class _SetTeamBudgetDialog extends StatefulWidget {
-  final BudgetRecordItem? initialBudget;
-  final void Function(BudgetRecordItem newBudget) onSave;
+  final ExpenseBudgetModel? initialBudget;
+  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
-  const _SetTeamBudgetDialog({this.initialBudget, required this.onSave});
+  const _SetTeamBudgetDialog({this.initialBudget, required this.onSubmit});
 
   @override
   State<_SetTeamBudgetDialog> createState() => _SetTeamBudgetDialogState();
@@ -4289,6 +5476,8 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
   late final TextEditingController _teamNameCtrl;
   late final TextEditingController _budgetCtrl;
   int _memberCount = 0;
+  bool _isSubmitting = false;
+  String? _errorText;
 
   @override
   void initState() {
@@ -4310,29 +5499,41 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final teamName = _teamNameCtrl.text.trim().isNotEmpty ? _teamNameCtrl.text.trim() : 'HR Team';
-    final budget = double.tryParse(_budgetCtrl.text.trim()) ?? 50000.0;
-    final membersText = _memberCount > 0 ? '$_memberCount Members' : '2 Members';
-
-    if (widget.initialBudget != null) {
-      widget.initialBudget!.categoryGroup = teamName;
-      widget.initialBudget!.monthlyBudget = budget;
-      widget.initialBudget!.teamMembers = membersText;
-      widget.initialBudget!.remainingBudget = math.max(0, budget - widget.initialBudget!.actualSpent);
-      widget.onSave(widget.initialBudget!);
-    } else {
-      final b = BudgetRecordItem(
-        categoryGroup: teamName,
-        teamMembers: membersText,
-        monthlyBudget: budget,
-        actualSpent: 0.0,
-        remainingBudget: budget,
-        status: 'OPTIMAL',
-      );
-      widget.onSave(b);
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final teamName = _teamNameCtrl.text.trim();
+    final budget = double.tryParse(_budgetCtrl.text.trim()) ?? 0.0;
+    if (teamName.isEmpty) {
+      setState(() => _errorText = 'Please enter a category or team name.');
+      return;
     }
-    Navigator.of(context).pop();
+    if (budget <= 0) {
+      setState(() => _errorText = 'Please enter a valid budget amount (> 0).');
+      return;
+    }
+
+    final payload = <String, dynamic>{
+      'category': teamName,
+      'limit_amount': budget,
+      'period': 'monthly',
+      if (_memberCount > 0) 'team_members': '$_memberCount Members',
+    };
+
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
   }
 
   @override
@@ -4440,11 +5641,26 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
                 const SizedBox(height: 24),
 
                 // Settle Budget Target (Image 7)
+                if (_errorText != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _errorText!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _submit,
+                    onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF8B9CB2),
                       foregroundColor: Colors.white,
@@ -4452,7 +5668,11 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     child: Text(
-                      widget.initialBudget != null ? 'Update Budget Target' : 'Settle Budget Target',
+                      _isSubmitting
+                          ? 'Saving...'
+                          : (widget.initialBudget != null
+                              ? 'Update Budget Target'
+                              : 'Settle Budget Target'),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -4491,22 +5711,29 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
 
 // ─── 5. RECORD SPENDING DIALOG ────────────────────────────────
 
-class _RecordSpendingDialog extends StatefulWidget {
+class _RecordSpendingDialog extends ConsumerStatefulWidget {
   final BudgetRecordItem budget;
-  final void Function(double amount, String description) onConfirm;
+  final Future<void> Function(Map<String, dynamic> payload, double amount)
+      onSubmit;
 
   const _RecordSpendingDialog({
     required this.budget,
-    required this.onConfirm,
+    required this.onSubmit,
   });
 
   @override
-  State<_RecordSpendingDialog> createState() => _RecordSpendingDialogState();
+  ConsumerState<_RecordSpendingDialog> createState() =>
+      _RecordSpendingDialogState();
 }
 
-class _RecordSpendingDialogState extends State<_RecordSpendingDialog> {
-  final _amountCtrl = TextEditingController(text: '200');
+class _RecordSpendingDialogState extends ConsumerState<_RecordSpendingDialog> {
+  final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  String _selectedMember = '-- Choose Member --';
+  String _paymentMode = 'UPI / Net Banking';
+  DateTime _selectedDate = DateTime.now();
+  bool _isSubmitting = false;
+  String? _errorText;
 
   @override
   void dispose() {
@@ -4515,22 +5742,62 @@ class _RecordSpendingDialogState extends State<_RecordSpendingDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 200.0;
-    widget.onConfirm(amt, _descCtrl.text.trim());
-    Navigator.of(context).pop();
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    if (amt <= 0) {
+      setState(() => _errorText = 'Please enter a valid spending amount (> 0).');
+      return;
+    }
+    final dateStr =
+        '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
+    final desc = _descCtrl.text.trim().isNotEmpty
+        ? _descCtrl.text.trim()
+        : '${widget.budget.categoryGroup} operational expense';
+
+    final payload = <String, dynamic>{
+      'title': desc,
+      'description': desc,
+      'category': widget.budget.categoryGroup,
+      'amount': amt,
+      'date': dateStr,
+      'payment_mode': _paymentMode,
+      if (_selectedMember != '-- Choose Member --') 'payee': _selectedMember,
+    };
+
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload, amt);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final dateStr =
+        '${_selectedDate.day.toString().padLeft(2, '0')}/${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.year}';
+
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: Container(
-          width: 440,
-          constraints: BoxConstraints(maxWidth: 460, maxHeight: MediaQuery.of(context).size.height * 0.9),
+          width: 520,
+          constraints: BoxConstraints(
+            maxWidth: 520,
+            maxHeight: MediaQuery.of(context).size.height * 0.9,
+          ),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
@@ -4544,126 +5811,357 @@ class _RecordSpendingDialogState extends State<_RecordSpendingDialog> {
           ),
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(26),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Record Spending',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(LucideIcons.receipt, color: Colors.white, size: 18),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Record Department Expense',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Log verified spend, assign to member quota, and attach bill receipt.',
+                            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                        ],
                       ),
                     ),
-                    InkWell(
-                      onTap: () => Navigator.of(context).pop(),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                      ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF64748B)),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Department', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                          const SizedBox(height: 2),
-                          Text(widget.budget.categoryGroup, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF6D28D9))),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('DEPARTMENT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                            const SizedBox(height: 3),
+                            Text(widget.budget.categoryGroup, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF6D28D9))),
+                          ],
+                        ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const Text('Remaining Budget', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                          const SizedBox(height: 2),
-                          Text(_formatIndianCurrency(widget.budget.remainingBudget), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF059669))),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('BUDGET MONTH', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                            const SizedBox(height: 3),
+                            Text(widget.budget.budgetMonth, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Text('AVAILABLE LIMIT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                            const SizedBox(height: 3),
+                            Text(_formatIndianCurrency(widget.budget.remainingBudget), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF059669))),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text('Spending Amount (INR) *', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Department / Category', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 42,
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Text(widget.budget.categoryGroup, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Expense Date *', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _selectedDate,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2030),
+                              );
+                              if (picked != null) setState(() => _selectedDate = picked);
+                            },
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(dateStr, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                  const Icon(LucideIcons.calendar, size: 15, color: Color(0xFF64748B)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Select Team Member *', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 42,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: Builder(
+                                builder: (context) {
+                                  final employees = ref
+                                      .watch(expensesStateProvider)
+                                      .employees
+                                      .data;
+                                  final items = <String>[
+                                    '-- Choose Member --',
+                                    ...employees
+                                        .map((e) => e.name)
+                                        .where((n) => n.isNotEmpty),
+                                  ];
+                                  final currentValue = items.contains(_selectedMember)
+                                      ? _selectedMember
+                                      : '-- Choose Member --';
+                                  return DropdownButton<String>(
+                                    value: currentValue,
+                                    isExpanded: true,
+                                    items: items
+                                        .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5))))
+                                        .toList(),
+                                    onChanged: (v) {
+                                      if (v != null) setState(() => _selectedMember = v);
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Amount Spent (₹) *', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            height: 42,
+                            child: TextField(
+                              controller: _amountCtrl,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'e.g. 1500',
+                                hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Payment Account / Mode', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 42,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: _paymentMode,
+                                isExpanded: true,
+                                items: const ['UPI / Net Banking', 'Cash', 'Credit Card']
+                                    .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF059669)))))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _paymentMode = v);
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Expense Description', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            height: 42,
+                            child: TextField(
+                              controller: _descCtrl,
+                              decoration: InputDecoration(
+                                hintText: 'e.g. Printer cartridges, snacks',
+                                hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Text('Attach Bill / Receipt Proof (Optional)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                 const SizedBox(height: 6),
                 Container(
-                  height: 44,
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
                   ),
-                  child: TextField(
-                    controller: _amountCtrl,
-                    keyboardType: TextInputType.number,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
-                    decoration: const InputDecoration(
-                      hintText: 'e.g. 500',
-                      hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: InputBorder.none,
-                      isDense: true,
-                    ),
+                  child: const Column(
+                    children: [
+                      Icon(LucideIcons.paperclip, size: 18, color: Color(0xFF64748B)),
+                      SizedBox(height: 6),
+                      Text('Click to upload bill or voucher receipt', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                      SizedBox(height: 2),
+                      Text('Supported formats: JPG, PNG, WEBP, PDF (Max 10 MB)', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text('Expense Description (Optional)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: TextField(
-                    controller: _descCtrl,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
-                    decoration: const InputDecoration(
-                      hintText: 'e.g. Team lunch / hardware purchase',
-                      hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: InputBorder.none,
-                      isDense: true,
+                if (_errorText != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _errorText!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: ElevatedButton(
-                    onPressed: _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF059669),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('← Return Back', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
                     ),
-                    child: const Text('Record & Settle Spending', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: !_isSubmitting && (double.tryParse(_amountCtrl.text.trim()) ?? 0.0) > 0 ? _submit : null,
+                        icon: const Icon(LucideIcons.checkCircle, size: 16),
+                        label: Text(
+                          _isSubmitting ? 'Recording...' : 'Confirm & Record Expense',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          disabledBackgroundColor: const Color(0xFF94A3B8),
+                          foregroundColor: Colors.white,
+                          disabledForegroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
