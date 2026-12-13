@@ -1206,6 +1206,14 @@ class _FintechPageState extends ConsumerState<FintechPage> {
       AppSnackbar.show(context, 'Enter a valid email address.', type: SnackType.error);
       return;
     }
+    if (!email.toLowerCase().endsWith('@bnxmail.com')) {
+      AppSnackbar.show(
+        context,
+        'Only @bnxmail.com addresses can be connected as a FIN-PRO partner.',
+        type: SnackType.error,
+      );
+      return;
+    }
     try {
       await ref.read(caStateProvider.notifier).inviteTeamMember(email: email);
       if (!mounted) return;
@@ -1220,18 +1228,10 @@ class _FintechPageState extends ConsumerState<FintechPage> {
   Future<void> _handleRevokePartner(
     ({String id, String email, String name, String connectedAt, String role, bool isTeamMember}) partner,
   ) async {
-    if (!partner.isTeamMember) {
-      AppSnackbar.show(
-        context,
-        'External CA-client revocation endpoint is not available in the current backend API.',
-        type: SnackType.info,
-      );
-      return;
-    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Revoke Team Access'),
+        title: const Text('Revoke Access'),
         content: Text('Remove ${partner.email.isNotEmpty ? partner.email : partner.name} from this account?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

@@ -6,56 +6,83 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../purchase_invoice/models/purchase_models.dart';
+import '../purchase_invoice/providers/purchase_state_provider.dart';
 
 // ─── Data Models ─────────────────────────────────────────────────────────────
 
 class _PurchaseBillItem {
+  final String id;
   final String poNumber;
   final String date;
   final String dueDate;
+  final String supplierId;
   final String supplier;
   final String gstin;
   final String itemName;
   final int qty;
+  final int receivedQty;
   final double rate;
   final double totalPayable;
+  final double paidAmount;
   final double cgst;
   final double sgst;
+  final double igst;
+  final String warehouseName;
+  final String paymentMode;
+  final String paymentStatus;
+  final bool supplierConfirmed;
   final String status;
   final bool isCompleted;
 
   _PurchaseBillItem({
+    this.id = '',
     required this.poNumber,
     required this.date,
     required this.dueDate,
+    this.supplierId = '',
     required this.supplier,
     required this.gstin,
     required this.itemName,
     required this.qty,
+    this.receivedQty = 0,
     required this.rate,
     required this.totalPayable,
+    this.paidAmount = 0.0,
     required this.cgst,
     required this.sgst,
+    this.igst = 0.0,
+    this.warehouseName = '',
+    this.paymentMode = '',
+    this.paymentStatus = 'pending',
+    this.supplierConfirmed = false,
     required this.status,
     this.isCompleted = false,
   });
+
+  double get outstandingAmount =>
+      (totalPayable - paidAmount) > 0 ? (totalPayable - paidAmount) : 0.0;
 }
 
 class _PurchaseReturnItem {
   final String refId;
+  final String originalBill;
   final String supplier;
   final String itemName;
   final int returnedQty;
   final double refundAmount;
   final String status;
+  final String returnDate;
 
   _PurchaseReturnItem({
     required this.refId,
+    this.originalBill = '',
     required this.supplier,
     required this.itemName,
     required this.returnedQty,
     required this.refundAmount,
     required this.status,
+    this.returnDate = '',
   });
 }
 
@@ -145,194 +172,93 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   DateTime? _poFilterDate;
   String _poFilterStatus = 'All Status';
 
-  // Seed Data matching the user's screenshots exactly
-  late final List<_PurchaseBillItem> _purchaseBills;
-  late final List<_PurchaseReturnItem> _purchaseReturns;
-  late final List<_PurchaseBillItem> _purchaseOrders;
-  late final List<Map<String, dynamic>> _incomingOrders;
+  _PurchaseBillItem _mapOrderToBillItem(PurchaseOrderModel m) {
+    final firstUnitPrice = m.items.isNotEmpty ? m.items.first.unitPrice : m.grandTotal;
+    return _PurchaseBillItem(
+      id: m.id,
+      poNumber: m.purchaseNumber,
+      date: m.purchaseDate,
+      dueDate: m.dueDate,
+      supplierId: m.supplierId,
+      supplier: m.supplierName,
+      gstin: m.supplierGstin,
+      itemName: m.primaryItemSummary,
+      qty: m.totalOrderedQuantity > 0 ? m.totalOrderedQuantity : 1,
+      receivedQty: m.totalReceivedQuantity,
+      rate: firstUnitPrice,
+      totalPayable: m.grandTotal,
+      paidAmount: m.paidAmount,
+      cgst: m.cgst,
+      sgst: m.sgst,
+      igst: m.igst,
+      warehouseName: m.warehouseName,
+      paymentMode: m.paymentMode,
+      paymentStatus: m.paymentStatus,
+      supplierConfirmed: m.supplierConfirmed,
+      status: m.status,
+      isCompleted: m.isCompleted,
+    );
+  }
+
+  List<_PurchaseBillItem> get _purchaseBills =>
+      ref.read(purchaseStateProvider).purchaseBills.map(_mapOrderToBillItem).toList();
+
+  List<_PurchaseReturnItem> get _purchaseReturns => ref
+      .read(purchaseStateProvider)
+      .returns
+      .data
+      .map(
+        (r) => _PurchaseReturnItem(
+          refId: r.returnNumber,
+          originalBill: r.originalPurchaseNumber,
+          supplier: r.supplierName,
+          itemName: r.itemName,
+          returnedQty: r.returnedQuantity,
+          refundAmount: r.refundAmount,
+          status: r.status,
+          returnDate: r.returnDate,
+        ),
+      )
+      .toList();
+
+  List<_PurchaseBillItem> get _purchaseOrders =>
+      ref.read(purchaseStateProvider).purchaseOrders.map(_mapOrderToBillItem).toList();
+
+  List<Map<String, dynamic>> get _incomingOrders => ref
+      .read(purchaseStateProvider)
+      .incomingOrders
+      .map(
+        (m) => <String, dynamic>{
+          'id': m.id,
+          'poNumber': m.purchaseNumber,
+          'date': m.purchaseDate,
+          'buyer': m.buyerName.isNotEmpty ? m.buyerName : m.supplierName,
+          'buyerEmail': m.buyerEmail.isNotEmpty ? m.buyerEmail : m.supplierEmail,
+          'supplier': m.supplierName,
+          'items': m.items
+              .map((i) => <String, dynamic>{
+                    'name': i.name,
+                    'qty': i.quantity,
+                    'unit': 'pcs',
+                    'price': i.unitPrice,
+                  })
+              .toList(),
+          'amount': m.grandTotal,
+          'advance': m.advanceAmount,
+          'status': m.status,
+          'supplierConfirmed': m.supplierConfirmed,
+        },
+      )
+      .toList();
 
   @override
   void initState() {
     super.initState();
-
-    _purchaseBills = [
-      _PurchaseBillItem(
-        poNumber: 'PO-9348',
-        date: '2026-08-29',
-        dueDate: '2026-09-28',
-        supplier: 'jeni fancy 5050',
-        gstin: 'JDHGSRETHY15265',
-        itemName: 'VIVO',
-        qty: 20,
-        rate: 50000,
-        totalPayable: 1180000,
-        cgst: 90000,
-        sgst: 90000,
-        status: 'CONFIRMED BY SUPPLIER',
-        isCompleted: false,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'PO-0861',
-        date: '2026-08-29',
-        dueDate: '2026-09-28',
-        supplier: 'jeni fancy 5050',
-        gstin: 'JDHGSRETHY15265',
-        itemName: 'VIVO',
-        qty: 1,
-        rate: 50000,
-        totalPayable: 59000,
-        cgst: 4500,
-        sgst: 4500,
-        status: 'Completed',
-        isCompleted: true,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'PO-6193',
-        date: '2026-08-21',
-        dueDate: '2026-09-20',
-        supplier: 'santo',
-        gstin: 'Unregistered',
-        itemName: 'carrot',
-        qty: 1000,
-        rate: 45,
-        totalPayable: 53100,
-        cgst: 4050,
-        sgst: 4050,
-        status: 'Completed',
-        isCompleted: true,
-      ),
-    ];
-
-    _purchaseReturns = [
-      _PurchaseReturnItem(
-        refId: 'RET-8943',
-        supplier: 'ashwin',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-      _PurchaseReturnItem(
-        refId: 'RET-2743',
-        supplier: 'scjkhe vj',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-      _PurchaseReturnItem(
-        refId: 'RET-3992',
-        supplier: 'srgfsg',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-    ];
-
-    _purchaseOrders = [
-      _PurchaseBillItem(
-        poNumber: 'PO-3534',
-        date: '2026-12-10',
-        dueDate: '2027-01-09',
-        supplier: 'fcvg bh',
-        gstin: '5567687987',
-        itemName: 'PEN',
-        qty: 1,
-        rate: 111,
-        totalPayable: 131,
-        cgst: 10,
-        sgst: 10,
-        status: 'SENT TO SUPPLIER (PENDING)',
-        isCompleted: false,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'PO-6978',
-        date: '2026-12-07',
-        dueDate: '2027-01-06',
-        supplier: 'dinesh',
-        gstin: 'Unregistered',
-        itemName: 'a new digit product',
-        qty: 1,
-        rate: 700003080,
-        totalPayable: 826003634,
-        cgst: 63000277,
-        sgst: 63000277,
-        status: 'SENT TO SUPPLIER (PENDING)',
-        isCompleted: false,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'EXP-144533',
-        date: '2026-11-28',
-        dueDate: '2026-12-28',
-        supplier: 'Generic Cash Supplier',
-        gstin: 'Unregistered',
-        itemName: 'Direct Purchase',
-        qty: 1,
-        rate: 5000,
-        totalPayable: 5000,
-        cgst: 0,
-        sgst: 0,
-        status: 'SENT TO SUPPLIER (PENDING)',
-        isCompleted: false,
-      ),
-    ];
-
-    _incomingOrders = [
-      {
-        'poNumber': 'CN-3983',
-        'date': '2026-12-07',
-        'buyer': 'daneshkumar2526',
-        'buyerEmail': 'daneshkumar2526@bnxmail.com',
-        'supplier': 'Alice Corp',
-        'items': [
-          {'name': 'tomato', 'qty': 1, 'unit': 'pcs', 'price': 14.0},
-          {'name': 'tomato', 'qty': 1, 'unit': 'KG', 'price': 14.0},
-        ],
-        'amount': 36.0,
-        'advance': 0.0,
-        'status': 'Awaiting Your Review',
-      },
-      {
-        'poNumber': 'EXP-529102',
-        'date': '2026-12-04',
-        'buyer': 'daneshkumar2526',
-        'buyerEmail': 'daneshkumar2526@bnxmail.com',
-        'supplier': 'Alice Corp',
-        'items': [
-          {'name': 'Itemized Order', 'qty': 1, 'unit': 'LOT', 'price': 99999.0},
-        ],
-        'amount': 99999.0,
-        'advance': 99999.0,
-        'status': 'Awaiting Your Review',
-      },
-      {
-        'poNumber': 'PO-1154',
-        'date': '2026-11-30',
-        'buyer': 'daneshkumar2526',
-        'buyerEmail': 'daneshkumar2526@bnxmail.com',
-        'supplier': 'Alice Corp',
-        'items': [
-          {'name': 'tomato', 'qty': 1, 'unit': 'KG', 'price': 17.0},
-        ],
-        'amount': 17.0,
-        'advance': 0.0,
-        'status': 'Awaiting Your Review',
-      },
-      {
-        'poNumber': 'EXP-750095',
-        'date': '2026-11-11',
-        'buyer': 'itsokletssee123',
-        'buyerEmail': 'itsokletssee123@bnxmail.com',
-        'supplier': 'Alice Corp',
-        'items': [
-          {'name': 'Itemized Order', 'qty': 1, 'unit': 'LOT', 'price': 5000.0},
-        ],
-        'amount': 5000.0,
-        'advance': 5000.0,
-        'status': 'Awaiting Your Review',
-      },
-    ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(purchaseStateProvider.notifier).initializeIfNeeded();
+      }
+    });
   }
 
   @override
@@ -364,6 +290,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(purchaseStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
     final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
@@ -644,21 +571,26 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
           const SizedBox(height: 12),
 
-          // 4 Stat Chips inside hero card
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildHeroChip('OUTWARD PROCUREMENT', '₹13,84,608', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('ACTIVE PO CYCLES', '${_purchaseOrders.length}', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('CLAIMABLE ITC', '₹2,03,584.11', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('REFUND ADJUSTMENTS', '₹0', isMobile),
-              ],
-            ),
+          // 4 Stat Chips inside hero card (live API data)
+          Builder(
+            builder: (context) {
+              final pState = ref.read(purchaseStateProvider);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    _buildHeroChip('OUTWARD PROCUREMENT', _formatIndianCurrency(pState.outwardProcurement), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('ACTIVE PO CYCLES', '${pState.activePoCycles}', isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('CLAIMABLE ITC', _formatIndianCurrency(pState.claimableItc), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('REFUND ADJUSTMENTS', _formatIndianCurrency(pState.refundAdjustments), isMobile),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -705,9 +637,10 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // MOBILE STICKY TAB NAVIGATION (Matching Reports / Barcode / Marketing)
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildMobileTabNav() {
+    final incomingCount = _incomingOrders.length;
     final tabs = [
       (label: 'Purchase Orders (PO)', icon: LucideIcons.shoppingCart),
-      (label: 'Incoming Orders (Supplier) (84)', icon: LucideIcons.packageCheck),
+      (label: 'Incoming Orders (Supplier) ($incomingCount)', icon: LucideIcons.packageCheck),
       (label: 'Purchase Bills & Invoices', icon: LucideIcons.fileText),
       (label: 'Purchase Returns (Suppliers)', icon: LucideIcons.rotateCcw),
     ];
@@ -895,8 +828,21 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               icon: LucideIcons.download,
               color: const Color(0xFF2563EB),
               borderColor: const Color(0xFFBFDBFE),
-              onTap: () {
-                AppSnackbar.show(context, 'Exported Purchases CSV to Downloads.', type: SnackType.success);
+              onTap: () async {
+                try {
+                  final csv = await ref.read(purchaseStateProvider.notifier).exportPurchases();
+                  if (!mounted) return;
+                  AppSnackbar.show(
+                    context,
+                    csv.isNotEmpty
+                        ? 'Purchases CSV exported (${csv.length} bytes).'
+                        : 'Purchases CSV export completed.',
+                    type: SnackType.success,
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  AppSnackbar.show(context, 'Export failed: $e', type: SnackType.error);
+                }
               },
             ),
             _buildHeaderActionBtn(
@@ -993,10 +939,10 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildMetricCards(double screenWidth) {
-    // 4 metric cards exactly matching Image 1/2/3
+    final pState = ref.read(purchaseStateProvider);
     final card1 = _buildSingleMetricCard(
       title: 'OUTWARD PROCUREMENT (AT COST)',
-      value: '₹13,84,608',
+      value: _formatIndianCurrency(pState.outwardProcurement),
       icon: LucideIcons.trendingUp,
       iconColor: const Color(0xFFE11D48),
       iconBg: const Color(0xFFFFE4E6),
@@ -1004,7 +950,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card2 = _buildSingleMetricCard(
       title: 'ACTIVE PO CYCLES',
-      value: '${_purchaseOrders.length}',
+      value: '${pState.activePoCycles}',
       icon: LucideIcons.shoppingCart,
       iconColor: const Color(0xFF2563EB),
       iconBg: const Color(0xFFDBEAFE),
@@ -1012,7 +958,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card3 = _buildSingleMetricCard(
       title: 'CLAIMABLE INPUT TAX CREDIT (ITC)',
-      value: '₹2,03,584.11',
+      value: _formatIndianCurrency(pState.claimableItc),
       icon: LucideIcons.percent,
       iconColor: const Color(0xFF7C3AED),
       iconBg: const Color(0xFFF3E8FF),
@@ -1020,7 +966,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card4 = _buildSingleMetricCard(
       title: 'REFUND ADJUSTMENTS',
-      value: '₹0',
+      value: _formatIndianCurrency(pState.refundAdjustments),
       icon: LucideIcons.refreshCw,
       iconColor: const Color(0xFF16A34A),
       iconBg: const Color(0xFFDCFCE7),
@@ -1185,7 +1131,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           const SizedBox(width: 8),
           _buildTabPill(
             index: 1,
-            label: 'Incoming Orders (Supplier) (84)',
+            label: 'Incoming Orders (Supplier) (${_incomingOrders.length})',
             icon: LucideIcons.packageCheck,
             activeColor: const Color(0xFF15803D),
           ),
@@ -1282,21 +1228,21 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 640;
-          final infoRow = const Row(
+          final infoRow = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(LucideIcons.package, size: 18, color: Color(0xFF15803D)),
-              SizedBox(width: 10),
+              const Icon(LucideIcons.package, size: 18, color: Color(0xFF15803D)),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'You have 84 incoming Purchase Orders from connected buyers awaiting review!',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                      'You have ${_incomingOrders.length} incoming Purchase Orders from connected buyers awaiting review!',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
                     ),
-                    SizedBox(height: 2),
-                    Text(
+                    const SizedBox(height: 2),
+                    const Text(
                       'Confirm incoming orders to notify the buyer and enable goods delivery.',
                       style: TextStyle(fontSize: 11, color: Color(0xFF047857)),
                     ),
@@ -1314,7 +1260,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: const Text('Review & Confirm (84) →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            child: Text('Review & Confirm (${_incomingOrders.length}) →', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           );
           if (isNarrow) {
             return Column(
@@ -1389,6 +1335,8 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           if (isMobile)
             ..._incomingOrders.map((order) {
               final items = (order['items'] as List).cast<Map<String, dynamic>>();
+              final isConfirmed = (order['supplierConfirmed'] == true) ||
+                  order['status'].toString().toLowerCase().contains('confirm');
               return Container(
                 padding: const EdgeInsets.all(14),
                 decoration: const BoxDecoration(
@@ -1413,14 +1361,18 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFEF3C7),
+                              color: isConfirmed ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               '${order['status']}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isConfirmed ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                              ),
                             ),
                           ),
                         ),
@@ -1430,7 +1382,9 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                     Text('${order['buyer']} (${order['buyerEmail']})', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569))),
                     const SizedBox(height: 6),
                     Text(
-                      items.map((i) => '${i['name']} (${i['qty']} ${i['unit']})').join(', '),
+                      items.isEmpty
+                          ? 'Itemized Order'
+                          : items.map((i) => '${i['name']} (${i['qty']} ${i['unit']})').join(', '),
                       style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
                     ),
                     const SizedBox(height: 8),
@@ -1449,13 +1403,17 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                         ElevatedButton(
                           onPressed: () => _openSupplierOrderConfirmationModal(order),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF15803D),
-                            foregroundColor: Colors.white,
+                            backgroundColor: isConfirmed ? Colors.white : const Color(0xFF15803D),
+                            foregroundColor: isConfirmed ? const Color(0xFF0F172A) : Colors.white,
+                            side: isConfirmed ? const BorderSide(color: Color(0xFFCBD5E1)) : null,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          child: const Text('Review & Confirm', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          child: Text(
+                            isConfirmed ? 'Review Details' : 'Review & Confirm',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ],
                     ),
@@ -1496,7 +1454,8 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                         ..._incomingOrders.map((order) {
                           final items = (order['items'] as List).cast<Map<String, dynamic>>();
                           final adv = (order['advance'] as num?)?.toDouble() ?? 0.0;
-                          final isConfirmed = order['status'] == 'Confirmed';
+                          final isConfirmed = (order['supplierConfirmed'] == true) ||
+                              order['status'].toString().toLowerCase().contains('confirm');
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                             decoration: const BoxDecoration(
@@ -1591,13 +1550,17 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                                     child: ElevatedButton(
                                       onPressed: () => _openSupplierOrderConfirmationModal(order),
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF15803D),
-                                        foregroundColor: Colors.white,
+                                        backgroundColor: isConfirmed ? Colors.white : const Color(0xFF15803D),
+                                        foregroundColor: isConfirmed ? const Color(0xFF0F172A) : Colors.white,
+                                        side: isConfirmed ? const BorderSide(color: Color(0xFFCBD5E1)) : null,
                                         elevation: 0,
                                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       ),
-                                      child: const Text('Review & Confirm', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                      child: Text(
+                                        isConfirmed ? 'Review Details' : 'Review & Confirm',
+                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1617,14 +1580,30 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   }
 
   void _openReceiveGoodsModal(_PurchaseBillItem po) {
-    final qtyCtrl = TextEditingController(text: '${po.qty}');
-    String selectedWarehouse = 'Chennai godown (tel-01)';
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
+    final remainingQty = (po.qty - po.receivedQty) > 0 ? (po.qty - po.receivedQty) : po.qty;
+    final qtyCtrl = TextEditingController(text: '$remainingQty');
+    final warehouses = ref.read(purchaseStateProvider).warehouses.data;
+    final warehouseNames = warehouses.map((w) => w.name).where((n) => n.isNotEmpty).toList();
+    if (po.warehouseName.isNotEmpty && !warehouseNames.contains(po.warehouseName)) {
+      warehouseNames.insert(0, po.warehouseName);
+    }
+    String selectedWarehouse = warehouseNames.isNotEmpty ? warehouseNames.first : '';
+    bool submitting = false;
 
     showDialog(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final liveWarehouses = ref.read(purchaseStateProvider).warehouses.data;
+            final options = <String>{
+              ...liveWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+              if (po.warehouseName.isNotEmpty) po.warehouseName,
+            }.toList();
+            if (selectedWarehouse.isEmpty && options.isNotEmpty) {
+              selectedWarehouse = options.first;
+            }
             final recQty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
             return Dialog(
               backgroundColor: Colors.white,
@@ -1792,18 +1771,17 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                       const Text('Select Target Warehouse / Godown *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        value: selectedWarehouse,
+                        value: options.contains(selectedWarehouse) ? selectedWarehouse : null,
                         isExpanded: true,
+                        hint: const Text('-- Select Warehouse --', style: TextStyle(fontSize: 12.5)),
                         decoration: InputDecoration(
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                         ),
-                        items: const [
-                          'Chennai godown (tel-01)',
-                          'Tiruvallur godown',
-                          'Main Warehouse',
-                        ].map((w) => DropdownMenuItem(value: w, child: Text(w, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)))).toList(),
+                        items: options
+                            .map((w) => DropdownMenuItem(value: w, child: Text(w, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))))
+                            .toList(),
                         onChanged: (v) {
                           if (v != null) setModalState(() => selectedWarehouse = v);
                         },
@@ -1813,7 +1791,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           OutlinedButton(
-                            onPressed: () => Navigator.pop(ctx),
+                            onPressed: submitting ? null : () => Navigator.pop(ctx),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF334155),
                               side: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -1824,16 +1802,68 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                           ),
                           const SizedBox(width: 10),
                           ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              AppSnackbar.show(
-                                context,
-                                'Received $recQty units for ${po.poNumber} into $selectedWarehouse.',
-                                type: SnackType.success,
-                              );
-                            },
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    if (recQty <= 0 || recQty > remainingQty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Receiving quantity must be between 1 and $remainingQty.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (selectedWarehouse.isEmpty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Please select a destination warehouse.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (po.id.isEmpty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Purchase ID is missing.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    setModalState(() => submitting = true);
+                                    try {
+                                      final matchedWh = liveWarehouses
+                                          .where((w) => w.name == selectedWarehouse)
+                                          .firstOrNull;
+                                      await ref.read(purchaseStateProvider.notifier).receiveGoods(
+                                        purchaseId: po.id,
+                                        payload: {
+                                          'received_quantity': recQty,
+                                          'warehouse_id': matchedWh?.id.isNotEmpty == true
+                                              ? matchedWh!.id
+                                              : selectedWarehouse,
+                                          'warehouse_name': selectedWarehouse,
+                                        },
+                                      );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Received $recQty units for ${po.poNumber} into $selectedWarehouse.',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (mounted) {
+                                        setModalState(() => submitting = false);
+                                        AppSnackbar.show(this.context, 'Receive failed: $e', type: SnackType.error);
+                                      }
+                                    }
+                                  },
                             icon: const Icon(LucideIcons.circleCheck, size: 15),
-                            label: const Text('Submit & Receive Goods', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            label: Text(
+                              submitting ? 'Submitting...' : 'Submit & Receive Goods',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF14532D),
                               foregroundColor: Colors.white,
@@ -2046,16 +2076,34 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
                                 ),
                                 ElevatedButton.icon(
-                                  onPressed: () {
-                                    setState(() {
-                                      order['status'] = 'Confirmed';
-                                    });
-                                    Navigator.pop(ctx);
-                                    AppSnackbar.show(
-                                      context,
-                                      'Confirmed order ${order['poNumber']} ($selectedResponse).',
-                                      type: SnackType.success,
-                                    );
+                                  onPressed: () async {
+                                    final orderId = (order['id'] ?? '').toString().trim();
+                                    if (orderId.isEmpty) {
+                                      AppSnackbar.show(context, 'Order ID is missing.', type: SnackType.error);
+                                      return;
+                                    }
+                                    final isReject = selectedResponse.toLowerCase().contains('not available');
+                                    try {
+                                      await ref.read(purchaseStateProvider.notifier).supplierConfirm(
+                                            purchaseId: orderId,
+                                            payload: {
+                                              'confirmed': !isReject,
+                                              'response': selectedResponse,
+                                              'status': isReject ? 'Rejected' : 'Confirmed by You',
+                                            },
+                                          );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Updated order ${order['poNumber']} ($selectedResponse).',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (!mounted) return;
+                                      AppSnackbar.show(this.context, 'Action failed: $e', type: SnackType.error);
+                                    }
                                   },
                                   icon: const Icon(LucideIcons.circleCheck, size: 15),
                                   label: const Text('CONFIRM ORDER', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
@@ -3284,30 +3332,40 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               // Header: PO Number, Status, More Menu
               Row(
                 children: [
-                  Flexible(
-                    child: Text(
-                      po.poNumber,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Color(0xFF0F172A),
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            po.poNumber,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              po.status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      po.status,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
-                    ),
-                  ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   IconButton(
                     icon: const Icon(LucideIcons.moreVertical, size: 16, color: Color(0xFF64748B)),
                     onPressed: () => _showBillDetailsModal(po),
@@ -3721,10 +3779,14 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Credit Note Applied',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  const Flexible(
+                    child: Text(
+                      'Credit Note Applied',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     _formatIndianCurrency(ret.refundAmount),
                     style: const TextStyle(
@@ -3826,23 +3888,11 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
       builder: (context) {
         return _PurchaseReturnDialog(
           onReturnSaved: (newReturn) {
-            setState(() {
-              _purchaseReturns.insert(0, newReturn);
-              _activeTab = 2; // Jump to returns tab to show newly logged return
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase return ${newReturn.refId} logged successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFF166534),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
+            if (!mounted) return;
+            AppSnackbar.show(
+              this.context,
+              'Purchase return creation (POST /returns) is not available in the current backend API.',
+              type: SnackType.info,
             );
           },
         );
@@ -4191,19 +4241,41 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                                   children: [
                                     SizedBox(
                                       width: 170,
-                                      child: DropdownButtonFormField<String>(
-                                        value: r.productName,
-                                        isExpanded: true,
-                                        decoration: InputDecoration(
-                                          isDense: true,
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                                        ),
-                                        items: const ['-- Select Product --', 'PEN', 'VIVO', 'iPhone 15', 'Steel Rods']
-                                            .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
-                                            .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) setModalState(() => r.productName = v);
+                                      child: Builder(
+                                        builder: (context) {
+                                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                                          final productNames = <String>{
+                                            '-- Select Product --',
+                                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                                          }.toList();
+                                          final currentVal = productNames.contains(r.productName)
+                                              ? r.productName
+                                              : '-- Select Product --';
+                                          return DropdownButtonFormField<String>(
+                                            value: currentVal,
+                                            isExpanded: true,
+                                            decoration: InputDecoration(
+                                              isDense: true,
+                                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                            ),
+                                            items: productNames
+                                                .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
+                                                .toList(),
+                                            onChanged: (v) {
+                                              if (v == null) return;
+                                              setModalState(() {
+                                                r.productName = v;
+                                                final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                                if (matched != null) {
+                                                  r.sku = matched.sku;
+                                                  if (matched.purchasePrice > 0) {
+                                                    r.cost = matched.purchasePrice.toStringAsFixed(0);
+                                                  }
+                                                }
+                                              });
+                                            },
+                                          );
                                         },
                                       ),
                                     ),
@@ -4366,36 +4438,42 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             final reqNo = 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-                            setState(() {
-                              _purchaseOrders.insert(
-                                0,
-                                _PurchaseBillItem(
-                                  poNumber: reqNo,
-                                  date: purchaseDateCtrl.text,
-                                  dueDate: dueDateCtrl.text,
-                                  supplier: selectedBranch,
-                                  gstin: 'INTERNAL-TRANSFER',
-                                  itemName: rows.first.productName == '-- Select Product --'
-                                      ? 'Internal Stock Request'
-                                      : rows.first.productName,
-                                  qty: rows.first.numericQty,
-                                  rate: rows.first.numericCost,
-                                  totalPayable: grandTotal,
-                                  cgst: totalGst / 2,
-                                  sgst: totalGst / 2,
-                                  status: 'SENT TO SUPPLIER (PENDING)',
-                                  isCompleted: false,
-                                ),
+                            try {
+                              await ref.read(purchaseStateProvider.notifier).createPurchase({
+                                'supplier_name': selectedBranch,
+                                'purchase_number': reqNo,
+                                'purchase_date': purchaseDateCtrl.text,
+                                'due_date': dueDateCtrl.text,
+                                'order_type': 'INTERNAL_REQUISITION',
+                                'items': rows
+                                    .map((r) => {
+                                          'name': r.productName == '-- Select Product --'
+                                              ? 'Internal Stock Request'
+                                              : r.productName,
+                                          'quantity': r.numericQty,
+                                          'unit_price': r.numericCost,
+                                          'tax_percentage': r.gstRate * 100,
+                                        })
+                                    .toList(),
+                                'grand_total': grandTotal,
+                                'paid_amount': 0,
+                                'payment_status': 'pending',
+                              });
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              if (!mounted) return;
+                              AppSnackbar.show(
+                                this.context,
+                                'Stock Requisition $reqNo created for $selectedWarehouse.',
+                                type: SnackType.success,
                               );
-                            });
-                            Navigator.pop(ctx);
-                            AppSnackbar.show(
-                              context,
-                              'Stock Requisition $reqNo created for $selectedWarehouse.',
-                              type: SnackType.success,
-                            );
+                            } catch (e) {
+                              if (mounted) {
+                                AppSnackbar.show(this.context, 'Request failed: $e', type: SnackType.error);
+                              }
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF14532D),
@@ -4419,30 +4497,48 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   }
 
   void _showNewPODialog() {
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) {
         return _NewPODialog(
-          onPOSaved: (newPO) {
-            setState(() {
-              _purchaseOrders.insert(0, newPO);
-              _activeTab = 0; // Jump to PO tab
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase Order ${newPO.poNumber} created successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFFE11D48),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            );
+          onPOSaved: (newPO) async {
+            try {
+              final created = await ref.read(purchaseStateProvider.notifier).createPurchase({
+                'supplier_name': newPO.supplier,
+                'supplier_gstin': newPO.gstin,
+                'purchase_number': newPO.poNumber,
+                'purchase_date': newPO.date,
+                'due_date': newPO.dueDate,
+                'order_type': 'PO',
+                'items': [
+                  {
+                    'name': newPO.itemName,
+                    'quantity': newPO.qty,
+                    'unit_price': newPO.rate,
+                    'tax_percentage': newPO.totalPayable > 0 && (newPO.cgst + newPO.sgst) > 0
+                        ? (((newPO.cgst + newPO.sgst) / (newPO.totalPayable - newPO.cgst - newPO.sgst)) * 100).round()
+                        : 18,
+                  }
+                ],
+                'grand_total': newPO.totalPayable,
+                'paid_amount': newPO.paidAmount,
+                'payment_status': newPO.paidAmount >= newPO.totalPayable && newPO.totalPayable > 0
+                    ? 'paid'
+                    : 'pending',
+              });
+              if (!mounted) return;
+              setState(() => _activeTab = 0);
+              AppSnackbar.show(
+                this.context,
+                'Purchase Order ${created.purchaseNumber} created successfully!',
+                type: SnackType.success,
+              );
+            } catch (e) {
+              if (!mounted) return;
+              AppSnackbar.show(this.context, 'Failed to create PO: $e', type: SnackType.error);
+            }
           },
         );
       },
@@ -4454,30 +4550,48 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   void _showNewPurchaseBillDialog() {
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) {
         return _NewPurchaseBillDialog(
-          onBillSaved: (newBill) {
-            setState(() {
-              _purchaseBills.insert(0, newBill);
-              _activeTab = 1; // Jump to bills tab
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase Bill ${newBill.poNumber} registered successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFF2563EB),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            );
+          onBillSaved: (newBill) async {
+            try {
+              final created = await ref.read(purchaseStateProvider.notifier).createPurchase({
+                'supplier_name': newBill.supplier,
+                'supplier_gstin': newBill.gstin,
+                'purchase_number': newBill.poNumber,
+                'purchase_date': newBill.date,
+                'due_date': newBill.dueDate,
+                'order_type': 'BILL',
+                'items': [
+                  {
+                    'name': newBill.itemName,
+                    'quantity': newBill.qty,
+                    'unit_price': newBill.rate,
+                    'tax_percentage': newBill.totalPayable > 0 && (newBill.cgst + newBill.sgst) > 0
+                        ? (((newBill.cgst + newBill.sgst) / (newBill.totalPayable - newBill.cgst - newBill.sgst)) * 100).round()
+                        : 18,
+                  }
+                ],
+                'grand_total': newBill.totalPayable,
+                'paid_amount': newBill.paidAmount,
+                'payment_status': newBill.paidAmount >= newBill.totalPayable && newBill.totalPayable > 0
+                    ? 'paid'
+                    : 'pending',
+              });
+              if (!mounted) return;
+              setState(() => _activeTab = 1);
+              AppSnackbar.show(
+                this.context,
+                'Purchase Bill ${created.purchaseNumber} registered successfully!',
+                type: SnackType.success,
+              );
+            } catch (e) {
+              if (!mounted) return;
+              AppSnackbar.show(this.context, 'Failed to register bill: $e', type: SnackType.error);
+            }
           },
         );
       },
@@ -4489,9 +4603,11 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   void _openRecordBillPaymentModal(_PurchaseBillItem bill) {
-    final amountCtrl = TextEditingController(text: bill.totalPayable.toStringAsFixed(0));
+    final dueAmt = bill.outstandingAmount > 0 ? bill.outstandingAmount : bill.totalPayable;
+    final amountCtrl = TextEditingController(text: dueAmt.toStringAsFixed(0));
     String paymentMode = 'Cash';
     String selectedBankAccount = '-- Default Account --';
+    bool submitting = false;
 
     showDialog(
       context: context,
@@ -4576,8 +4692,8 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                             runSpacing: sp,
                             children: [
                               box('Bill Amount', _formatIndianCurrency(bill.totalPayable), const Color(0xFFF8FAFC), const Color(0xFF0F172A)),
-                              box('Already Paid', '₹0', const Color(0xFFECFDF5), const Color(0xFF15803D)),
-                              box('Pending Due', _formatIndianCurrency(bill.totalPayable), const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+                              box('Already Paid', _formatIndianCurrency(bill.paidAmount), const Color(0xFFECFDF5), const Color(0xFF15803D)),
+                              box('Pending Due', _formatIndianCurrency(bill.outstandingAmount), const Color(0xFFFEF3C7), const Color(0xFFB45309)),
                             ],
                           );
                         },
@@ -4670,21 +4786,58 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                           ),
                           const SizedBox(width: 10),
                           ElevatedButton.icon(
-                            onPressed: () {
-                              final amt = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
-                              if (amt <= 0) {
-                                AppSnackbar.show(context, 'Enter a valid payment amount.', type: SnackType.info);
-                                return;
-                              }
-                              Navigator.pop(ctx);
-                              AppSnackbar.show(
-                                context,
-                                'Recorded ${_formatIndianCurrency(amt)} ($paymentMode) for ${bill.poNumber}.',
-                                type: SnackType.success,
-                              );
-                            },
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    final amt = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+                                    if (amt <= 0) {
+                                      AppSnackbar.show(context, 'Enter a valid payment amount.', type: SnackType.info);
+                                      return;
+                                    }
+                                    if (bill.outstandingAmount > 0 && amt > bill.outstandingAmount) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Payment cannot exceed pending due (${_formatIndianCurrency(bill.outstandingAmount)}).',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (bill.id.isEmpty) {
+                                      AppSnackbar.show(context, 'Purchase ID is missing.', type: SnackType.error);
+                                      return;
+                                    }
+                                    setModalState(() => submitting = true);
+                                    try {
+                                      await ref.read(purchaseStateProvider.notifier).recordPayment(
+                                        purchaseId: bill.id,
+                                        payload: {
+                                          'amount': amt,
+                                          'payment_mode': paymentMode,
+                                          'notes': selectedBankAccount != '-- Default Account --'
+                                              ? 'Account: $selectedBankAccount'
+                                              : 'Purchase bill payment',
+                                        },
+                                      );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Recorded ${_formatIndianCurrency(amt)} ($paymentMode) for ${bill.poNumber}.',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (mounted) {
+                                        setModalState(() => submitting = false);
+                                        AppSnackbar.show(this.context, 'Payment failed: $e', type: SnackType.error);
+                                      }
+                                    }
+                                  },
                             icon: const Icon(LucideIcons.circleCheck, size: 15),
-                            label: const Text('Confirm Payment', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            label: Text(
+                              submitting ? 'Saving...' : 'Confirm Payment',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF15803D),
                               foregroundColor: Colors.white,
@@ -4807,21 +4960,21 @@ class _PurchaseReturnDialog extends StatefulWidget {
 
 class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  final TextEditingController _targetWarehouseController = TextEditingController(text: 'Main Godown');
-  String _warehouseDropdown = '-- Select Product First --';
-  final TextEditingController _reasonController = TextEditingController(text: 'Damaged Goods');
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  final TextEditingController _targetWarehouseController = TextEditingController();
+  String _warehouseDropdown = '-- Select Warehouse --';
+  final TextEditingController _reasonController = TextEditingController();
   String _paymentMode = 'Cash';
 
   final List<_ProductRowData> _rows = [
     _ProductRowData(
-      productName: '-- Select Supplier First --',
-      sku: 'IPH-15',
+      productName: '-- Select Product --',
+      sku: '',
       cost: '0',
       qty: '1',
       discount: '0',
@@ -5041,23 +5194,42 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -5195,7 +5367,51 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               final col4 = _buildFormField(
                 label: 'Target Warehouse',
-                child: _buildInput(_targetWarehouseController, 'Main Godown'),
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final selected = _targetWarehouseController.text.trim();
+                      final currentWh = whNames.contains(selected)
+                          ? selected
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _targetWarehouseController.text =
+                                    v == '-- Select Warehouse --' ? '' : v;
+                              });
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
               );
 
               if (isNarrow) {
@@ -5303,21 +5519,52 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: item.productName,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: const [
-                            DropdownMenuItem(value: '-- Select Supplier First --', child: Text('-- Select Supplier First --', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'erferfa', child: Text('erferfa', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'VIVO', child: Text('VIVO', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'carrot', child: Text('carrot', style: TextStyle(fontSize: 11))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => item.productName = v);
-                          },
-                        ),
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            '-- Select Product --',
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : '-- Select Product --';
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames
+                                  .map(
+                                    (p) => DropdownMenuItem(
+                                      value: p,
+                                      child: Text(
+                                        p,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v == null) return;
+                                setState(() {
+                                  item.productName = v;
+                                  final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                  if (matched != null) {
+                                    item.sku = matched.sku;
+                                    if (matched.purchasePrice > 0) {
+                                      item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                    }
+                                    if (matched.taxPercentage > 0) {
+                                      item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                    }
+                                  }
+                                });
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -5438,20 +5685,33 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _warehouseDropdown,
-                isExpanded: true,
-                icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
-                items: const [
-                  DropdownMenuItem(value: '-- Select Product First --', child: Text('-- Select Product First --', style: TextStyle(fontSize: 12.5))),
-                  DropdownMenuItem(value: 'Main Godown', child: Text('Main Godown', style: TextStyle(fontSize: 12.5))),
-                  DropdownMenuItem(value: 'Secondary Godown', child: Text('Secondary Godown', style: TextStyle(fontSize: 12.5))),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _warehouseDropdown = v);
-                },
-              ),
+            child: Consumer(
+              builder: (context, ref, _) {
+                final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                final whNames = <String>{
+                  '-- Select Warehouse --',
+                  ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                }.toList();
+                final currentWh = whNames.contains(_warehouseDropdown)
+                    ? _warehouseDropdown
+                    : '-- Select Warehouse --';
+                return DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: currentWh,
+                    isExpanded: true,
+                    icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
+                    items: whNames
+                        .map((w) => DropdownMenuItem(
+                              value: w,
+                              child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _warehouseDropdown = v);
+                    },
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -5520,10 +5780,10 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
       ],
@@ -5673,21 +5933,18 @@ class _NewPODialog extends StatefulWidget {
 
 class _NewPODialogState extends State<_NewPODialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  String _paymentMode = 'Cash';
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  String _targetWarehouse = '-- Select Warehouse --';
+  String _paymentMode = 'Credit (Unpaid)';
   final TextEditingController _advancePaymentController = TextEditingController(text: '0');
 
   final List<String> _availableProducts = [
     '-- Select Product --',
-    'IPH-15',
-    'VIVO',
-    'carrot',
-    'erferfa',
   ];
 
   late final List<_ProductRowData> _rows;
@@ -5695,10 +5952,18 @@ class _NewPODialogState extends State<_NewPODialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final notifier = ProviderScope.containerOf(context).read(purchaseStateProvider.notifier);
+        notifier.fetchWarehouses();
+        notifier.fetchSuppliers();
+        notifier.fetchProducts();
+      }
+    });
     _rows = [
       _ProductRowData(
         productName: '-- Select Product --',
-        sku: 'IPH-15',
+        sku: '',
         cost: '0',
         qty: '1',
         discount: '0',
@@ -5894,25 +6159,32 @@ class _NewPODialogState extends State<_NewPODialog> {
                           onPressed: () {
                             final itemDesc = (_rows.isNotEmpty && _rows.first.productName != '-- Select Product --')
                                 ? _rows.first.productName
-                                : 'IPH-15';
+                                : '';
                             final totalQty = _rows.fold<int>(0, (sum, r) => sum + r.numericQty);
                             final avgRate = _rows.isNotEmpty ? _rows.first.numericCost : 0.0;
                             final supplier = _supplierName == '-- Select Active Supplier --'
-                                ? 'jeni fancy 5050'
+                                ? ''
                                 : _supplierName;
+                            if (supplier.isEmpty) {
+                              AppSnackbar.show(context, 'Please select an active supplier.', type: SnackType.warning);
+                              return;
+                            }
 
                             final po = _PurchaseBillItem(
-                              poNumber: 'PO-3181',
+                              poNumber: 'PO-${DateTime.now().millisecondsSinceEpoch % 10000}',
                               date: '${_purchaseDate.year}-${_purchaseDate.month.toString().padLeft(2, '0')}-${_purchaseDate.day.toString().padLeft(2, '0')}',
                               dueDate: '${_dueDate.year}-${_dueDate.month.toString().padLeft(2, '0')}-${_dueDate.day.toString().padLeft(2, '0')}',
                               supplier: supplier,
-                              gstin: _gstinController.text.trim().isEmpty ? '27AAAAA1111A1Z1' : _gstinController.text.trim(),
-                              itemName: itemDesc,
+                              gstin: _gstinController.text.trim().isEmpty ? 'Unregistered' : _gstinController.text.trim(),
+                              itemName: itemDesc.isEmpty ? 'Itemized Order' : itemDesc,
                               qty: totalQty == 0 ? 1 : totalQty,
                               rate: avgRate,
                               totalPayable: _grandTotal,
+                              paidAmount: double.tryParse(_advancePaymentController.text.trim()) ?? 0.0,
                               cgst: _inputTaxGst / 2,
                               sgst: _inputTaxGst / 2,
+                              warehouseName: _targetWarehouse == '-- Select Warehouse --' ? '' : _targetWarehouse,
+                              paymentMode: _paymentMode,
                               status: 'Active',
                             );
 
@@ -5986,23 +6258,42 @@ class _NewPODialogState extends State<_NewPODialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -6151,6 +6442,49 @@ class _NewPODialogState extends State<_NewPODialog> {
                 ),
               );
 
+              final col4 = _buildFormField(
+                label: 'Target Warehouse',
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentWh = whNames.contains(_targetWarehouse)
+                          ? _targetWarehouse
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) setState(() => _targetWarehouse = v);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+
               if (isNarrow) {
                 if (constraints.maxWidth < 420) {
                   return Column(
@@ -6160,14 +6494,16 @@ class _NewPODialogState extends State<_NewPODialog> {
                       col2,
                       const SizedBox(height: 10),
                       col3,
+                      const SizedBox(height: 10),
+                      col4,
                     ],
                   );
                 }
                 return Column(
                   children: [
-                    col1,
+                    Row(children: [Expanded(child: col1), const SizedBox(width: 8), Expanded(child: col2)]),
                     const SizedBox(height: 10),
-                    Row(children: [Expanded(child: col2), const SizedBox(width: 8), Expanded(child: col3)]),
+                    Row(children: [Expanded(child: col3), const SizedBox(width: 8), Expanded(child: col4)]),
                   ],
                 );
               }
@@ -6179,6 +6515,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                   Expanded(child: col2),
                   const SizedBox(width: 8),
                   Expanded(child: col3),
+                  const SizedBox(width: 8),
+                  Expanded(child: col4),
                 ],
               );
             },
@@ -6318,28 +6656,47 @@ class _NewPODialogState extends State<_NewPODialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _availableProducts.contains(item.productName) ? item.productName : _availableProducts.first,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: _availableProducts.map((p) {
-                            return DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)));
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() {
-                                item.productName = v;
-                                if (v == 'IPH-15') {
-                                  item.sku = 'IPH-15';
-                                } else if (v == 'VIVO') {
-                                  item.sku = 'VIVO-X100';
-                                  item.cost = '50000';
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            ..._availableProducts,
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : productNames.first;
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames.map((p) {
+                                return DropdownMenuItem(
+                                  value: p,
+                                  child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() {
+                                    item.productName = v;
+                                    final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                    if (matched != null) {
+                                      item.sku = matched.sku;
+                                      if (matched.purchasePrice > 0) {
+                                        item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                      }
+                                      if (matched.taxPercentage > 0) {
+                                        item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                      }
+                                    }
+                                  });
                                 }
-                              });
-                            }
-                          },
-                        ),
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -6586,10 +6943,10 @@ class _NewPODialogState extends State<_NewPODialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
         const SizedBox(height: 14),
@@ -6769,22 +7126,18 @@ class _NewPurchaseBillDialog extends StatefulWidget {
 
 class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  final TextEditingController _targetWarehouseController = TextEditingController(text: 'Main Godown');
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  final TextEditingController _targetWarehouseController = TextEditingController();
   String _paymentMode = 'Cash';
   final TextEditingController _paidAmountController = TextEditingController(text: '0');
 
   final List<String> _availableProducts = [
     '-- Select Product --',
-    'IPH-15',
-    'VIVO',
-    'carrot',
-    'erferfa',
   ];
 
   late final List<_ProductRowData> _rows;
@@ -6792,10 +7145,18 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final notifier = ProviderScope.containerOf(context).read(purchaseStateProvider.notifier);
+        notifier.fetchWarehouses();
+        notifier.fetchSuppliers();
+        notifier.fetchProducts();
+      }
+    });
     _rows = [
       _ProductRowData(
         productName: '-- Select Product --',
-        sku: 'IPH-15',
+        sku: '',
         cost: '0',
         qty: '1',
         discount: '0',
@@ -7085,23 +7446,42 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -7238,7 +7618,51 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               final col4 = _buildFormField(
                 label: 'Target Warehouse',
-                child: _buildInput(_targetWarehouseController, 'Main Godown'),
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final selected = _targetWarehouseController.text.trim();
+                      final currentWh = whNames.contains(selected)
+                          ? selected
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _targetWarehouseController.text =
+                                    v == '-- Select Warehouse --' ? '' : v;
+                              });
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
               );
 
               if (isNarrow) {
@@ -7399,28 +7823,47 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _availableProducts.contains(item.productName) ? item.productName : _availableProducts.first,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: _availableProducts.map((p) {
-                            return DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)));
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() {
-                                item.productName = v;
-                                if (v == 'IPH-15') {
-                                  item.sku = 'IPH-15';
-                                } else if (v == 'VIVO') {
-                                  item.sku = 'VIVO-X100';
-                                  item.cost = '50000';
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            ..._availableProducts,
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : productNames.first;
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames.map((p) {
+                                return DropdownMenuItem(
+                                  value: p,
+                                  child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() {
+                                    item.productName = v;
+                                    final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                    if (matched != null) {
+                                      item.sku = matched.sku;
+                                      if (matched.purchasePrice > 0) {
+                                        item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                      }
+                                      if (matched.taxPercentage > 0) {
+                                        item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                      }
+                                    }
+                                  });
                                 }
-                              });
-                            }
-                          },
-                        ),
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -7621,10 +8064,10 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
         const SizedBox(height: 14),

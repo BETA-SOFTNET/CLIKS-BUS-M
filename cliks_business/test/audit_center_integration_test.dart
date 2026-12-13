@@ -301,7 +301,7 @@ void main() {
         if (path.endsWith('/ca/clients')) {
           return http.Response(
             jsonEncode(_ok([
-              {'id': '10', 'email': 'liveca@firm.test', 'name': 'Live CA'}
+              {'id': '10', 'email': 'liveca@bnxmail.com', 'name': 'Live CA'}
             ])),
             200,
           );
@@ -366,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Reconcile Q3 ITC'), findsOneWidget);
-      expect(find.text('liveca@firm.test'), findsOneWidget);
+      expect(find.text('liveca@bnxmail.com'), findsOneWidget);
       expect(find.text('Check GST & Tax Records'), findsOneWidget);
       expect(find.text('CA-LIVE-99'), findsOneWidget);
       expect(find.text('View Invoice'), findsOneWidget);
@@ -450,14 +450,23 @@ void main() {
       expect(find.text('What you will share with your FIN-PRO:'), findsOneWidget);
       expect(find.text('No payment history recorded yet.'), findsOneWidget);
 
+      // Non-bnxmail addresses (e.g. gmail.com) must be rejected
       await tester.enterText(
         find.widgetWithText(TextField, "Enter your FIN-PRO's professional email..."),
-        'advisor@finpro.test',
+        'user@gmail.com',
+      );
+      await tester.tap(find.text('Invite FIN-PRO'));
+      await tester.pumpAndSettle();
+      expect(sentInvite, isNull);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, "Enter your FIN-PRO's professional email..."),
+        'advisor@bnxmail.com',
       );
       await tester.tap(find.text('Invite FIN-PRO'));
       await tester.pumpAndSettle();
 
-      expect(sentInvite, {'email': 'advisor@finpro.test', 'role': 'Accountant'});
+      expect(sentInvite, {'email': 'advisor@bnxmail.com', 'role': 'Accountant'});
       expect(tester.takeException(), isNull);
 
       // Phase 2: Connected state Pay Now + Chat
@@ -466,7 +475,7 @@ void main() {
         if (path.endsWith('/ca/clients')) {
           return http.Response(
             jsonEncode(_ok([
-              {'id': '12', 'email': 'advisor@finpro.test', 'name': 'CA Advisor'}
+              {'id': '12', 'email': 'advisor@bnxmail.com', 'name': 'CA Advisor'}
             ])),
             200,
           );

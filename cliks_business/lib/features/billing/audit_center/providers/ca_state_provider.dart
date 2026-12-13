@@ -97,14 +97,15 @@ class CaState {
     );
   }
 
-  /// All connected partners (from /ca/clients and /ca/team/members).
+  /// All connected @bnxmail.com partners (from /ca/clients and /ca/team/members).
   List<({String id, String email, String name, String connectedAt, String role, bool isTeamMember})>
       get connectedPartners {
     final list = <({String id, String email, String name, String connectedAt, String role, bool isTeamMember})>[];
     final seen = <String>{};
     for (final c in clients.data) {
-      final key = (c.email.isNotEmpty ? c.email : c.id).toLowerCase();
-      if (seen.add(key)) {
+      final emailLower = c.email.trim().toLowerCase();
+      if (!emailLower.endsWith('@bnxmail.com')) continue;
+      if (seen.add(emailLower)) {
         list.add((
           id: c.id,
           email: c.email,
@@ -116,8 +117,9 @@ class CaState {
       }
     }
     for (final m in teamMembers.data) {
-      final key = (m.email.isNotEmpty ? m.email : m.id).toLowerCase();
-      if (seen.add(key)) {
+      final emailLower = m.email.trim().toLowerCase();
+      if (!emailLower.endsWith('@bnxmail.com')) continue;
+      if (seen.add(emailLower)) {
         list.add((
           id: m.id,
           email: m.email,
@@ -575,8 +577,16 @@ class CaStateNotifier extends StateNotifier<CaState> {
         branchId: _effectiveBranchId,
       );
       if (!mounted) return;
-      state = state.copyWith(isSubmitting: false);
-      await Future.wait([fetchTeamMembers(force: true), fetchPermissions(force: true)]);
+      state = state.copyWith(
+        isSubmitting: false,
+        clients: state.clients.copyWith(
+          data: state.clients.data.where((c) => c.id != memberId).toList(),
+        ),
+        teamMembers: state.teamMembers.copyWith(
+          data: state.teamMembers.data.where((m) => m.id != memberId).toList(),
+        ),
+      );
+      await Future.wait([fetchTeamMembers(force: true), fetchClients(force: true)]);
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;

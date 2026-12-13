@@ -1,7 +1,15 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/models/account_model.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/providers/purchase_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/repositories/purchase_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/services/purchase_api_service.dart';
 import 'package:clicks_business_frontend/features/dashboard/dashboard_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/accounting_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/expenses_page.dart';
@@ -306,9 +314,82 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final mockPurchaseRepo = PurchaseRepository(
+      apiService: PurchaseApiService(
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/purchases')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 'PO-1',
+                    'purchase_number': 'PO-3534',
+                    'supplier_name': 'Alpha Traders',
+                    'items': [
+                      {'name': 'PEN', 'quantity': 1, 'unit_price': 111}
+                    ],
+                    'grand_total': 131,
+                    'status': 'SENT TO SUPPLIER (PENDING)',
+                  },
+                  {
+                    'id': 'BILL-1',
+                    'purchase_number': 'BILL-101',
+                    'supplier_name': 'Alpha Traders',
+                    'order_type': 'BILL',
+                    'items': [
+                      {'name': 'PEN', 'quantity': 10, 'unit_price': 500}
+                    ],
+                    'grand_total': 5000,
+                    'paid_amount': 0,
+                    'status': 'CONFIRMED BY SUPPLIER',
+                  },
+                  {
+                    'id': 'INC-1',
+                    'purchase_number': 'CN-3983',
+                    'buyer_name': 'daneshkumar2526',
+                    'buyer_email': 'daneshkumar2526@bnxmail.com',
+                    'supplier_name': 'Alice Corp',
+                    'is_incoming': true,
+                    'items': [
+                      {'name': 'tomato', 'quantity': 1, 'unit_price': 14}
+                    ],
+                    'grand_total': 36,
+                    'status': 'Awaiting Your Review',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/warehouses')) {
+            return http.Response(
+              jsonEncode({'success': true, 'data': [{'id': 'W1', 'name': 'Main Godown'}]}),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+        }),
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        tokenResolver: (_) async => 'jwt',
+      ),
+    );
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [
+          activeAccountProvider.overrideWithValue(
+            const AccountModel(
+              id: 'smoke-pur',
+              name: 'Smoke Purchase',
+              email: 'smoke@cliks.test',
+              avatarColor: Color(0xFF195BAC),
+              isActive: true,
+            ),
+          ),
+          purchaseRepositoryProvider.overrideWithValue(mockPurchaseRepo),
+        ],
+        child: const MaterialApp(
           home: Scaffold(body: PurchaseInvoicePage()),
         ),
       ),
@@ -318,7 +399,7 @@ void main() {
 
     expect(find.text('Purchases Hub'), findsOneWidget);
     expect(find.text('Purchase Orders (PO)'), findsOneWidget);
-    expect(find.text('Incoming Orders (Supplier) (84)'), findsOneWidget);
+    expect(find.text('Incoming Orders (Supplier) (1)'), findsOneWidget);
 
     // Open Receive Goods modal
     await tester.ensureVisible(find.text('Receive Goods').first);
@@ -337,8 +418,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to Incoming Orders (Supplier) tab & open Supplier Order Confirmation modal
-    await tester.ensureVisible(find.text('Incoming Orders (Supplier) (84)'));
-    await tester.tap(find.text('Incoming Orders (Supplier) (84)'));
+    await tester.ensureVisible(find.text('Incoming Orders (Supplier) (1)'));
+    await tester.tap(find.text('Incoming Orders (Supplier) (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Incoming Orders from Buyers'), findsOneWidget);
     await tester.ensureVisible(find.text('Review & Confirm').first);

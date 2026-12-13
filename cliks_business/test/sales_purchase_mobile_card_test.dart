@@ -1,11 +1,71 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/billing/pages/billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/providers/purchase_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/repositories/purchase_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/services/purchase_api_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+PurchaseRepository _buildMobileCardMockPurchaseRepo() {
+  return PurchaseRepository(
+    apiService: PurchaseApiService(
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/purchases')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'BILL-1',
+                  'purchase_number': 'PO-9348',
+                  'supplier_name': 'jeni fancy 5050',
+                  'order_type': 'BILL',
+                  'items': [
+                    {'name': 'VIVO', 'quantity': 20, 'unit_price': 50000}
+                  ],
+                  'grand_total': 1180000,
+                  'status': 'CONFIRMED BY SUPPLIER',
+                }
+              ],
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/returns')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'RET-1',
+                  'return_number': 'RET-8943',
+                  'supplier_name': 'ashwin',
+                  'item_name': 'Item',
+                  'returned_quantity': 1,
+                  'refund_amount': 100,
+                  'status': 'COMPLETED',
+                }
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
 
 void main() {
   group('Sales & Purchase Sections - Mobile Card vs Desktop Table Verification', () {
@@ -175,10 +235,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: PurchaseInvoicePage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'mob-pur',
+                name: 'Mobile Pur',
+                email: 'mobpur@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: PurchaseInvoicePage(),
+            ),
           ),
         ),
       );
@@ -187,9 +261,9 @@ void main() {
       expect(find.byType(PurchaseInvoicePage), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Tab 0: PO tab (initially empty list, shows mobile empty state)
+      // Tab 0: PO tab (renders mobile card from API)
       expect(find.text('Purchase Orders (PO)'), findsOneWidget);
-      expect(find.text('No active purchase orders found'), findsOneWidget);
+      expect(find.text('PO-9348'), findsWidgets);
 
       // Switch to Bills tab (contains mock purchase bills rendered as mobile cards)
       final billsTab = find.text('Purchase Bills & Invoices');
@@ -219,10 +293,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: PurchaseInvoicePage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'mac-pur',
+                name: 'Mac Pur',
+                email: 'macpur@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: PurchaseInvoicePage(),
+            ),
           ),
         ),
       );
@@ -333,9 +421,14 @@ void main() {
 
       // 3. PurchaseInvoicePage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: PurchaseInvoicePage()),
+        ProviderScope(
+          overrides: [
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: PurchaseInvoicePage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
