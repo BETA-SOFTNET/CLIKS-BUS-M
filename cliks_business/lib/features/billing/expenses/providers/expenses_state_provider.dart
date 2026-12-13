@@ -3,6 +3,7 @@ import '../../../../data/account_provider.dart';
 import '../../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../models/expenses_models.dart';
 import '../repositories/expenses_repository.dart';
+import '../services/expenses_api_service.dart';
 
 enum ExpensesLoadStatus { initial, loading, loaded, error }
 
@@ -213,6 +214,9 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
     }
   }
 
+  Future<void> ensureEmployeesLoaded({bool force = false}) =>
+      _fetchEmployees(force: force);
+
   Future<void> refreshAll({int? activeTabIndex}) async {
     final tab = activeTabIndex ?? _activeTabIndex;
     await Future.wait([
@@ -252,10 +256,11 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      final msg = e is ExpensesApiException ? e.message : e.toString();
       state = state.copyWith(
         expenses: state.expenses.copyWith(
           status: ExpensesLoadStatus.error,
-          error: e.toString(),
+          error: msg,
         ),
       );
     }
@@ -288,10 +293,11 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      final msg = e is ExpensesApiException ? e.message : e.toString();
       state = state.copyWith(
         recurring: state.recurring.copyWith(
           status: ExpensesLoadStatus.error,
-          error: e.toString(),
+          error: msg,
         ),
       );
     }
@@ -324,10 +330,11 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      final msg = e is ExpensesApiException ? e.message : e.toString();
       state = state.copyWith(
         budgets: state.budgets.copyWith(
           status: ExpensesLoadStatus.error,
-          error: e.toString(),
+          error: msg,
         ),
       );
     }
@@ -360,10 +367,11 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      final msg = e is ExpensesApiException ? e.message : e.toString();
       state = state.copyWith(
         claims: state.claims.copyWith(
           status: ExpensesLoadStatus.error,
-          error: e.toString(),
+          error: msg,
         ),
       );
     }
@@ -396,10 +404,11 @@ class ExpensesStateNotifier extends StateNotifier<ExpensesState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      final msg = e is ExpensesApiException ? e.message : e.toString();
       state = state.copyWith(
         employees: state.employees.copyWith(
           status: ExpensesLoadStatus.error,
-          error: e.toString(),
+          error: msg,
         ),
       );
     }

@@ -431,6 +431,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   void _openLodgeStaffClaimDialog() {
+    ref.read(expensesStateProvider.notifier).ensureEmployeesLoaded();
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -2433,11 +2434,12 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+              Flexible(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2488,6 +2490,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                     ),
                   ),
                 ],
+                ),
               ),
             ],
           ),
@@ -2776,11 +2779,12 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+              Flexible(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                   SizedBox(
                     width: 220,
                     height: 36,
@@ -2842,7 +2846,8 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       ),
                     ],
                   ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -4061,15 +4066,18 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
   String _gstRate = '0% Excluded';
   String _paymentMode = 'UPI';
   bool _gstExclusive = true;
+  bool _itcEligible = false;
+  bool _isCustomCategory = false;
   bool _isSubmitting = false;
   String? _errorText;
 
+  final _customCatCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _payeeCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _refCtrl = TextEditingController();
 
-  static const _allCategories = <String>[
+  final List<String> _categories = <String>[
     'Rent',
     'Factory & Machinery',
     'Software & SaaS',
@@ -4084,6 +4092,7 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
 
   @override
   void dispose() {
+    _customCatCtrl.dispose();
     _descCtrl.dispose();
     _payeeCtrl.dispose();
     _amountCtrl.dispose();
@@ -4091,11 +4100,62 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
     super.dispose();
   }
 
+  double get _gstPct {
+    if (_gstRate.contains('5%')) return 0.05;
+    if (_gstRate.contains('12%')) return 0.12;
+    if (_gstRate.contains('18%')) return 0.18;
+    if (_gstRate.contains('28%')) return 0.28;
+    return 0.0;
+  }
+
+  int get _gstPercentInt => (_gstPct * 100).round();
+
+  ({double subtotal, double gstAmount, double totalPaid, double itcClaimable})
+      get _breakdown {
+    final entered = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    final pct = _gstPct;
+    final double subtotal;
+    final double gstAmount;
+    final double totalPaid;
+    if (_gstExclusive) {
+      subtotal = entered;
+      gstAmount = subtotal * pct;
+      totalPaid = subtotal + gstAmount;
+    } else {
+      totalPaid = entered;
+      subtotal = pct > 0 ? (entered / (1 + pct)) : entered;
+      gstAmount = totalPaid - subtotal;
+    }
+    final itcClaimable = (_itcEligible && gstAmount > 0) ? gstAmount : 0.0;
+    return (
+      subtotal: subtotal,
+      gstAmount: gstAmount,
+      totalPaid: totalPaid,
+      itcClaimable: itcClaimable,
+    );
+  }
+
+  void _saveCustomCategory() {
+    final custom = _customCatCtrl.text.trim();
+    if (custom.isEmpty) return;
+    setState(() {
+      if (!_categories.contains(custom)) {
+        _categories.insert(0, custom);
+      }
+      _category = custom;
+      _isCustomCategory = false;
+      _customCatCtrl.clear();
+    });
+  }
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
     final entered = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
     final desc = _descCtrl.text.trim();
     final payee = _payeeCtrl.text.trim();
+    final selectedCat = _isCustomCategory && _customCatCtrl.text.trim().isNotEmpty
+        ? _customCatCtrl.text.trim()
+        : _category;
     if (entered <= 0) {
       setState(() => _errorText = 'Please enter a valid expense amount (> 0).');
       return;
@@ -4104,25 +4164,12 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
       setState(() => _errorText = 'Please enter an expense description.');
       return;
     }
-    double gstPct = 0;
-    if (_gstRate.contains('5%')) gstPct = 0.05;
-    if (_gstRate.contains('12%')) gstPct = 0.12;
-    if (_gstRate.contains('18%')) gstPct = 0.18;
-    if (_gstRate.contains('28%')) gstPct = 0.28;
-
-    final double subtotal;
-    final double gstAmount;
-    final double totalPaid;
-    if (_gstExclusive) {
-      subtotal = entered;
-      gstAmount = subtotal * gstPct;
-      totalPaid = subtotal + gstAmount;
-    } else {
-      totalPaid = entered;
-      subtotal = gstPct > 0 ? (entered / (1 + gstPct)) : entered;
-      gstAmount = totalPaid - subtotal;
+    if (payee.isEmpty) {
+      setState(() => _errorText = 'Please enter a payee or merchant profile.');
+      return;
     }
 
+    final calc = _breakdown;
     final now = DateTime.now();
     final dateStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
@@ -4130,14 +4177,24 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
     final payload = <String, dynamic>{
       'title': desc,
       'description': desc,
-      'category': _category,
-      'amount': totalPaid,
-      'subtotal': subtotal,
-      'gst_amount': gstAmount,
+      'subcategory': desc,
+      'category': selectedCat,
+      'category_name': selectedCat,
+      'amount': calc.totalPaid,
+      'total_paid': calc.totalPaid,
+      'total_amount': calc.totalPaid,
+      'subtotal': calc.subtotal,
+      'base_amount': calc.subtotal,
+      'gst_amount': calc.gstAmount,
       'gst_rate': _gstRate,
+      'gst_percentage': _gstPercentInt,
+      'is_gst_exclusive': _gstExclusive,
+      'itc_eligible': _itcEligible && calc.gstAmount > 0,
+      'itc_claim': calc.itcClaimable,
       'date': dateStr,
       'payment_mode': _paymentMode,
-      if (payee.isNotEmpty) 'payee': payee,
+      'payee': payee,
+      'payee_name': payee,
       if (_refCtrl.text.trim().isNotEmpty) 'notes': _refCtrl.text.trim(),
       if (_refCtrl.text.trim().isNotEmpty) 'reference': _refCtrl.text.trim(),
     };
@@ -4171,24 +4228,28 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Expense Category *',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
+            const Flexible(
+              child: Text(
+                'Expense Category *',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             TextButton(
-              onPressed: () {},
+              onPressed: () => setState(() => _isCustomCategory = !_isCustomCategory),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text(
-                '+ Custom Category',
-                style: TextStyle(
+              child: Text(
+                _isCustomCategory ? '+ Select Existing' : '+ Custom Category',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF6D28D9),
@@ -4198,47 +4259,105 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
           ],
         ),
         const SizedBox(height: 6),
-        _buildDropdownContainer(
-          value: _category,
-          items: _allCategories,
-          onChanged: (v) => setState(() => _category = v),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: const [
-            'Factory & Machinery',
-            'Software & SaaS',
-            'Freight & Logistics',
-            'Marketing & Ads',
-            'Legal & Audit',
-          ].map((cat) {
-            final selected = _category == cat;
-            return InkWell(
-              onTap: () => setState(() => _category = cat),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: selected ? const Color(0xFFEDE9FE) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: selected ? const Color(0xFF7C3AED) : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Text(
-                  cat,
+        if (_isCustomCategory)
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAF5FF),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE9D5FF)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Unique Company Expense Category Name',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? const Color(0xFF6D28D9) : const Color(0xFF475569),
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF6D28D9),
                   ),
                 ),
-              ),
-            );
-          }).toList(),
-        ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildField(
+                        _customCatCtrl,
+                        'e.g. Machinery Maintenance',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: _saveCustomCategory,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7C3AED),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Save',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else ...[
+          _buildDropdownContainer(
+            value: _categories.contains(_category) ? _category : _categories.first,
+            items: _categories,
+            onChanged: (v) => setState(() => _category = v),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: const [
+              'Factory & Machinery',
+              'Software & SaaS',
+              'Freight & Logistics',
+              'Marketing & Ads',
+              'Legal & Audit',
+            ].map((cat) {
+              final selected = _category == cat;
+              return InkWell(
+                onTap: () => setState(() => _category = cat),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: selected ? const Color(0xFFEDE9FE) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected ? const Color(0xFF7C3AED) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Text(
+                    cat,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? const Color(0xFF6D28D9) : const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
         const SizedBox(height: 14),
         const Text(
           'Subcategory / Expense Description *',
@@ -4325,54 +4444,59 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
               ),
             ),
             const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    onTap: () => setState(() => _gstExclusive = true),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () => setState(() => _gstExclusive = true),
                         borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '+ GST (Exclusive)',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: _gstExclusive ? Colors.white : const Color(0xFF64748B),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '+ GST (Exclusive)',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: _gstExclusive ? Colors.white : const Color(0xFF64748B),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _gstExclusive = false),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: !_gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                      InkWell(
+                        onTap: () => setState(() => _gstExclusive = false),
                         borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Incl. GST (Total)',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: !_gstExclusive ? Colors.white : const Color(0xFF64748B),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: !_gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Incl. GST (Total)',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: !_gstExclusive ? Colors.white : const Color(0xFF64748B),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -4381,7 +4505,12 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
         Row(
           children: [
             Expanded(
-              child: _buildField(_amountCtrl, 'e.g. 50000', isNumeric: true),
+              child: _buildField(
+                _amountCtrl,
+                'e.g. 50000',
+                isNumeric: true,
+                onChanged: (_) => setState(() {}),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -4392,6 +4521,238 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 14),
+        // Input Tax Credit (ITC) Eligibility Card
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Input Tax Credit (ITC) Eligibility',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _itcEligible = false),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: !_itcEligible ? const Color(0xFFFEF2F2) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: !_itcEligible
+                                ? const Color(0xFFEF4444)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Text(
+                          'Ineligible / Blocked (Sec 17(5))',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: !_itcEligible
+                                ? const Color(0xFFB91C1C)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _itcEligible = true),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: _itcEligible ? const Color(0xFFECFDF5) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _itcEligible
+                                ? const Color(0xFF10B981)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Text(
+                          '✓ Eligible for ITC Claim',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: _itcEligible
+                                ? const Color(0xFF047857)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _itcEligible
+                    ? 'Requires valid GST Tax Invoice with business GSTIN. Offsets against output tax.'
+                    : 'GST paid to vendor is absorbed as direct expense in P&L. No tax credit claimed.',
+                style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        // CALCULATION BREAKDOWN Card
+        Builder(
+          builder: (context) {
+            final calc = _breakdown;
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF5FF),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE9D5FF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'CALCULATION BREAKDOWN',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: Color(0xFF6D28D9),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text(
+                          'Base Subtotal (Expense):',
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          _formatIndianCurrency(calc.subtotal),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'GST ($_gstPercentInt%):',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '+${_formatIndianCurrency(calc.gstAmount)}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1, color: Color(0xFFE9D5FF)),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text(
+                          'Total Amount Payable:',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          _formatIndianCurrency(calc.totalPaid),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF6D28D9),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text(
+                          'ITC Claimable:',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          calc.itcClaimable > 0
+                              ? '✓ ${_formatIndianCurrency(calc.itcClaimable)} (Eligible)'
+                              : '₹0 (Blocked Sec 17(5))',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: calc.itcClaimable > 0
+                                ? const Color(0xFF059669)
+                                : const Color(0xFFDC2626),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
@@ -4488,8 +4849,8 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
                             Expanded(flex: 10, child: rightColumn),
                           ],
                         ),
-                      const SizedBox(height: 16),
                       if (_errorText != null) ...[
+                        const SizedBox(height: 16),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
@@ -4502,41 +4863,58 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
                             style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
                           ),
                         ),
-                        const SizedBox(height: 12),
                       ],
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton(
-                            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          ElevatedButton(
-                            onPressed: _isSubmitting ? null : _submit,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF6D28D9),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: Text(
-                              _isSubmitting ? 'Posting...' : 'Settle & Post Expense',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
                   ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Total Payable: ${_formatIndianCurrency(_breakdown.totalPaid)}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF6D28D9),
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton(
+                      onPressed: _isSubmitting ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6D28D9),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(
+                        _isSubmitting ? 'Posting...' : 'Settle & Post Expense',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -4546,7 +4924,12 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
     );
   }
 
-  Widget _buildField(TextEditingController ctrl, String hint, {bool isNumeric = false}) {
+  Widget _buildField(
+    TextEditingController ctrl,
+    String hint, {
+    bool isNumeric = false,
+    ValueChanged<String>? onChanged,
+  }) {
     return Container(
       height: 44,
       decoration: BoxDecoration(
@@ -4556,6 +4939,7 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
       ),
       child: TextField(
         controller: ctrl,
+        onChanged: onChanged,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
         style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
         decoration: InputDecoration(
@@ -4669,16 +5053,30 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
       return;
     }
 
+    final rawDate = _dateCtrl.text.trim();
+    String isoDate = rawDate;
+    final slashMatch = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(rawDate);
+    if (slashMatch != null) {
+      isoDate =
+          '${slashMatch.group(3)}-${slashMatch.group(2)}-${slashMatch.group(1)}';
+    }
+
     final payload = <String, dynamic>{
       if (_selectedEmployee != null && _selectedEmployee!.id.isNotEmpty)
         'employee_id': _selectedEmployee!.id,
       'employee_name': employeeName,
+      'employee': employeeName,
+      'title': desc,
+      'purpose': desc,
       'description': desc,
-      'date': _dateCtrl.text.trim(),
+      'date': isoDate,
+      'claim_date': isoDate,
       'time': _timeCtrl.text.trim(),
       'amount': amt,
       if (_receiptCtrl.text.trim().isNotEmpty)
         'receipt': _receiptCtrl.text.trim(),
+      if (_receiptCtrl.text.trim().isNotEmpty)
+        'notes': _receiptCtrl.text.trim(),
     };
 
     setState(() {
@@ -4781,10 +5179,14 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Employee Profile Name *',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                            const Flexible(
+                              child: Text(
+                                'Employee Profile Name *',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               employeesState.isLoading
                                   ? 'Loading staff...'
@@ -5016,7 +5418,12 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
     );
   }
 
-  Widget _buildField(TextEditingController ctrl, String hint, {bool isNumeric = false}) {
+  Widget _buildField(
+    TextEditingController ctrl,
+    String hint, {
+    bool isNumeric = false,
+    ValueChanged<String>? onChanged,
+  }) {
     return Container(
       height: 44,
       decoration: BoxDecoration(
@@ -5026,6 +5433,7 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
       ),
       child: TextField(
         controller: ctrl,
+        onChanged: onChanged,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
         style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
         decoration: InputDecoration(
@@ -5404,7 +5812,12 @@ class _AddRecurringSubscriptionDialogState
     );
   }
 
-  Widget _buildField(TextEditingController ctrl, String hint, {bool isNumeric = false}) {
+  Widget _buildField(
+    TextEditingController ctrl,
+    String hint, {
+    bool isNumeric = false,
+    ValueChanged<String>? onChanged,
+  }) {
     return Container(
       height: 44,
       decoration: BoxDecoration(
@@ -5414,6 +5827,7 @@ class _AddRecurringSubscriptionDialogState
       ),
       child: TextField(
         controller: ctrl,
+        onChanged: onChanged,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
         style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
         decoration: InputDecoration(
@@ -5685,7 +6099,12 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
     );
   }
 
-  Widget _buildField(TextEditingController ctrl, String hint, {bool isNumeric = false}) {
+  Widget _buildField(
+    TextEditingController ctrl,
+    String hint, {
+    bool isNumeric = false,
+    ValueChanged<String>? onChanged,
+  }) {
     return Container(
       height: 44,
       decoration: BoxDecoration(
@@ -5695,6 +6114,7 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
       ),
       child: TextField(
         controller: ctrl,
+        onChanged: onChanged,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
         style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
         decoration: InputDecoration(

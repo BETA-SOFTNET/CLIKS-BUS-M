@@ -70,40 +70,115 @@ class ExpenseApiRecord {
 
   factory ExpenseApiRecord.fromJson(Map<String, dynamic> json) {
     final idStr = _toStr(json['id'] ?? json['_id']);
-    final amountVal = _toDouble(json['amount'] ?? json['total_paid'] ?? json['totalPaid']);
-    final subtotalVal = json.containsKey('subtotal') || json.containsKey('gst_subtotal')
-        ? _toDouble(json['subtotal'] ?? json['gst_subtotal'])
-        : amountVal;
-    final gstAmt = _toDouble(json['gst_amount'] ?? json['gstAmount']);
-    final itcVal = _toDouble(
-      json['itc_claim'] ?? json['itcClaim'] ?? json['itc_amount'] ?? json['itc'],
+    final amountVal = _toDouble(
+      json['total_paid'] ??
+          json['totalPaid'] ??
+          json['total_amount'] ??
+          json['totalAmount'] ??
+          json['amount'] ??
+          json['expense_amount'] ??
+          json['expenseAmount'] ??
+          json['net_amount'],
     );
-    final totalVal = json.containsKey('total_paid') || json.containsKey('totalPaid')
-        ? _toDouble(json['total_paid'] ?? json['totalPaid'])
+    final hasSubtotal = json.containsKey('subtotal') ||
+        json.containsKey('gst_subtotal') ||
+        json.containsKey('base_amount') ||
+        json.containsKey('baseAmount');
+    final subtotalVal = hasSubtotal
+        ? _toDouble(
+            json['subtotal'] ??
+                json['gst_subtotal'] ??
+                json['base_amount'] ??
+                json['baseAmount'],
+          )
+        : amountVal;
+    final gstAmt = _toDouble(
+      json['gst_amount'] ??
+          json['gstAmount'] ??
+          json['tax_amount'] ??
+          json['taxAmount'],
+    );
+    final rawItcEligible = json['itc_eligible'] ?? json['is_itc_eligible'];
+    final isItcEligible = rawItcEligible == true ||
+        rawItcEligible?.toString().toLowerCase() == 'true' ||
+        rawItcEligible == 1;
+    final rawItcVal = _toDouble(
+      json['itc_claim'] ??
+          json['itcClaim'] ??
+          json['itc_claimable'] ??
+          json['itc_amount'] ??
+          json['itc'],
+    );
+    final itcVal = rawItcVal > 0
+        ? rawItcVal
+        : (isItcEligible && gstAmt > 0 ? gstAmt : 0.0);
+    final totalVal = json.containsKey('total_paid') ||
+            json.containsKey('totalPaid') ||
+            json.containsKey('total_amount') ||
+            json.containsKey('totalAmount')
+        ? _toDouble(
+            json['total_paid'] ??
+                json['totalPaid'] ??
+                json['total_amount'] ??
+                json['totalAmount'],
+          )
         : (amountVal > 0 ? amountVal : subtotalVal + gstAmt);
 
-    final rawTitle = _toStr(json['title'] ?? json['name']);
-    final rawDesc = _toStr(json['description'] ?? json['notes'], rawTitle);
+    final rawTitle = _toStr(
+      json['title'] ?? json['name'] ?? json['subcategory'],
+    );
+    final rawDesc = _toStr(
+      json['description'] ??
+          json['expense_description'] ??
+          json['notes'] ??
+          json['subcategory'],
+      rawTitle,
+    );
     final rawVoucher = _toStr(
       json['voucher_no'] ?? json['voucherNo'] ?? json['voucher_number'],
       idStr.isNotEmpty ? 'EXP-$idStr' : '',
+    );
+    final rawCat = _toStr(
+      json['category'] ?? json['category_name'] ?? json['expense_category'],
+      'General',
+    );
+    final rawPayee = _toStr(
+      json['payee'] ??
+          json['payee_name'] ??
+          json['merchant'] ??
+          json['merchant_name'] ??
+          json['vendor'] ??
+          json['vendor_name'] ??
+          json['party_name'],
+      '—',
     );
 
     return ExpenseApiRecord(
       id: idStr,
       voucherNo: rawVoucher,
       date: _toStr(json['date'] ?? json['expense_date'] ?? json['created_at']),
-      category: _toStr(json['category'], 'General'),
+      category: rawCat.isNotEmpty ? rawCat : 'General',
       title: rawTitle.isNotEmpty ? rawTitle : rawDesc,
       description: rawDesc,
-      payee: _toStr(json['payee'] ?? json['merchant'] ?? json['vendor'], '—'),
+      payee: rawPayee.isNotEmpty ? rawPayee : '—',
       subtotal: subtotalVal,
-      gstRate: _toStr(json['gst_rate'] ?? json['gstRate'] ?? json['gst_treatment'], '0% Excluded'),
+      gstRate: _toStr(
+        json['gst_rate'] ?? json['gstRate'] ?? json['gst_treatment'],
+        isItcEligible ? 'Eligible' : '0% Excluded',
+      ),
       gstAmount: gstAmt,
       itcClaim: itcVal,
       totalPaid: totalVal,
-      paymentMode: _toStr(json['payment_mode'] ?? json['paymentMode'] ?? json['mode'], 'UPI'),
-      ref: _toStr(json['reference'] ?? json['ref'] ?? json['upi_ref']),
+      paymentMode: _toStr(
+        json['payment_mode'] ??
+            json['paymentMode'] ??
+            json['payment_method'] ??
+            json['mode'],
+        'UPI',
+      ),
+      ref: _toStr(
+        json['reference'] ?? json['ref'] ?? json['upi_ref'] ?? json['upi_reference'],
+      ),
       status: _toStr(json['status'], 'Completed'),
     );
   }

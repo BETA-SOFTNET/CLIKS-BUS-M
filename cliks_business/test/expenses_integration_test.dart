@@ -540,5 +540,144 @@ void main() {
       expect(find.text('EXP-LIVE-1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        'Record Expense & Lodge Staff Claim buttons connect to APIs and 500 error shows clean message',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      Map<String, dynamic>? postedExpense;
+      Map<String, dynamic>? postedClaim;
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path.endsWith('/expenses')) {
+          return http.Response(jsonEncode(_ok([])), 200);
+        }
+        if (request.method == 'POST' && path.endsWith('/expenses')) {
+          postedExpense = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode(_ok({'id': 501, 'voucher_no': 'EXP-501'})),
+            201,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/staffing/employees')) {
+          return http.Response(
+            jsonEncode(_ok([
+              {'id': 'EMP-7', 'name': 'Meera Nair', 'role': 'Operations'}
+            ])),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/expenses/claims')) {
+          return http.Response(
+            jsonEncode({
+              'success': false,
+              'error': {'code': 'SERVER_ERROR', 'message': 'Retrieve failed'},
+            }),
+            500,
+          );
+        }
+        if (request.method == 'POST' && path.endsWith('/expenses/claims')) {
+          postedClaim = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode(_ok({'id': 'CLM-501', 'employee_name': 'Meera Nair'})),
+            201,
+          );
+        }
+        return http.Response(jsonEncode(_ok([])), 200);
+      });
+
+      final service = ExpensesApiService(
+        client: client,
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        tokenResolver: (_) async => 'jwt',
+      );
+      final container = ProviderContainer(
+        overrides: [
+          activeAccountProvider.overrideWithValue(
+            const AccountModel(
+              id: 'live-1',
+              name: 'Live Biz',
+              email: 'live@cliks.test',
+              avatarColor: Color(0xFF195BAC),
+              isActive: true,
+            ),
+          ),
+          expensesRepositoryProvider.overrideWithValue(
+            ExpensesRepository(apiService: service),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildTestApp(container));
+      await tester.pumpAndSettle();
+
+      // 1. Tap Record Expense button and submit
+      await tester.tap(find.text('Record Expense'));
+      await tester.pumpAndSettle();
+      expect(find.text('CALCULATION BREAKDOWN'), findsOneWidget);
+      expect(find.text('Input Tax Credit (ITC) Eligibility'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Example : Office space rent or Annual software license'),
+        'Office Rent',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Example : Property Landlord / AWS / Vendor'),
+        'Landlord',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'e.g. 50000'),
+        '80000',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('✓ Eligible for ITC Claim'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settle & Post Expense'));
+      await tester.pumpAndSettle();
+
+      expect(postedExpense, isNotNull);
+      expect(postedExpense!['category'], 'Rent');
+      expect(postedExpense!['payee'], 'Landlord');
+      expect(postedExpense!['subtotal'], 80000.0);
+      expect(tester.takeException(), isNull);
+
+      // 2. Tap Lodge Staff Claim button -> loads employees and posts claim
+      await tester.tap(find.text('Lodge Staff Claim'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meera Nair'), findsOneWidget);
+      await tester.tap(find.text('Meera Nair'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'e.g. Client visit taxi fare, team refreshments, emergency supplies'),
+        'Client Visit Taxi',
+      );
+      final claimFields = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      // Enter amount in the Claim Amount field
+      await tester.ensureVisible(claimFields.at(4));
+      await tester.enterText(claimFields.at(4), '1250');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Submit Reimbursement Claim'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Submit Reimbursement Claim'));
+      await tester.pumpAndSettle();
+
+      expect(postedClaim, isNotNull);
+      expect(postedClaim!['employee_name'], 'Meera Nair');
+      expect(postedClaim!['amount'], 1250.0);
+      expect(tester.takeException(), isNull);
+
+      // 3. Staff Reimbursements tab shows clean 500 error message + Retry
+      expect(find.text('Retrieve failed (HTTP 500)'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

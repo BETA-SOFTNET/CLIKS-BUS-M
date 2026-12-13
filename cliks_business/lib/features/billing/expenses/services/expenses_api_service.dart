@@ -187,10 +187,25 @@ class ExpensesApiService {
     if (decoded is Map<String, dynamic>) {
       final isSuccessFlag = decoded['success'];
       if (response.statusCode >= 400 || isSuccessFlag == false) {
+        final rawError = decoded['error'];
+        String? parsedCode;
+        String? parsedErrorMessage;
+        if (rawError is Map) {
+          parsedCode = rawError['code']?.toString();
+          parsedErrorMessage = rawError['message']?.toString();
+        } else if (rawError != null) {
+          parsedCode = rawError.toString();
+        }
+        final topMessage = decoded['message']?.toString();
+        final resolvedMessage = (topMessage != null && topMessage.trim().isNotEmpty)
+            ? topMessage.trim()
+            : (parsedErrorMessage != null && parsedErrorMessage.trim().isNotEmpty)
+                ? '${parsedErrorMessage.trim()} (HTTP ${response.statusCode})'
+                : _friendlyHttpError(response.statusCode);
         throw ExpensesApiException(
           statusCode: response.statusCode >= 400 ? response.statusCode : 400,
-          message: decoded['message']?.toString() ?? _friendlyHttpError(response.statusCode),
-          errorCode: decoded['error']?.toString(),
+          message: resolvedMessage,
+          errorCode: parsedCode,
         );
       }
       if (decoded.containsKey('data')) {
