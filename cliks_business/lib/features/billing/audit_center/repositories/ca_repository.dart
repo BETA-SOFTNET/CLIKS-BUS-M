@@ -1,0 +1,519 @@
+import '../models/ca_models.dart';
+import '../services/ca_api_service.dart';
+
+/// Repository mapping all documented Books -> Finance -> Audit Center (/ca/*) endpoints.
+class CaRepository {
+  final CaApiService _api;
+
+  CaRepository({CaApiService? apiService}) : _api = apiService ?? CaApiService();
+
+  // A. ICAI / FIN-PRO Verification
+  Future<CaVerificationModel> getIcaiVerification({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/icai-verification',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaVerificationModel.fromJson(data);
+    }
+    return const CaVerificationModel();
+  }
+
+  Future<CaVerificationModel> submitIcaiVerification({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/ca/icai-verification',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaVerificationModel.fromJson(data);
+    }
+    return CaVerificationModel.fromJson(payload);
+  }
+
+  // B. FIN-PRO Subscription
+  Future<dynamic> activateFinPro({
+    required String planName,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/finpro/activate',
+      body: {'planName': planName},
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  // C. Team Permissions
+  Future<List<CaPermissionModel>> getTeamPermissions({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/team/permissions',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['permissions', 'items', 'records', 'rows'],
+    ).map(CaPermissionModel.fromJson).toList();
+  }
+
+  // D. Team Members
+  Future<List<CaTeamMemberModel>> getTeamMembers({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/team/members',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['members', 'items', 'records', 'rows'],
+    ).map(CaTeamMemberModel.fromJson).toList();
+  }
+
+  // E. Team Requests
+  Future<List<CaTeamRequestModel>> getTeamRequests({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/team/requests',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['requests', 'items', 'records', 'rows'],
+    ).map(CaTeamRequestModel.fromJson).toList();
+  }
+
+  Future<dynamic> inviteTeamMember({
+    required String email,
+    required String role,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/team/requests',
+      body: {'email': email, 'role': role},
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<void> acceptTeamRequest({
+    required String requestId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.post(
+      '/ca/team/requests/$requestId/accept',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<void> rejectTeamRequest({
+    required String requestId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.post(
+      '/ca/team/requests/$requestId/reject',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<void> removeTeamMember({
+    required String memberId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.delete(
+      '/ca/team/members/$memberId',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  // F & G & H. Clients, Requests, Invitations
+  Future<List<CaClientModel>> getClients({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/clients',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['clients', 'items', 'records', 'rows'],
+    ).map(CaClientModel.fromJson).toList();
+  }
+
+  Future<List<CaTeamRequestModel>> getClientRequests({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/requests',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['requests', 'items', 'records', 'rows'],
+    ).map(CaTeamRequestModel.fromJson).toList();
+  }
+
+  Future<List<CaTeamRequestModel>> getOutgoingInvitations({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/invitations/outgoing',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['invitations', 'items', 'records', 'rows'],
+    ).map(CaTeamRequestModel.fromJson).toList();
+  }
+
+  Future<List<CaTeamRequestModel>> getIncomingInvitations({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/invitations/incoming',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['invitations', 'items', 'records', 'rows'],
+    ).map(CaTeamRequestModel.fromJson).toList();
+  }
+
+  // I. Compliance Tasks
+  Future<List<CaTaskModel>> getTasks({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/tasks',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['tasks', 'items', 'records', 'rows'],
+    ).map(CaTaskModel.fromJson).toList();
+  }
+
+  // J. Audit Sessions
+  Future<List<CaAuditSessionModel>> getAuditSessions({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/audit-sessions',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['sessions', 'auditSessions', 'items', 'records', 'rows'],
+    ).map(CaAuditSessionModel.fromJson).toList();
+  }
+
+  Future<CaAuditSessionModel> createAuditSession({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/ca/audit-sessions',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaAuditSessionModel.fromJson(data);
+    }
+    return CaAuditSessionModel.fromJson(payload);
+  }
+
+  // K. Professional Invoices
+  Future<List<CaInvoiceModel>> getInvoices({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/invoices',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['invoices', 'items', 'records', 'rows'],
+    ).map(CaInvoiceModel.fromJson).toList();
+  }
+
+  Future<CaInvoiceModel> createInvoice({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/ca/invoices',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaInvoiceModel.fromJson(data);
+    }
+    return CaInvoiceModel.fromJson(payload);
+  }
+
+  Future<dynamic> payInvoice({
+    required String invoiceId,
+    required String paymentMethod,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/invoices/$invoiceId/pay',
+      body: {'paymentMethod': paymentMethod},
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  // L & M & N. Earnings, Payment History, Timesheets
+  Future<CaEarningsModel> getEarnings({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/earnings',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaEarningsModel.fromJson(data);
+    }
+    return const CaEarningsModel();
+  }
+
+  Future<List<CaPaymentHistoryModel>> getPaymentHistory({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/payments/history',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['payments', 'history', 'items', 'records', 'rows'],
+    ).map(CaPaymentHistoryModel.fromJson).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getTimesheets({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/timesheets',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['timesheets', 'items', 'records', 'rows'],
+    );
+  }
+
+  // O. Document Vault
+  Future<List<Map<String, dynamic>>> getFolders({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/folders',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(data, const ['folders', 'items', 'records']);
+  }
+
+  Future<List<Map<String, dynamic>>> getFiles({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/files',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(data, const ['files', 'items', 'records']);
+  }
+
+  Future<List<Map<String, dynamic>>> getClientDocuments({
+    required String clientId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/clients/$clientId/documents',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(data, const ['documents', 'files', 'items']);
+  }
+
+  // P. TDS History
+  Future<List<Map<String, dynamic>>> getTdsHistory({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/tds-history',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(data, const ['history', 'records', 'items']);
+  }
+
+  Future<dynamic> createTdsRecord({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/tds-history',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<dynamic> updateTdsRecord({
+    required String id,
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.put(
+      '/ca/tds-history/$id',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<void> deleteTdsRecord({
+    required String id,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.delete(
+      '/ca/tds-history/$id',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  // Q. Rule 11 Audit Logs
+  Future<List<Map<String, dynamic>>> getRule11Logs({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/rule11-logs',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(data, const ['logs', 'items', 'records']);
+  }
+
+  // R. Chat
+  Future<int> getUnreadChatCount({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/chat/unread-count',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is num) return data.toInt();
+    if (data is Map<String, dynamic>) {
+      final raw = data['count'] ?? data['unreadCount'] ?? data['unread_count'];
+      if (raw is num) return raw.toInt();
+      if (raw is String) return int.tryParse(raw) ?? 0;
+    }
+    return 0;
+  }
+
+  Future<List<CaChatMessageModel>> getChatMessages({
+    required String partnerId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/chat/$partnerId',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractCaJsonList(
+      data,
+      const ['messages', 'items', 'records', 'rows'],
+    ).map(CaChatMessageModel.fromJson).toList();
+  }
+
+  Future<CaChatMessageModel> sendChatMessage({
+    required dynamic receiverId,
+    required String message,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/ca/chat',
+      body: {'receiverId': receiverId, 'message': message},
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaChatMessageModel.fromJson(data);
+    }
+    return CaChatMessageModel(
+      id: '',
+      senderId: '',
+      receiverId: receiverId.toString(),
+      message: message,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+  }
+}

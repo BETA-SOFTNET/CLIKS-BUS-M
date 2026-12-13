@@ -131,8 +131,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Revoke Access'), findsOneWidget);
-    expect(find.text('Security Clearance & Shared Privileges:'), findsOneWidget);
+    expect(find.text('Not Connected'), findsOneWidget);
+    expect(find.text('What you will share with your FIN-PRO:'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(const Size(360, 800));
     await tester.pumpAndSettle();
