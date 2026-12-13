@@ -408,7 +408,7 @@ void main() {
       // Phase 1: Empty / Not Connected state matching reference UI
       final emptyClient = MockClient((request) async {
         final path = request.url.path;
-        if (request.method == 'POST' && path.endsWith('/ca/team/requests')) {
+        if (request.method == 'POST' && path.endsWith('/ca/invitations/outgoing')) {
           sentInvite = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(jsonEncode(_ok({'id': 'REQ-1'})), 201);
         }
@@ -466,7 +466,11 @@ void main() {
       await tester.tap(find.text('Invite FIN-PRO'));
       await tester.pumpAndSettle();
 
-      expect(sentInvite, {'email': 'advisor@bnxmail.com', 'role': 'Accountant'});
+      expect(sentInvite, {
+        'email': 'advisor@bnxmail.com',
+        'ca_email': 'advisor@bnxmail.com',
+        'role': 'Accountant',
+      });
       expect(tester.takeException(), isNull);
 
       // Phase 2: Connected state Pay Now + Chat

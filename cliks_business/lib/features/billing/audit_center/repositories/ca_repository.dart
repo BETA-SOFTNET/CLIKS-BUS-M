@@ -108,12 +108,27 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    return _api.post(
-      '/ca/team/requests',
-      body: {'email': email, 'role': role},
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    final payload = {'email': email, 'ca_email': email, 'role': role};
+    const endpoints = [
+      '/ca/invitations/outgoing',
+      '/ca/invitations',
+      '/ca/requests',
+    ];
+    for (var i = 0; i < endpoints.length; i++) {
+      try {
+        return await _api.post(
+          endpoints[i],
+          body: payload,
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+      } on CaApiException catch (e) {
+        if (e.statusCode == 404 && i < endpoints.length - 1) {
+          continue;
+        }
+        rethrow;
+      }
+    }
   }
 
   Future<void> acceptTeamRequest({

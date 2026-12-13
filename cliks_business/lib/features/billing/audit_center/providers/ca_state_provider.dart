@@ -234,8 +234,6 @@ class CaStateNotifier extends StateNotifier<CaState> {
     await Future.wait([
       fetchTasks(force: true),
       fetchClients(force: true),
-      fetchTeamMembers(force: true),
-      fetchTeamRequests(force: true),
       fetchInvitations(force: true),
       fetchInvoices(force: true),
       fetchPayments(force: true),
@@ -561,7 +559,7 @@ class CaStateNotifier extends StateNotifier<CaState> {
       );
       if (!mounted) return;
       state = state.copyWith(isSubmitting: false);
-      await Future.wait([fetchTeamRequests(force: true), fetchInvitations(force: true)]);
+      await Future.wait([fetchClients(force: true), fetchInvitations(force: true)]);
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;
@@ -586,7 +584,7 @@ class CaStateNotifier extends StateNotifier<CaState> {
           data: state.teamMembers.data.where((m) => m.id != memberId).toList(),
         ),
       );
-      await Future.wait([fetchTeamMembers(force: true), fetchClients(force: true)]);
+      await Future.wait([fetchClients(force: true), fetchInvitations(force: true)]);
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;
