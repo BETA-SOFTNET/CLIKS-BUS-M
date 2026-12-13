@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../../billing/loyalty/models/loyalty_models.dart';
+import '../../billing/loyalty/providers/loyalty_state_provider.dart';
+import '../../billing/loyalty/widgets/adjust_points_dialog.dart';
 
+/// Books -> Sales -> Loyalty Points & Rewards (`/sales/loyalty`).
 class RewardsPage extends ConsumerStatefulWidget {
   const RewardsPage({super.key});
 
@@ -13,357 +17,156 @@ class RewardsPage extends ConsumerStatefulWidget {
 class _RewardsPageState extends ConsumerState<RewardsPage> {
   int _activeTab = 0;
 
-  // Program & Earning Rules
-  bool _programActive = true;
-  final TextEditingController _programNameCtrl =
-      TextEditingController(text: 'Cliks VIP Rewards');
-  final TextEditingController _spendPerPointCtrl =
-      TextEditingController(text: '100');
-  final TextEditingController _minSpendCtrl = TextEditingController(text: '0');
-  bool _roundDownPoints = true;
+  // Editable form state synced from GET /loyalty/program-settings
+  bool _programActive = false;
+  bool _excludeTaxFromPoints = true;
+  bool _enableTiers = false;
+  final TextEditingController _programNameCtrl = TextEditingController();
+  final TextEditingController _spendPerPointCtrl = TextEditingController();
+  final TextEditingController _birthdayBonusCtrl = TextEditingController();
 
-  // Redemption & Value
-  final TextEditingController _pointValueCtrl =
-      TextEditingController(text: '0.01');
-  final TextEditingController _minPointsRedeemCtrl =
-      TextEditingController(text: '10');
-  final TextEditingController _maxClaimPctCtrl =
-      TextEditingController(text: '50');
-  final TextEditingController _maxPointsCapCtrl =
-      TextEditingController(text: '5000');
+  final TextEditingController _pointValueCtrl = TextEditingController();
+  final TextEditingController _minPointsRedeemCtrl = TextEditingController();
+  final TextEditingController _maxClaimPctCtrl = TextEditingController();
+  final TextEditingController _maxPointsCapCtrl = TextEditingController();
   String _expiryPolicy = 'Never Expire (Lifetime validity)';
 
-  // VIP Membership Tiers
-  bool _tiersEnabled = true;
-  late List<Map<String, dynamic>> _tiers;
+  static const List<String> _expiryOptions = [
+    'Never Expire (Lifetime validity)',
+    '3 Months from invoice date',
+    '6 Months from invoice date',
+    '1 Year (12 Months)',
+    '2 Years (24 Months)',
+  ];
 
-  // Customer Balances & Search/Filter
   final TextEditingController _customerSearchCtrl = TextEditingController();
-  String _selectedTierFilter = 'All VIP Tiers';
-  late List<Map<String, dynamic>> _customerBalances;
-  late List<Map<String, dynamic>> _auditLogs;
 
-  // Receipt & Display
-  bool _printBalanceOnReceipt = true;
-  bool _printEarnedOnInvoice = true;
-  bool _smsWhatsAppAlerts = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _initDefaults();
-  }
-
-  void _initDefaults() {
-    _programActive = true;
-    _programNameCtrl.text = 'Cliks VIP Rewards';
-    _spendPerPointCtrl.text = '100';
-    _minSpendCtrl.text = '0';
-    _roundDownPoints = true;
-
-    _pointValueCtrl.text = '0.01';
-    _minPointsRedeemCtrl.text = '10';
-    _maxClaimPctCtrl.text = '50';
-    _maxPointsCapCtrl.text = '5000';
-    _expiryPolicy = 'Never Expire (Lifetime validity)';
-
-    _tiersEnabled = true;
-    _tiers = [
-      {
-        'badgeBg': const Color(0xFFFEF3C7),
-        'badgeText': const Color(0xFFB45309),
-        'multColor': const Color(0xFFD97706),
-        'nameCtrl': TextEditingController(text: 'Bronze Club'),
-        'spendCtrl': TextEditingController(text: '0'),
-        'multCtrl': TextEditingController(text: '1'),
-        'perksCtrl': TextEditingController(
-          text: 'Standard earning rate (1x), Birthday bonus',
-        ),
-      },
-      {
-        'badgeBg': const Color(0xFFF1F5F9),
-        'badgeText': const Color(0xFF334155),
-        'multColor': const Color(0xFF475569),
-        'nameCtrl': TextEditingController(text: 'Silver Star'),
-        'spendCtrl': TextEditingController(text: '5000'),
-        'multCtrl': TextEditingController(text: '1.25'),
-        'perksCtrl': TextEditingController(
-          text: '1.25x Points multiplier + Early access to seasonal sales',
-        ),
-      },
-      {
-        'badgeBg': const Color(0xFFFEF9C3),
-        'badgeText': const Color(0xFFA16207),
-        'multColor': const Color(0xFFCA8A04),
-        'nameCtrl': TextEditingController(text: 'Gold Premier'),
-        'spendCtrl': TextEditingController(text: '15000'),
-        'multCtrl': TextEditingController(text: '1.5'),
-        'perksCtrl': TextEditingController(
-          text: '1.5x Points multiplier + Priority express service',
-        ),
-      },
-      {
-        'badgeBg': const Color(0xFFEEF2FF),
-        'badgeText': const Color(0xFF4338CA),
-        'multColor': const Color(0xFF4F46E5),
-        'nameCtrl': TextEditingController(text: 'Platinum Elite'),
-        'spendCtrl': TextEditingController(text: '50000'),
-        'multCtrl': TextEditingController(text: '2'),
-        'perksCtrl': TextEditingController(
-          text: '2x Points on all purchases + Dedicated VIP manager',
-        ),
-      },
-    ];
-
-    _customerBalances = [
-      {
-        'name': 'ravinew2004',
-        'email': 'ravinew2004@bnxmail.com',
-        'phone': '—',
-        'tier': 'Platinum Elite (2x)',
-        'lifetimeSpend': 212444990300.0,
-        'points': 1908435845,
-      },
-      {
-        'name': 'sanjay123',
-        'email': 'sanjay123@bnxmail.com',
-        'phone': '—',
-        'tier': 'Platinum Elite (2x)',
-        'lifetimeSpend': 55550865042.0,
-        'points': 555507736,
-      },
-      {
-        'name': 'Ravi kumar',
-        'email': 'santhoshhhhhhh@bnxmail.com',
-        'phone': '9587456522',
-        'tier': 'Platinum Elite (2x)',
-        'lifetimeSpend': 2362551091.0,
-        'points': 33625362,
-      },
-      {
-        'name': 'sdkhjcb',
-        'email': 'kdhjfsb123@bnxmail.com',
-        'phone': '9283923847',
-        'tier': 'Platinum Elite (2x)',
-        'lifetimeSpend': 1180005191.0,
-        'points': 11800288,
-      },
-      {
-        'name': 'vincent1182003',
-        'email': 'vincent1182003@bnxmail.com',
-        'phone': '—',
-        'tier': 'Platinum Elite (2x)',
-        'lifetimeSpend': 381458.0,
-        'points': 3814,
-      },
-      {
-        'name': 'ramani',
-        'email': 'ramaniteam123@bnxmail.com',
-        'phone': '9876543210',
-        'tier': 'Gold Premier (1.5x)',
-        'lifetimeSpend': 24500.0,
-        'points': 0,
-      },
-      {
-        'name': 'Varshini',
-        'email': 'varshini@bnxmail.com',
-        'phone': '9840123456',
-        'tier': 'Gold Premier (1.5x)',
-        'lifetimeSpend': 18900.0,
-        'points': 0,
-      },
-      {
-        'name': 'Kiran Traders',
-        'email': 'kiran@bnxmail.com',
-        'phone': '9123456780',
-        'tier': 'Silver Star (1.25x)',
-        'lifetimeSpend': 9400.0,
-        'points': 120,
-      },
-      {
-        'name': 'Meenakshi Stores',
-        'email': 'meenakshi@bnxmail.com',
-        'phone': '—',
-        'tier': 'Silver Star (1.25x)',
-        'lifetimeSpend': 6100.0,
-        'points': 65,
-      },
-      {
-        'name': 'Walk-in Guest A',
-        'email': '',
-        'phone': '9000011111',
-        'tier': 'Bronze Club (1x)',
-        'lifetimeSpend': 1200.0,
-        'points': 12,
-      },
-      {
-        'name': 'Walk-in Guest B',
-        'email': '',
-        'phone': '—',
-        'tier': 'Bronze Club (1x)',
-        'lifetimeSpend': 450.0,
-        'points': 0,
-      },
-      {
-        'name': 'Arjun Enterprises',
-        'email': 'arjun@bnxmail.com',
-        'phone': '9988776655',
-        'tier': 'Bronze Club (1x)',
-        'lifetimeSpend': 0.0,
-        'points': 0,
-      },
-    ];
-
-    _auditLogs = [
-      {
-        'dateTime': '12/12/2026, 11:25:31',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': false,
-        'delta': -836,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:31',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': true,
-        'delta': 36,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:30',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': false,
-        'delta': -836,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:30',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': true,
-        'delta': 36,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:26',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': false,
-        'delta': -836,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:26',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': true,
-        'delta': 36,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:25',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': false,
-        'delta': -836,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-      {
-        'dateTime': '12/12/2026, 11:25:25',
-        'customer': 'Customer',
-        'type': 'EARNED',
-        'isPositive': true,
-        'delta': 36,
-        'balanceAfter': '—',
-        'reference': 'Invoice #POS-607267',
-      },
-    ];
-  }
+  bool _hydratedOnce = false;
+  LoyaltyProgramSettingsModel? _lastHydratedSettings;
 
   @override
   void dispose() {
     _programNameCtrl.dispose();
     _spendPerPointCtrl.dispose();
-    _minSpendCtrl.dispose();
+    _birthdayBonusCtrl.dispose();
     _pointValueCtrl.dispose();
     _minPointsRedeemCtrl.dispose();
     _maxClaimPctCtrl.dispose();
     _maxPointsCapCtrl.dispose();
     _customerSearchCtrl.dispose();
-    for (final t in _tiers) {
-      (t['nameCtrl'] as TextEditingController).dispose();
-      (t['spendCtrl'] as TextEditingController).dispose();
-      (t['multCtrl'] as TextEditingController).dispose();
-      (t['perksCtrl'] as TextEditingController).dispose();
-    }
     super.dispose();
   }
 
-  String _formatIndianInt(int number) {
-    final s = number.abs().toString();
-    if (s.length <= 3) return number < 0 ? '-$s' : s;
-    final last3 = s.substring(s.length - 3);
-    var rest = s.substring(0, s.length - 3);
-    final chunks = <String>[];
-    while (rest.length > 2) {
-      chunks.insert(0, rest.substring(rest.length - 2));
-      rest = rest.substring(0, rest.length - 2);
-    }
-    if (rest.isNotEmpty) chunks.insert(0, rest);
-    final formatted = '${chunks.join(',')},$last3';
-    return number < 0 ? '-$formatted' : formatted;
-  }
-
-  String _formatCommaInt(int number) {
-    final s = number.abs().toString();
-    final buf = StringBuffer();
-    for (var i = 0; i < s.length; i++) {
-      final posFromEnd = s.length - i;
-      buf.write(s[i]);
-      if (posFromEnd > 1 && posFromEnd % 3 == 1) {
-        buf.write(',');
-      }
-    }
-    return number < 0 ? '-${buf.toString()}' : buf.toString();
-  }
-
-  String _formatCurrency(double value, {bool decimals = true}) {
-    final intPart = value.truncate();
-    final formattedInt = _formatIndianInt(intPart);
-    if (!decimals) return '₹$formattedInt';
-    final frac = ((value - intPart).abs() * 100).round().toString().padLeft(2, '0');
-    return '₹$formattedInt.$frac';
+  void _hydrateFormFromSettings(LoyaltyProgramSettingsModel s) {
+    _lastHydratedSettings = s;
+    _hydratedOnce = true;
+    _programActive = s.loyaltyEnabled;
+    _excludeTaxFromPoints = s.excludeTaxFromPoints;
+    _enableTiers = s.enableTiers;
+    _programNameCtrl.text = s.customProgramName;
+    _spendPerPointCtrl.text = s.loyaltyRsPer1Point == s.loyaltyRsPer1Point.roundToDouble()
+        ? s.loyaltyRsPer1Point.round().toString()
+        : s.loyaltyRsPer1Point.toString();
+    _birthdayBonusCtrl.text = s.birthdayBonusPoints.toString();
+    _pointValueCtrl.text = s.pointValueCurrency.toString();
+    _minPointsRedeemCtrl.text = s.minPointsToRedeem.toString();
+    _maxClaimPctCtrl.text = s.loyaltyMaxClaimPercent == s.loyaltyMaxClaimPercent.roundToDouble()
+        ? s.loyaltyMaxClaimPercent.round().toString()
+        : s.loyaltyMaxClaimPercent.toString();
+    _maxPointsCapCtrl.text = s.maxPointsPerOrder.toString();
   }
 
   double get _pointValue {
-    final v = double.tryParse(_pointValueCtrl.text.trim()) ?? 0.01;
-    return v >= 0 ? v : 0.01;
+    final v = double.tryParse(_pointValueCtrl.text.trim()) ??
+        (_lastHydratedSettings?.pointValueCurrency ?? 0.0);
+    return v >= 0 ? v : 0.0;
   }
 
-  int get _activeMembersCount =>
-      _customerBalances.where((c) => ((c['points'] as int?) ?? 0) > 0).length;
+  double get _spendPerPoint {
+    final v = double.tryParse(_spendPerPointCtrl.text.trim()) ??
+        (_lastHydratedSettings?.loyaltyRsPer1Point ?? 0.0);
+    return v > 0 ? v : 0.0;
+  }
 
-  int get _totalActivePoints => _customerBalances.fold<int>(
-        0,
-        (sum, c) => sum + ((c['points'] as int?) ?? 0),
+  Future<void> _saveCustomizations(LoyaltyState state) async {
+    final base = state.settings ?? const LoyaltyProgramSettingsModel();
+    final draft = base.copyWith(
+      loyaltyEnabled: _programActive,
+      customProgramName: _programNameCtrl.text.trim(),
+      loyaltyRsPer1Point: double.tryParse(_spendPerPointCtrl.text.trim()) ?? -1,
+      pointValueCurrency: double.tryParse(_pointValueCtrl.text.trim()) ?? -1,
+      minPointsToRedeem: int.tryParse(_minPointsRedeemCtrl.text.trim()) ?? 0,
+      maxPointsPerOrder: int.tryParse(_maxPointsCapCtrl.text.trim()) ?? 0,
+      loyaltyMaxClaimPercent: double.tryParse(_maxClaimPctCtrl.text.trim()) ?? 0,
+      enableTiers: _enableTiers,
+      excludeTaxFromPoints: _excludeTaxFromPoints,
+      birthdayBonusPoints: int.tryParse(_birthdayBonusCtrl.text.trim()) ?? 0,
+    );
+
+    try {
+      final saved = await ref.read(loyaltyStateProvider.notifier).saveSettings(draft);
+      if (!mounted) return;
+      setState(() => _hydrateFormFromSettings(saved));
+      AppSnackbar.show(
+        context,
+        'Loyalty program settings saved and verified with server.',
+        type: SnackType.success,
       );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.toString(), type: SnackType.error);
+    }
+  }
 
-  int get _totalPointsRedeemed => 1070763;
-
-  int get _totalPointsIssued => _totalActivePoints + _totalPointsRedeemed + 116961216;
+  Future<void> _confirmResetReload() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reload Saved Settings?'),
+        content: const Text(
+          'A dedicated server reset-defaults endpoint is not exposed by the backend. Reloading will discard unsaved edits and restore the latest persisted configuration from GET /loyalty/program-settings without modifying customer balances or audit history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF14532D),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Reload from Server'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _hydratedOnce = false;
+    await ref.read(loyaltyStateProvider.notifier).loadSettings();
+    if (!mounted) return;
+    final s = ref.read(loyaltyStateProvider).settings;
+    if (s != null) {
+      setState(() => _hydrateFormFromSettings(s));
+      AppSnackbar.show(
+        context,
+        'Restored persisted loyalty configuration from server.',
+        type: SnackType.info,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(loyaltyStateProvider);
+
+    if (state.settings != null &&
+        (!_hydratedOnce ||
+            (!state.isSavingSettings && state.settings != _lastHydratedSettings))) {
+      _hydrateFormFromSettings(state.settings!);
+    }
+
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 760;
     final paddingVal = isMobile ? 14.0 : 28.0;
@@ -375,15 +178,15 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(isMobile),
+            _buildHeader(isMobile, state),
             const SizedBox(height: 18),
-            _buildProgramBanner(isMobile),
+            _buildProgramBanner(isMobile, state),
             const SizedBox(height: 18),
-            _buildKpiGrid(isMobile),
+            _buildKpiGrid(isMobile, state),
             const SizedBox(height: 22),
-            _buildTabBar(isMobile),
+            _buildTabBar(isMobile, state),
             const SizedBox(height: 20),
-            _buildActiveTabContent(isMobile),
+            _buildActiveTabContent(isMobile, state),
             const SizedBox(height: 28),
           ],
         ),
@@ -391,7 +194,20 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     );
   }
 
-  Widget _buildHeader(bool isMobile) {
+  Widget _buildHeader(bool isMobile, LoyaltyState state) {
+    final hasSettings = state.settings != null;
+    final badgeText = !hasSettings && state.isLoadingSettings
+        ? '• Loading Status'
+        : (!hasSettings
+            ? '• Status Unavailable'
+            : (_programActive ? '• Program Active' : '• Program Paused'));
+    final badgeBg = !hasSettings
+        ? const Color(0xFFF1F5F9)
+        : (_programActive ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2));
+    final badgeFg = !hasSettings
+        ? const Color(0xFF475569)
+        : (_programActive ? const Color(0xFF15803D) : const Color(0xFFB91C1C));
+
     final titleBlock = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -425,19 +241,15 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _programActive
-                          ? const Color(0xFFDCFCE7)
-                          : const Color(0xFFFEE2E2),
+                      color: badgeBg,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      _programActive ? '• Program Active' : '• Program Paused',
+                      badgeText,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: _programActive
-                            ? const Color(0xFF15803D)
-                            : const Color(0xFFB91C1C),
+                        color: badgeFg,
                       ),
                     ),
                   ),
@@ -459,16 +271,7 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       runSpacing: 8,
       children: [
         OutlinedButton.icon(
-          onPressed: () {
-            setState(() {
-              _initDefaults();
-            });
-            AppSnackbar.show(
-              context,
-              'Loyalty program settings reset to defaults.',
-              type: SnackType.info,
-            );
-          },
+          onPressed: state.isLoadingSettings ? null : _confirmResetReload,
           icon: const Icon(LucideIcons.refreshCw, size: 14),
           label: const Text(
             'Reset Defaults',
@@ -483,17 +286,19 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
           ),
         ),
         ElevatedButton.icon(
-          onPressed: () {
-            AppSnackbar.show(
-              context,
-              'All Loyalty Points & Rewards customizations saved.',
-              type: SnackType.success,
-            );
-          },
-          icon: const Icon(LucideIcons.circleCheck, size: 14),
-          label: const Text(
-            'Save All Customizations',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          onPressed: (state.isSavingSettings || state.settings == null)
+              ? null
+              : () => _saveCustomizations(state),
+          icon: state.isSavingSettings
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(LucideIcons.circleCheck, size: 14),
+          label: Text(
+            state.isSavingSettings ? 'Saving...' : 'Save All Customizations',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF14532D),
@@ -516,10 +321,13 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     );
   }
 
-  Widget _buildProgramBanner(bool isMobile) {
+  Widget _buildProgramBanner(bool isMobile, LoyaltyState state) {
     final programName = _programNameCtrl.text.trim().isEmpty
-        ? 'Cliks VIP Rewards'
+        ? (state.settings?.customProgramName.isNotEmpty == true
+            ? state.settings!.customProgramName
+            : 'Not Configured')
         : _programNameCtrl.text.trim();
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
@@ -576,7 +384,9 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
           ),
           const SizedBox(width: 8),
           InkWell(
-            onTap: () => setState(() => _programActive = !_programActive),
+            onTap: state.settings == null
+                ? null
+                : () => setState(() => _programActive = !_programActive),
             borderRadius: BorderRadius.circular(8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -594,7 +404,9 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   value: _programActive,
                   activeColor: const Color(0xFF15803D),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                  onChanged: (v) => setState(() => _programActive = v ?? true),
+                  onChanged: state.settings == null
+                      ? null
+                      : (v) => setState(() => _programActive = v ?? false),
                 ),
               ],
             ),
@@ -604,13 +416,21 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     );
   }
 
-  Widget _buildKpiGrid(bool isMobile) {
-    final totalLiability = _totalActivePoints * _pointValue;
+  Widget _buildKpiGrid(bool isMobile, LoyaltyState state) {
+    final stats = state.stats;
+    final totalMembers = stats?.totalMembers ?? state.customers.length;
+    final issued = stats?.totalPointsIssued ?? 0;
+    final redeemed = stats?.totalPointsRedeemed ?? 0;
+
     final cards = [
       _KpiItem(
         title: 'ACTIVE MEMBERS',
-        value: '$_activeMembersCount',
-        subtitle: 'out of ${_customerBalances.length} registered customers',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : formatIndianNumber(totalMembers),
+        subtitle: state.customers.isEmpty
+            ? 'Enrolled loyalty members'
+            : '${state.activeMembersCount} with positive balance (${state.customers.length} loaded)',
         subtitleColor: const Color(0xFF64748B),
         icon: LucideIcons.users,
         iconBg: const Color(0xFFECFDF5),
@@ -618,7 +438,9 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       ),
       _KpiItem(
         title: 'TOTAL POINTS ISSUED',
-        value: '${_formatCommaInt(_totalPointsIssued)} pts',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : '${formatCommaNumber(issued)} pts',
         subtitle: 'Lifetime rewards granted',
         subtitleColor: const Color(0xFF16A34A),
         icon: LucideIcons.coins,
@@ -627,7 +449,9 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       ),
       _KpiItem(
         title: 'TOTAL POINTS REDEEMED',
-        value: '${_formatCommaInt(_totalPointsRedeemed)} pts',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : '${formatCommaNumber(redeemed)} pts',
         subtitle: 'Claimed on sales invoices',
         subtitleColor: const Color(0xFF64748B),
         icon: LucideIcons.receipt,
@@ -636,8 +460,10 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       ),
       _KpiItem(
         title: 'OUTSTANDING POINTS LIABILITY',
-        value: _formatCurrency(totalLiability),
-        subtitle: '${_formatCommaInt(_totalActivePoints)} active points held',
+        value: state.isLoadingCustomers && state.customers.isEmpty
+            ? '—'
+            : formatLoyaltyCurrency(state.outstandingLiability),
+        subtitle: '${formatCommaNumber(state.totalActivePoints)} active points held',
         subtitleColor: const Color(0xFF64748B),
         icon: LucideIcons.crown,
         iconBg: const Color(0xFFEEF2FF),
@@ -648,92 +474,107 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final cols = width >= 980 ? 4 : (width >= 560 ? 2 : 1);
-        const spacing = 14.0;
-        final cardWidth = (width - spacing * (cols - 1)) / cols;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: cards.map((card) {
-            return SizedBox(
-              width: cardWidth,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            card.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.4,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: card.iconBg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(card.icon, size: 15, color: card.iconColor),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        card.value,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
-                        ),
+        if (width >= 980) {
+          return Row(
+            children: cards
+                .map((c) => Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: c == cards.last ? 0 : 14),
+                        child: _buildKpiCard(c),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      card.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: card.subtitleColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
+                    ))
+                .toList(),
+          );
+        }
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: cards.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: width >= 540 ? 2 : 1,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: 124,
+          ),
+          itemBuilder: (_, idx) => _buildKpiCard(cards[idx]),
         );
       },
     );
   }
 
-  Widget _buildTabBar(bool isMobile) {
+  Widget _buildKpiCard(_KpiItem item) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: item.iconBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(item.icon, size: 15, color: item.iconColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            item.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: item.subtitleColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabBar(bool isMobile, LoyaltyState state) {
     final tabs = [
       (label: 'Earning Rules', icon: LucideIcons.coins),
-      (label: 'Redemption & Value', icon: LucideIcons.banknote),
+      (label: 'Redemption & Value', icon: LucideIcons.gift),
       (label: 'VIP Membership Tiers', icon: LucideIcons.crown),
-      (label: 'Customer Balances (${_customerBalances.length})', icon: LucideIcons.users),
+      (label: 'Customer Balances (${state.customers.length})', icon: LucideIcons.users),
       (label: 'Transaction Audit Trail', icon: LucideIcons.layers),
       (label: 'Receipt & Display', icon: LucideIcons.settings),
     ];
@@ -746,10 +587,9 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
-          children: tabs.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final tab = entry.value;
-            final selected = _activeTab == idx;
+          children: List.generate(tabs.length, (idx) {
+            final tab = tabs[idx];
+            final active = _activeTab == idx;
             return InkWell(
               onTap: () => setState(() => _activeTab = idx),
               child: Container(
@@ -760,8 +600,8 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: selected ? const Color(0xFF15803D) : Colors.transparent,
-                      width: 2.2,
+                      color: active ? const Color(0xFF15803D) : Colors.transparent,
+                      width: 2.5,
                     ),
                   ),
                 ),
@@ -770,95 +610,70 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   children: [
                     Icon(
                       tab.icon,
-                      size: 15,
-                      color: selected ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                      size: 14,
+                      color: active ? const Color(0xFF15803D) : const Color(0xFF475569),
                     ),
                     const SizedBox(width: 7),
                     Text(
                       tab.label,
                       style: TextStyle(
                         fontSize: 12.5,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                        color: selected ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                        color: active ? const Color(0xFF15803D) : const Color(0xFF475569),
                       ),
                     ),
                   ],
                 ),
               ),
             );
-          }).toList(),
+          }),
         ),
       ),
     );
   }
 
-  Widget _buildActiveTabContent(bool isMobile) {
+  Widget _buildActiveTabContent(bool isMobile, LoyaltyState state) {
     switch (_activeTab) {
       case 0:
-        return _buildEarningRulesTab(isMobile);
+        return _buildEarningRulesTab(isMobile, state);
       case 1:
-        return _buildRedemptionTab(isMobile);
+        return _buildRedemptionTab(isMobile, state);
       case 2:
-        return _buildVipTiersTab(isMobile);
+        return _buildVipTiersTab(isMobile, state);
       case 3:
-        return _buildCustomerBalancesTab(isMobile);
+        return _buildCustomerBalancesTab(isMobile, state);
       case 4:
-        return _buildAuditTrailTab(isMobile);
+        return _buildAuditTrailTab(isMobile, state);
       case 5:
-        return _buildReceiptDisplayTab(isMobile);
+        return _buildReceiptDisplayTab(isMobile, state);
       default:
-        return _buildEarningRulesTab(isMobile);
+        return _buildEarningRulesTab(isMobile, state);
     }
   }
 
-  InputDecoration _fieldDecoration({String? hint}) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF15803D), width: 1.4),
-      ),
-    );
-  }
-
-  Widget _fieldLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
-          color: Color(0xFF334155),
-        ),
-      ),
-    );
-  }
-
   // ─── TAB 1: EARNING RULES ────────────────────────────────────────────────
-  Widget _buildEarningRulesTab(bool isMobile) {
-    final spendRate = double.tryParse(_spendPerPointCtrl.text.trim()) ?? 100.0;
-    final rawSample = spendRate > 0 ? (500.0 / spendRate) : 0.0;
-    final samplePointsStr = _roundDownPoints
-        ? rawSample.floor().toString()
-        : rawSample.toStringAsFixed(1);
+  Widget _buildEarningRulesTab(bool isMobile, LoyaltyState state) {
+    if (state.isLoadingSettings && state.settings == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (state.settingsError != null && state.settings == null) {
+      return _buildErrorCard(
+        state.settingsError!,
+        onRetry: () => ref.read(loyaltyStateProvider.notifier).loadSettings(),
+      );
+    }
+
+    final rate = _spendPerPoint;
+    final samplePoints = rate > 0 ? (500 / rate) : 0.0;
+    final samplePointsStr = samplePoints == samplePoints.roundToDouble()
+        ? samplePoints.round().toString()
+        : samplePoints.toStringAsFixed(2);
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 660),
+      constraints: const BoxConstraints(maxWidth: 680),
       child: Container(
         padding: EdgeInsets.all(isMobile ? 16 : 24),
         decoration: BoxDecoration(
@@ -873,12 +688,14 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
               children: [
                 Icon(LucideIcons.coins, size: 18, color: Color(0xFF15803D)),
                 SizedBox(width: 8),
-                Text(
-                  'Base Points Earning Rate',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                Expanded(
+                  child: Text(
+                    'Base Points Earning Rate',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
                 ),
               ],
@@ -887,7 +704,7 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             _fieldLabel('LOYALTY PROGRAM DISPLAY NAME'),
             TextField(
               controller: _programNameCtrl,
-              decoration: _fieldDecoration(),
+              decoration: _fieldDecoration(hint: 'Enter program name'),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
@@ -899,13 +716,17 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
               children: [
                 const Text(
                   '₹',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
                 SizedBox(
                   width: 110,
                   child: TextField(
                     controller: _spendPerPointCtrl,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                     decoration: _fieldDecoration(),
                     onChanged: (_) => setState(() {}),
@@ -913,26 +734,20 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 ),
                 const Text(
                   'spent = 1 Loyalty Point',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'e.g. Setting ₹100 means a customer spending ₹500 earns 5 points.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-            ),
             const SizedBox(height: 16),
-            _fieldLabel('MINIMUM INVOICE SPEND TO QUALIFY (₹)'),
+            _fieldLabel('BIRTHDAY BONUS POINTS'),
             TextField(
-              controller: _minSpendCtrl,
+              controller: _birthdayBonusCtrl,
               keyboardType: TextInputType.number,
-              decoration: _fieldDecoration(),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              "Orders below this amount won't generate points. Set to 0 to reward all orders.",
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+              decoration: _fieldDecoration(hint: '0'),
             ),
             const SizedBox(height: 16),
             Container(
@@ -949,7 +764,7 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Round down points (No decimals)',
+                          'Exclude Tax (GST) from Points Calculation',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -958,21 +773,29 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'e.g. Spending ₹150 with a ₹100 rate awards 1 point instead of 1.5.',
+                          'Calculates earned points on pre-tax subtotal instead of GST-inclusive grand total.',
                           style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                         ),
                       ],
                     ),
                   ),
                   Checkbox(
-                    value: _roundDownPoints,
+                    value: _excludeTaxFromPoints,
                     activeColor: const Color(0xFF15803D),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                    onChanged: (v) => setState(() => _roundDownPoints = v ?? true),
+                    onChanged: (v) =>
+                        setState(() => _excludeTaxFromPoints = v ?? true),
                   ),
                 ],
               ),
             ),
+            if (state.settings?.minInvoiceSpend != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Minimum qualifying invoice spend (backend): ${formatLoyaltyCurrency(state.settings!.minInvoiceSpend!)}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+              ),
+            ],
             const SizedBox(height: 16),
             Container(
               width: double.infinity,
@@ -989,19 +812,21 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                     children: [
                       Icon(LucideIcons.sparkles, size: 14, color: Color(0xFF15803D)),
                       SizedBox(width: 6),
-                      Text(
-                        'LIVE CALCULATION PREVIEW',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF15803D),
+                      Expanded(
+                        child: Text(
+                          'LIVE CALCULATION PREVIEW',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'On a sample invoice of ₹500, the customer will earn:',
+                    'On a sample eligible spend of ₹500, the customer will earn:',
                     style: TextStyle(fontSize: 12.5, color: Color(0xFF065F46)),
                   ),
                   const SizedBox(height: 4),
@@ -1013,10 +838,10 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                       color: Color(0xFF065F46),
                     ),
                   ),
-                  if (_tiersEnabled) ...[
+                  if (_enableTiers) ...[
                     const SizedBox(height: 6),
                     const Text(
-                      'VIP Tiers are Active: Customers in higher tiers receive up to 2x multiplier bonus points.',
+                      'VIP Tiers are enabled in backend program settings.',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1034,7 +859,20 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
   }
 
   // ─── TAB 2: REDEMPTION & VALUE ───────────────────────────────────────────
-  Widget _buildRedemptionTab(bool isMobile) {
+  Widget _buildRedemptionTab(bool isMobile, LoyaltyState state) {
+    if (state.isLoadingSettings && state.settings == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (state.settingsError != null && state.settings == null) {
+      return _buildErrorCard(
+        state.settingsError!,
+        onRetry: () => ref.read(loyaltyStateProvider.notifier).loadSettings(),
+      );
+    }
+
     final discount100 = 100 * _pointValue;
 
     final leftCard = Container(
@@ -1072,7 +910,11 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             children: [
               const Text(
                 '1 pt = ₹',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
               ),
               SizedBox(
                 width: 110,
@@ -1090,22 +932,12 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Set to 1.00 for 1 point = ₹1, or 0.50 for 1 point = 50 paise.',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
           const SizedBox(height: 16),
           _fieldLabel('MINIMUM POINTS REQUIRED BEFORE REDEEMING'),
           TextField(
             controller: _minPointsRedeemCtrl,
             keyboardType: TextInputType.number,
             decoration: _fieldDecoration(),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Customer must accumulate at least this balance before redemption is unlocked. Set to 0 for no minimum restriction.',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 16),
           _fieldLabel('MAX CLAIM PERCENTAGE OF INVOICE TOTAL (%)'),
@@ -1115,7 +947,7 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 width: 110,
                 child: TextField(
                   controller: _maxClaimPctCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                   decoration: _fieldDecoration(),
                 ),
@@ -1123,14 +955,13 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
               const SizedBox(width: 10),
               const Text(
                 '%',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF64748B),
+                ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Prevents 100% free bills by capping redemption (e.g. max 50% of the invoice can be paid with points).',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 16),
           _fieldLabel('MAXIMUM POINTS CAP PER ORDER'),
@@ -1139,14 +970,18 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             keyboardType: TextInputType.number,
             decoration: _fieldDecoration(),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Maximum number of points that can be redeemed in a single transaction.',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
         ],
       ),
     );
+
+    final expiryFromBackend = state.settings?.expiryPolicy;
+    final activeExpiryValue =
+        (expiryFromBackend != null && _expiryOptions.contains(expiryFromBackend))
+            ? expiryFromBackend
+            : _expiryPolicy;
+    final perPointDisplay = _pointValueCtrl.text.trim().isEmpty
+        ? _pointValue.toString()
+        : _pointValueCtrl.text.trim();
 
     final rightCard = Container(
       padding: EdgeInsets.all(isMobile ? 16 : 22),
@@ -1162,12 +997,14 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             children: [
               Icon(LucideIcons.calendar, size: 18, color: Color(0xFF475569)),
               SizedBox(width: 8),
-              Text(
-                'Points Expiry Policy',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  'Points Expiry Policy',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
               ),
             ],
@@ -1175,17 +1012,16 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
           const SizedBox(height: 18),
           _fieldLabel('POINTS VALIDITY DURATION'),
           DropdownButtonFormField<String>(
-            value: _expiryPolicy,
+            value: activeExpiryValue,
             isExpanded: true,
             decoration: _fieldDecoration(),
-            items: const [
-              'Never Expire (Lifetime validity)',
-              '3 Months',
-              '6 Months',
-              '12 Months',
-              '24 Months',
-            ]
-                .map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis)))
+            items: _expiryOptions
+                .map(
+                  (e) => DropdownMenuItem(
+                    value: e,
+                    child: Text(e, overflow: TextOverflow.ellipsis),
+                  ),
+                )
                 .toList(),
             onChanged: (v) {
               if (v != null) setState(() => _expiryPolicy = v);
@@ -1210,36 +1046,47 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
               children: [
                 const Row(
                   children: [
-                    Icon(LucideIcons.sparkles, size: 14, color: Color(0xFF2563EB)),
+                    Icon(LucideIcons.sparkles, size: 14, color: Color(0xFF1D4ED8)),
                     SizedBox(width: 6),
-                    Text(
-                      'REDEMPTION VALUE PREVIEW',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF2563EB),
+                    Expanded(
+                      child: Text(
+                        'REDEMPTION VALUE PREVIEW',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1D4ED8),
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'If a customer redeems 100 points, their bill discount is:',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF1E3A8A)),
+                RichText(
+                  text: const TextSpan(
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF1E3A8A)),
+                    children: [
+                      TextSpan(text: 'If a customer redeems '),
+                      TextSpan(
+                        text: '100 points',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      TextSpan(text: ', their bill discount is:'),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  '₹${discount100.toStringAsFixed(2)}',
+                  formatLoyaltyCurrency(discount100),
                   style: const TextStyle(
-                    fontSize: 22,
+                    fontSize: 21,
                     fontWeight: FontWeight.w900,
                     color: Color(0xFF1D4ED8),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
-                  '(At ₹${_pointValue.toStringAsFixed(2)} per point)',
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF2563EB)),
+                  '(At ₹$perPointDisplay per point)',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF2563EB)),
                 ),
               ],
             ),
@@ -1257,7 +1104,6 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
         ],
       );
     }
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1269,10 +1115,44 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
   }
 
   // ─── TAB 3: VIP MEMBERSHIP TIERS ─────────────────────────────────────────
-  Widget _buildVipTiersTab(bool isMobile) {
+  Widget _buildVipTiersTab(bool isMobile, LoyaltyState state) {
+    final backendTiers = state.settings?.tiers ?? const [];
+    final displayTiers = backendTiers.isNotEmpty
+        ? backendTiers
+        : const [
+            LoyaltyTierModel(
+              id: 'bronze',
+              name: 'Bronze Club',
+              minLifetimeSpend: 0,
+              multiplier: 1,
+              perks: 'Standard earning rate (1x), Birthday bonus',
+            ),
+            LoyaltyTierModel(
+              id: 'silver',
+              name: 'Silver Star',
+              minLifetimeSpend: 5000,
+              multiplier: 1.25,
+              perks: '1.25x Points multiplier + Early access to seasonal sales',
+            ),
+            LoyaltyTierModel(
+              id: 'gold',
+              name: 'Gold Premier',
+              minLifetimeSpend: 15000,
+              multiplier: 1.5,
+              perks: '1.5x Points multiplier + Priority express service',
+            ),
+            LoyaltyTierModel(
+              id: 'platinum',
+              name: 'Platinum Elite',
+              minLifetimeSpend: 50000,
+              multiplier: 2,
+              perks: '2x Points on all purchases + Dedicated VIP manager',
+            ),
+          ];
+
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      padding: EdgeInsets.all(isMobile ? 16 : 22),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1291,45 +1171,44 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.crown, size: 18, color: Color(0xFFD97706)),
+                      Icon(LucideIcons.crown, size: 17, color: Color(0xFF4F46E5)),
                       SizedBox(width: 8),
-                      Text(
-                        'VIP Membership Tier Customization',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                      Expanded(
+                        child: Text(
+                          'VIP Membership Tier Customization',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(height: 4),
+                  SizedBox(height: 3),
                   Text(
                     'Customers automatically level up based on lifetime spending, unlocking point multipliers and exclusive perks.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                   ),
                 ],
               ),
-              InkWell(
-                onTap: () => setState(() => _tiersEnabled = !_tiersEnabled),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Tiers Enabled',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                    ),
-                    const SizedBox(width: 6),
-                    Checkbox(
-                      value: _tiersEnabled,
-                      activeColor: const Color(0xFF15803D),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                      onChanged: (v) => setState(() => _tiersEnabled = v ?? true),
-                    ),
-                  ],
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Tiers Enabled',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 6),
+                  Switch(
+                    value: _enableTiers,
+                    activeColor: const Color(0xFF15803D),
+                    onChanged: state.settings == null
+                        ? null
+                        : (v) => setState(() => _enableTiers = v),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1338,29 +1217,37 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
-              color: _tiersEnabled ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+              color: _enableTiers
+                  ? const Color(0xFFECFDF5)
+                  : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: _tiersEnabled ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
+                color: _enableTiers
+                    ? const Color(0xFFA7F3D0)
+                    : const Color(0xFFE2E8F0),
               ),
             ),
             child: Row(
               children: [
                 Icon(
-                  LucideIcons.circleCheck,
+                  _enableTiers ? LucideIcons.circleCheck : LucideIcons.pauseCircle,
                   size: 16,
-                  color: _tiersEnabled ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                  color: _enableTiers
+                      ? const Color(0xFF15803D)
+                      : const Color(0xFF64748B),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _tiersEnabled
+                    _enableTiers
                         ? 'VIP Membership Tiers are Active: Customers qualify for tiers based on lifetime spending and receive bonus points multipliers (1x to 2x) at checkout.'
-                        : 'VIP Membership Tiers are currently disabled.',
+                        : 'VIP Membership Tiers are currently paused. Enable and save to activate tier multipliers.',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: _tiersEnabled ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                      color: _enableTiers
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFF475569),
                     ),
                   ),
                 ),
@@ -1370,20 +1257,30 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
           const SizedBox(height: 18),
           LayoutBuilder(
             builder: (context, constraints) {
-              final w = constraints.maxWidth;
-              final cols = w >= 920 ? 3 : (w >= 580 ? 2 : 1);
-              const spacing = 14.0;
-              final cardW = (w - spacing * (cols - 1)) / cols;
+              final cols = constraints.maxWidth >= 900
+                  ? 3
+                  : (constraints.maxWidth >= 560 ? 2 : 1);
+              final cardWidth = cols == 1
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - (14.0 * (cols - 1))) / cols;
               return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: _tiers.map((tier) {
-                  final nameCtrl = tier['nameCtrl'] as TextEditingController;
-                  final spendCtrl = tier['spendCtrl'] as TextEditingController;
-                  final multCtrl = tier['multCtrl'] as TextEditingController;
-                  final perksCtrl = tier['perksCtrl'] as TextEditingController;
+                spacing: 14,
+                runSpacing: 14,
+                children: displayTiers.map((t) {
+                  final multStr = t.multiplier == t.multiplier.roundToDouble()
+                      ? t.multiplier.round().toString()
+                      : t.multiplier.toString();
+                  final lower = t.name.toLowerCase();
+                  final multColor = lower.contains('plat')
+                      ? const Color(0xFF4F46E5)
+                      : lower.contains('gold')
+                          ? const Color(0xFFCA8A04)
+                          : lower.contains('silver')
+                              ? const Color(0xFF475569)
+                              : const Color(0xFFD97706);
+
                   return SizedBox(
-                    width: cardW,
+                    width: cardWidth,
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -1397,57 +1294,60 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: tier['badgeBg'] as Color,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  nameCtrl.text.isEmpty ? 'Tier' : nameCtrl.text,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: tier['badgeText'] as Color,
-                                  ),
-                                ),
-                              ),
+                              Flexible(child: _tierBadge(t.name)),
+                              const SizedBox(width: 8),
                               Text(
-                                '${multCtrl.text.isEmpty ? '1' : multCtrl.text}x Multiplier',
+                                '${multStr}x Multiplier',
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: tier['multColor'] as Color,
+                                  color: multColor,
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 14),
                           _fieldLabel('TIER NAME'),
-                          TextField(
-                            controller: nameCtrl,
+                          TextFormField(
+                            initialValue: t.name,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                             decoration: _fieldDecoration(),
-                            onChanged: (_) => setState(() {}),
                           ),
                           const SizedBox(height: 12),
                           _fieldLabel('MIN LIFETIME SPEND (₹)'),
-                          TextField(
-                            controller: spendCtrl,
+                          TextFormField(
+                            initialValue: t.minLifetimeSpend ==
+                                    t.minLifetimeSpend.roundToDouble()
+                                ? t.minLifetimeSpend.round().toString()
+                                : t.minLifetimeSpend.toString(),
                             keyboardType: TextInputType.number,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                             decoration: _fieldDecoration(),
                           ),
                           const SizedBox(height: 12),
                           _fieldLabel('POINTS MULTIPLIER (E.G. 1.25X)'),
-                          TextField(
-                            controller: multCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          TextFormField(
+                            initialValue: multStr,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                             decoration: _fieldDecoration(),
-                            onChanged: (_) => setState(() {}),
                           ),
                           const SizedBox(height: 12),
                           _fieldLabel('PERKS & PRIVILEGES'),
-                          TextField(
-                            controller: perksCtrl,
+                          TextFormField(
+                            initialValue: t.perks,
+                            style: const TextStyle(fontSize: 12),
                             decoration: _fieldDecoration(),
                           ),
                         ],
@@ -1464,21 +1364,12 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
   }
 
   // ─── TAB 4: CUSTOMER BALANCES ────────────────────────────────────────────
-  Widget _buildCustomerBalancesTab(bool isMobile) {
-    final query = _customerSearchCtrl.text.trim().toLowerCase();
-    final filtered = _customerBalances.where((c) {
-      final name = (c['name'] ?? '').toString().toLowerCase();
-      final email = (c['email'] ?? '').toString().toLowerCase();
-      final phone = (c['phone'] ?? '').toString().toLowerCase();
-      final tier = (c['tier'] ?? '').toString();
-      final matchesQuery = query.isEmpty ||
-          name.contains(query) ||
-          email.contains(query) ||
-          phone.contains(query);
-      final matchesTier =
-          _selectedTierFilter == 'All VIP Tiers' || tier.contains(_selectedTierFilter);
-      return matchesQuery && matchesTier;
-    }).toList();
+  Widget _buildCustomerBalancesTab(bool isMobile, LoyaltyState state) {
+    final filtered = state.filteredCustomers;
+    final tiers = state.availableTiers;
+    final selectedTier = tiers.contains(state.selectedTierFilter)
+        ? state.selectedTierFilter
+        : 'All VIP Tiers';
 
     return Container(
       width: double.infinity,
@@ -1501,16 +1392,17 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(LucideIcons.users, size: 17, color: Color(0xFF15803D)),
                       SizedBox(width: 8),
-                      Text(
-                        'Enrolled Customer Balances',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                      Expanded(
+                        child: Text(
+                          'Enrolled Customer Balances',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
@@ -1534,36 +1426,38 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                       decoration: _fieldDecoration(hint: 'Search by name, phone...').copyWith(
                         prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF94A3B8)),
                       ),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (v) =>
+                          ref.read(loyaltyStateProvider.notifier).setCustomerSearch(v),
                     ),
                   ),
                   SizedBox(
-                    width: 145,
+                    width: 155,
                     child: DropdownButtonFormField<String>(
-                      value: _selectedTierFilter,
+                      value: selectedTier,
                       isExpanded: true,
                       decoration: _fieldDecoration(),
-                      items: const [
-                        'All VIP Tiers',
-                        'Platinum Elite',
-                        'Gold Premier',
-                        'Silver Star',
-                        'Bronze Club',
-                      ]
-                          .map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis)))
+                      items: tiers
+                          .map((t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t, overflow: TextOverflow.ellipsis),
+                              ))
                           .toList(),
                       onChanged: (v) {
-                        if (v != null) setState(() => _selectedTierFilter = v);
+                        if (v != null) {
+                          ref.read(loyaltyStateProvider.notifier).setTierFilter(v);
+                        }
                       },
                     ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {});
-                      AppSnackbar.show(context, 'Customer loyalty balances refreshed.', type: SnackType.info);
-                    },
+                    onPressed: state.isLoadingCustomers
+                        ? null
+                        : () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
                     icon: const Icon(LucideIcons.refreshCw, size: 13),
-                    label: const Text('Refresh', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    label: const Text(
+                      'Refresh',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF0F172A),
                       side: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -1576,7 +1470,27 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          if (!isMobile)
+          if (state.isLoadingCustomers && state.customers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.customersError != null && state.customers.isEmpty)
+            _buildErrorCard(
+              state.customersError!,
+              onRetry: () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
+            )
+          else if (filtered.isEmpty)
+            _buildEmptyCard(
+              icon: LucideIcons.users,
+              title: 'No Loyalty Customers Found',
+              message: state.customers.isEmpty
+                  ? 'No enrolled customers returned by GET /loyalty/customers.'
+                  : 'No customers match your current search or VIP tier filter.',
+            )
+          else if (isMobile)
+            ...filtered.map((c) => _buildMobileCustomerCard(c))
+          else ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: const BoxDecoration(
@@ -1594,339 +1508,251 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   Expanded(flex: 2, child: Text('LIFETIME SPEND', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                   Expanded(flex: 2, child: Text('POINTS BALANCE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                   Expanded(flex: 2, child: Text('CURRENCY VALUE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  SizedBox(width: 118, child: Text('ACTIONS', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  SizedBox(width: 118, child: Align(alignment: Alignment.centerRight, child: Text('ACTIONS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))))),
                 ],
               ),
             ),
-          if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Center(
-                child: Text(
-                  'No matching customers found.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                ),
-              ),
-            )
-          else
-            ...filtered.map((c) {
-              final pts = (c['points'] as int?) ?? 0;
-              final spend = (c['lifetimeSpend'] as double?) ?? 0.0;
-              final currencyVal = pts * _pointValue;
-              if (isMobile) {
-                return Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+            ...filtered.map((c) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: const BoxDecoration(
                     border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${c['name']}',
-                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                                ),
-                                if ((c['email'] ?? '').toString().isNotEmpty)
-                                  Text(
-                                    '${c['email']}',
-                                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          _tierBadge('${c['tier']}'),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '$pts pts (${_formatCurrency(currencyVal)})',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF15803D),
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => _openAdjustPointsDialog(c),
-                            icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
-                            label: const Text('Adjust Points', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF0F172A),
-                              side: const BorderSide(color: Color(0xFFE2E8F0)),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${c['name']}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                          ),
-                          if ((c['email'] ?? '').toString().isNotEmpty)
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              '${c['email']}',
+                              c.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
                             ),
-                        ],
+                            if (c.email.isNotEmpty)
+                              Text(
+                                c.email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        '${c['phone']}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          c.phone.isEmpty ? '—' : c.phone,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: _tierBadge('${c['tier']}'),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        _formatCurrency(spend, decimals: false),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        '$pts pts',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        '₹${currencyVal.toStringAsFixed(2)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 118,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openAdjustPointsDialog(c),
-                          icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
-                          label: const Text('Adjust Points', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0F172A),
-                            side: const BorderSide(color: Color(0xFFE2E8F0)),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _tierBadge(
+                            c.tier.isEmpty ? 'Standard' : c.tier,
+                            bgHex: c.tierBadgeBgHex,
+                            fgHex: c.tierBadgeTextHex,
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          c.lifetimeSpend != null
+                              ? formatLoyaltyCurrency(c.lifetimeSpend!, decimals: false)
+                              : (c.lifetimePoints > 0
+                                  ? '${formatIndianNumber(c.lifetimePoints)} pts'
+                                  : '—'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${formatIndianNumber(c.pointsBalance)} pts',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          formatLoyaltyCurrency(c.currencyValue(_pointValue)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 118,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                AdjustLoyaltyPointsDialog.show(context, customer: c),
+                            icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
+                            label: const Text(
+                              'Adjust Points',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          ],
         ],
       ),
     );
   }
 
-  Widget _tierBadge(String tierLabel) {
-    final isPlat = tierLabel.contains('Platinum');
-    final isGold = tierLabel.contains('Gold');
-    final isSilver = tierLabel.contains('Silver');
-    final bg = isPlat
-        ? const Color(0xFFEEF2FF)
-        : isGold
-            ? const Color(0xFFFEF9C3)
-            : isSilver
-                ? const Color(0xFFF1F5F9)
-                : const Color(0xFFFEF3C7);
-    final fg = isPlat
-        ? const Color(0xFF4F46E5)
-        : isGold
-            ? const Color(0xFFA16207)
-            : isSilver
-                ? const Color(0xFF334155)
-                : const Color(0xFFB45309);
+  Widget _buildMobileCustomerCard(LoyaltyCustomerModel c) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  c.name,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+              ),
+              _tierBadge(
+                c.tier.isEmpty ? 'Standard' : c.tier,
+                bgHex: c.tierBadgeBgHex,
+                fgHex: c.tierBadgeTextHex,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${c.phone.isEmpty ? 'No phone' : c.phone} • ${c.lifetimeSpend != null ? 'Spend: ${formatLoyaltyCurrency(c.lifetimeSpend!, decimals: false)}' : 'Lifetime: ${formatIndianNumber(c.lifetimePoints)} pts'}',
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${formatIndianNumber(c.pointsBalance)} pts',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                    Text(
+                      formatLoyaltyCurrency(c.currencyValue(_pointValue)),
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    AdjustLoyaltyPointsDialog.show(context, customer: c),
+                icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
+                label: const Text('Adjust Points', style: TextStyle(fontSize: 11)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color? _parseHexColor(String hex) {
+    final cleaned = hex.trim().replaceFirst('#', '');
+    if (cleaned.length != 6) return null;
+    final val = int.tryParse('FF$cleaned', radix: 16);
+    return val != null ? Color(val) : null;
+  }
+
+  Widget _tierBadge(
+    String tierLabel, {
+    String bgHex = '',
+    String fgHex = '',
+  }) {
+    final parsedBg = _parseHexColor(bgHex);
+    final parsedFg = _parseHexColor(fgHex);
+    final lower = tierLabel.toLowerCase();
+    final isPlat = lower.contains('plat');
+    final isGold = lower.contains('gold');
+    final isSilver = lower.contains('silver');
+    final bg = parsedBg ??
+        (isPlat
+            ? const Color(0xFFEEF2FF)
+            : isGold
+                ? const Color(0xFFFEF9C3)
+                : isSilver
+                    ? const Color(0xFFF1F5F9)
+                    : const Color(0xFFFEF3C7));
+    final fg = parsedFg ??
+        (isPlat
+            ? const Color(0xFF4F46E5)
+            : isGold
+                ? const Color(0xFFA16207)
+                : isSilver
+                    ? const Color(0xFF334155)
+                    : const Color(0xFFB45309));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
       child: Text(
         tierLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg),
       ),
     );
   }
 
-  void _openAdjustPointsDialog(Map<String, dynamic> customer) {
-    bool isCredit = true;
-    final ptsCtrl = TextEditingController();
-    final reasonCtrl = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Adjust Points • ${customer['name']}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(LucideIcons.x, size: 17),
-                            onPressed: () => Navigator.of(dialogCtx).pop(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ChoiceChip(
-                              label: const Text('Credit (+)', style: TextStyle(fontWeight: FontWeight.w700)),
-                              selected: isCredit,
-                              selectedColor: const Color(0xFFDCFCE7),
-                              onSelected: (_) => setModalState(() => isCredit = true),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ChoiceChip(
-                              label: const Text('Debit (-)', style: TextStyle(fontWeight: FontWeight.w700)),
-                              selected: !isCredit,
-                              selectedColor: const Color(0xFFFEE2E2),
-                              onSelected: (_) => setModalState(() => isCredit = false),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _fieldLabel('POINTS AMOUNT *'),
-                      TextField(
-                        controller: ptsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: _fieldDecoration(hint: 'e.g. 100'),
-                      ),
-                      const SizedBox(height: 12),
-                      _fieldLabel('REFERENCE / REASON'),
-                      TextField(
-                        controller: reasonCtrl,
-                        decoration: _fieldDecoration(hint: 'Manual merchant adjustment'),
-                      ),
-                      const SizedBox(height: 18),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            final deltaAbs = int.tryParse(ptsCtrl.text.trim()) ?? 0;
-                            if (deltaAbs <= 0) {
-                              AppSnackbar.show(context, 'Enter a valid positive points amount.', type: SnackType.info);
-                              return;
-                            }
-                            final delta = isCredit ? deltaAbs : -deltaAbs;
-                            final currentPts = (customer['points'] as int?) ?? 0;
-                            final nextPts = (currentPts + delta).clamp(0, 9999999999);
-                            final now = DateTime.now();
-                            final dt =
-                                '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
-
-                            setState(() {
-                              customer['points'] = nextPts;
-                              _auditLogs.insert(0, {
-                                'dateTime': dt,
-                                'customer': customer['name'],
-                                'type': isCredit ? 'EARNED' : 'REDEEMED',
-                                'isPositive': isCredit,
-                                'delta': delta,
-                                'balanceAfter': '$nextPts pts',
-                                'reference': reasonCtrl.text.trim().isEmpty
-                                    ? 'Manual merchant adjustment'
-                                    : reasonCtrl.text.trim(),
-                              });
-                            });
-                            Navigator.of(dialogCtx).pop();
-                            AppSnackbar.show(
-                              context,
-                              'Adjusted ${delta > 0 ? '+$delta' : '$delta'} pts for ${customer['name']}.',
-                              type: SnackType.success,
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF14532D),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          child: const Text('Apply Points Adjustment', style: TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   // ─── TAB 5: TRANSACTION AUDIT TRAIL ──────────────────────────────────────
-  Widget _buildAuditTrailTab(bool isMobile) {
+  Widget _buildAuditTrailTab(bool isMobile, LoyaltyState state) {
+    final txs = state.transactions;
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(isMobile ? 14 : 22),
@@ -1948,16 +1774,17 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(LucideIcons.layers, size: 17, color: Color(0xFF15803D)),
                       SizedBox(width: 8),
-                      Text(
-                        'Loyalty Transactions Audit Log',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                      Expanded(
+                        child: Text(
+                          'Loyalty Transactions Audit Log',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
@@ -1969,140 +1796,201 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   ),
                 ],
               ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  setState(() {});
-                  AppSnackbar.show(context, 'Audit log refreshed.', type: SnackType.info);
-                },
-                icon: const Icon(LucideIcons.refreshCw, size: 13),
-                label: const Text('Refresh Log', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F172A),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (state.customers.isNotEmpty)
+                    SizedBox(
+                      width: 190,
+                      child: DropdownButtonFormField<String?>(
+                        value: state.customers.any(
+                                (c) => c.customerId == state.selectedTransactionCustomerId)
+                            ? state.selectedTransactionCustomerId
+                            : null,
+                        isExpanded: true,
+                        decoration: _fieldDecoration(),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('All Customers', overflow: TextOverflow.ellipsis),
+                          ),
+                          ...state.customers.map(
+                            (c) => DropdownMenuItem<String?>(
+                              value: c.customerId,
+                              child: Text(c.name, overflow: TextOverflow.ellipsis),
+                            ),
+                          ),
+                        ],
+                        onChanged: (cid) => ref
+                            .read(loyaltyStateProvider.notifier)
+                            .setTransactionCustomerFilter(cid),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: state.isLoadingTransactions
+                        ? null
+                        : () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+                    icon: const Icon(LucideIcons.refreshCw, size: 13),
+                    label: const Text(
+                      'Refresh Log',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F172A),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: 16),
-          if (!isMobile)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
-                border: Border(
-                  top: BorderSide(color: Color(0xFFE2E8F0)),
-                  bottom: BorderSide(color: Color(0xFFE2E8F0)),
+          if (state.isLoadingTransactions && txs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.transactionsError != null && txs.isEmpty)
+            _buildErrorCard(
+              state.transactionsError!,
+              onRetry: () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+            )
+          else if (txs.isEmpty)
+            _buildEmptyCard(
+              icon: LucideIcons.layers,
+              title: 'No Loyalty Transactions Yet',
+              message: 'No audit transactions returned by GET /loyalty/transactions.',
+            )
+          else ...[
+            if (!isMobile)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(
+                    top: BorderSide(color: Color(0xFFE2E8F0)),
+                    bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Expanded(flex: 2, child: Text('DATE & TIME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('CUSTOMER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('TYPE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('POINTS DELTA', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 1, child: Text('BALANCE AFTER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('REFERENCE / REASON', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  ],
                 ),
               ),
-              child: const Row(
-                children: [
-                  Expanded(flex: 2, child: Text('DATE & TIME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  Expanded(flex: 2, child: Text('CUSTOMER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  Expanded(flex: 1, child: Text('TYPE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  Expanded(flex: 2, child: Text('POINTS DELTA', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  Expanded(flex: 1, child: Text('BALANCE AFTER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                  Expanded(flex: 2, child: Text('REFERENCE / REASON', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
-                ],
-              ),
-            ),
-          ..._auditLogs.map((log) {
-            final isPos = log['isPositive'] == true;
-            final delta = (log['delta'] as int?) ?? 0;
-            final deltaText = '${delta > 0 ? '+$delta' : '$delta'} pts';
-            if (isMobile) {
+            ...txs.map((tx) {
+              final isNeg = tx.isDebitOrRedeem;
+              final delta = tx.signedPointsDelta;
+              final deltaText = '${delta > 0 ? '+$delta' : '$delta'} pts';
+              final refText = tx.reference.isNotEmpty
+                  ? tx.reference
+                  : (tx.reason.isNotEmpty ? tx.reason : '—');
+              final balText = tx.balanceAfter != null ? '${tx.balanceAfter} pts' : '—';
+
+              if (isMobile) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tx.customerName,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ),
+                          Text(
+                            deltaText,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: isNeg ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${tx.displayTypeLabel} • ${tx.formattedDateTime} • $refText',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                );
+              }
               return Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                 decoration: const BoxDecoration(
                   border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${log['customer']}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                        ),
-                        Text(
-                          deltaText,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: isPos ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                    Expanded(flex: 2, child: Text(tx.formattedDateTime, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text(tx.customerName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)))),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: isNeg ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            tx.displayTypeLabel,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: isNeg ? const Color(0xFFB91C1C) : const Color(0xFF15803D),
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('${log['dateTime']}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        Text('${log['reference']}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                      ],
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        deltaText,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: isNeg ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+                        ),
+                      ),
                     ),
+                    Expanded(flex: 1, child: Text(balText, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text(refText, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
                   ],
                 ),
               );
-            }
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
-              ),
-              child: Row(
-                children: [
-                  Expanded(flex: 2, child: Text('${log['dateTime']}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
-                  Expanded(flex: 2, child: Text('${log['customer']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)))),
-                  Expanded(
-                    flex: 1,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isPos ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${log['type']}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: isPos ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      deltaText,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: isPos ? const Color(0xFF15803D) : const Color(0xFFDC2626),
-                      ),
-                    ),
-                  ),
-                  Expanded(flex: 1, child: Text('${log['balanceAfter']}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
-                  Expanded(flex: 2, child: Text('${log['reference']}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
-                ],
-              ),
-            );
-          }),
+            }),
+          ],
         ],
       ),
     );
   }
 
   // ─── TAB 6: RECEIPT & DISPLAY ────────────────────────────────────────────
-  Widget _buildReceiptDisplayTab(bool isMobile) {
+  Widget _buildReceiptDisplayTab(bool isMobile, LoyaltyState state) {
+    final s = state.settings;
+    final hasReceiptFlags = s?.supportsReceiptFlags ?? false;
+    final hasSmsFlags = s?.supportsSmsAlerts ?? false;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 660),
       child: Container(
@@ -2131,26 +2019,42 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            _receiptToggleTile(
-              title: 'Print Customer Points Balance on Receipts',
-              subtitle: 'Displays total available reward points on printed POS & Billing receipts.',
-              value: _printBalanceOnReceipt,
-              onChanged: (v) => setState(() => _printBalanceOnReceipt = v),
+            const SizedBox(height: 14),
+            if (!hasReceiptFlags || !hasSmsFlags) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: const Text(
+                  'Dedicated receipt display and SMS/WhatsApp notification preferences are not exposed by GET/PATCH /loyalty/program-settings in the current backend API.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            _statusRow(
+              'Print Customer Points Balance on Receipts',
+              s?.printBalanceOnReceipt == true
+                  ? 'Enabled in backend settings'
+                  : 'Not configured on server',
             ),
-            const SizedBox(height: 12),
-            _receiptToggleTile(
-              title: 'Print Points Earned on this Invoice',
-              subtitle: 'Highlights the exact reward points gained from the current purchase.',
-              value: _printEarnedOnInvoice,
-              onChanged: (v) => setState(() => _printEarnedOnInvoice = v),
+            const SizedBox(height: 10),
+            _statusRow(
+              'Print Points Earned on this Invoice',
+              s?.printEarnedOnInvoice == true
+                  ? 'Enabled in backend settings'
+                  : 'Not configured on server',
             ),
-            const SizedBox(height: 12),
-            _receiptToggleTile(
-              title: 'SMS / WhatsApp Points Update Alerts',
-              subtitle: 'Send automatic notification to customer when points are earned or redeemed.',
-              value: _smsWhatsAppAlerts,
-              onChanged: (v) => setState(() => _smsWhatsAppAlerts = v),
+            const SizedBox(height: 10),
+            _statusRow(
+              'SMS / WhatsApp Points Update Alerts',
+              s?.smsWhatsAppAlerts == true
+                  ? 'Enabled in backend settings'
+                  : 'Unavailable (no SMS/WhatsApp dispatch endpoint)',
             ),
           ],
         ),
@@ -2158,52 +2062,126 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     );
   }
 
-  Widget _receiptToggleTile({
+  Widget _statusRow(String title, String statusText) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            statusText,
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard(String msg, {required VoidCallback onRetry}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Column(
+        children: [
+          const Icon(LucideIcons.circleAlert, color: Color(0xFFDC2626), size: 26),
+          const SizedBox(height: 8),
+          Text(
+            msg,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(LucideIcons.refreshCw, size: 14),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyCard({
+    required IconData icon,
     required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
+    required String message,
   }) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 30, color: const Color(0xFF94A3B8)),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF475569),
+          letterSpacing: 0.4,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                  ),
-                ],
-              ),
-            ),
-            Checkbox(
-              value: value,
-              activeColor: const Color(0xFF15803D),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-              onChanged: (v) => onChanged(v ?? false),
-            ),
-          ],
-        ),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({String? hint}) {
+    return InputDecoration(
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
     );
   }

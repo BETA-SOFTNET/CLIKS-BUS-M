@@ -15,6 +15,9 @@ import 'package:clicks_business_frontend/features/billing/pages/accounting_page.
 import 'package:clicks_business_frontend/features/billing/pages/expenses_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/fintech_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/billing_page.dart';
+import 'package:clicks_business_frontend/features/billing/loyalty/providers/loyalty_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/loyalty/repositories/loyalty_repository.dart';
+import 'package:clicks_business_frontend/features/billing/loyalty/services/loyalty_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/sales_invoice/providers/sales_invoice_state_provider.dart';
 import 'package:clicks_business_frontend/features/billing/sales_invoice/repositories/sales_invoice_repository.dart';
 import 'package:clicks_business_frontend/features/billing/sales_invoice/services/sales_invoice_api_service.dart';
@@ -242,9 +245,72 @@ void main() {
   testWidgets('RewardsPage renders all 6 Loyalty Points tabs and Adjust Points modal without overflow', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
 
+    final mockLoyaltyRepo = LoyaltyRepository(
+      api: LoyaltyApiService(
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        tokenResolver: (_) async => 'test-jwt',
+        client: MockClient((req) async {
+          if (req.url.path == '/api/v1/loyalty/program-settings') {
+            return http.Response(
+              json.encode({
+                'loyaltyEnabled': true,
+                'customProgramName': 'ClikZ Rewards',
+                'loyaltyRsPer1Point': 100,
+                'pointValueCurrency': 1,
+                'minPointsToRedeem': 50,
+                'maxPointsPerOrder': 500,
+                'loyaltyMaxClaimPercent': 20,
+                'enableTiers': true,
+                'excludeTaxFromPoints': true,
+                'birthdayBonusPoints': 100,
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '/api/v1/loyalty/stats') {
+            return http.Response(
+              json.encode({
+                'total_members': 1,
+                'total_points_issued': 450,
+                'total_points_redeemed': 0,
+                'active_tiers': 1,
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '/api/v1/loyalty/customers') {
+            return http.Response(
+              json.encode({
+                'success': true,
+                'data': [
+                  {
+                    'customer_id': 12,
+                    'name': 'Rama Traders',
+                    'phone': '9876543210',
+                    'tier': 'Gold',
+                    'points_balance': 450,
+                    'lifetime_points': 1200,
+                  }
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '/api/v1/loyalty/transactions') {
+            return http.Response(
+              json.encode({'success': true, 'data': []}),
+              200,
+            );
+          }
+          return http.Response(json.encode({'success': true, 'data': {}}), 200);
+        }),
+      ),
+    );
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [loyaltyRepositoryProvider.overrideWithValue(mockLoyaltyRepo)],
+        child: const MaterialApp(
           home: Scaffold(body: RewardsPage()),
         ),
       ),
@@ -268,7 +334,8 @@ void main() {
     expect(find.text('Enrolled Customer Balances'), findsOneWidget);
     await tester.tap(find.text('Adjust Points').first);
     await tester.pumpAndSettle();
-    expect(find.text('Apply Points Adjustment'), findsOneWidget);
+    expect(find.text('Adjust Points Balance'), findsOneWidget);
+    expect(find.text('Confirm Credit'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.x));
     await tester.pumpAndSettle();
 
