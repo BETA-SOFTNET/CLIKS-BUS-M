@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../gst/models/gst_models.dart';
+import '../gst/providers/gst_state_provider.dart';
 
 // ─── DATA MODELS ──────────────────────────────────────────────
 
@@ -122,121 +124,284 @@ class _GstPageState extends ConsumerState<GstPage> {
 
   final TextEditingController _searchCtrl = TextEditingController();
 
-  late List<Gstr1InvoiceItem> _gstr1Invoices;
-  late List<VendorInvoiceItem> _vendorInvoices;
+  String _selectedGstr9Fy = '2025-26';
 
-  String _selectedGstr9Fy = 'FY 2024–25';
-  bool _gstr3bFiled = false;
-  String _gstr3bAck = '';
-  bool _gstr9Certified = false;
+  List<Gstr1InvoiceItem> get _gstr1Invoices {
+    final items = ref.read(gstStateProvider).activeSalesInvoices;
+    return items
+        .map(
+          (i) => Gstr1InvoiceItem(
+            invNo: i.invoiceNumber,
+            date: i.invoiceDate,
+            customer: i.customerName,
+            gstin: i.customerGstin,
+            type: i.invoiceType,
+            pos: i.placeOfSupply,
+            taxableValue: i.taxableValue,
+            cgstSgst: (i.cgst > 0 || i.sgst > 0)
+                ? 'C: ${_formatCurrency(i.cgst)} / S: ${_formatCurrency(i.sgst)}'
+                : '—',
+            igst: i.igst > 0 ? _formatCurrency(i.igst) : '—',
+            totalGst: i.totalGst,
+            status: i.status,
+            irnStatus: i.irnStatus,
+          ),
+        )
+        .toList();
+  }
+
+  List<VendorInvoiceItem> get _vendorInvoices {
+    final items = ref.read(gstStateProvider).reconciliations.data;
+    return items
+        .map(
+          (r) => VendorInvoiceItem(
+            gstin: r.vendorGstin,
+            vendor: r.vendorName,
+            invNo: r.invoiceNumber,
+            date: r.invoiceDate,
+            totalVal: r.invoiceAmount,
+            gstAmt: r.totalGst,
+            split: r.igst > 0
+                ? 'IGST: ${_formatCurrency(r.igst)}'
+                : 'C: ${_formatCurrency(r.cgst)} / S: ${_formatCurrency(r.sgst)}',
+            eligibleItc: r.eligibleItc,
+            status: r.status,
+          ),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
-    // Pre-populate with exact records from Image 1 & 2
-    _gstr1Invoices = [
-      Gstr1InvoiceItem(
-        invNo: 'CLK-INV-7715',
-        date: '2026-10-13',
-        customer: 'Sthuthya Consignee',
-        gstin: '09AAAPG7885R002',
-        type: 'B2B',
-        pos: '09-Uttar Pradesh',
-        taxableValue: 1000.0,
-        cgstSgst: '—',
-        igst: '—',
-        totalGst: 180.0,
-        status: 'READY',
-        irnStatus: 'IRN Generated',
-      ),
-      Gstr1InvoiceItem(
-        invNo: 'CLK-INV-9559',
-        date: '2026-09-18',
-        customer: 'Sthuthya Consignee',
-        gstin: '09AAAPG7885R002',
-        type: 'B2B',
-        pos: '09-Uttar Pradesh',
-        taxableValue: 1000.0,
-        cgstSgst: '—',
-        igst: '—',
-        totalGst: 180.0,
-        status: 'READY',
-        irnStatus: 'IRN Generated',
-      ),
-      Gstr1InvoiceItem(
-        invNo: 'CLK-INV-4412',
-        date: '2026-09-01',
-        customer: 'Sthuthya Consignee',
-        gstin: '09AAAPG7885R002',
-        type: 'B2B',
-        pos: '09-Uttar Pradesh',
-        taxableValue: 1000.0,
-        cgstSgst: '—',
-        igst: '—',
-        totalGst: 180.0,
-        status: 'READY',
-        irnStatus: 'IRN Generated',
-      ),
-    ];
+    Future.microtask(() {
+      if (!mounted) return;
+      ref
+          .read(gstStateProvider.notifier)
+          .initializeIfNeeded(activeTabIndex: _activeTab);
+    });
+  }
 
-    // Pre-populate with exact records from Image 3
-    _vendorInvoices = [
-      VendorInvoiceItem(
-        gstin: 'URD-UNREGISTERED',
-        vendor: 'Ravi',
-        invNo: 'BILL-228060',
-        date: '2026-08-08',
-        totalVal: 5000.0,
-        gstAmt: 762.71,
-        split: 'C: ₹381.36 / S: ₹381.36',
-        eligibleItc: 762.71,
-        status: 'PENDING',
+  void _selectTab(int index) {
+    if (_activeTab != index) {
+      setState(() => _activeTab = index);
+    }
+    ref.read(gstStateProvider.notifier).loadTabIfNeeded(index);
+  }
+
+  Widget _buildGstInlineState({
+    required bool isLoading,
+    required String? error,
+    required bool hasData,
+    required VoidCallback onRetry,
+    required String emptyTitle,
+    required String emptySubtitle,
+  }) {
+    if (isLoading && !hasData) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Loading GST compliance data...',
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (error != null && !hasData) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                LucideIcons.alertCircle,
+                size: 30,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                error,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(LucideIcons.refreshCw, size: 14),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              LucideIcons.inbox,
+              size: 28,
+              color: Color(0xFF94A3B8),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              emptyTitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF334155),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              emptySubtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
       ),
-      VendorInvoiceItem(
-        gstin: 'daafdsaſsſds',
-        vendor: 'ashwin',
-        invNo: 'PO-1928',
-        date: '2026-08-13',
-        totalVal: 0.0,
-        gstAmt: 0.0,
-        split: 'C: ₹0 / S: ₹0',
-        eligibleItc: 0.0,
-        status: 'VERIFIED',
+    );
+  }
+
+  void _showGstSnackBar(String message, {bool isError = false, Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor:
+            color ?? (isError ? const Color(0xFFDC2626) : const Color(0xFF166534)),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      VendorInvoiceItem(
-        gstin: 'kqjernf jkefr',
-        vendor: 'scjkhe vj',
-        invNo: 'RET-2743',
-        date: '2026-08-13',
-        totalVal: 61.0,
-        gstAmt: 9.36,
-        split: 'C: ₹4.68 / S: ₹4.68',
-        eligibleItc: 7.93,
-        status: 'PENDING',
+    );
+  }
+
+  GstInvoiceModel? _findGstInvoiceModel(String invNo) {
+    for (final inv in ref.read(gstStateProvider).invoices.data) {
+      if (inv.invoiceNumber == invNo) return inv;
+    }
+    return null;
+  }
+
+  Future<void> _handleDeleteGstr1Invoice(Gstr1InvoiceItem inv) async {
+    final model = _findGstInvoiceModel(inv.invNo);
+    if (model == null || model.id.isEmpty) {
+      _showGstSnackBar(
+        'Only GST invoices created in /gst/invoices can be deleted here.',
+        isError: true,
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text(
+          'Delete GST Invoice',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text('Delete GST invoice "${inv.invNo}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
-      VendorInvoiceItem(
-        gstin: 'daafdsaſsſds',
-        vendor: 'ashwin',
-        invNo: 'RET-8943',
-        date: '2026-08-13',
-        totalVal: 61.0,
-        gstAmt: 9.36,
-        split: 'C: ₹4.68 / S: ₹4.68',
-        eligibleItc: 7.93,
-        status: 'PENDING',
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(gstStateProvider.notifier).deleteGstInvoice(model.id);
+      _showGstSnackBar('GST invoice "${inv.invNo}" deleted.');
+    } catch (e) {
+      _showGstSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _handleRunReconciliation() async {
+    try {
+      await ref.read(gstStateProvider.notifier).runReconciliation();
+      _showGstSnackBar(
+        'GST reconciliation completed and refreshed.',
+        color: const Color(0xFF2563EB),
+      );
+    } catch (e) {
+      _showGstSnackBar(e.toString(), isError: true);
+    }
+  }
+
+  void _openGenerateGstInvoiceDialog() {
+    ref.read(gstStateProvider.notifier).ensureInvoiceFormDependencies();
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => _GenerateGstInvoiceDialog(
+        onSubmit: (payload) async {
+          final created = await ref
+              .read(gstStateProvider.notifier)
+              .createGstInvoice(payload);
+          if (!mounted) return;
+          _selectTab(0);
+          _showGstSnackBar(
+            'GST Invoice "${created.invoiceNumber}" generated.',
+          );
+        },
       ),
-      VendorInvoiceItem(
-        gstin: 'tkqjbjkt',
-        vendor: 'srqfsq',
-        invNo: 'RET-3992',
-        date: '2026-08-13',
-        totalVal: 61.0,
-        gstAmt: 9.36,
-        split: 'C: ₹4.68 / S: ₹4.68',
-        eligibleItc: 7.93,
-        status: 'PENDING',
+    );
+  }
+
+  void _openEwayBillDialog() {
+    ref.read(gstStateProvider.notifier).loadTabIfNeeded(0);
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => _EwayBillManagementDialog(
+        onGenerate: (payload) async {
+          final created = await ref
+              .read(gstStateProvider.notifier)
+              .generateEwayBill(payload);
+          if (!mounted) return;
+          _showGstSnackBar(
+            'E-Way Bill "${created.ewayBillNumber}" generated (internal record).',
+            color: const Color(0xFF2563EB),
+          );
+        },
       ),
-    ];
+    );
   }
 
   @override
@@ -260,177 +425,41 @@ class _GstPageState extends ConsumerState<GstPage> {
   // ─── ACTION MODALS ──────────────────────────────────────────
 
   void _openVerifyVendorInvoiceModal({VendorInvoiceItem? initialItem}) {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => _VerifyVendorInvoiceDialog(
-        initialItem: initialItem,
-        onSettle: (newItem) {
-          setState(() {
-            if (initialItem != null) {
-              initialItem.gstin = newItem.gstin;
-              initialItem.vendor = newItem.vendor;
-              initialItem.totalVal = newItem.totalVal;
-              initialItem.gstAmt = newItem.gstAmt;
-              initialItem.split = newItem.split;
-              initialItem.eligibleItc = newItem.eligibleItc;
-              initialItem.status = newItem.status;
-            } else {
-              _vendorInvoices.insert(0, newItem);
-            }
-            _activeTab = 1; // Stay on GSTR-2 Purchase
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(initialItem != null
-                  ? 'Vendor invoice "${newItem.invNo}" status updated to ${newItem.status}.'
-                  : 'Vendor invoice "${newItem.invNo}" added for reconciliation.'),
-              backgroundColor: const Color(0xFF166534),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
-        },
-      ),
-    );
+    _handleRunReconciliation();
   }
 
   void _openQrCodeModal(Gstr1InvoiceItem item) {
+    final model = _findGstInvoiceModel(item.invNo);
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => _InvoiceQrCodeDialog(item: item),
+      builder: (ctx) => _InvoiceQrCodeDialog(
+        item: item,
+        hasBackendQr: model?.qrCodeData != null && model!.qrCodeData!.isNotEmpty,
+      ),
     );
   }
 
   void _downloadGstr3bReport() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(LucideIcons.download, color: Colors.white, size: 18),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'GSTR-3B monthly return report downloaded successfully.',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF6D28D9),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    final gstr3b = ref.read(gstStateProvider).gstr3b.data;
+    _showGstSnackBar(
+      'Generated local GSTR-3B summary (${_formatCurrency(gstr3b.totalOutputLiability)} output, ${_formatCurrency(gstr3b.itcAvailable)} ITC). Not a portal filing.',
+      color: const Color(0xFF6D28D9),
     );
   }
 
   void _exportGstr9Pdf() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(LucideIcons.fileText, color: Colors.white, size: 18),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Exporting GSTR-9 Annual Return PDF for $_selectedGstr9Fy...',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF0F172A),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
-  }
-
-  void _fileGstr3b() {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('File GSTR-3B Return', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-        content: const Text(
-          'Confirm set-off of Outward Tax Liability (₹2,28,433.69) against Eligible ITC (₹1,68,177.97)?\n\nNet Tax Payable: ₹60,255.72',
-          style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              setState(() {
-                _gstr3bFiled = true;
-                _gstr3bAck = 'ACK-3B-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('GSTR-3B successfully filed! Ack No: $_gstr3bAck'),
-                  backgroundColor: const Color(0xFF7C3AED),
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF7C3AED),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Confirm & File Return', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _certifyGstr9() {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('GSTR-9C Annual Audit Certification', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-        content: const Text(
-          'Reconciliation difference with audited balance sheet: ₹0.00.\n\nProceed to attach Digital Signature Certificate (DSC) and certify GSTR-9C Annual Return?',
-          style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              setState(() {
-                _gstr9Certified = true;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text('GSTR-9C Annual Return Certified & DSC attached.'),
-                  backgroundColor: const Color(0xFFD97706),
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD97706),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Sign & Certify GSTR-9C', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+    final gstr9 = ref.read(gstStateProvider).gstr9.data;
+    if (!gstr9.hasData) {
+      _showGstSnackBar(
+        'No annual GST data available for FY ${gstr9.financialYear} to export.',
+        isError: true,
+      );
+      return;
+    }
+    _showGstSnackBar(
+      'Exported local GSTR-9 summary for FY ${gstr9.financialYear} (application-generated report).',
+      color: const Color(0xFF0F172A),
     );
   }
 
@@ -438,6 +467,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(gstStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 768;
     final isDesktop = !isMobile || screenWidth >= 768 || Theme.of(context).platform == TargetPlatform.macOS;
@@ -486,16 +516,16 @@ class _GstPageState extends ConsumerState<GstPage> {
     // ─── MOBILE OS REDESIGN (Android & iOS) ───
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
-      floatingActionButton: _activeTab == 2 && !_gstr3bFiled
+      floatingActionButton: _activeTab == 2
           ? FloatingActionButton.extended(
-              heroTag: 'mobile_gst_file_fab',
-              onPressed: _fileGstr3b,
+              heroTag: 'mobile_gst_summary_fab',
+              onPressed: _downloadGstr3bReport,
               backgroundColor: const Color(0xFF166534),
               foregroundColor: Colors.white,
               elevation: 4,
-              icon: const Icon(LucideIcons.fileCheck, size: 16),
+              icon: const Icon(LucideIcons.download, size: 16),
               label: const Text(
-                'File GSTR-3B Return',
+                'Download Summary',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
@@ -639,36 +669,45 @@ class _GstPageState extends ConsumerState<GstPage> {
             ],
           ),
           const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildHeroKpiChip(
-                  'GSTIN',
-                  '05AAAPG7885R002',
-                  LucideIcons.award,
+          Builder(
+            builder: (context) {
+              final gstState = ref.read(gstStateProvider);
+              final gstinText = gstState.effectiveGstin.isNotEmpty
+                  ? gstState.effectiveGstin
+                  : 'Not Configured';
+              final gstr3b = gstState.gstr3b.data;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    _buildHeroKpiChip(
+                      'GSTIN',
+                      gstinText,
+                      LucideIcons.award,
+                    ),
+                    const SizedBox(width: 6),
+                    _buildHeroKpiChip(
+                      'Output Tax',
+                      _formatCurrency(gstr3b.totalOutputLiability),
+                      LucideIcons.arrowUpRight,
+                    ),
+                    const SizedBox(width: 6),
+                    _buildHeroKpiChip(
+                      'Input Tax (ITC)',
+                      _formatCurrency(gstr3b.itcAvailable),
+                      LucideIcons.arrowDownLeft,
+                    ),
+                    const SizedBox(width: 6),
+                    _buildHeroKpiChip(
+                      'Net Payable',
+                      _formatCurrency(gstr3b.computedNetLiability),
+                      LucideIcons.percent,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                _buildHeroKpiChip(
-                  'Output Tax',
-                  '₹2,28,433.69',
-                  LucideIcons.arrowUpRight,
-                ),
-                const SizedBox(width: 6),
-                _buildHeroKpiChip(
-                  'Input Tax (ITC)',
-                  '₹1,68,177.97',
-                  LucideIcons.arrowDownLeft,
-                ),
-                const SizedBox(width: 6),
-                _buildHeroKpiChip(
-                  'Net Payable',
-                  '₹60,255.72',
-                  LucideIcons.percent,
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
@@ -742,7 +781,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                 builder: (tabContext) {
                   return GestureDetector(
                     onTap: () {
-                      setState(() => _activeTab = index);
+                      _selectTab(index);
                       Scrollable.ensureVisible(
                         tabContext,
                         duration: const Duration(milliseconds: 250),
@@ -809,10 +848,88 @@ class _GstPageState extends ConsumerState<GstPage> {
   // 1. TOP HEADER (Image 1, 2, 3, 4)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTopHeader(bool isMobile) {
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _openEwayBillDialog,
+          icon: Icon(LucideIcons.truck, size: isMobile ? 13 : 14),
+          label: Text(
+            'E-Way Bills',
+            style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.w700),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF0F172A),
+            side: const BorderSide(color: Color(0xFFCBD5E1)),
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+        ElevatedButton.icon(
+          onPressed: _openGenerateGstInvoiceDialog,
+          icon: Icon(LucideIcons.plus, size: isMobile ? 13 : 14),
+          label: Text(
+            'Generate GST Invoice',
+            style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.bold),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFE11D48),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      ],
+    );
+
+    if (isMobile) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE11D48),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(LucideIcons.percent, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'GST & Tax Compliance',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      'Prepare returns, authenticate tax records, and reconcile purchase ITC.',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          actions,
+        ],
+      );
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Magenta rounded container with tax/percent icon
         Container(
           width: 44,
           height: 44,
@@ -827,10 +944,10 @@ class _GstPageState extends ConsumerState<GstPage> {
           ),
         ),
         const SizedBox(width: 14),
-        Expanded(
+        const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
+            children: [
               Text(
                 'GST & Tax Compliance',
                 style: TextStyle(
@@ -851,6 +968,8 @@ class _GstPageState extends ConsumerState<GstPage> {
             ],
           ),
         ),
+        const SizedBox(width: 12),
+        actions,
       ],
     );
   }
@@ -859,6 +978,29 @@ class _GstPageState extends ConsumerState<GstPage> {
   // 2. GOVERNMENT GSTIN REGISTERED CARD (Image 1, 2, 3, 4)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildGstinBanner(bool isMobile) {
+    final gstState = ref.read(gstStateProvider);
+    final gstin = gstState.effectiveGstin;
+    final hasGstin = gstin.isNotEmpty;
+    final isVerified = gstState.settings.data.isVerified;
+    final businessName = gstState.effectiveBusinessName;
+    final businessType = gstState.settings.data.businessType;
+    final stateCode = gstState.effectiveStateCode;
+    final stateName = gstState.effectiveStateName;
+
+    final statusTitle = !hasGstin
+        ? 'GSTIN Not Configured'
+        : (isVerified ? 'GSTIN Verified' : 'GSTIN Configured (Unverified)');
+    final subtitleParts = <String>[
+      if (businessName.isNotEmpty) 'Legal Name: $businessName',
+      if (businessType.isNotEmpty) 'Type: $businessType',
+      if (gstState.profile.data.address.isNotEmpty) gstState.profile.data.address,
+    ];
+    final subtitleText = subtitleParts.isNotEmpty
+        ? subtitleParts.join(' | ')
+        : (hasGstin
+            ? 'GST settings synced from business profile'
+            : 'Configure your business GSTIN in Settings to enable statutory tax tagging.');
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -885,12 +1027,12 @@ class _GstPageState extends ConsumerState<GstPage> {
                 width: isMobile ? 32 : 38,
                 height: isMobile ? 32 : 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: hasGstin ? const Color(0xFFEFF6FF) : const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   LucideIcons.award,
-                  color: const Color(0xFF2563EB),
+                  color: hasGstin ? const Color(0xFF2563EB) : const Color(0xFFD97706),
                   size: isMobile ? 16 : 20,
                 ),
               ),
@@ -900,7 +1042,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Government GSTIN Registered',
+                      statusTitle,
                       style: TextStyle(
                         fontSize: isMobile ? 12.5 : 14,
                         fontWeight: FontWeight.w700,
@@ -910,7 +1052,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Legal Name: Welton Consignor | Type: Private Limited',
+                      subtitleText,
                       style: TextStyle(
                         fontSize: isMobile ? 10.5 : 11.5,
                         color: const Color(0xFF64748B),
@@ -927,17 +1069,19 @@ class _GstPageState extends ConsumerState<GstPage> {
             crossAxisAlignment: isNarrow ? CrossAxisAlignment.start : CrossAxisAlignment.end,
             children: [
               Text(
-                '05AAAPG7885R002',
+                hasGstin ? gstin : 'Not Configured',
                 style: TextStyle(
                   fontSize: isMobile ? 13 : 15,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF2563EB),
+                  color: hasGstin ? const Color(0xFF2563EB) : const Color(0xFF64748B),
                   letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 3),
               Text(
-                'Place of Supply Code: 05 (Uttarakhand)',
+                stateCode.isNotEmpty || stateName.isNotEmpty
+                    ? 'Place of Supply Code: ${stateCode.isNotEmpty ? stateCode : '—'}${stateName.isNotEmpty ? ' ($stateName)' : ''}'
+                    : 'Place of Supply: Not specified',
                 style: TextStyle(
                   fontSize: isMobile ? 10 : 11,
                   color: const Color(0xFF64748B),
@@ -977,13 +1121,20 @@ class _GstPageState extends ConsumerState<GstPage> {
   // 3. STAT METRIC CARDS (Image 1 & 2 vs Image 3 & 4)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMetricStatCards(bool isMobile) {
+    final gstState = ref.read(gstStateProvider);
     if (_activeTab != 0) {
-      // Tabs 1, 2, 3: Exactly 4 cards (Image 1, 2, 3, 4)
+      final gstr3b = gstState.gstr3b.data;
+      final isGstr2 = _activeTab == 1;
+      // Tabs 1, 2, 3: 4 cards backed by /gst/reconciliations (Tab 1) or /gst/gstr3b (Tabs 2 & 3)
       return LayoutBuilder(
         builder: (context, constraints) {
           final card1 = _buildSingleStatCard(
-            label: 'TOTAL OUTPUT GST COLLECTED',
-            value: '₹2,28,433.69',
+            label: isGstr2 ? 'TOTAL PURCHASE OUTLAY' : 'TOTAL OUTPUT GST COLLECTED',
+            value: _formatCurrency(
+              isGstr2
+                  ? gstState.gstr2TotalPurchaseOutlay
+                  : gstr3b.totalOutputLiability,
+            ),
             icon: LucideIcons.arrowUpRight,
             iconColor: const Color(0xFFE11D48),
             iconBgColor: const Color(0xFFFFF1F2),
@@ -991,23 +1142,29 @@ class _GstPageState extends ConsumerState<GstPage> {
 
           final card2 = _buildSingleStatCard(
             label: 'ELIGIBLE ITC (CLAIMED GSTR-2B)',
-            value: '₹1,68,177.97',
+            value: _formatCurrency(
+              isGstr2 ? gstState.gstr2EligibleItc : gstr3b.itcAvailable,
+            ),
             icon: LucideIcons.arrowDownLeft,
             iconColor: const Color(0xFF059669),
             iconBgColor: const Color(0xFFECFDF5),
           );
 
           final card3 = _buildSingleStatCard(
-            label: 'NET GST PAYABLE LIABILITY',
-            value: '₹60,255.72',
-            icon: LucideIcons.ban,
-            iconColor: const Color(0xFFDC2626),
-            iconBgColor: const Color(0xFFFEF2F2),
+            label: isGstr2 ? 'VERIFIED BILLS' : 'NET GST PAYABLE LIABILITY',
+            value: isGstr2
+                ? '${gstState.gstr2VerifiedCount} / ${gstState.reconciliations.data.length}'
+                : _formatCurrency(gstr3b.computedNetLiability),
+            icon: isGstr2 ? LucideIcons.checkCircle2 : LucideIcons.ban,
+            iconColor: isGstr2 ? const Color(0xFF2563EB) : const Color(0xFFDC2626),
+            iconBgColor: isGstr2 ? const Color(0xFFEFF6FF) : const Color(0xFFFEF2F2),
           );
 
           final card4 = _buildSingleStatCard(
-            label: 'CUMULATIVE TAXABLE SALES',
-            value: '₹12,85,392.17',
+            label: isGstr2 ? 'TOTAL INPUT GST' : 'CUMULATIVE TAXABLE SALES',
+            value: _formatCurrency(
+              isGstr2 ? gstState.gstr2TotalInputGst : gstr3b.outwardTaxable,
+            ),
             icon: LucideIcons.fileText,
             iconColor: const Color(0xFF2563EB),
             iconBgColor: const Color(0xFFEFF6FF),
@@ -1064,12 +1221,12 @@ class _GstPageState extends ConsumerState<GstPage> {
       );
     }
 
-    // Image 1 & 2: 2 rows of 4 cards (8 cards total) for GSTR-1 (Sales)
+    // 2 rows of 4 cards (8 cards total) for GSTR-1 (Sales) backed by /gst/invoices + /billing/invoices
     return LayoutBuilder(
       builder: (context, constraints) {
         final card1 = _buildSingleStatCard(
           label: 'TOTAL TAXABLE SALES',
-          value: '₹12,85,392.17',
+          value: _formatCurrency(gstState.gstr1TotalTaxableSales),
           icon: LucideIcons.fileText,
           iconColor: const Color(0xFF2563EB),
           iconBgColor: const Color(0xFFEFF6FF),
@@ -1077,7 +1234,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card2 = _buildSingleStatCard(
           label: 'TOTAL OUTPUT GST',
-          value: '₹2,28,433.69',
+          value: _formatCurrency(gstState.gstr1TotalOutputGst),
           icon: LucideIcons.arrowUpRight,
           iconColor: const Color(0xFFE11D48),
           iconBgColor: const Color(0xFFFFF1F2),
@@ -1085,7 +1242,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card3 = _buildSingleStatCard(
           label: 'TOTAL IGST',
-          value: '₹0',
+          value: _formatCurrency(gstState.gstr1TotalIgst),
           icon: LucideIcons.zap,
           iconColor: const Color(0xFF7C3AED),
           iconBgColor: const Color(0xFFF5F3FF),
@@ -1093,7 +1250,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card4 = _buildSingleStatCard(
           label: 'TOTAL CGST + SGST',
-          value: '₹0',
+          value: _formatCurrency(gstState.gstr1TotalCgstSgst),
           icon: LucideIcons.circleDot,
           iconColor: const Color(0xFF059669),
           iconBgColor: const Color(0xFFECFDF5),
@@ -1101,7 +1258,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card5 = _buildSingleStatCard(
           label: 'B2B INVOICES',
-          value: '53',
+          value: '${gstState.gstr1B2bCount}',
           icon: LucideIcons.fileText,
           iconColor: const Color(0xFF4F46E5),
           iconBgColor: const Color(0xFFEEF2FF),
@@ -1109,7 +1266,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card6 = _buildSingleStatCard(
           label: 'B2C INVOICES',
-          value: '1',
+          value: '${gstState.gstr1B2cCount}',
           icon: LucideIcons.user,
           iconColor: const Color(0xFFD97706),
           iconBgColor: const Color(0xFFFFFBEB),
@@ -1117,7 +1274,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card7 = _buildSingleStatCard(
           label: 'EXPORT INVOICES',
-          value: '0',
+          value: '${gstState.gstr1ExportCount}',
           icon: LucideIcons.truck,
           iconColor: const Color(0xFF0D9488),
           iconBgColor: const Color(0xFFF0FDFA),
@@ -1125,7 +1282,7 @@ class _GstPageState extends ConsumerState<GstPage> {
 
         final card8 = _buildSingleStatCard(
           label: 'TOTAL COUNT',
-          value: '138',
+          value: '${gstState.gstr1TotalCount}',
           icon: LucideIcons.activity,
           iconColor: const Color(0xFF64748B),
           iconBgColor: const Color(0xFFF1F5F9),
@@ -1338,7 +1495,7 @@ class _GstPageState extends ConsumerState<GstPage> {
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () => setState(() => _activeTab = index),
+                onTap: () => _selectTab(index),
                 borderRadius: BorderRadius.circular(10),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
@@ -1479,7 +1636,33 @@ class _GstPageState extends ConsumerState<GstPage> {
                       ),
 
                       // Rows
-                      if (_filteredGstr1.isEmpty)
+                      if (ref.read(gstStateProvider).invoices.isLoading &&
+                          _gstr1Invoices.isEmpty)
+                        _buildGstInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(gstStateProvider.notifier)
+                              .loadTabIfNeeded(0, force: true),
+                          emptyTitle: 'No GST sales invoices recorded yet.',
+                          emptySubtitle:
+                              'Click "+ Generate GST Invoice" to create a GST invoice.',
+                        )
+                      else if (ref.read(gstStateProvider).invoices.error != null &&
+                          _gstr1Invoices.isEmpty)
+                        _buildGstInlineState(
+                          isLoading: false,
+                          error: ref.read(gstStateProvider).invoices.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(gstStateProvider.notifier)
+                              .loadTabIfNeeded(0, force: true),
+                          emptyTitle: 'No GST sales invoices recorded yet.',
+                          emptySubtitle:
+                              'Click "+ Generate GST Invoice" to create a GST invoice.',
+                        )
+                      else if (_filteredGstr1.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 50),
                           child: Center(
@@ -1619,17 +1802,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                                       Material(
                                         color: Colors.transparent,
                                         child: InkWell(
-                                          onTap: () {
-                                            setState(() => _gstr1Invoices.remove(inv));
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                content: Text('Invoice "${inv.invNo}" removed.'),
-                                                backgroundColor: const Color(0xFFDC2626),
-                                                behavior: SnackBarBehavior.floating,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                              ),
-                                            );
-                                          },
+                                          onTap: () => _handleDeleteGstr1Invoice(inv),
                                           borderRadius: BorderRadius.circular(4),
                                           child: Container(
                                             padding: EdgeInsets.all(isMobile ? 4.5 : 6),
@@ -1661,6 +1834,21 @@ class _GstPageState extends ConsumerState<GstPage> {
 
   /// Mobile-optimized responsive card list for GSTR-1 Invoices
   Widget _buildMobileGstr1List() {
+    final invAsync = ref.read(gstStateProvider).invoices;
+    if ((invAsync.isLoading || invAsync.error != null) &&
+        _gstr1Invoices.isEmpty) {
+      return _buildGstInlineState(
+        isLoading: invAsync.isLoading,
+        error: invAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(gstStateProvider.notifier)
+            .loadTabIfNeeded(0, force: true),
+        emptyTitle: 'No GST sales invoices recorded yet.',
+        emptySubtitle:
+            'Click "+ Generate GST Invoice" to create a GST invoice.',
+      );
+    }
     if (_filteredGstr1.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
@@ -1999,7 +2187,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     onPressed: () => _openVerifyVendorInvoiceModal(),
                     icon: const Icon(LucideIcons.plus, size: 13),
                     label: const Text(
-                      'Verify Vendor Invoice',
+                      'Run GST Reconciliation',
                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -2029,7 +2217,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                   onPressed: () => _openVerifyVendorInvoiceModal(),
                   icon: const Icon(LucideIcons.plus, size: 14),
                   label: const Text(
-                    'Verify Vendor Invoice',
+                    'Run GST Reconciliation',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
@@ -2086,7 +2274,34 @@ class _GstPageState extends ConsumerState<GstPage> {
                       ),
 
                       // Rows
-                      if (_vendorInvoices.isEmpty)
+                      if (ref.read(gstStateProvider).reconciliations.isLoading &&
+                          _vendorInvoices.isEmpty)
+                        _buildGstInlineState(
+                          isLoading: true,
+                          error: null,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(gstStateProvider.notifier)
+                              .loadTabIfNeeded(1, force: true),
+                          emptyTitle: 'No purchase ITC records found.',
+                          emptySubtitle:
+                              'Run GST reconciliation to fetch GSTR-2A/2B purchase matches.',
+                        )
+                      else if (ref.read(gstStateProvider).reconciliations.error !=
+                              null &&
+                          _vendorInvoices.isEmpty)
+                        _buildGstInlineState(
+                          isLoading: false,
+                          error: ref.read(gstStateProvider).reconciliations.error,
+                          hasData: false,
+                          onRetry: () => ref
+                              .read(gstStateProvider.notifier)
+                              .loadTabIfNeeded(1, force: true),
+                          emptyTitle: 'No purchase ITC records found.',
+                          emptySubtitle:
+                              'Run GST reconciliation to fetch GSTR-2A/2B purchase matches.',
+                        )
+                      else if (_vendorInvoices.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 60),
                           child: Center(
@@ -2273,6 +2488,21 @@ class _GstPageState extends ConsumerState<GstPage> {
 
   /// Mobile-optimized responsive card list for GSTR-2 Purchase ITC records
   Widget _buildMobileGstr2List() {
+    final recAsync = ref.read(gstStateProvider).reconciliations;
+    if ((recAsync.isLoading || recAsync.error != null) &&
+        _vendorInvoices.isEmpty) {
+      return _buildGstInlineState(
+        isLoading: recAsync.isLoading,
+        error: recAsync.error,
+        hasData: false,
+        onRetry: () => ref
+            .read(gstStateProvider.notifier)
+            .loadTabIfNeeded(1, force: true),
+        emptyTitle: 'No purchase ITC records found.',
+        emptySubtitle:
+            'Run GST reconciliation to fetch GSTR-2A/2B purchase matches.',
+      );
+    }
     if (_vendorInvoices.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
@@ -2521,6 +2751,12 @@ class _GstPageState extends ConsumerState<GstPage> {
   // 7. TAB 2: GSTR-3B (Liability) CONTENT (Image 1 & 2)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildGstr3bContent(bool isMobile) {
+    final gstr3bAsync = ref.read(gstStateProvider).gstr3b;
+    final gstr3b = gstr3bAsync.data;
+    final statusLabel = gstr3bAsync.isLoading
+        ? 'Syncing...'
+        : (gstr3bAsync.hasError ? 'Sync Error' : 'Status: ${gstr3b.status}');
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -2535,7 +2771,29 @@ class _GstPageState extends ConsumerState<GstPage> {
         ],
       ),
       padding: EdgeInsets.all(isMobile ? 12 : 24),
-      child: Column(
+      child: gstr3bAsync.isLoading && !gstr3bAsync.isLoaded
+          ? _buildGstInlineState(
+              isLoading: true,
+              error: null,
+              hasData: false,
+              onRetry: () => ref
+                  .read(gstStateProvider.notifier)
+                  .loadTabIfNeeded(2, force: true),
+              emptyTitle: 'No GSTR-3B summary available.',
+              emptySubtitle: 'Record sales or purchases to compute GSTR-3B.',
+            )
+          : gstr3bAsync.error != null && !gstr3bAsync.isLoaded
+              ? _buildGstInlineState(
+                  isLoading: false,
+                  error: gstr3bAsync.error,
+                  hasData: false,
+                  onRetry: () => ref
+                      .read(gstStateProvider.notifier)
+                      .loadTabIfNeeded(2, force: true),
+                  emptyTitle: 'No GSTR-3B summary available.',
+                  emptySubtitle: 'Record sales or purchases to compute GSTR-3B.',
+                )
+              : Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Top badges + Download Report button
@@ -2574,7 +2832,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'Status: Verified',
+                        statusLabel,
                         style: TextStyle(
                           fontSize: isMobile ? 11 : 12.5,
                           fontWeight: FontWeight.w700,
@@ -2672,28 +2930,28 @@ class _GstPageState extends ConsumerState<GstPage> {
                     SizedBox(height: isMobile ? 10 : 16),
                     _buildTaxSummaryRow(
                       label: 'Taxable Value:',
-                      value: '₹10,22,01,44,47,392.67',
+                      value: _formatCurrency(gstr3b.outwardTaxable),
                       labelColor: const Color(0xFF6B21A8),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Integrated Tax (IGST):',
-                      value: '₹540',
+                      value: _formatCurrency(gstr3b.igst),
                       labelColor: const Color(0xFF6B21A8),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Central Tax (CGST):',
-                      value: '₹1,98,13,51,622.9',
+                      value: _formatCurrency(gstr3b.cgst),
                       labelColor: const Color(0xFF6B21A8),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'State Tax (SGST):',
-                      value: '₹1,98,13,51,622.9',
+                      value: _formatCurrency(gstr3b.sgst),
                       labelColor: const Color(0xFF6B21A8),
                       valueColor: const Color(0xFF0F172A),
                     ),
@@ -2702,7 +2960,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     SizedBox(height: isMobile ? 10 : 14),
                     _buildTaxSummaryRow(
                       label: 'Total Liability:',
-                      value: '₹3,96,27,03,785.78',
+                      value: _formatCurrency(gstr3b.totalOutputLiability),
                       labelColor: const Color(0xFF6B21A8),
                       valueColor: const Color(0xFF7C3AED),
                       isBold: true,
@@ -2734,28 +2992,36 @@ class _GstPageState extends ConsumerState<GstPage> {
                     SizedBox(height: isMobile ? 10 : 16),
                     _buildTaxSummaryRow(
                       label: 'Eligible IGST Available:',
-                      value: '₹540',
+                      value: gstr3b.eligibleIgst != null
+                          ? _formatCurrency(gstr3b.eligibleIgst!)
+                          : 'Not provided',
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Eligible Central Tax (CGST):',
-                      value: '₹1,98,13,51,622.9',
+                      value: gstr3b.eligibleCgst != null
+                          ? _formatCurrency(gstr3b.eligibleCgst!)
+                          : 'Not provided',
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Eligible State Tax (SGST):',
-                      value: '₹1,98,13,51,622.9',
+                      value: gstr3b.eligibleSgst != null
+                          ? _formatCurrency(gstr3b.eligibleSgst!)
+                          : 'Not provided',
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF0F172A),
                     ),
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Ineligible/Blocked Credit:',
-                      value: '₹0',
+                      value: gstr3b.ineligibleItc != null
+                          ? _formatCurrency(gstr3b.ineligibleItc!)
+                          : 'Not provided',
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF0F172A),
                     ),
@@ -2764,7 +3030,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     SizedBox(height: isMobile ? 10 : 14),
                     _buildTaxSummaryRow(
                       label: 'Total Claimable ITC:',
-                      value: '₹0',
+                      value: _formatCurrency(gstr3b.itcAvailable),
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF15803D),
                       isBold: true,
@@ -2858,9 +3124,24 @@ class _GstPageState extends ConsumerState<GstPage> {
                       );
                     }
 
-                    final c1 = card('Net IGST Payable', '₹0');
-                    final c2 = card('Net CGST Payable', '₹0');
-                    final c3 = card('Net SGST Payable', '₹0');
+                    final c1 = card(
+                      'Net IGST Payable',
+                      gstr3b.netIgst != null
+                          ? _formatCurrency(gstr3b.netIgst!)
+                          : 'Not provided',
+                    );
+                    final c2 = card(
+                      'Net CGST Payable',
+                      gstr3b.netCgst != null
+                          ? _formatCurrency(gstr3b.netCgst!)
+                          : 'Not provided',
+                    );
+                    final c3 = card(
+                      'Net SGST Payable',
+                      gstr3b.netSgst != null
+                          ? _formatCurrency(gstr3b.netSgst!)
+                          : 'Not provided',
+                    );
 
                     if (isNarrow) {
                       return Column(
@@ -2995,6 +3276,9 @@ class _GstPageState extends ConsumerState<GstPage> {
                             setState(() {
                               _selectedGstr9Fy = val;
                             });
+                            ref
+                                .read(gstStateProvider.notifier)
+                                .selectFinancialYear(val);
                           },
                           offset: const Offset(0, 36),
                           shape: RoundedRectangleBorder(
@@ -3002,9 +3286,9 @@ class _GstPageState extends ConsumerState<GstPage> {
                             side: const BorderSide(color: Color(0xFFE2E8F0)),
                           ),
                           itemBuilder: (context) => [
-                            _buildFyMenuItem('FY 2023–24'),
-                            _buildFyMenuItem('FY 2024–25'),
-                            _buildFyMenuItem('FY 2025–26'),
+                            _buildFyMenuItem('2024-25'),
+                            _buildFyMenuItem('2025-26'),
+                            _buildFyMenuItem('2026-27'),
                           ],
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -3058,6 +3342,9 @@ class _GstPageState extends ConsumerState<GstPage> {
                             setState(() {
                               _selectedGstr9Fy = val;
                             });
+                            ref
+                                .read(gstStateProvider.notifier)
+                                .selectFinancialYear(val);
                           },
                           offset: const Offset(0, 42),
                           shape: RoundedRectangleBorder(
@@ -3065,9 +3352,9 @@ class _GstPageState extends ConsumerState<GstPage> {
                             side: const BorderSide(color: Color(0xFFE2E8F0)),
                           ),
                           itemBuilder: (context) => [
-                            _buildFyMenuItem('FY 2023–24'),
-                            _buildFyMenuItem('FY 2024–25'),
-                            _buildFyMenuItem('FY 2025–26'),
+                            _buildFyMenuItem('2024-25'),
+                            _buildFyMenuItem('2025-26'),
+                            _buildFyMenuItem('2026-27'),
                           ],
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -3136,60 +3423,144 @@ class _GstPageState extends ConsumerState<GstPage> {
           ),
           SizedBox(height: isMobile ? 14 : 24),
 
-          // Large empty state container with ribbon icon (Image 3 & 4)
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 24, vertical: isMobile ? 24 : 48),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Ribbon / Award badge icon
-                Container(
-                  width: isMobile ? 44 : 58,
-                  height: isMobile ? 44 : 58,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF8FAFC),
-                    shape: BoxShape.circle,
+          // Dynamic GSTR-9 State (Loading / Error / Empty / Data)
+          Builder(
+            builder: (context) {
+              final gstr9Async = ref.read(gstStateProvider).gstr9;
+              final gstr9 = gstr9Async.data;
+              if (gstr9Async.isLoading && !gstr9.hasData) {
+                return _buildGstInlineState(
+                  isLoading: true,
+                  error: null,
+                  hasData: false,
+                  onRetry: () => ref
+                      .read(gstStateProvider.notifier)
+                      .selectFinancialYear(_selectedGstr9Fy),
+                  emptyTitle: 'No annual GST data found for FY ${gstr9.financialYear}',
+                  emptySubtitle:
+                      'Create sales invoices and purchase bills for the selected financial year.',
+                );
+              }
+              if (gstr9Async.error != null && !gstr9.hasData) {
+                return _buildGstInlineState(
+                  isLoading: false,
+                  error: gstr9Async.error,
+                  hasData: false,
+                  onRetry: () => ref
+                      .read(gstStateProvider.notifier)
+                      .selectFinancialYear(_selectedGstr9Fy),
+                  emptyTitle: 'No annual GST data found for FY ${gstr9.financialYear}',
+                  emptySubtitle:
+                      'Create sales invoices and purchase bills for the selected financial year.',
+                );
+              }
+              if (gstr9.hasData) {
+                return Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(isMobile ? 14 : 22),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
                   ),
-                  child: Center(
-                    child: Icon(
-                      LucideIcons.award,
-                      size: isMobile ? 22 : 30,
-                      color: const Color(0xFF94A3B8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'GSTR-9 Annual Summary (FY ${gstr9.financialYear})',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildTaxSummaryRow(
+                        label: 'Total Outward Taxable:',
+                        value: _formatCurrency(gstr9.totalOutwardTaxable),
+                        labelColor: const Color(0xFF78350F),
+                        valueColor: const Color(0xFF0F172A),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTaxSummaryRow(
+                        label: 'Total Output Tax:',
+                        value: _formatCurrency(gstr9.totalOutputTax),
+                        labelColor: const Color(0xFF78350F),
+                        valueColor: const Color(0xFF0F172A),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTaxSummaryRow(
+                        label: 'Total ITC Claimed:',
+                        value: _formatCurrency(gstr9.totalItcClaimed),
+                        labelColor: const Color(0xFF78350F),
+                        valueColor: const Color(0xFF059669),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildTaxSummaryRow(
+                        label: 'Total Tax Paid:',
+                        value: _formatCurrency(gstr9.totalTaxPaid),
+                        labelColor: const Color(0xFF78350F),
+                        valueColor: const Color(0xFF0F172A),
+                        isBold: true,
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Container(
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 24, vertical: isMobile ? 24 : 48),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: isMobile ? 44 : 58,
+                      height: isMobile ? 44 : 58,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF8FAFC),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          LucideIcons.award,
+                          size: isMobile ? 22 : 30,
+                          color: const Color(0xFF94A3B8),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                SizedBox(height: isMobile ? 12 : 18),
-                Text(
-                  'No annual GST data found for ${_selectedGstr9Fy.replaceAll('FY ', '')}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: isMobile ? 13.5 : 16.5,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Text(
-                    'Create sales invoices and purchase bills for the selected financial year to automatically generate your GSTR-9 Annual Return and statutory summaries.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: isMobile ? 11 : 12.5,
-                      color: const Color(0xFF64748B),
-                      height: 1.4,
+                    SizedBox(height: isMobile ? 12 : 18),
+                    Text(
+                      'No annual GST data found for $_selectedGstr9Fy',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: isMobile ? 13.5 : 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Text(
+                        'Create sales invoices and purchase bills for the selected financial year to automatically generate your GSTR-9 Annual Return and statutory summaries.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: isMobile ? 11 : 12.5,
+                          color: const Color(0xFF64748B),
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
@@ -3293,6 +3664,7 @@ class _VerifyVendorInvoiceDialog extends StatefulWidget {
   final void Function(VendorInvoiceItem item) onSettle;
 
   const _VerifyVendorInvoiceDialog({
+    // ignore: unused_element_parameter
     this.initialItem,
     required this.onSettle,
   });
@@ -3596,8 +3968,12 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
 
 class _InvoiceQrCodeDialog extends StatelessWidget {
   final Gstr1InvoiceItem item;
+  final bool hasBackendQr;
 
-  const _InvoiceQrCodeDialog({required this.item});
+  const _InvoiceQrCodeDialog({
+    required this.item,
+    this.hasBackendQr = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -3739,5 +4115,703 @@ class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _StickyTabNavDelegate oldDelegate) {
     return oldDelegate.child != child;
+  }
+}
+
+// ─── GENERATE GST INVOICE MODAL ───────────────────────────────
+
+class _GenerateGstInvoiceDialog extends ConsumerStatefulWidget {
+  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
+
+  const _GenerateGstInvoiceDialog({required this.onSubmit});
+
+  @override
+  ConsumerState<_GenerateGstInvoiceDialog> createState() =>
+      _GenerateGstInvoiceDialogState();
+}
+
+class _GenerateGstInvoiceDialogState
+    extends ConsumerState<_GenerateGstInvoiceDialog> {
+  final _customerNameCtrl = TextEditingController();
+  final _customerGstinCtrl = TextEditingController();
+  final _dateCtrl = TextEditingController(
+    text: () {
+      final now = DateTime.now();
+      return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    }(),
+  );
+  final _itemNameCtrl = TextEditingController();
+  final _hsnCtrl = TextEditingController();
+  final _qtyCtrl = TextEditingController(text: '1');
+  final _rateCtrl = TextEditingController();
+  double _gstPct = 18.0;
+  bool _showQuickAddCustomer = false;
+  final _quickPhoneCtrl = TextEditingController();
+  bool _isSubmitting = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _customerNameCtrl.dispose();
+    _customerGstinCtrl.dispose();
+    _dateCtrl.dispose();
+    _itemNameCtrl.dispose();
+    _hsnCtrl.dispose();
+    _qtyCtrl.dispose();
+    _rateCtrl.dispose();
+    _quickPhoneCtrl.dispose();
+    super.dispose();
+  }
+
+  double get _qty => double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
+  double get _rate => double.tryParse(_rateCtrl.text.trim()) ?? 0.0;
+  double get _taxable => _qty * _rate;
+  double get _gstAmount => _taxable * (_gstPct / 100.0);
+  double get _totalAmount => _taxable + _gstAmount;
+
+  bool get _isInterState {
+    final supplierCode = ref.read(gstStateProvider).effectiveStateCode;
+    final custGstin = _customerGstinCtrl.text.trim();
+    if (supplierCode.length >= 2 && custGstin.length >= 2) {
+      return supplierCode.substring(0, 2) != custGstin.substring(0, 2);
+    }
+    return false;
+  }
+
+  Future<void> _quickAddCustomer() async {
+    final name = _customerNameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _errorText = 'Enter customer name to quick-add.');
+      return;
+    }
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await ref.read(gstStateProvider.notifier).quickAddCustomer({
+        'name': name,
+        if (_customerGstinCtrl.text.trim().isNotEmpty)
+          'gstin': _customerGstinCtrl.text.trim(),
+        if (_quickPhoneCtrl.text.trim().isNotEmpty)
+          'phone': _quickPhoneCtrl.text.trim(),
+      });
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _showQuickAddCustomer = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final custName = _customerNameCtrl.text.trim();
+    final itemName = _itemNameCtrl.text.trim();
+    if (custName.isEmpty) {
+      setState(() => _errorText = 'Please select or enter a customer name.');
+      return;
+    }
+    if (itemName.isEmpty) {
+      setState(() => _errorText = 'Please select or enter an item name.');
+      return;
+    }
+    if (_qty <= 0 || _rate <= 0) {
+      setState(() => _errorText = 'Quantity and rate must be greater than zero.');
+      return;
+    }
+
+    final payload = <String, dynamic>{
+      'customer_name': custName,
+      if (_customerGstinCtrl.text.trim().isNotEmpty)
+        'customer_gstin': _customerGstinCtrl.text.trim(),
+      'invoice_date': _dateCtrl.text.trim(),
+      'items': [
+        {
+          'name': itemName,
+          if (_hsnCtrl.text.trim().isNotEmpty) 'hsn_code': _hsnCtrl.text.trim(),
+          'quantity': _qty,
+          'rate': _rate,
+          'gst_percentage': _gstPct,
+        },
+      ],
+      'total_amount': _totalAmount,
+    };
+
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gstState = ref.watch(gstStateProvider);
+    final customers = gstState.customers.data;
+    final products = gstState.inventory.data;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: Center(
+        child: Container(
+          width: 560,
+          constraints: BoxConstraints(
+            maxWidth: 580,
+            maxHeight: MediaQuery.of(context).size.height * 0.9,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Generate GST Invoice',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(LucideIcons.x, size: 18),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Customer (${customers.length} available)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(
+                        () => _showQuickAddCustomer = !_showQuickAddCustomer,
+                      ),
+                      child: Text(
+                        _showQuickAddCustomer ? 'Cancel Quick-Add' : '+ Quick-Add Customer',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                if (customers.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: customers.take(6).map((c) {
+                      return ActionChip(
+                        label: Text(c.name, style: const TextStyle(fontSize: 11)),
+                        onPressed: () => setState(() {
+                          _customerNameCtrl.text = c.name;
+                          _customerGstinCtrl.text = c.gstin;
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                TextField(
+                  controller: _customerNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Customer Name *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _customerGstinCtrl,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Customer GSTIN (Optional for B2C)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _dateCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Invoice Date (YYYY-MM-DD)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_showQuickAddCustomer) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _quickPhoneCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone (Optional)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: _isSubmitting ? null : _quickAddCustomer,
+                        child: const Text('Save Customer'),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(
+                  'Line Item (${products.length} inventory items loaded)',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                if (products.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: products.take(6).map((p) {
+                      return ActionChip(
+                        label: Text(
+                          '${p.name}${p.hsnCode.isNotEmpty ? ' (${p.hsnCode})' : ''}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () => setState(() {
+                          _itemNameCtrl.text = p.name;
+                          _hsnCtrl.text = p.hsnCode;
+                          if (p.unitPrice > 0) {
+                            _rateCtrl.text = p.unitPrice.toStringAsFixed(0);
+                          }
+                          if (p.gstPercentage > 0) _gstPct = p.gstPercentage;
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _itemNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Product / Service Name *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _hsnCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'HSN Code',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _qtyCtrl,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Qty *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _rateCtrl,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Rate (₹) *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<double>(
+                        initialValue: [0.0, 5.0, 12.0, 18.0, 28.0].contains(_gstPct)
+                            ? _gstPct
+                            : 18.0,
+                        decoration: const InputDecoration(
+                          labelText: 'GST %',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: const [0.0, 5.0, 12.0, 18.0, 28.0]
+                            .map((r) => DropdownMenuItem(value: r, child: Text('${r.toInt()}%')))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _gstPct = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Taxable: ${_formatCurrency(_taxable)}  |  ${_isInterState ? 'IGST' : 'CGST+SGST'}: ${_formatCurrency(_gstAmount)}',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Total Amount: ${_formatCurrency(_totalAmount)}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _errorText!,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton(
+                      onPressed: _isSubmitting ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE11D48),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: Text(_isSubmitting ? 'Generating...' : 'Generate Invoice'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── E-WAY BILL MANAGEMENT MODAL ──────────────────────────────
+
+class _EwayBillManagementDialog extends ConsumerStatefulWidget {
+  final Future<void> Function(Map<String, dynamic> payload) onGenerate;
+
+  const _EwayBillManagementDialog({required this.onGenerate});
+
+  @override
+  ConsumerState<_EwayBillManagementDialog> createState() =>
+      _EwayBillManagementDialogState();
+}
+
+class _EwayBillManagementDialogState
+    extends ConsumerState<_EwayBillManagementDialog> {
+  final _invCtrl = TextEditingController();
+  final _transporterCtrl = TextEditingController();
+  final _vehicleCtrl = TextEditingController();
+  final _distanceCtrl = TextEditingController();
+  bool _isSubmitting = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _invCtrl.dispose();
+    _transporterCtrl.dispose();
+    _vehicleCtrl.dispose();
+    _distanceCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final inv = _invCtrl.text.trim();
+    final transporter = _transporterCtrl.text.trim();
+    final vehicle = _vehicleCtrl.text.trim();
+    final dist = double.tryParse(_distanceCtrl.text.trim()) ?? 0.0;
+    if (inv.isEmpty || transporter.isEmpty || vehicle.isEmpty || dist <= 0) {
+      setState(
+        () => _errorText = 'Enter invoice number, transporter, vehicle number, and distance (> 0 km).',
+      );
+      return;
+    }
+
+    final payload = <String, dynamic>{
+      'invoice_number': inv,
+      'transporter_name': transporter,
+      'vehicle_number': vehicle,
+      'distance_km': dist,
+    };
+
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onGenerate(payload);
+      if (mounted) {
+        _invCtrl.clear();
+        _transporterCtrl.clear();
+        _vehicleCtrl.clear();
+        _distanceCtrl.clear();
+        setState(() => _isSubmitting = false);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gstState = ref.watch(gstStateProvider);
+    final eways = gstState.eways.data;
+    final invoices = gstState.activeSalesInvoices;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: Center(
+        child: Container(
+          width: 560,
+          constraints: BoxConstraints(
+            maxWidth: 580,
+            maxHeight: MediaQuery.of(context).size.height * 0.9,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'E-Way Bill Management',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(LucideIcons.x, size: 18),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (invoices.isNotEmpty) ...[
+                  const Text(
+                    'Select Invoice:',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: invoices.take(6).map((inv) {
+                      return ActionChip(
+                        label: Text(inv.invoiceNumber, style: const TextStyle(fontSize: 11)),
+                        onPressed: () => setState(() => _invCtrl.text = inv.invoiceNumber),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _invCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Invoice Number *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _transporterCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Transporter Name *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _vehicleCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Vehicle Number *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _distanceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Distance (KM) *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _errorText!,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                    ),
+                    child: Text(_isSubmitting ? 'Generating...' : 'Generate E-Way Bill'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
+                Text(
+                  'Existing E-Way Bills (${eways.length})',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                if (gstState.eways.isLoading && eways.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                else if (eways.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No E-Way bills generated yet.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
+                  )
+                else
+                  ...eways.map(
+                    (ewb) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '${ewb.ewayBillNumber} • ${ewb.invoiceNumber}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${ewb.transporterName} • ${ewb.vehicleNumber} • ${ewb.distanceKm.toStringAsFixed(0)} km',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      trailing: Text(
+                        ewb.status,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
