@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/navigation/navigation_provider.dart';
 import '../../../widgets/bento/bento.dart';
+import '../sales_orders/models/sales_order_models.dart';
+import '../sales_orders/providers/sales_orders_state_provider.dart';
+import '../sales_orders/widgets/sales_order_form_dialog.dart';
 
 class _TabItem {
   final String label;
@@ -23,343 +25,468 @@ class OrdersPage extends ConsumerStatefulWidget {
 class _OrdersPageState extends ConsumerState<OrdersPage>
     with SingleTickerProviderStateMixin {
   int _activeTab = 0;
+  final TextEditingController _searchCtrl = TextEditingController();
 
   final List<_TabItem> _tabs = [
-    _TabItem('Orders List', LucideIcons.listOrdered),
-    _TabItem('Order Reports', LucideIcons.pieChart),
+    _TabItem('Orders List', LucideIcons.package),
+    _TabItem('Order Reports', LucideIcons.barChart3),
   ];
 
-  void _triggerPrimaryAction() {
-    ref.read(navigationProvider.notifier).setRoute(AppRoute.newSalesOrder);
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor:
+            isError ? const Color(0xFFDC2626) : AppColors.primaryGreen,
+      ),
+    );
+  }
+
+  String _formatInr(double amount) {
+    final negative = amount < 0;
+    final absVal = amount.abs();
+    final hasDecimals = (absVal - absVal.truncateToDouble()).abs() >= 0.005;
+    final fixed = hasDecimals ? absVal.toStringAsFixed(2) : absVal.toStringAsFixed(0);
+    final parts = fixed.split('.');
+    final intPart = parts[0];
+    String formattedInt;
+    if (intPart.length <= 3) {
+      formattedInt = intPart;
+    } else {
+      final last3 = intPart.substring(intPart.length - 3);
+      var rest = intPart.substring(0, intPart.length - 3);
+      final groups = <String>[];
+      while (rest.length > 2) {
+        groups.insert(0, rest.substring(rest.length - 2));
+        rest = rest.substring(0, rest.length - 2);
+      }
+      if (rest.isNotEmpty) groups.insert(0, rest);
+      formattedInt = '${groups.join(',')},$last3';
+    }
+    final decPart = parts.length > 1 ? '.${parts[1]}' : '';
+    return '${negative ? '-' : ''}₹$formattedInt$decPart';
+  }
+
+  String _formatDate(DateTime? d, [String raw = '']) {
+    if (d != null) {
+      return '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+    }
+    if (raw.trim().isNotEmpty) return raw.trim();
+    return '—';
+  }
+
+  Future<void> _openCreateOrder() async {
+    await SalesOrderFormDialog.show(context);
+  }
+
+  Future<void> _openEditOrder(SalesOrderModel order) async {
+    await SalesOrderFormDialog.show(context, existingOrder: order);
+  }
+
+  Future<void> _confirmAndDelete(SalesOrderModel order) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${order.orderNumber}?'),
+        content: Text(
+          'Are you sure you want to delete sales order ${order.orderNumber} for ${order.customerName}? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await ref.read(salesOrdersStateProvider.notifier).deleteOrder(order.id);
+      _showSnack('Sales order ${order.orderNumber} deleted.');
+    } catch (e) {
+      _showSnack('Failed to delete order: $e', isError: true);
+    }
+  }
+
+  Future<void> _confirmAndConvert(SalesOrderModel order) async {
+    if (order.isConverted || order.isCancelled) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Convert to Sales Invoice'),
+        content: Text(
+          'Convert ${order.orderNumber} (${_formatInr(order.grandTotal)}) for ${order.customerName} into a live sales invoice?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Convert Now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await ref
+          .read(salesOrdersStateProvider.notifier)
+          .convertToInvoice(order);
+      final invLabel = result.invoiceNumber.isNotEmpty
+          ? ' (${result.invoiceNumber})'
+          : (result.invoiceId.isNotEmpty ? ' (Invoice #${result.invoiceId})' : '');
+      _showSnack('Order ${order.orderNumber} converted to invoice$invLabel.');
+    } catch (e) {
+      _showSnack('Invoice conversion failed: $e', isError: true);
+    }
+  }
+
+  Future<void> _pickDateRange(SalesOrdersState state) async {
+    final now = DateTime.now();
+    final initialRange = (state.dateFrom != null && state.dateTo != null)
+        ? DateTimeRange(start: state.dateFrom!, end: state.dateTo!)
+        : DateTimeRange(
+            start: now.subtract(const Duration(days: 30)),
+            end: now,
+          );
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      initialDateRange: initialRange,
+    );
+    if (picked != null && mounted) {
+      ref
+          .read(salesOrdersStateProvider.notifier)
+          .setDateRange(picked.start, picked.end);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 950;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMobile = MediaQuery.of(context).size.width < 950;
+    final ordersState = ref.watch(salesOrdersStateProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FB),
-      floatingActionButton: isMobile
-          ? Padding(
-              padding: const EdgeInsets.only(bottom: 76),
-              child: FloatingActionButton.extended(
-                onPressed: _triggerPrimaryAction,
-                backgroundColor: const Color(0xFF166534),
-                foregroundColor: Colors.white,
-                elevation: 4,
-                icon: const Icon(LucideIcons.plus, size: 18),
-                label: const Text('New Order', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              ),
-            )
-          : null,
-      body: CustomScrollView(
+      backgroundColor: AppColors.scaffoldBackground,
+      body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        slivers: [
-          // ─── FINANCIAL SUMMARY HERO CARD ───
-          SliverToBoxAdapter(
-            child: isMacOS
-                ? _buildMacOsBentoHero(isMobile)
-                : _buildHeroSummary(isMobile)
-                    .animate()
-                    .fadeIn(duration: 400.ms)
-                    .slideY(begin: -0.05, end: 0),
-          ),
-
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 6),
-          ),
-
-          // ─── STICKY TAB NAVIGATION BAR ───
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _StickyTabNavDelegate(
-              height: isMobile ? 50 : 56,
-              child: Container(
-                color: const Color(0xFFF8F9FB),
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: _buildTabNav(isMobile),
-              ),
-            ),
-          ),
-
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 8),
-          ),
-
-          // ─── TAB CONTENT ───
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              isMobile ? 14 : 24,
-              0,
-              isMobile ? 14 : 24,
-              isMobile ? 90 : 40,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildDesktopActions(isMobile),
-                  if (!isMobile) const SizedBox(height: 12),
-                  isMacOS
-                      ? _buildMainContent(isMobile)
-                      : _buildMainContent(isMobile).animate().fadeIn(duration: 500.ms, delay: 150.ms),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMacOsBentoHero(bool isMobile) {
-    return MacOsSoftUiBentoHero(
-      title: 'Pending Value',
-      mainValue: '₹0',
-      subtitle: 'Sales orders pipeline & customer dispatch commitments',
-      badgeText: 'LIVE',
-      badgeIcon: LucideIcons.package,
-      isMobile: isMobile,
-      chips: const [
-        MacOsBentoHeroChip(
-          label: 'Active Orders',
-          value: '0',
-          icon: LucideIcons.listOrdered,
-          accentColor: Color(0xFF2563EB),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Confirmed',
-          value: '0',
-          icon: LucideIcons.badgeCheck,
-          accentColor: Color(0xFF166534),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Completed',
-          value: '₹0',
-          icon: LucideIcons.checkCheck,
-          accentColor: Color(0xFF0F172A),
-        ),
-      ],
-      trailingAction: ElevatedButton.icon(
-        onPressed: _triggerPrimaryAction,
-        icon: const Icon(LucideIcons.plus, size: 13),
-        label: const Text('New Order', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF166534),
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDesktopActions(bool isMobile) {
-    if (isMobile) return const SizedBox.shrink();
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ElevatedButton.icon(
-            onPressed: _triggerPrimaryAction,
-            icon: const Icon(LucideIcons.plus, size: 14),
-            label: const Text('New Order', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF166534),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // HERO SUMMARY (replaces action strip + stat cards)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildHeroSummary(bool isMobile) {
-    return Container(
-      margin: EdgeInsets.fromLTRB(isMobile ? 14 : 24, isMobile ? 8 : 16, isMobile ? 14 : 24, 0),
-      padding: EdgeInsets.all(isMobile ? 16 : 22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppColors.heroGradientColors,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.heroShadowColor,
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PENDING VALUE',
-                    style: TextStyle(
-                      fontSize: isMobile ? 10 : 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white.withValues(alpha: 0.6),
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '₹0',
-                    style: TextStyle(
-                      fontSize: isMobile ? 28 : 34,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.package, size: 13, color: Colors.greenAccent.shade100),
-                    const SizedBox(width: 4),
-                    Text(
-                      'LIVE',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.greenAccent.shade100,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _buildHeroChip('Active Orders', '0', isMobile),
-              const SizedBox(width: 8),
-              _buildHeroChip('Confirmed', '0', isMobile),
-              const SizedBox(width: 8),
-              _buildHeroChip('Completed', '₹0', isMobile),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroChip(String label, String value, bool isMobile) {
-    return Expanded(
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12, vertical: isMobile ? 8 : 10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
+        padding: EdgeInsets.all(isMobile ? 12 : 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: isMobile ? 9 : 10,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withValues(alpha: 0.55),
-              ),
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: isMobile ? 14 : 17,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+            _buildHeader(isMobile, ordersState),
+            const SizedBox(height: 16),
+            _buildTabSwitch(),
+            const SizedBox(height: 16),
+            if (ordersState.errorMessage != null && ordersState.orders.isNotEmpty)
+              _buildErrorBanner(ordersState.errorMessage!),
+            _activeTab == 0
+                ? _buildOrdersListTab(isMobile, ordersState)
+                : _buildReportsTab(isMobile, ordersState),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTabNav(bool isMobile) {
-    return Container(
-      height: isMobile ? 46 : 52,
-      margin: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 16),
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 20, vertical: 6),
-        itemCount: _tabs.length,
-        itemBuilder: (context, index) {
-          final isSelected = _activeTab == index;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: GestureDetector(
-              onTap: () => setState(() => _activeTab = index),
-              child: AnimatedContainer(
-                duration: Theme.of(context).platform == TargetPlatform.macOS ? Duration.zero : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 12 : 18,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF166534) : Colors.white,
+  Widget _buildHeader(bool isMobile, SalesOrdersState state) {
+    if (!isMobile) {
+      return MacOsSoftUiBentoHero(
+        margin: EdgeInsets.zero,
+        title: 'SALES ORDERS & COMMITMENTS',
+        mainValue: _formatInr(state.pendingValue),
+        subtitle:
+            '${state.activeOrdersCount} active • ${state.confirmedCount} confirmed • ${state.completedCount} completed/invoiced',
+        badgeText: state.isLoading ? 'SYNCING' : 'LIVE API',
+        badgeIcon: LucideIcons.package,
+        trailingAction: Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: state.isLoading
+                  ? null
+                  : () => ref
+                      .read(salesOrdersStateProvider.notifier)
+                      .loadAll(force: true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textSlateDark,
+                side: const BorderSide(color: AppColors.border),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
-                  ),
-                  boxShadow: isSelected
-                      ? [BoxShadow(color: const Color(0xFF166534).withValues(alpha: 0.2), blurRadius: 8, offset: const Offset(0, 2))]
-                      : [],
+                ),
+              ),
+              icon: state.isLoading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(LucideIcons.refreshCw, size: 14),
+              label: Text(state.isLoading ? 'Syncing...' : 'Refresh'),
+            ),
+            ElevatedButton.icon(
+              onPressed: _openCreateOrder,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(LucideIcons.plus, size: 15),
+              label: const Text(
+                'New Sales Order',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        chips: [
+          MacOsBentoHeroChip(
+            label: 'PENDING VALUE',
+            value: _formatInr(state.pendingValue),
+            icon: LucideIcons.indianRupee,
+            accentColor: const Color(0xFF0F766E),
+          ),
+          MacOsBentoHeroChip(
+            label: 'ACTIVE ORDERS',
+            value: '${state.activeOrdersCount}',
+            icon: LucideIcons.clock,
+            accentColor: const Color(0xFF0284C7),
+          ),
+          MacOsBentoHeroChip(
+            label: 'CONFIRMED',
+            value: '${state.confirmedCount}',
+            icon: LucideIcons.circleCheck,
+            accentColor: AppColors.primaryGreen,
+          ),
+          MacOsBentoHeroChip(
+            label: 'COMPLETED',
+            value: _formatInr(state.completedValue),
+            icon: LucideIcons.checkCheck,
+            accentColor: const Color(0xFF475569),
+          ),
+        ],
+      ).animate().fadeIn(duration: 280.ms);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLightGreen,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  LucideIcons.package,
+                  size: 18,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sales Orders',
+                      style: GoogleFonts.inter(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                    const Text(
+                      'Manage orders, deliveries & invoice conversion',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.secondaryText,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh orders',
+                onPressed: state.isLoading
+                    ? null
+                    : () => ref
+                        .read(salesOrdersStateProvider.notifier)
+                        .loadAll(force: true),
+                icon: state.isLoading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.refreshCw, size: 17),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _openCreateOrder,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: const Text(
+                'New Sales Order',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            childAspectRatio: 2.1,
+            children: [
+              _mobileStatTile('PENDING VALUE', _formatInr(state.pendingValue)),
+              _mobileStatTile('ACTIVE ORDERS', '${state.activeOrdersCount}'),
+              _mobileStatTile('CONFIRMED', '${state.confirmedCount}'),
+              _mobileStatTile('COMPLETED', _formatInr(state.completedValue)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobileStatTile(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.scaffoldBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: AppColors.secondaryText,
+            ),
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textSlateDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabSwitch() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: _tabs.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final tab = entry.value;
+          final isSelected = _activeTab == idx;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _activeTab = idx),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppColors.primaryGreen : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      _tabs[index].icon,
-                      size: isMobile ? 13 : 15,
-                      color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                      tab.icon,
+                      size: 14,
+                      color: isSelected ? Colors.white : AppColors.secondaryText,
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _tabs[index].label,
-                      style: TextStyle(
-                        fontSize: isMobile ? 11.5 : 13,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected ? Colors.white : const Color(0xFF374151),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        tab.label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? Colors.white : AppColors.secondaryText,
+                        ),
                       ),
                     ),
                   ],
@@ -367,417 +494,1102 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
               ),
             ),
           );
-        },
+        }).toList(),
       ),
     );
   }
 
-  Widget _buildMainContent(bool isMobile) {
-    if (_activeTab == 1) {
-      return _buildReportsTab(isMobile);
-    }
-    return _buildOrdersListTab(isMobile);
-  }
-
-  Widget _buildOrdersListTab(bool isMobile) {
+  Widget _buildErrorBanner(String message) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
-        boxShadow: const [],
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFECACA)),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          _buildFilterRow(isMobile),
-          const SizedBox(height: 20),
-          _buildTableOrList(isMobile),
+          const Icon(LucideIcons.triangleAlert, size: 16, color: Color(0xFFDC2626)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+            ),
+          ),
+          TextButton(
+            onPressed: () =>
+                ref.read(salesOrdersStateProvider.notifier).loadAll(force: true),
+            child: const Text('Retry'),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildReportsTab(bool isMobile) {
-    final leftColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Card 1: Pending Customer Orders
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Row(
-                children: [
-                  Icon(LucideIcons.clock, color: Color(0xFFF2994A), size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Pending Customer Orders',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                ],
-              ),
-              SizedBox(height: 24),
-              Text(
-                'No pending orders found.',
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              ),
-            ],
-          ),
-        ),
+  Widget _buildOrdersListTab(bool isMobile, SalesOrdersState state) {
+    final orders = state.filteredOrders;
 
-        // Card 2: Delayed Deliveries
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: const [
-                  Icon(LucideIcons.alertTriangle, color: Colors.red, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Delayed Deliveries',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: const [
-                    Icon(LucideIcons.checkCircle, color: Color(0xFF2E7D32), size: 16),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'All orders are on schedule! No delayed delivery.',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2E7D32)),
+    return BentoCard(
+      padding: EdgeInsets.all(isMobile ? 12 : 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildFilterRow(isMobile, state),
+          const SizedBox(height: 14),
+          if (state.isLoading && state.orders.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: Column(
+                  children: [
+                    CircularProgressIndicator(color: AppColors.primaryGreen),
+                    SizedBox(height: 12),
+                    Text(
+                      'Loading live sales orders...',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
+            )
+          else if (state.errorMessage != null && state.orders.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 36),
+              child: Center(
+                child: Column(
+                  children: [
+                    const Icon(
+                      LucideIcons.circleAlert,
+                      size: 32,
+                      color: Color(0xFFDC2626),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      state.errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF991B1B),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => ref
+                          .read(salesOrdersStateProvider.notifier)
+                          .loadAll(force: true),
+                      icon: const Icon(LucideIcons.refreshCw, size: 14),
+                      label: const Text('Retry Loading Orders'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (orders.isEmpty)
+            BentoEmptyState(
+              icon: LucideIcons.package,
+              title: state.orders.isEmpty
+                  ? 'No Sales Orders Found'
+                  : 'No Matching Sales Orders',
+              subtitle: state.orders.isEmpty
+                  ? 'Create a sales order to track customer commitments, delivery due dates, and one-click invoice conversion.'
+                  : 'Adjust or clear your search, date range, or status filters to view recorded orders.',
+              actionLabel:
+                  state.orders.isEmpty ? 'Create Sales Order' : 'Clear Filters',
+              onAction: state.orders.isEmpty
+                  ? _openCreateOrder
+                  : () {
+                      _searchCtrl.clear();
+                      ref.read(salesOrdersStateProvider.notifier).clearFilters();
+                    },
+            )
+          else if (isMobile)
+            Column(
+              children: orders
+                  .map((order) => _buildMobileOrderCard(order, state))
+                  .toList(),
+            )
+          else
+            _buildDesktopOrdersTable(orders, state),
+        ],
+      ),
+    );
+  }
 
-        // Card 3: Cancelled Orders Log
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
+  Widget _buildFilterRow(bool isMobile, SalesOrdersState state) {
+    final notifier = ref.read(salesOrdersStateProvider.notifier);
+    const statusChoices = [
+      'all',
+      'pending',
+      'confirmed',
+      'processing',
+      'shipped',
+      'delivered',
+      'converted',
+      'cancelled',
+    ];
+
+    final searchField = Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: TextField(
+        controller: _searchCtrl,
+        onChanged: notifier.setSearchQuery,
+        style: const TextStyle(fontSize: 13),
+        decoration: InputDecoration(
+          hintText: 'Search order #, customer, product...',
+          hintStyle: const TextStyle(
+            fontSize: 12,
+            color: AppColors.secondaryText,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Row(
-                children: [
-                  Icon(LucideIcons.xCircle, color: Colors.red, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Cancelled Orders Log',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                ],
-              ),
-              SizedBox(height: 24),
-              Text(
-                'No cancelled orders recorded.',
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              ),
-            ],
+          prefixIcon: const Icon(
+            LucideIcons.search,
+            size: 14,
+            color: AppColors.secondaryText,
           ),
+          suffixIcon: _searchCtrl.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(LucideIcons.x, size: 14),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    notifier.setSearchQuery('');
+                  },
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
-      ],
+      ),
     );
 
-    final rightColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Card 1: Fulfillment Efficiency Rate
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24),
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
-          ),
-          child: Column(
-            children: [
-              const Text(
-                'Fulfillment Efficiency Rate',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-              ),
-              const SizedBox(height: 32),
-              // Circular Graph / Efficiency Display
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 100,
-                    height: 100,
-                    child: CircularProgressIndicator(
-                      value: 0,
-                      strokeWidth: 10,
-                      backgroundColor: Colors.grey.shade100,
-                      valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0D6EFD)),
-                    ),
-                  ),
-                  const Text(
-                    '0%',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 32),
-              const Text(
-                '0 out of 0 active orders shipped/delivered successfully.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-              ),
-            ],
+    final hasDates = state.dateFrom != null && state.dateTo != null;
+    final dateButton = InkWell(
+      onTap: () => _pickDateRange(state),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: hasDates ? AppColors.backgroundLightGreen : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: hasDates ? const Color(0xFF6EE7B7) : AppColors.border,
           ),
         ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              LucideIcons.calendar,
+              size: 13,
+              color: AppColors.primaryGreen,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                hasDates
+                    ? '${_formatDate(state.dateFrom)} → ${_formatDate(state.dateTo)}'
+                    : 'Date Range',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSlateDark,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (hasDates) ...[
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: () => notifier.setDateRange(null, null),
+                child: const Icon(
+                  LucideIcons.x,
+                  size: 13,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
 
-        // Card 2: Top Customers Contribution
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
+    final statusDropdown = Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: statusChoices.contains(state.statusFilter.toLowerCase())
+              ? state.statusFilter.toLowerCase()
+              : 'all',
+          isDense: true,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSlateDark,
+            fontWeight: FontWeight.w600,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Row(
-                children: [
-                  Icon(LucideIcons.users, color: Colors.purple, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Top Customers Contribution',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                ],
-              ),
-              SizedBox(height: 24),
-              Text(
-                'No customer contribution details found.',
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              ),
-            ],
-          ),
+          items: statusChoices.map((s) {
+            final label =
+                s == 'all' ? 'All Status' : s[0].toUpperCase() + s.substring(1);
+            return DropdownMenuItem<String>(value: s, child: Text(label));
+          }).toList(),
+          onChanged: (v) {
+            if (v != null) notifier.setStatusFilter(v);
+          },
         ),
-      ],
+      ),
     );
 
     if (isMobile) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          leftColumn,
-          const SizedBox(height: 20),
-          rightColumn,
+          searchField,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              dateButton,
+              statusDropdown,
+            ],
+          ),
         ],
       );
     }
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(flex: 11, child: leftColumn),
-        const SizedBox(width: 24),
-        Expanded(flex: 9, child: rightColumn),
+        Expanded(child: searchField),
+        const SizedBox(width: 10),
+        dateButton,
+        const SizedBox(width: 10),
+        statusDropdown,
       ],
     );
   }
 
-  Widget _buildFilterRow(bool isMobile) {
-    final searchField = Container(
+  Widget _statusPill(String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FB),
-        borderRadius: BorderRadius.circular(12),
+        color: bg,
+        borderRadius: BorderRadius.circular(99),
       ),
-      child: const Row(
-        children: [
-          SizedBox(width: 12),
-          Icon(LucideIcons.search, size: 16, color: Color(0xFF9CA3AF)),
-          SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              style: TextStyle(fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Search customers or order ID...',
-                hintStyle: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 12),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(SalesOrderModel order) {
+    if (order.isConverted || order.isDelivered) {
+      return _statusPill(
+        order.displayStatus,
+        const Color(0xFFDCFCE7),
+        const Color(0xFF166534),
+      );
+    }
+    if (order.isCancelled) {
+      return _statusPill(
+        order.displayStatus,
+        const Color(0xFFFEE2E2),
+        const Color(0xFF991B1B),
+      );
+    }
+    if (order.isConfirmed) {
+      return _statusPill(
+        order.displayStatus,
+        const Color(0xFFDBEAFE),
+        const Color(0xFF1E40AF),
+      );
+    }
+    return _statusPill(
+      order.displayStatus,
+      const Color(0xFFFEF3C7),
+      const Color(0xFF92400E),
+    );
+  }
+
+  Widget _buildDesktopOrdersTable(
+    List<SalesOrderModel> orders,
+    SalesOrdersState state,
+  ) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.scaffoldBackground,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'ORDER #',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
               ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'CUSTOMER',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'DATES',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'TOTAL',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'STATUS',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'ACTIONS',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        ...orders.map((order) {
+          final isConverting = state.convertingOrderIds.contains(order.id);
+          final isDeleting = state.deletingOrderIds.contains(order.id);
+          final delayed = order.isDelayed();
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        order.orderNumber,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSlateDark,
+                        ),
+                      ),
+                      Text(
+                        '${order.items.length} item${order.items.length == 1 ? '' : 's'}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        order.customerName,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSlateDark,
+                        ),
+                      ),
+                      if (order.items.isNotEmpty)
+                        Text(
+                          order.items.map((e) => e.name).join(', '),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ord: ${_formatDate(order.orderDate, order.rawOrderDate)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSlateDark,
+                        ),
+                      ),
+                      Text(
+                        'Due: ${_formatDate(order.deliveryDate, order.rawDeliveryDate)}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: delayed ? FontWeight.w700 : FontWeight.w400,
+                          color: delayed
+                              ? const Color(0xFFDC2626)
+                              : AppColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _formatInr(order.grandTotal),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textSlateDark,
+                        ),
+                      ),
+                      Text(
+                        'Tax ${_formatInr(order.taxTotal)}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      _buildStatusBadge(order),
+                      if (delayed)
+                        _statusPill(
+                          'Delayed',
+                          const Color(0xFFFEE2E2),
+                          const Color(0xFF991B1B),
+                        ),
+                      if (order.convertedInvoiceNumber != null &&
+                          order.convertedInvoiceNumber!.isNotEmpty)
+                        _statusPill(
+                          order.convertedInvoiceNumber!,
+                          const Color(0xFFE0F2FE),
+                          const Color(0xFF075985),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (!order.isConverted && !order.isCancelled)
+                        OutlinedButton.icon(
+                          onPressed:
+                              isConverting ? null : () => _confirmAndConvert(order),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryGreen,
+                            side: const BorderSide(color: Color(0xFFA7F3D0)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                          ),
+                          icon: isConverting
+                              ? const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(LucideIcons.fileCheck2, size: 13),
+                          label: Text(
+                            isConverting ? 'Converting' : 'Convert',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: 'Edit Order',
+                        onPressed:
+                            isDeleting ? null : () => _openEditOrder(order),
+                        icon: const Icon(
+                          LucideIcons.pencil,
+                          size: 15,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete Order',
+                        onPressed:
+                            isDeleting ? null : () => _confirmAndDelete(order),
+                        icon: isDeleting
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(
+                                LucideIcons.trash2,
+                                size: 15,
+                                color: Color(0xFFDC2626),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildMobileOrderCard(SalesOrderModel order, SalesOrdersState state) {
+    final isConverting = state.convertingOrderIds.contains(order.id);
+    final isDeleting = state.deletingOrderIds.contains(order.id);
+    final delayed = order.isDelayed();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.orderNumber,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                    Text(
+                      order.customerName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _buildStatusBadge(order),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Order: ${_formatDate(order.orderDate, order.rawOrderDate)}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+              Text(
+                'Due: ${_formatDate(order.deliveryDate, order.rawDeliveryDate)}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: delayed ? FontWeight.w700 : FontWeight.w400,
+                  color: delayed
+                      ? const Color(0xFFDC2626)
+                      : AppColors.secondaryText,
+                ),
+              ),
+              Text(
+                'Items: ${order.items.length}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _formatInr(order.grandTotal),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                    Text(
+                      'Sub ${_formatInr(order.subtotal)} • GST ${_formatInr(order.taxTotal)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Wrap(
+                spacing: 4,
+                children: [
+                  if (!order.isConverted && !order.isCancelled)
+                    OutlinedButton(
+                      onPressed:
+                          isConverting ? null : () => _confirmAndConvert(order),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 32),
+                      ),
+                      child: Text(
+                        isConverting ? '...' : 'Convert',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.pencil, size: 16),
+                    onPressed: isDeleting ? null : () => _openEditOrder(order),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      LucideIcons.trash2,
+                      size: 16,
+                      color: Color(0xFFDC2626),
+                    ),
+                    onPressed:
+                        isDeleting ? null : () => _confirmAndDelete(order),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReportsTab(bool isMobile, SalesOrdersState state) {
+    final report = state.reportSummary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Pending Customer Orders
+        BentoCard(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Pending Customer Orders',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                  ),
+                  _statusPill(
+                    '${report.pendingOrdersCount} • ${_formatInr(report.pendingOrdersValue)}',
+                    const Color(0xFFFEF3C7),
+                    const Color(0xFF92400E),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (report.pendingOrders.isEmpty)
+                const Text(
+                  'No pending or active orders in this account/branch.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                )
+              else
+                ...report.pendingOrders.take(5).map(
+                      (o) => _reportOrderTile(
+                        o,
+                        trailingText: _formatInr(o.grandTotal),
+                      ),
+                    ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Delayed Deliveries
+        BentoCard(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Delayed Deliveries',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                  ),
+                  _statusPill(
+                    '${report.delayedOrdersCount} overdue (${_formatInr(report.delayedOrdersValue)})',
+                    report.delayedOrdersCount > 0
+                        ? const Color(0xFFFEE2E2)
+                        : const Color(0xFFDCFCE7),
+                    report.delayedOrdersCount > 0
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF166534),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (report.delayedOrders.isEmpty)
+                Text(
+                  'No delayed deliveries across ${report.totalOrdersCount} tracked orders.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                )
+              else
+                ...report.delayedOrders.map(
+                  (o) => _reportOrderTile(
+                    o,
+                    trailingText: _formatInr(o.grandTotal),
+                    highlightRed: true,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Fulfillment Efficiency Rate
+        BentoCard(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Fulfillment Efficiency Rate',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${report.fulfilledOrConvertedCount} of ${report.totalOrdersCount - report.cancelledOrdersCount} active orders delivered or invoiced',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${report.fulfillmentEfficiencyPercent.toStringAsFixed(1)}%',
+                style: GoogleFonts.inter(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Cancelled Orders Log
+        BentoCard(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Cancelled Orders Log',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textSlateDark,
+                      ),
+                    ),
+                  ),
+                  _statusPill(
+                    '${report.cancelledOrdersCount} • ${_formatInr(report.cancelledOrdersValue)}',
+                    const Color(0xFFF1F5F9),
+                    const Color(0xFF475569),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (report.cancelledOrders.isEmpty)
+                const Text(
+                  'No cancelled orders recorded.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                )
+              else
+                ...report.cancelledOrders.take(5).map(
+                      (o) => _reportOrderTile(
+                        o,
+                        trailingText: _formatInr(o.grandTotal),
+                      ),
+                    ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Top Customers Contribution
+        BentoCard(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Top Customers Contribution',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textSlateDark,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (report.topCustomers.isEmpty)
+                const Text(
+                  'Customer contribution metrics will appear once orders are recorded.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                )
+              else
+                ...report.topCustomers.map(
+                  (c) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.scaffoldBackground,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${c.customerName} (${c.ordersCount} orders)',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSlateDark,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${_formatInr(c.totalValue)} (${c.sharePercent.toStringAsFixed(1)}%)',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        LinearProgressIndicator(
+                          value: (c.sharePercent / 100.0).clamp(0.0, 1.0),
+                          minHeight: 6,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          color: AppColors.primaryGreen,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _reportOrderTile(
+    SalesOrderModel order, {
+    required String trailingText,
+    bool highlightRed = false,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: highlightRed
+            ? const Color(0xFFFEF2F2)
+            : AppColors.scaffoldBackground,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlightRed ? const Color(0xFFFECACA) : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${order.orderNumber} • ${order.customerName}',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSlateDark,
+                  ),
+                ),
+                Text(
+                  'Due: ${_formatDate(order.deliveryDate, order.rawDeliveryDate)} • Status: ${order.displayStatus}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: highlightRed
+                        ? const Color(0xFF991B1B)
+                        : AppColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            trailingText,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: highlightRed
+                  ? const Color(0xFFDC2626)
+                  : AppColors.textSlateDark,
             ),
           ),
         ],
       ),
     );
-
-    final filters = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildDropdown('Date Range'),
-          const SizedBox(width: 8),
-          _buildDropdown('All Status'),
-        ],
-      ),
-    );
-
-    if (isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          searchField,
-          const SizedBox(height: 12),
-          filters,
-        ],
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(flex: 4, child: searchField),
-        const SizedBox(width: 16),
-        filters,
-      ],
-    );
-  }
-
-  Widget _buildDropdown(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Row(
-        children: [
-          Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF4B5563))),
-          const SizedBox(width: 8),
-          const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF6B7280)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTableOrList(bool isMobile) {
-    if (isMobile) {
-      return BentoEmptyState(
-        icon: LucideIcons.shoppingBag,
-        title: 'No sales orders found',
-        subtitle: 'Log and track customer purchases, dispatch dates, advance payments, and delivery timelines.',
-        actionLabel: 'New Order',
-        onAction: _triggerPrimaryAction,
-      );
-    }
-
-    final headers = [
-      'ORDER NUMBER',
-      'CUSTOMER',
-      'DISPATCH DATE',
-      'GRAND TOTAL',
-      'ADVANCE',
-      'STATUS',
-      'ACTIONS',
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: Row(
-            children: headers.map((h) {
-              final flex = (h == 'CUSTOMER') ? 2 : (h == 'ORDER NUMBER' || h == 'DISPATCH DATE') ? 2 : 1;
-              return Expanded(
-                flex: flex,
-                child: Text(
-                  h,
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF1E293B),
-                    letterSpacing: 0.3,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        BentoEmptyState(
-          icon: LucideIcons.shoppingBag,
-          title: 'No recorded orders yet',
-          subtitle: 'Log and track customer purchases, dispatch dates, advance payments, and delivery timelines.',
-          actionLabel: 'Create Sales Order',
-          onAction: _triggerPrimaryAction,
-        ),
-      ],
-    );
-  }
-}
-
-class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
-  final Widget child;
-  final double height;
-
-  _StickyTabNavDelegate({required this.child, required this.height});
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return child;
-  }
-
-  @override
-  bool shouldRebuild(covariant _StickyTabNavDelegate oldDelegate) {
-    return oldDelegate.height != height || oldDelegate.child != child;
   }
 }

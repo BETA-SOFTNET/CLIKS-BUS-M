@@ -16,6 +16,9 @@ import 'package:clicks_business_frontend/features/billing/pages/customers_page.d
 import 'package:clicks_business_frontend/features/billing/pages/simple_billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/new_invoice_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/orders_page.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/providers/sales_orders_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/repositories/sales_orders_repository.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/services/sales_orders_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/returns_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/products_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/stock_page.dart';
@@ -154,9 +157,26 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final mockOrdersRepo = SalesOrdersRepository(
+        api: SalesOrdersApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'test.jwt.token',
+          client: MockClient((request) async {
+            return http.Response(
+              json.encode({'success': true, 'data': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            salesOrdersRepositoryProvider.overrideWithValue(mockOrdersRepo),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: OrdersPage(),
             ),
