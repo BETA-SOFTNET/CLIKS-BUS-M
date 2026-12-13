@@ -5,60 +5,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../inventory_products/models/product_models.dart';
+import '../inventory_products/providers/products_state_provider.dart';
+import '../inventory_products/widgets/product_bulk_import_dialog.dart';
+import '../inventory_products/widgets/product_form_dialog.dart';
+import '../inventory_products/widgets/product_stock_adjustment_dialog.dart';
 
-// ═══════════════════════════════════════════════════════════════
-// PRODUCT DATA MODEL
-// ═══════════════════════════════════════════════════════════════
-class ProductItem {
-  final String id;
-  String name;
-  String sku;
-  String code;
-  String category;
-  String brand;
-  double buyPrice;
-  double sellPrice;
-  int stock;
-  bool isUnlimited;
-  int minStock;
-  int reorderStock;
-  int gstRate;
-  String hsnCode;
-  int damagedStock;
-  int expiredStock;
-
-  ProductItem({
-    required this.id,
-    required this.name,
-    required this.sku,
-    required this.code,
-    required this.category,
-    required this.brand,
-    required this.buyPrice,
-    required this.sellPrice,
-    required this.stock,
-    this.isUnlimited = false,
-    this.minStock = 0,
-    this.reorderStock = 0,
-    required this.gstRate,
-    required this.hsnCode,
-    this.damagedStock = 0,
-    this.expiredStock = 0,
-  });
-
-  String get stockStatus {
-    if (isUnlimited) return 'UNLIMITED';
-    if (stock <= 0) return 'OUT OF STOCK';
-    if (minStock > 0 && stock <= minStock) return 'LOW STOCK';
-    return 'IN STOCK';
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// PRODUCTS PAGE
-// ═══════════════════════════════════════════════════════════════
 class ProductsPage extends ConsumerStatefulWidget {
   const ProductsPage({super.key});
 
@@ -68,120 +21,6 @@ class ProductsPage extends ConsumerStatefulWidget {
 
 class _ProductsPageState extends ConsumerState<ProductsPage> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _selectedStatus = 'All Stock Status';
-  String _selectedCategory = 'All Categories';
-
-  // Seed Catalog Items matching user screenshot exactly
-  final List<ProductItem> _products = [
-    ProductItem(
-      id: 'PRO-160',
-      name: 'curd aarokya',
-      sku: 'wijdhedh',
-      code: 'PRO-160',
-      category: 'Electronics',
-      brand: 'No Brand',
-      buyPrice: 78.0,
-      sellPrice: 45.0,
-      stock: 45,
-      isUnlimited: false,
-      minStock: 0,
-      reorderStock: 0,
-      gstRate: 18,
-      hsnCode: '0401',
-      damagedStock: 0,
-      expiredStock: 0,
-    ),
-    ProductItem(
-      id: 'PRO-154',
-      name: 'gulob jamun',
-      sku: 'wehdjbwue',
-      code: 'PRO-154',
-      category: 'Food',
-      brand: 'No Brand',
-      buyPrice: 78.0,
-      sellPrice: 7.0,
-      stock: 999999,
-      isUnlimited: true,
-      minStock: 0,
-      reorderStock: 0,
-      gstRate: 18,
-      hsnCode: '9503',
-      damagedStock: 0,
-      expiredStock: 0,
-    ),
-    ProductItem(
-      id: 'PRO-142',
-      name: 'basmati rice premium',
-      sku: 'basm8821',
-      code: 'PRO-142',
-      category: 'Food',
-      brand: 'India Gate',
-      buyPrice: 110.0,
-      sellPrice: 145.0,
-      stock: 3,
-      isUnlimited: false,
-      minStock: 10,
-      reorderStock: 25,
-      gstRate: 5,
-      hsnCode: '1006',
-      damagedStock: 1,
-      expiredStock: 0,
-    ),
-    ProductItem(
-      id: 'PRO-138',
-      name: 'wireless bluetooth mouse',
-      sku: 'mous9912',
-      code: 'PRO-138',
-      category: 'Electronics',
-      brand: 'Logitech',
-      buyPrice: 450.0,
-      sellPrice: 699.0,
-      stock: 0,
-      isUnlimited: false,
-      minStock: 5,
-      reorderStock: 15,
-      gstRate: 18,
-      hsnCode: '8471',
-      damagedStock: 2,
-      expiredStock: 0,
-    ),
-    ProductItem(
-      id: 'PRO-135',
-      name: 'amul pure butter 500g',
-      sku: 'amul500b',
-      code: 'PRO-135',
-      category: 'Food',
-      brand: 'Amul',
-      buyPrice: 240.0,
-      sellPrice: 275.0,
-      stock: 28,
-      isUnlimited: false,
-      minStock: 5,
-      reorderStock: 12,
-      gstRate: 12,
-      hsnCode: '0405',
-      damagedStock: 0,
-      expiredStock: 0,
-    ),
-    ProductItem(
-      id: 'PRO-129',
-      name: 'smart led bulb 9W',
-      sku: 'phil9wbl',
-      code: 'PRO-129',
-      category: 'Electronics',
-      brand: 'Philips',
-      buyPrice: 90.0,
-      sellPrice: 135.0,
-      stock: 4,
-      isUnlimited: false,
-      minStock: 8,
-      reorderStock: 20,
-      gstRate: 18,
-      hsnCode: '8539',
-      damagedStock: 0,
-      expiredStock: 1,
-    ),
-  ];
 
   @override
   void dispose() {
@@ -189,112 +28,189 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     super.dispose();
   }
 
-  // Filtered product catalog
-  List<ProductItem> get _filteredProducts {
-    final query = _searchCtrl.text.trim().toLowerCase();
-    return _products.where((item) {
-      final matchesSearch = query.isEmpty ||
-          item.name.toLowerCase().contains(query) ||
-          item.sku.toLowerCase().contains(query) ||
-          item.code.toLowerCase().contains(query) ||
-          item.category.toLowerCase().contains(query);
-
-      final matchesStatus = _selectedStatus == 'All Stock Status' ||
-          (_selectedStatus == 'In Stock' && item.stockStatus == 'IN STOCK') ||
-          (_selectedStatus == 'Low Stock' && item.stockStatus == 'LOW STOCK') ||
-          (_selectedStatus == 'Out of Stock' && item.stockStatus == 'OUT OF STOCK') ||
-          (_selectedStatus == 'Unlimited' && item.stockStatus == 'UNLIMITED');
-
-      final matchesCategory = _selectedCategory == 'All Categories' ||
-          item.category.toLowerCase() == _selectedCategory.toLowerCase();
-
-      return matchesSearch && matchesStatus && matchesCategory;
-    }).toList();
+  void _showAddProductDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => const ProductFormDialog(),
+    );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // STATS CALCULATIONS
-  // ═══════════════════════════════════════════════════════════════
-  String get _stockValuationDisplay => '₹80,87,81,36,83,773.';
-
-  int get _lowStockAlertsCount {
-    return _products.where((p) => p.stockStatus == 'LOW STOCK' || p.stockStatus == 'OUT OF STOCK').length;
+  void _showEditProductDialog(ProductModel product) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => ProductFormDialog(initialProduct: product),
+    );
   }
 
-  int get _totalCatalogSkus => _products.length + 14; // Default baseline ~20 matching screenshot
+  void _showBulkImportDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => const ProductBulkImportDialog(),
+    );
+  }
 
-  String get _totalPhysicalUnitsDisplay => '100001005571.75';
+  void _showInductStockDialog(ProductModel product) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => ProductStockAdjustmentDialog(
+        product: product,
+        mode: StockAdjustmentMode.stockIn,
+      ),
+    );
+  }
+
+  void _showDepleteStockDialog(ProductModel product) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => ProductStockAdjustmentDialog(
+        product: product,
+        mode: StockAdjustmentMode.stockOut,
+      ),
+    );
+  }
+
+  Future<void> _exportCsv() async {
+    try {
+      final csv =
+          await ref.read(productsStateProvider.notifier).exportProductsCsv();
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          'Exported product catalog CSV to clipboard.',
+          type: SnackType.success,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          type: SnackType.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _showDeleteDialog(ProductModel product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Delete Product',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Are you sure you want to delete "${product.name}"? Transaction history will be preserved.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(productsStateProvider.notifier)
+          .deleteProduct(product.id);
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          'Deleted product "${product.name}".',
+          type: SnackType.success,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          type: SnackType.error,
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(productsStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 900;
-    final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isMobile = screenWidth < 700;
+    final isDesktop =
+        !isMobile || Theme.of(context).platform == TargetPlatform.macOS;
 
     if (isDesktop) {
-      return _buildDesktopView(context);
+      return _buildDesktopView(context, state);
     }
 
-    // ─── MOBILE OS REDESIGNED VIEW (Matching Reports / Barcode / Marketing) ───
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FB),
-      floatingActionButton: isMobile
-          ? Padding(
-              padding: const EdgeInsets.only(bottom: 76),
-              child: FloatingActionButton(
-                onPressed: _showAddProductDialog,
-                backgroundColor: const Color(0xFF166534),
-                elevation: 4,
-                child: const Icon(LucideIcons.plus, color: Colors.white, size: 22),
-              ),
-            )
-          : null,
+      backgroundColor: const Color(0xFFF8F9FA),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 76),
+        child: FloatingActionButton.extended(
+          onPressed: _showAddProductDialog,
+          backgroundColor: const Color(0xFFE11D48),
+          elevation: 4,
+          icon: const Icon(LucideIcons.plus, color: Colors.white, size: 18),
+          label: const Text(
+            'Add Product',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          // ─── HERO SUMMARY CARD (Accounting/Reports Style Header) ───
           SliverToBoxAdapter(
-            child: _buildHeroSummary(isMobile)
+            child: _buildHeroSummary(state, isMobile)
                 .animate()
                 .fadeIn(duration: 400.ms)
-                .slideY(begin: -0.05, end: 0),
+                .slideY(begin: -0.04, end: 0),
           ),
-
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 6),
-          ),
-
-          // ─── STICKY TAB NAVIGATION BAR ───
+          const SliverToBoxAdapter(child: SizedBox(height: 6)),
           SliverPersistentHeader(
             pinned: true,
             delegate: _StickyTabNavDelegate(
-              height: 46,
+              height: 50,
               child: Container(
-                color: const Color(0xFFF8F9FB),
-                child: _buildMobileTabNav(),
+                color: const Color(0xFFF8F9FA),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: _buildMobileTabNav(state),
               ),
             ),
           ),
-
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 8),
-          ),
-
-          // ─── MAIN CONTENT CONTAINER (Search, Filters & Tables) ───
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              14,
-              0,
-              14,
-              isMobile ? 140 : 40,
-            ),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 140),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildSearchAndFilters(context, isMobile),
-                  const SizedBox(height: 14),
-                  _buildTableCard(screenWidth),
+                  _buildSearchAndFilters(context, state, true),
+                  const SizedBox(height: 12),
+                  _buildProductsContent(state, screenWidth, isMobile: true),
                 ],
               ),
             ),
@@ -304,383 +220,285 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // DESKTOP VIEW (Preserved strictly for macOS)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildDesktopView(BuildContext context) {
+  Widget _buildDesktopView(BuildContext context, ProductsState state) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isMobile = constraints.maxWidth < 768;
+      backgroundColor: const Color(0xFFF8F9FA),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final screenWidth = constraints.maxWidth;
+          final isMobile = screenWidth < 700;
 
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 16 : 28,
-                vertical: 20,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 1. TOP HEADER & ACTION BUTTONS
-                  _buildHeader(context, isMobile),
-                  const SizedBox(height: 24),
-
-                  // 2. METRIC SUMMARY STAT CARDS
-                  _buildMetricCards(constraints.maxWidth),
-                  const SizedBox(height: 24),
-
-                  // 3. SEARCH & FILTERS CONTAINER
-                  _buildSearchAndFilters(context, isMobile),
-                  const SizedBox(height: 16),
-
-                  // 4. DATA TABLE (EDGE-TO-EDGE WITH ZERO OVERFLOW)
-                  _buildTableCard(constraints.maxWidth),
-                  const SizedBox(height: 40),
-                ],
-              ),
-            );
-          },
-        ),
+          return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 12 : 24,
+              vertical: isMobile ? 12 : 24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeader(context, state, isMobile),
+                const SizedBox(height: 22),
+                _buildMetricCards(state, screenWidth),
+                const SizedBox(height: 22),
+                _buildSearchAndFilters(context, state, isMobile),
+                const SizedBox(height: 20),
+                _buildProductsContent(state, screenWidth, isMobile: false),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // HERO SUMMARY CARD (Matching Reports / Barcode / Marketing)
+  // MOBILE HERO SUMMARY CARD
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildHeroSummary(bool isMobile) {
+  Widget _buildHeroSummary(ProductsState state, bool isMobile) {
+    final summary = state.summary;
+    final valuation = summary != null
+        ? formatInr(summary.stockValuation)
+        : (state.isLoadingSummary ? '...' : '₹0');
+    final lowStock = summary != null ? '${summary.lowStockCount}' : '0';
+    final totalSkus = summary != null
+        ? formatIndianInt(summary.totalProducts)
+        : formatIndianInt(state.totalItems);
+    final totalUnits = summary != null
+        ? formatIndianInt(summary.totalPhysicalUnits)
+        : '0';
+
     return Container(
-      margin: EdgeInsets.fromLTRB(isMobile ? 14 : 24, isMobile ? 12 : 16, isMobile ? 14 : 24, 0),
-      padding: EdgeInsets.all(isMobile ? 16 : 22),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppColors.heroGradientColors,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
           BoxShadow(
-            color: AppColors.heroShadowColor,
+            color: Color(0x0A000000),
             blurRadius: 16,
-            offset: const Offset(0, 6),
+            offset: Offset(0, 6),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Title Row
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Row(
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1F2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  LucideIcons.package,
+                  color: Color(0xFFE11D48),
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                    Text(
+                      'Products & Inventory Suite',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: -0.3,
                       ),
-                      child: const Icon(LucideIcons.package, color: Colors.white, size: 14),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'PRODUCTS & INVENTORY CATALOG',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: isMobile ? 10 : 11,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white.withValues(alpha: 0.85),
-                          letterSpacing: 1.2,
-                        ),
-                      ),
+                    SizedBox(height: 1),
+                    Text(
+                      'Catalog SKUs, pricing, GST & warehouse stock',
+                      style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF4ADE80),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'CATALOG LIVE',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
+              IconButton(
+                icon: const Icon(LucideIcons.refreshCw, size: 16),
+                onPressed: () =>
+                    ref.read(productsStateProvider.notifier).refreshAll(),
+                tooltip: 'Refresh',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+              IconButton(
+                icon: const Icon(LucideIcons.uploadCloud, size: 16),
+                onPressed: _showBulkImportDialog,
+                tooltip: 'Bulk Import (CSV)',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          // Quick Action Buttons
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              _buildHeroActionButton(
-                label: '+ Add Product',
-                icon: LucideIcons.plus,
-                onPressed: _showAddProductDialog,
-                isPrimary: true,
-              ),
-              _buildHeroActionButton(
-                label: 'Bulk Import (CSV)',
-                icon: LucideIcons.uploadCloud,
-                onPressed: _showBulkImportDialog,
-                isPrimary: false,
-              ),
+              Expanded(child: _buildHeroKpiChip('Valuation', valuation)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildHeroKpiChip('Low Stock', lowStock)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildHeroKpiChip('SKUs', totalSkus)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildHeroKpiChip('Units', totalUnits)),
             ],
-          ),
-          const SizedBox(height: 16),
-          // 4 KPI Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildHeroKpiChip('TOTAL CATALOG SKUS', '$_totalCatalogSkus'),
-                const SizedBox(width: 8),
-                _buildHeroKpiChip('STOCK VALUATION', _stockValuationDisplay),
-                const SizedBox(width: 8),
-                _buildHeroKpiChip('LOW STOCK ALERTS', '$_lowStockAlertsCount'),
-                const SizedBox(width: 8),
-                _buildHeroKpiChip('TOTAL PHYSICAL UNITS', _totalPhysicalUnitsDisplay),
-              ],
-            ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildHeroActionButton({
-    required String label,
-    required IconData icon,
-    required VoidCallback onPressed,
-    required bool isPrimary,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: isPrimary ? Colors.white : Colors.white.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isPrimary ? Colors.white : Colors.white.withValues(alpha: 0.25),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 13,
-                color: isPrimary ? const Color(0xFF0F172A) : Colors.white,
-              ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: isPrimary ? const Color(0xFF0F172A) : Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
   Widget _buildHeroKpiChip(String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
-            style: TextStyle(
-              fontSize: 9.5,
+            style: const TextStyle(
+              fontSize: 9,
               fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: 0.75),
-              letterSpacing: 0.5,
+              color: Color(0xFF64748B),
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             value,
             style: const TextStyle(
-              fontSize: 13.5,
+              fontSize: 11.5,
               fontWeight: FontWeight.w800,
-              color: Colors.white,
+              color: Color(0xFF0F172A),
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // STICKY MOBILE TAB NAVIGATION
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildMobileTabNav() {
-    final tabs = [
-      (label: 'All Products', status: 'All Stock Status', icon: LucideIcons.package),
-      (label: 'In Stock', status: 'In Stock', icon: LucideIcons.checkCircle2),
-      (label: 'Low Stock', status: 'Low Stock', icon: LucideIcons.alertTriangle),
-      (label: 'Out of Stock', status: 'Out of Stock', icon: LucideIcons.xCircle),
-      (label: 'Unlimited', status: 'Unlimited', icon: LucideIcons.infinity),
+  Widget _buildMobileTabNav(ProductsState state) {
+    final notifier = ref.read(productsStateProvider.notifier);
+    const tabs = [
+      'All Stock Status',
+      'In Stock',
+      'Low Stock',
+      'Out of Stock',
+      'Unlimited',
     ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      child: Row(
-        children: tabs.map((tab) {
-          final isSelected = _selectedStatus == tab.status;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    tab.icon,
-                    size: 13,
-                    color: isSelected ? Colors.white : const Color(0xFF64748B),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: tabs.map((status) {
+            final isActive = state.selectedStatusFilter == status;
+            return GestureDetector(
+              onTap: () => notifier.setStatusFilter(status),
+              child: Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: isActive ? const Color(0xFFE11D48) : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isActive
+                        ? const Color(0xFFE11D48)
+                        : const Color(0xFFE2E8F0),
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    tab.label,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF334155),
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                      fontSize: 11.5,
-                    ),
+                ),
+                child: Text(
+                  status == 'All Stock Status' ? 'All Items' : status,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: isActive ? Colors.white : const Color(0xFF334155),
                   ),
-                ],
-              ),
-              selected: isSelected,
-              onSelected: (_) {
-                setState(() {
-                  _selectedStatus = tab.status;
-                });
-              },
-              selectedColor: const Color(0xFF0F172A),
-              backgroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(
-                  color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
                 ),
               ),
-              elevation: isSelected ? 2 : 0,
-              pressElevation: 1,
-              showCheckmark: false,
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // 1. TOP HEADER & ACTIONS
+  // 1. HEADER SECTION
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildHeader(BuildContext context, bool isMobile) {
+  Widget _buildHeader(
+    BuildContext context,
+    ProductsState state,
+    bool isMobile,
+  ) {
     final titleSection = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xFFE11D48),
+            color: const Color(0xFFFFF1F2),
             borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFE11D48).withValues(alpha: 0.25),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(color: const Color(0xFFFECDD3), width: 1.5),
           ),
           child: const Center(
             child: Icon(
               LucideIcons.package,
-              color: Colors.white,
-              size: 26,
+              color: Color(0xFFE11D48),
+              size: 24,
             ),
           ),
         ),
         const SizedBox(width: 14),
-        Expanded(
+        const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Products & Inventory Suite',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                   color: Color(0xFF0F172A),
-                  letterSpacing: -0.5,
+                  letterSpacing: -0.4,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 2),
               Text(
                 'Manage product specifications, service offerings, batch expiries, warehouses, and valuations.',
                 style: TextStyle(
                   fontSize: 13,
-                  color: const Color(0xFF64748B),
+                  color: Color(0xFF64748B),
                   fontWeight: FontWeight.w500,
                 ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -688,9 +506,53 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       ],
     );
 
+    final refreshBtn = OutlinedButton.icon(
+      onPressed: state.isLoadingProducts
+          ? null
+          : () => ref.read(productsStateProvider.notifier).refreshAll(),
+      icon: const Icon(LucideIcons.refreshCw, size: 15, color: Color(0xFF334155)),
+      label: const Text(
+        'Refresh',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF334155),
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+
+    final exportBtn = OutlinedButton.icon(
+      onPressed: _exportCsv,
+      icon: const Icon(LucideIcons.download, size: 15, color: Color(0xFF334155)),
+      label: const Text(
+        'Download Products (CSV)',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF334155),
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+
     final bulkImportBtn = OutlinedButton.icon(
       onPressed: _showBulkImportDialog,
-      icon: const Icon(LucideIcons.uploadCloud, size: 16, color: Color(0xFFE11D48)),
+      icon: const Icon(
+        LucideIcons.uploadCloud,
+        size: 16,
+        color: Color(0xFFE11D48),
+      ),
       label: const Text(
         'Bulk Import (CSV)',
         style: TextStyle(
@@ -729,53 +591,74 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       ),
     );
 
-    if (isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          titleSection,
-          const SizedBox(height: 16),
-          Column(
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (isMobile || c.maxWidth < 960) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              addProductBtn,
-              const SizedBox(height: 8),
-              bulkImportBtn,
+              titleSection,
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  refreshBtn,
+                  exportBtn,
+                  bulkImportBtn,
+                  addProductBtn,
+                ],
+              ),
             ],
-          ),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: titleSection),
-        const SizedBox(width: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            bulkImportBtn,
-            addProductBtn,
+            Expanded(child: titleSection),
+            const SizedBox(width: 16),
+            Flexible(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  refreshBtn,
+                  exportBtn,
+                  bulkImportBtn,
+                  addProductBtn,
+                ],
+              ),
+            ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 
   // ═══════════════════════════════════════════════════════════════
   // 2. METRIC STAT CARDS
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildMetricCards(double screenWidth) {
+  Widget _buildMetricCards(ProductsState state, double screenWidth) {
+    final summary = state.summary;
+    final valuationVal = summary != null
+        ? formatInr(summary.stockValuation)
+        : (state.isLoadingSummary ? '...' : '₹0');
+    final lowStockVal = summary != null ? '${summary.lowStockCount}' : '0';
+    final totalSkusVal = summary != null
+        ? formatIndianInt(summary.totalProducts)
+        : formatIndianInt(state.totalItems);
+    final totalUnitsVal = summary != null
+        ? formatIndianInt(summary.totalPhysicalUnits)
+        : '0';
+
     final cards = [
       _buildSingleMetricCard(
         badgeIcon: LucideIcons.trendingUp,
         badgeBg: const Color(0xFFFCE7F3),
         badgeColor: const Color(0xFFEC4899),
-        value: _stockValuationDisplay,
+        value: valuationVal,
         label: 'STOCK VALUATION (COST)',
         watermarkColor: const Color(0xFFFCE7F3).withValues(alpha: 0.4),
       ),
@@ -783,7 +666,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         badgeIcon: LucideIcons.alertTriangle,
         badgeBg: const Color(0xFFFEE2E2),
         badgeColor: const Color(0xFFEF4444),
-        value: '$_lowStockAlertsCount',
+        value: lowStockVal,
         label: 'LOW STOCK SKU ALERTS',
         watermarkColor: const Color(0xFFFEE2E2).withValues(alpha: 0.4),
       ),
@@ -791,7 +674,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         badgeIcon: LucideIcons.layers,
         badgeBg: const Color(0xFFDBEAFE),
         badgeColor: const Color(0xFF3B82F6),
-        value: '$_totalCatalogSkus',
+        value: totalSkusVal,
         label: 'TOTAL CATALOG SKUS',
         watermarkColor: const Color(0xFFDBEAFE).withValues(alpha: 0.4),
       ),
@@ -799,7 +682,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         badgeIcon: LucideIcons.box,
         badgeBg: const Color(0xFFF3E8FF),
         badgeColor: const Color(0xFF9333EA),
-        value: _totalPhysicalUnitsDisplay,
+        value: totalUnitsVal,
         label: 'TOTAL PHYSICAL UNITS',
         watermarkColor: const Color(0xFFF3E8FF).withValues(alpha: 0.4),
       ),
@@ -856,53 +739,80 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     required Color watermarkColor,
   }) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      height: 132,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
-        boxShadow: [
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: Color(0x06000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(badgeIcon, size: 18, color: badgeColor),
-          ),
-          const SizedBox(height: 16),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-                letterSpacing: -0.5,
+          Positioned(
+            right: -18,
+            top: -18,
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: watermarkColor,
+                shape: BoxShape.circle,
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
-              letterSpacing: 0.6,
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: Icon(badgeIcon, color: badgeColor, size: 18),
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: -0.5,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF94A3B8),
+                        letterSpacing: 0.6,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -911,28 +821,34 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // 3. SEARCH AND FILTERS BAR
+  // 3. SEARCH & FILTERS
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildSearchAndFilters(BuildContext context, bool isMobile) {
+  Widget _buildSearchAndFilters(
+    BuildContext context,
+    ProductsState state,
+    bool isMobile,
+  ) {
+    final notifier = ref.read(productsStateProvider.notifier);
+
     final searchInput = Container(
       height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: [
-          const Icon(LucideIcons.search, size: 18, color: Color(0xFF94A3B8)),
+          const Icon(LucideIcons.search, size: 17, color: Color(0xFF94A3B8)),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (_) => setState(() {}),
+              onChanged: notifier.setSearchQuery,
               style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
               decoration: const InputDecoration(
-                hintText: 'Search by name, SKU or barcode...',
+                hintText: 'Search by product name, SKU, or barcode...',
                 hintStyle: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                 border: InputBorder.none,
                 isDense: true,
@@ -944,9 +860,13 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             GestureDetector(
               onTap: () {
                 _searchCtrl.clear();
-                setState(() {});
+                notifier.setSearchQuery('');
               },
-              child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF94A3B8)),
+              child: const Icon(
+                LucideIcons.x,
+                size: 16,
+                color: Color(0xFF94A3B8),
+              ),
             ),
         ],
       ),
@@ -954,7 +874,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
     final statusDropdown = Container(
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -963,27 +883,46 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
-          value: _selectedStatus,
-          icon: const Icon(LucideIcons.chevronDown, size: 16, color: Color(0xFF64748B)),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          value: state.selectedStatusFilter,
+          icon: const Icon(
+            LucideIcons.chevronDown,
+            size: 16,
+            color: Color(0xFF64748B),
+          ),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF334155),
+          ),
           borderRadius: BorderRadius.circular(16),
           items: const [
-            DropdownMenuItem(value: 'All Stock Status', child: Text('All Stock Status')),
+            DropdownMenuItem(
+              value: 'All Stock Status',
+              child: Text('All Stock Status'),
+            ),
             DropdownMenuItem(value: 'In Stock', child: Text('In Stock')),
             DropdownMenuItem(value: 'Low Stock', child: Text('Low Stock')),
-            DropdownMenuItem(value: 'Out of Stock', child: Text('Out of Stock')),
+            DropdownMenuItem(
+              value: 'Out of Stock',
+              child: Text('Out of Stock'),
+            ),
             DropdownMenuItem(value: 'Unlimited', child: Text('Unlimited')),
           ],
           onChanged: (val) {
-            if (val != null) setState(() => _selectedStatus = val);
+            if (val != null) notifier.setStatusFilter(val);
           },
         ),
       ),
     );
 
+    final catOptions = state.categoryFilterOptions;
+    final currentCat = catOptions.contains(state.selectedCategoryFilter)
+        ? state.selectedCategoryFilter
+        : 'All Categories';
+
     final categoryDropdown = Container(
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -992,18 +931,28 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
-          value: _selectedCategory,
-          icon: const Icon(LucideIcons.chevronDown, size: 16, color: Color(0xFF64748B)),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          value: currentCat,
+          icon: const Icon(
+            LucideIcons.chevronDown,
+            size: 16,
+            color: Color(0xFF64748B),
+          ),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF334155),
+          ),
           borderRadius: BorderRadius.circular(16),
-          items: const [
-            DropdownMenuItem(value: 'All Categories', child: Text('All Categories')),
-            DropdownMenuItem(value: 'Electronics', child: Text('Electronics')),
-            DropdownMenuItem(value: 'Food', child: Text('Food')),
-            DropdownMenuItem(value: 'General', child: Text('General')),
-          ],
+          items: catOptions
+              .map(
+                (c) => DropdownMenuItem(
+                  value: c,
+                  child: Text(c, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
           onChanged: (val) {
-            if (val != null) setState(() => _selectedCategory = val);
+            if (val != null) notifier.setCategoryFilter(val);
           },
         ),
       ),
@@ -1014,7 +963,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           searchInput,
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(child: statusDropdown),
@@ -1030,110 +979,227 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       children: [
         Expanded(child: searchInput),
         const SizedBox(width: 14),
-        SizedBox(width: 180, child: statusDropdown),
+        SizedBox(width: 185, child: statusDropdown),
         const SizedBox(width: 12),
-        SizedBox(width: 180, child: categoryDropdown),
+        SizedBox(width: 185, child: categoryDropdown),
       ],
     );
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // 4. DATA TABLE (RESPONSIVE EDGE-TO-EDGE)
+  // 4. PRODUCTS CONTENT (LOADING / ERROR / EMPTY / TABLE OR CARDS)
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildTableCard(double screenWidth) {
-    final filtered = _filteredProducts;
-    final isMobile = screenWidth < 900;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
-
-    if (isMobile && !isMacOS) {
-      return _buildMobileProductsCardList(filtered);
+  Widget _buildProductsContent(
+    ProductsState state,
+    double screenWidth, {
+    required bool isMobile,
+  }) {
+    if (state.isLoadingProducts && state.products.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 56),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+        ),
+        child: const Center(child: CircularProgressIndicator()),
+      );
     }
 
-    final tableWidth = max(screenWidth - (screenWidth < 950 ? 32 : 56), 1180.0);
+    if (state.productsError != null && state.products.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Column(
+          children: [
+            const Icon(
+              LucideIcons.alertCircle,
+              size: 28,
+              color: Color(0xFFDC2626),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              state.productsError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF991B1B)),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () =>
+                  ref.read(productsStateProvider.notifier).loadProducts(),
+              icon: const Icon(LucideIcons.refreshCw, size: 14),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
 
+    final filtered = state.filteredProducts;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isMobile)
+          _buildMobileProductsCardList(filtered, state)
+        else
+          _buildTableCard(filtered, state, screenWidth),
+        if (state.totalPages > 1) ...[
+          const SizedBox(height: 14),
+          _buildPaginationBar(state),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPaginationBar(ProductsState state) {
+    final notifier = ref.read(productsStateProvider.notifier);
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
-        boxShadow: const [],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: SizedBox(
-          width: tableWidth,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Page ${state.page} of ${state.totalPages} (${formatIndianInt(state.totalItems)} total)',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF475569),
+            ),
+          ),
+          Row(
             children: [
-              // TABLE HEADER
-              _buildTableHeader(),
-
-              // TABLE BODY OR EMPTY STATE
-              if (filtered.isEmpty)
-                _buildEmptyState()
-              else
-                for (int i = 0; i < filtered.length; i++) ...[
-                  if (i > 0)
-                    const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
-                  _buildTableRow(filtered[i]),
-                ],
+              OutlinedButton(
+                onPressed: state.page > 1 && !state.isLoadingProducts
+                    ? () => notifier.loadProducts(page: state.page - 1)
+                    : null,
+                child: const Text('Previous', style: TextStyle(fontSize: 12)),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: state.page < state.totalPages &&
+                        !state.isLoadingProducts
+                    ? () => notifier.loadProducts(page: state.page + 1)
+                    : null,
+                child: const Text('Next', style: TextStyle(fontSize: 12)),
+              ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildMobileProductsCardList(List<ProductItem> items) {
+  Widget _buildTableCard(
+    List<ProductModel> filtered,
+    ProductsState state,
+    double screenWidth,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: filtered.isEmpty
+          ? _buildEmptyState()
+          : LayoutBuilder(
+              builder: (context, tableConstraints) {
+                final tableWidth = max(1240.0, tableConstraints.maxWidth);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildTableHeader(),
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: Color(0xFFF1F5F9),
+                        ),
+                        ...List.generate(filtered.length, (idx) {
+                          return Column(
+                            children: [
+                              if (idx > 0)
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0xFFF1F5F9),
+                                ),
+                              _buildTableRow(filtered[idx], state),
+                            ],
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _buildMobileProductsCardList(
+    List<ProductModel> items,
+    ProductsState state,
+  ) {
     if (items.isEmpty) {
-      return _buildEmptyState();
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+        ),
+        child: _buildEmptyState(),
+      );
     }
 
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final product = items[index];
+    return Column(
+      children: items.map((product) {
+        final isLow = product.stockStatus == 'LOW STOCK' ||
+            product.stockStatus == 'OUT OF STOCK';
         return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: [
+            boxShadow: const [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
+                color: Color(0x04000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Top row: Icon, Name/SKU, Status Badge
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        LucideIcons.box,
-                        color: Color(0xFF16A34A),
-                        size: 20,
-                      ),
-                    ),
-                  ),
+                  _buildProductThumb(product, size: 38),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1142,20 +1208,19 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                         Text(
                           product.name,
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF0F172A),
                           ),
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'SKU: ${product.sku} | Code: ${product.code}',
+                          '${product.sku.isNotEmpty ? 'SKU: ${product.sku}' : product.code} • ${product.category}',
                           style: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             color: Color(0xFF64748B),
-                            fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1163,74 +1228,19 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   _buildStatusBadge(product),
                 ],
               ),
               const SizedBox(height: 10),
-
-              // 2. Classification & Tax Tags
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      product.category,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                  ),
-                  if (product.brand.isNotEmpty && product.brand != '-')
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Text(
-                        product.brand,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${product.gstRate}% GST • HSN ${product.hsnCode}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF2563EB),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // 3. Metrics Summary Container
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFF1F5F9)),
                 ),
                 child: Row(
@@ -1240,87 +1250,72 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
+                            'SELL / BUY',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${formatInr(product.sellingPrice)} / ${formatInr(product.purchasePrice)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const Text(
+                            'GST & HSN',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${product.gstRate}% • ${product.hsnCode.isNotEmpty ? product.hsnCode : '—'}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text(
                             'STOCK',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF64748B),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          if (product.isUnlimited)
-                            const Text(
-                              '∞ Unlimited',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF2563EB),
-                              ),
-                            )
-                          else
-                            Text(
-                              '${product.stock} Sellable',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: product.stockStatus == 'OUT OF STOCK'
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFF0F172A),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Container(width: 1, height: 26, color: const Color(0xFFE2E8F0)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'BUY PRICE',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF64748B),
-                              letterSpacing: 0.5,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '₹${product.buyPrice.toStringAsFixed(0)}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF475569),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(width: 1, height: 26, color: const Color(0xFFE2E8F0)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'SELL PRICE',
+                            product.isUnlimited
+                                ? '∞'
+                                : '${product.stockQuantity} ${product.unit}',
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF64748B),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '₹${product.sellPrice.toStringAsFixed(0)}',
-                            style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF166534),
+                              color: isLow
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
                         ],
@@ -1330,186 +1325,221 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 ),
               ),
               const SizedBox(height: 10),
-
-              // 4. Action Buttons Strip
-              const Divider(height: 1, color: Color(0xFFF1F5F9)),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: [
-                    // Stock In
-                    _actionIconButton(
-                      icon: LucideIcons.arrowUpRight,
-                      tooltip: 'Induct Stock',
-                      bgColor: const Color(0xFF166534),
-                      iconColor: Colors.white,
-                      onTap: () => _showInductStockDialog(product),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _showInductStockDialog(product),
+                    icon: const Icon(
+                      LucideIcons.plus,
+                      size: 13,
+                      color: Color(0xFF166534),
                     ),
-                    const SizedBox(width: 6),
-                    // Stock Out
-                    _actionIconButton(
-                      icon: LucideIcons.arrowDownRight,
-                      tooltip: 'Deplete Stock',
-                      bgColor: const Color(0xFFDC2626),
-                      iconColor: Colors.white,
-                      onTap: () => _showDepleteStockDialog(product),
+                    label: const Text(
+                      'Stock In',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF166534),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    // Damaged
-                    _actionIconButton(
-                      icon: LucideIcons.alertTriangle,
-                      tooltip: 'Mark Damaged',
-                      bgColor: const Color(0xFFEF4444),
-                      iconColor: Colors.white,
-                      onTap: () => _showMarkDamagedDialog(product),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xFFECFDF5),
+                      side: const BorderSide(color: Color(0xFFA7F3D0)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    // Expired
-                    _actionIconButton(
-                      icon: LucideIcons.alertCircle,
-                      tooltip: 'Mark Expired',
-                      bgColor: const Color(0xFFD97706),
-                      iconColor: Colors.white,
-                      onTap: () => _showMarkExpiredDialog(product),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _showDepleteStockDialog(product),
+                    icon: const Icon(
+                      LucideIcons.minus,
+                      size: 13,
+                      color: Color(0xFFDC2626),
                     ),
-                    const SizedBox(width: 10),
-                    Container(width: 1, height: 22, color: const Color(0xFFE2E8F0)),
-                    const SizedBox(width: 10),
-                    // Edit
-                    _actionIconButton(
-                      icon: LucideIcons.pencil,
-                      tooltip: 'Edit Product',
-                      bgColor: Colors.white,
-                      borderColor: const Color(0xFFE2E8F0),
-                      iconColor: const Color(0xFF64748B),
-                      onTap: () => _showEditProductDialog(product),
+                    label: const Text(
+                      'Stock Out',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFDC2626),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    // Delete
-                    _actionIconButton(
-                      icon: LucideIcons.trash2,
-                      tooltip: 'Delete Product',
-                      bgColor: Colors.white,
-                      borderColor: const Color(0xFFFEE2E2),
-                      iconColor: const Color(0xFFEF4444),
-                      onTap: () => _showDeleteDialog(product),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFEF2F2),
+                      side: const BorderSide(color: Color(0xFFFECACA)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      LucideIcons.pencil,
+                      size: 16,
+                      color: Color(0xFF475569),
+                    ),
+                    onPressed: () => _showEditProductDialog(product),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      LucideIcons.trash2,
+                      size: 16,
+                      color: Color(0xFFDC2626),
+                    ),
+                    onPressed: () => _showDeleteDialog(product),
+                  ),
+                ],
               ),
             ],
           ),
         );
-      },
+      }).toList(),
+    );
+  }
+
+  Widget _buildProductThumb(ProductModel product, {double size = 40}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: product.imageUrl.isNotEmpty
+          ? Image.network(
+              product.imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => const Icon(
+                LucideIcons.package,
+                size: 18,
+                color: Color(0xFF94A3B8),
+              ),
+            )
+          : const Icon(
+              LucideIcons.package,
+              size: 18,
+              color: Color(0xFF94A3B8),
+            ),
     );
   }
 
   Widget _buildTableHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 20.0),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
-        border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB), width: 1.0)),
-      ),
-      child: Row(
-        children: [
-          _headerCell('PRODUCT DETAILS', flex: 22, hasSort: true),
-          _headerCell('CLASSIFICATION', flex: 14, hasSort: true),
-          _headerCell('STOCK LEVEL', flex: 16, hasSort: true),
-          _headerCell('PRICE', flex: 12, hasSort: true),
-          _headerCell('GST & HSN', flex: 12, hasSort: true),
-          _headerCell('STATUS', flex: 12, hasSort: true),
-          _headerCell('STOCK ACTIONS', flex: 22, isRightAligned: false),
-        ],
-      ),
+    const headerStyle = TextStyle(
+      fontSize: 10.5,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFF94A3B8),
+      letterSpacing: 0.6,
     );
-  }
 
-  Widget _headerCell(
-    String label, {
-    required int flex,
-    bool hasSort = false,
-    bool isRightAligned = false,
-  }) {
-    return Expanded(
-      flex: flex,
-      child: Row(
-        mainAxisAlignment: isRightAligned ? MainAxisAlignment.end : MainAxisAlignment.start,
+    return Container(
+      color: const Color(0xFFFAFAFA),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: const Row(
         children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF475569),
-                letterSpacing: 0.5,
-              ),
+          Expanded(flex: 24, child: Text('PRODUCT DETAILS', style: headerStyle)),
+          Expanded(flex: 16, child: Text('CLASSIFICATION', style: headerStyle)),
+          Expanded(flex: 14, child: Text('STOCK LEVEL', style: headerStyle)),
+          Expanded(flex: 14, child: Text('PRICE', style: headerStyle)),
+          Expanded(flex: 12, child: Text('GST & HSN', style: headerStyle)),
+          Expanded(flex: 12, child: Text('STATUS', style: headerStyle)),
+          Expanded(
+            flex: 20,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text('STOCK ACTIONS', style: headerStyle),
             ),
           ),
-          if (hasSort) ...[
-            const SizedBox(width: 4),
-            const Icon(LucideIcons.arrowUpDown, size: 12, color: Color(0xFFCBD5E1)),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildTableRow(ProductItem product) {
+  Widget _buildTableRow(ProductModel product, ProductsState state) {
+    final isBusy = state.busyProductIds.contains(product.id);
+    final warehouseText = state.warehouseNameFor(product);
+
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 20.0),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       color: Colors.white,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // 1. PRODUCT DETAILS (Cube icon, Name, SKU | Code)
           Expanded(
-            flex: 22,
+            flex: 24,
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      LucideIcons.box,
-                      color: Color(0xFF16A34A),
-                      size: 20,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
+                _buildProductThumb(product, size: 40),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         product.name,
                         style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
                           color: Color(0xFF0F172A),
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        'SKU: ${product.sku} | Code: ${product.code}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w500,
-                        ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              product.isService
+                                  ? 'Service Offering'
+                                  : 'Physical Product',
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                          if (product.sku.isNotEmpty)
+                            Text(
+                              'SKU: ${product.sku}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          if (product.barcode.isNotEmpty)
+                            Text(
+                              product.barcode,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -1517,2184 +1547,251 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               ],
             ),
           ),
-
-          // 2. CLASSIFICATION (Category, Brand)
-          Expanded(
-            flex: 14,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  product.category,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  product.brand,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF94A3B8),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 3. STOCK LEVEL
           Expanded(
             flex: 16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                if (product.isUnlimited) ...[
-                  const Text(
-                    '∞ Unlimited',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF2563EB),
-                    ),
+                Text(
+                  product.category,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1E293B),
                   ),
-                  const SizedBox(height: 3),
-                  const Text(
-                    'No Reorder Limit',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF94A3B8),
-                      fontWeight: FontWeight.w500,
-                    ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    if (product.brand.isNotEmpty) product.brand,
+                    if (warehouseText != '—') warehouseText,
+                  ].join(' • '),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
                   ),
-                ] else ...[
-                  RichText(
-                    text: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${product.stock} ',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: product.stockStatus == 'OUT OF STOCK'
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        const TextSpan(
-                          text: 'Sellable',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    product.minStock > 0
-                        ? 'Min: ${product.minStock} | Reorder: ${product.reorderStock}'
-                        : 'Min: Not Set | Reorder: Not Set',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF94A3B8),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
-
-          // 4. PRICE (Buy / Sell)
           Expanded(
-            flex: 12,
+            flex: 14,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Buy: ₹${product.buyPrice.toStringAsFixed(0)}',
+                  product.isUnlimited
+                      ? '∞ Unlimited'
+                      : '${product.stockQuantity} ${product.unit}',
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(height: 2),
-                RichText(
-                  text: TextSpan(
-                    children: [
-                      const TextSpan(
-                        text: 'Sell: ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      TextSpan(
-                        text: '₹${product.sellPrice.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF166534),
-                        ),
-                      ),
-                    ],
+                Text(
+                  'Min: ${product.minStockLevel}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
                   ),
                 ),
               ],
             ),
           ),
-
-          // 5. GST & HSN
+          Expanded(
+            flex: 14,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formatInr(product.sellingPrice),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Buy: ${formatInr(product.purchasePrice)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Expanded(
             flex: 12,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   '${product.gstRate}% GST',
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
+                    color: Color(0xFF0F172A),
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
-                  'HSN: ${product.hsnCode}',
+                  'HSN: ${product.hsnCode.isNotEmpty ? product.hsnCode : '—'}',
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF94A3B8),
-                    fontWeight: FontWeight.w500,
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
                   ),
                 ),
               ],
             ),
           ),
-
-          // 6. STATUS BADGE
           Expanded(
             flex: 12,
-            child: _buildStatusBadge(product),
-          ),
-
-          // 7. STOCK ACTIONS (6 Functional Buttons)
-          Expanded(
-            flex: 22,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+            child: Align(
               alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 1. Induct Stock (↗)
-                  _actionIconButton(
-                    icon: LucideIcons.arrowUpRight,
-                    tooltip: 'Induct Stock (Stock In)',
-                    bgColor: const Color(0xFF166534),
-                    iconColor: Colors.white,
-                    onTap: () => _showInductStockDialog(product),
-                  ),
-                  const SizedBox(width: 6),
-
-                  // 2. Deplete Stock (↘)
-                  _actionIconButton(
-                    icon: LucideIcons.arrowDownRight,
-                    tooltip: 'Deplete Stock (Stock Out)',
-                    bgColor: const Color(0xFFDC2626),
-                    iconColor: Colors.white,
-                    onTap: () => _showDepleteStockDialog(product),
-                  ),
-                  const SizedBox(width: 6),
-
-                  // 3. Mark Damaged (⚠)
-                  _actionIconButton(
-                    icon: LucideIcons.alertTriangle,
-                    tooltip: 'Mark Damaged Stock',
-                    bgColor: const Color(0xFFEF4444),
-                    iconColor: Colors.white,
-                    onTap: () => _showMarkDamagedDialog(product),
-                  ),
-                  const SizedBox(width: 6),
-
-                  // 4. Mark Expired (ⓘ)
-                  _actionIconButton(
-                    icon: LucideIcons.alertCircle,
-                    tooltip: 'Mark Expired Stock',
-                    bgColor: const Color(0xFFD97706),
-                    iconColor: Colors.white,
-                    onTap: () => _showMarkExpiredDialog(product),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // 5. Edit (✏)
-                  _actionIconButton(
-                    icon: LucideIcons.pencil,
-                    tooltip: 'Edit Product',
-                    bgColor: Colors.white,
-                    borderColor: const Color(0xFFE2E8F0),
-                    iconColor: const Color(0xFF64748B),
-                    onTap: () => _showEditProductDialog(product),
-                  ),
-                  const SizedBox(width: 6),
-
-                  // 6. Delete (🗑)
-                  _actionIconButton(
-                    icon: LucideIcons.trash2,
-                    tooltip: 'Delete Product',
-                    bgColor: Colors.white,
-                    borderColor: const Color(0xFFFEE2E2),
-                    iconColor: const Color(0xFFEF4444),
-                    onTap: () => _showDeleteDialog(product),
-                  ),
-                ],
-              ),
+              child: _buildStatusBadge(product),
             ),
+          ),
+          Expanded(
+            flex: 20,
+            child: isBusy
+                ? const Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: 'Induct Stock (Stock In)',
+                        icon: const Icon(
+                          LucideIcons.plusCircle,
+                          size: 16,
+                          color: Color(0xFF16A34A),
+                        ),
+                        onPressed: () => _showInductStockDialog(product),
+                      ),
+                      IconButton(
+                        tooltip: 'Deplete Stock (Stock Out)',
+                        icon: const Icon(
+                          LucideIcons.minusCircle,
+                          size: 16,
+                          color: Color(0xFFEA580C),
+                        ),
+                        onPressed: () => _showDepleteStockDialog(product),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit Product',
+                        icon: const Icon(
+                          LucideIcons.pencil,
+                          size: 16,
+                          color: Color(0xFF475569),
+                        ),
+                        onPressed: () => _showEditProductDialog(product),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete Product',
+                        icon: const Icon(
+                          LucideIcons.trash2,
+                          size: 16,
+                          color: Color(0xFFDC2626),
+                        ),
+                        onPressed: () => _showDeleteDialog(product),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatusBadge(ProductItem product) {
-    if (product.isUnlimited) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFBFDBFE)),
-        ),
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('∞', style: TextStyle(fontSize: 12, color: Color(0xFF2563EB), fontWeight: FontWeight.bold)),
-              SizedBox(width: 5),
-              Text(
-                'UNLIMITED',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF2563EB),
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+  Widget _buildStatusBadge(ProductModel product) {
+    final status = product.stockStatus;
+    Color bg;
+    Color fg;
+    switch (status) {
+      case 'UNLIMITED':
+        bg = const Color(0xFFF3E8FF);
+        fg = const Color(0xFF7C3AED);
+        break;
+      case 'OUT OF STOCK':
+        bg = const Color(0xFFFEE2E2);
+        fg = const Color(0xFFDC2626);
+        break;
+      case 'LOW STOCK':
+        bg = const Color(0xFFFEF3C7);
+        fg = const Color(0xFFD97706);
+        break;
+      default:
+        bg = const Color(0xFFDCFCE7);
+        fg = const Color(0xFF15803D);
     }
 
-    if (product.stockStatus == 'OUT OF STOCK') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFECDD3)),
-        ),
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'OUT OF STOCK',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFFDC2626),
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (product.stockStatus == 'LOW STOCK') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFDE68A)),
-        ),
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'LOW STOCK',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFFD97706),
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-      );
-    }
-
-    // Default: IN STOCK
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFDCFCE7),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: const FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
-            SizedBox(width: 5),
-            Text(
-              'IN STOCK',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF166534),
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _actionIconButton({
-    required IconData icon,
-    required String tooltip,
-    required Color bgColor,
-    Color? borderColor,
-    required Color iconColor,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(8),
-              border: borderColor != null ? Border.all(color: borderColor, width: 1.2) : null,
-              boxShadow: borderColor == null
-                  ? [
-                      BoxShadow(
-                        color: bgColor.withValues(alpha: 0.3),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Center(
-              child: Icon(icon, size: 14, color: iconColor),
-            ),
-          ),
+      child: Text(
+        status,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          color: fg,
         ),
       ),
     );
   }
 
   Widget _buildEmptyState() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),
-      alignment: Alignment.center,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              shape: BoxShape.circle,
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: const Icon(LucideIcons.packageOpen, size: 36, color: Color(0xFF94A3B8)),
+            child: const Icon(
+              LucideIcons.package,
+              size: 26,
+              color: Color(0xFF94A3B8),
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const Text(
-            'No matching products found',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+            'No products found',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           const Text(
-            'Try adjusting your search query or filters to find what you need.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            'Add a product or adjust your search and stock filters.',
+            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
           ),
         ],
       ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 1: INDUCT STOCK (STOCK IN)
-  // ═══════════════════════════════════════════════════════════════
-  void _showInductStockDialog(ProductItem product) {
-    int volume = 1;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return _buildStockModalShell(
-              title: 'Induct Stock (Stock In)',
-              subtitle: 'Product: ${product.name}',
-              currentStock: product.isUnlimited ? '∞ Unlimited' : '${product.stock}',
-              volume: volume,
-              onVolumeChanged: (newVal) => setModalState(() => volume = newVal),
-              commitButtonText: 'Commit Stock Induction',
-              commitButtonColor: const Color(0xFF166534),
-              onCommit: () {
-                setState(() {
-                  if (!product.isUnlimited) {
-                    product.stock += volume;
-                  }
-                });
-                Navigator.of(dialogCtx).pop();
-                AppSnackbar.show(
-                  context,
-                  'Successfully inducted $volume units for ${product.name}. Current stock: ${product.isUnlimited ? "∞ Unlimited" : product.stock}.',
-                  type: SnackType.success,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 2: DEPLETE STOCK (STOCK OUT)
-  // ═══════════════════════════════════════════════════════════════
-  void _showDepleteStockDialog(ProductItem product) {
-    int volume = 1;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return _buildStockModalShell(
-              title: 'Deplete Stock (Stock Out)',
-              subtitle: 'Product: ${product.name}',
-              currentStock: product.isUnlimited ? '∞ Unlimited' : '${product.stock}',
-              volume: volume,
-              onVolumeChanged: (newVal) => setModalState(() => volume = newVal),
-              commitButtonText: 'Commit Stock Depletion',
-              commitButtonColor: const Color(0xFFDC2626),
-              onCommit: () {
-                setState(() {
-                  if (!product.isUnlimited) {
-                    product.stock = max(0, product.stock - volume);
-                  }
-                });
-                Navigator.of(dialogCtx).pop();
-                AppSnackbar.show(
-                  context,
-                  'Successfully depleted $volume units for ${product.name}. Current stock: ${product.isUnlimited ? "∞ Unlimited" : product.stock}.',
-                  type: SnackType.success,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 3: MARK DAMAGED STOCK
-  // ═══════════════════════════════════════════════════════════════
-  void _showMarkDamagedDialog(ProductItem product) {
-    int volume = 1;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return _buildStockModalShell(
-              title: 'Mark Damaged Stock',
-              subtitle: 'Product: ${product.name}',
-              currentStock: product.isUnlimited ? '∞ Unlimited' : '${product.stock}',
-              volume: volume,
-              onVolumeChanged: (newVal) => setModalState(() => volume = newVal),
-              damagedCount: product.damagedStock,
-              expiredCount: product.expiredStock,
-              commitButtonText: 'Commit Damaged Quantity',
-              commitButtonColor: const Color(0xFF991B1B),
-              onCommit: () {
-                setState(() {
-                  product.damagedStock += volume;
-                  if (!product.isUnlimited) {
-                    product.stock = max(0, product.stock - volume);
-                  }
-                });
-                Navigator.of(dialogCtx).pop();
-                AppSnackbar.show(
-                  context,
-                  'Marked $volume units as damaged for ${product.name}. Total damaged: ${product.damagedStock}.',
-                  type: SnackType.success,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 4: MARK EXPIRED STOCK
-  // ═══════════════════════════════════════════════════════════════
-  void _showMarkExpiredDialog(ProductItem product) {
-    int volume = 1;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return _buildStockModalShell(
-              title: 'Mark Expired Stock',
-              subtitle: 'Product: ${product.name}',
-              currentStock: product.isUnlimited ? '∞ Unlimited' : '${product.stock}',
-              volume: volume,
-              onVolumeChanged: (newVal) => setModalState(() => volume = newVal),
-              damagedCount: product.damagedStock,
-              expiredCount: product.expiredStock,
-              commitButtonText: 'Commit Expired Quantity',
-              commitButtonColor: const Color(0xFFC2410C),
-              onCommit: () {
-                setState(() {
-                  product.expiredStock += volume;
-                  if (!product.isUnlimited) {
-                    product.stock = max(0, product.stock - volume);
-                  }
-                });
-                Navigator.of(dialogCtx).pop();
-                AppSnackbar.show(
-                  context,
-                  'Marked $volume units as expired for ${product.name}. Total expired: ${product.expiredStock}.',
-                  type: SnackType.success,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // REUSABLE STOCK MODAL SHELL (EXACTLY MATCHING USER SCREENSHOTS)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildStockModalShell({
-    required String title,
-    required String subtitle,
-    required String currentStock,
-    required int volume,
-    required ValueChanged<int> onVolumeChanged,
-    int? damagedCount,
-    int? expiredCount,
-    required String commitButtonText,
-    required Color commitButtonColor,
-    required VoidCallback onCommit,
-  }) {
-    final volumeCtrl = TextEditingController(text: '$volume');
-
-    return Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header Row (Title, Subtitle, Close X)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF1F5F9),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
-              // Current Catalog Stock Info Card
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Current Catalog Stock:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
-                      ),
-                    ),
-                    Text(
-                      currentStock,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Optional Damaged / Expired Badges Row
-              if (damagedCount != null && expiredCount != null) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEE2E2),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Damaged:',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF991B1B),
-                              ),
-                            ),
-                            Text(
-                              '$damagedCount',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF991B1B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3C7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Expired:',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF92400E),
-                              ),
-                            ),
-                            Text(
-                              '$expiredCount',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF92400E),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 18),
-
-              // ADJUSTMENT VOLUME LABEL
-              const Text(
-                'ADJUSTMENT VOLUME',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 0.8,
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // Number Input (Centered, Bold)
-              Container(
-                height: 54,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1), width: 1.2),
-                ),
-                alignment: Alignment.center,
-                child: TextField(
-                  controller: volumeCtrl,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (val) {
-                    final parsed = int.tryParse(val) ?? 1;
-                    onVolumeChanged(max(1, parsed));
-                  },
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              // Commit Action Button
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: onCommit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: commitButtonColor,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(
-                    commitButtonText,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 5: ADD PRODUCT / SERVICE
-  // ═══════════════════════════════════════════════════════════════
-  void _showAddProductDialog() {
-    final code = 'PRO-${Random().nextInt(8000) + 2000}';
-    bool isPhysicalProduct = true;
-
-    // Basic Info
-    final nameCtrl = TextEditingController();
-    final shortNameCtrl = TextEditingController();
-    final skuCtrl = TextEditingController();
-    String category = 'Electronics';
-    final brandCtrl = TextEditingController();
-    final barcodeCtrl = TextEditingController();
-    final hsnCtrl = TextEditingController(text: '9503');
-
-    // Pricing
-    final purchaseCostCtrl = TextEditingController(text: '0');
-    final retailSellingCtrl = TextEditingController(text: '0');
-    final wholesalePriceCtrl = TextEditingController(text: '0');
-    final dealerPriceCtrl = TextEditingController(text: '0');
-    final mrpCtrl = TextEditingController(text: '0');
-    final discountCtrl = TextEditingController(text: '0');
-    String gstRate = '18% GST';
-    String taxType = 'Tax Inclusive';
-
-    // Stock & Inventory
-    bool isUnlimitedProduct = false;
-    final openingQtyCtrl = TextEditingController(text: '0');
-    final minQtyAlertCtrl = TextEditingController(text: '5');
-    final reorderLevelCtrl = TextEditingController(text: '8');
-    final damagedQtyCtrl = TextEditingController(text: '0');
-    final expiredQtyCtrl = TextEditingController(text: '0');
-    String primaryUnit = 'Pcs (Pieces)';
-    final batchIdCtrl = TextEditingController(text: 'B-8902');
-    String warehouseFacility = 'Select your warehouse';
-
-    // Warehouse Coordinates
-    final storageZoneCtrl = TextEditingController(text: 'Zone A');
-    final rackLocationCtrl = TextEditingController(text: 'Rack 4');
-    final shelfLocationCtrl = TextEditingController(text: 'Shelf 2');
-    final binLocationCtrl = TextEditingController(text: 'Bin B1');
-
-    bool isExpiryApplicable = false;
-    bool hasWarranty = false;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 780),
-                child: LayoutBuilder(
-                  builder: (context, boxConstraints) {
-                    final isNarrow = boxConstraints.maxWidth < 620;
-
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.all(isNarrow ? 16 : 26),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Header Row
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'New Product Registration',
-                                      style: TextStyle(
-                                        fontSize: isNarrow ? 17 : 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'Code: $code',
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: Color(0xFF64748B),
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              InkWell(
-                                onTap: () => Navigator.of(dialogCtx).pop(),
-                                borderRadius: BorderRadius.circular(20),
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFF1F5F9),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-
-                          // Toggle Tabs: Physical Product / Service Offering
-                          Container(
-                            width: isNarrow ? double.infinity : null,
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: isNarrow
-                                ? Row(
-                                    children: [
-                                      Expanded(
-                                        child: GestureDetector(
-                                          onTap: () => setModalState(() => isPhysicalProduct = true),
-                                          child: Container(
-                                            alignment: Alignment.center,
-                                            padding: const EdgeInsets.symmetric(vertical: 8),
-                                            decoration: BoxDecoration(
-                                              color: isPhysicalProduct ? const Color(0xFF064E3B) : Colors.transparent,
-                                              borderRadius: BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              'Physical Product',
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: isPhysicalProduct ? Colors.white : const Color(0xFF475569),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: GestureDetector(
-                                          onTap: () => setModalState(() => isPhysicalProduct = false),
-                                          child: Container(
-                                            alignment: Alignment.center,
-                                            padding: const EdgeInsets.symmetric(vertical: 8),
-                                            decoration: BoxDecoration(
-                                              color: !isPhysicalProduct ? const Color(0xFF064E3B) : Colors.transparent,
-                                              borderRadius: BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              'Service Offering',
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: !isPhysicalProduct ? Colors.white : const Color(0xFF475569),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      GestureDetector(
-                                        onTap: () => setModalState(() => isPhysicalProduct = true),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: isPhysicalProduct ? const Color(0xFF064E3B) : Colors.transparent,
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            'Physical Product',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: isPhysicalProduct ? Colors.white : const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      GestureDetector(
-                                        onTap: () => setModalState(() => isPhysicalProduct = false),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: !isPhysicalProduct ? const Color(0xFF064E3B) : Colors.transparent,
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            'Service Offering',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: !isPhysicalProduct ? Colors.white : const Color(0xFF475569),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Card: Item Name, Short Display Name, SKU Code
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: isNarrow
-                                ? Column(
-                                    children: [
-                                      _buildTextField(label: 'ITEM NAME', controller: nameCtrl, hint: 'e.g. MacBook Pro M3'),
-                                      const SizedBox(height: 12),
-                                      _buildTextField(label: 'SHORT DISPLAY NAME', controller: shortNameCtrl, hint: 'MacBook'),
-                                      const SizedBox(height: 12),
-                                      _buildTextField(label: 'SKU CODE', controller: skuCtrl, hint: 'MAC-M3-8'),
-                                    ],
-                                  )
-                                : Row(
-                                    children: [
-                                      Expanded(child: _buildTextField(label: 'ITEM NAME', controller: nameCtrl, hint: 'e.g. MacBook Pro M3')),
-                                      const SizedBox(width: 14),
-                                      Expanded(child: _buildTextField(label: 'SHORT DISPLAY NAME', controller: shortNameCtrl, hint: 'MacBook')),
-                                      const SizedBox(width: 14),
-                                      Expanded(child: _buildTextField(label: 'SKU CODE', controller: skuCtrl, hint: 'MAC-M3-8')),
-                                    ],
-                                  ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Row 2: Category, Brand, Barcode, HSN/SAC
-                          if (isNarrow)
-                            Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _buildDropdownField(
-                                        label: 'CATEGORY',
-                                        value: category,
-                                        items: const ['Electronics', 'Food', 'General', 'Apparel', 'Hardware'],
-                                        onChanged: (val) => setModalState(() => category = val!),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(child: _buildTextField(label: 'BRAND', controller: brandCtrl, hint: 'Apple')),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildTextField(label: 'BARCODE NUMBER', controller: barcodeCtrl, hint: 'Scan/Enter')),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: _buildTextField(
-                                        label: 'HSN / SAC CODE',
-                                        controller: hsnCtrl,
-                                        hint: '9503',
-                                        trailing: const Icon(LucideIcons.info, size: 16, color: Color(0xFF166534)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildDropdownField(
-                                    label: 'CATEGORY',
-                                    value: category,
-                                    items: const ['Electronics', 'Food', 'General', 'Apparel', 'Hardware'],
-                                    onChanged: (val) => setModalState(() => category = val!),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'BRAND', controller: brandCtrl, hint: 'Apple')),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'BARCODE NUMBER', controller: barcodeCtrl, hint: 'Scan/Enter')),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _buildTextField(
-                                    label: 'HSN / SAC CODE',
-                                    controller: hsnCtrl,
-                                    hint: '9503',
-                                    trailing: const Icon(LucideIcons.info, size: 16, color: Color(0xFF166534)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          const SizedBox(height: 14),
-
-                          // Row 3: Pricing
-                          if (isNarrow)
-                            Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildTextField(label: 'PURCHASE COST (₹)', controller: purchaseCostCtrl, hint: '0', isNumeric: true)),
-                                    const SizedBox(width: 10),
-                                    Expanded(child: _buildTextField(label: 'RETAIL SELLING (₹)', controller: retailSellingCtrl, hint: '0', isNumeric: true)),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildTextField(label: 'WHOLESALE PRICE (₹)', controller: wholesalePriceCtrl, hint: '0', isNumeric: true)),
-                                    const SizedBox(width: 10),
-                                    Expanded(child: _buildTextField(label: 'DEALER PRICE (₹)', controller: dealerPriceCtrl, hint: '0', isNumeric: true)),
-                                  ],
-                                ),
-                              ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                Expanded(child: _buildTextField(label: 'PURCHASE COST (₹)', controller: purchaseCostCtrl, hint: '0', isNumeric: true)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'RETAIL SELLING (₹)', controller: retailSellingCtrl, hint: '0', isNumeric: true)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'WHOLESALE PRICE (₹)', controller: wholesalePriceCtrl, hint: '0', isNumeric: true)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'DEALER PRICE (₹)', controller: dealerPriceCtrl, hint: '0', isNumeric: true)),
-                              ],
-                            ),
-                          const SizedBox(height: 14),
-
-                          // Row 4: MRP, Discount, GST Rate, Tax Type
-                          if (isNarrow)
-                            Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildTextField(label: 'MAX RETAIL PRICE (MRP)', controller: mrpCtrl, hint: '0', isNumeric: true)),
-                                    const SizedBox(width: 10),
-                                    Expanded(child: _buildTextField(label: 'DISCOUNT %', controller: discountCtrl, hint: '0', isNumeric: true)),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _buildDropdownField(
-                                        label: 'GST RATE (%)',
-                                        value: gstRate,
-                                        items: const ['0% GST', '5% GST', '12% GST', '18% GST', '28% GST'],
-                                        onChanged: (val) => setModalState(() => gstRate = val!),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: _buildDropdownField(
-                                        label: 'TAX TYPE',
-                                        value: taxType,
-                                        items: const ['Tax Inclusive', 'Tax Exclusive'],
-                                        onChanged: (val) => setModalState(() => taxType = val!),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                Expanded(child: _buildTextField(label: 'MAX RETAIL PRICE (MRP)', controller: mrpCtrl, hint: '0', isNumeric: true)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildTextField(label: 'DISCOUNT %', controller: discountCtrl, hint: '0', isNumeric: true)),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _buildDropdownField(
-                                    label: 'GST RATE (%)',
-                                    value: gstRate,
-                                    items: const ['0% GST', '5% GST', '12% GST', '18% GST', '28% GST'],
-                                    onChanged: (val) => setModalState(() => gstRate = val!),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _buildDropdownField(
-                                    label: 'TAX TYPE',
-                                    value: taxType,
-                                    items: const ['Tax Inclusive', 'Tax Exclusive'],
-                                    onChanged: (val) => setModalState(() => taxType = val!),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                          // INVENTORY & STOCK CONTROLS (Only if Physical Product)
-                          if (isPhysicalProduct) ...[
-                            const SizedBox(height: 20),
-                            Container(
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // Section Header with Unlimited Toggle
-                                  Builder(
-                                    builder: (context) {
-                                      final unlimitedToggle = InkWell(
-                                        onTap: () => setModalState(() => isUnlimitedProduct = !isUnlimitedProduct),
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(20),
-                                            border: Border.all(color: const Color(0xFFCBD5E1)),
-                                          ),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerLeft,
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Text(
-                                                  '∞ Unlimited Product',
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                    color: isUnlimitedProduct ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
-                                                    borderRadius: BorderRadius.circular(10),
-                                                  ),
-                                                  child: Text(
-                                                    isUnlimitedProduct ? 'ON' : 'OFF',
-                                                    style: TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: isUnlimitedProduct ? const Color(0xFF166534) : const Color(0xFF64748B),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      );
-
-                                      if (isNarrow) {
-                                        return Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'INVENTORY & STOCK CONTROLS',
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: Color(0xFF166534),
-                                                letterSpacing: 0.6,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            unlimitedToggle,
-                                          ],
-                                        );
-                                      }
-
-                                      return Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          const Text(
-                                            'INVENTORY & STOCK CONTROLS',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF166534),
-                                              letterSpacing: 0.6,
-                                            ),
-                                          ),
-                                          unlimitedToggle,
-                                        ],
-                                      );
-                                    },
-                                  ),
-
-                                  if (!isUnlimitedProduct) ...[
-                                    const SizedBox(height: 16),
-                                    // Stock Row 1: Opening, Min, Reorder, Damaged
-                                    if (isNarrow)
-                                      Column(
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(child: _buildTextField(label: 'Opening Qty', controller: openingQtyCtrl, hint: '0', isNumeric: true)),
-                                              const SizedBox(width: 10),
-                                              Expanded(child: _buildTextField(label: 'Minimum Qty Alert', controller: minQtyAlertCtrl, hint: '5', isNumeric: true)),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              Expanded(child: _buildTextField(label: 'Reorder Level', controller: reorderLevelCtrl, hint: '8', isNumeric: true)),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: _buildTextField(
-                                                  label: 'Damaged Qty',
-                                                  controller: damagedQtyCtrl,
-                                                  hint: '0',
-                                                  isNumeric: true,
-                                                  labelColor: const Color(0xFFDC2626),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      )
-                                    else
-                                      Row(
-                                        children: [
-                                          Expanded(child: _buildTextField(label: 'Opening Qty', controller: openingQtyCtrl, hint: '0', isNumeric: true)),
-                                          const SizedBox(width: 12),
-                                          Expanded(child: _buildTextField(label: 'Minimum Qty Alert', controller: minQtyAlertCtrl, hint: '5', isNumeric: true)),
-                                          const SizedBox(width: 12),
-                                          Expanded(child: _buildTextField(label: 'Reorder Level', controller: reorderLevelCtrl, hint: '8', isNumeric: true)),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: _buildTextField(
-                                              label: 'Damaged Qty',
-                                              controller: damagedQtyCtrl,
-                                              hint: '0',
-                                              isNumeric: true,
-                                              labelColor: const Color(0xFFDC2626),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    const SizedBox(height: 14),
-
-                                    // Stock Row 2: Expired, Primary Unit
-                                    if (isNarrow)
-                                      Column(
-                                        children: [
-                                          _buildTextField(
-                                            label: 'Expired Qty',
-                                            controller: expiredQtyCtrl,
-                                            hint: '0',
-                                            isNumeric: true,
-                                            labelColor: const Color(0xFFDC2626),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          _buildDropdownField(
-                                            label: 'Primary Unit',
-                                            value: primaryUnit,
-                                            items: const ['Pcs (Pieces)', 'Boxes', 'Kg', 'Units', 'Liters', 'Pairs'],
-                                            onChanged: (val) => setModalState(() => primaryUnit = val!),
-                                          ),
-                                        ],
-                                      )
-                                    else
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: _buildTextField(
-                                              label: 'Expired Qty',
-                                              controller: expiredQtyCtrl,
-                                              hint: '0',
-                                              isNumeric: true,
-                                              labelColor: const Color(0xFFDC2626),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: _buildDropdownField(
-                                              label: 'Primary Unit',
-                                              value: primaryUnit,
-                                              items: const ['Pcs (Pieces)', 'Boxes', 'Kg', 'Units', 'Liters', 'Pairs'],
-                                              onChanged: (val) => setModalState(() => primaryUnit = val!),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    const SizedBox(height: 14),
-
-                                    // Stock Row 3: Batch Identifier, Warehouse Facility
-                                    if (isNarrow)
-                                      Column(
-                                        children: [
-                                          _buildTextField(label: 'Batch Identifier', controller: batchIdCtrl, hint: 'B-8902'),
-                                          const SizedBox(height: 12),
-                                          _buildDropdownField(
-                                            label: 'Warehouse Storage Facility',
-                                            value: warehouseFacility,
-                                            items: const ['Select your warehouse', 'Main Central Warehouse', 'Godown A', 'Hub 2'],
-                                            onChanged: (val) => setModalState(() => warehouseFacility = val!),
-                                          ),
-                                        ],
-                                      )
-                                    else
-                                      Row(
-                                        children: [
-                                          Expanded(child: _buildTextField(label: 'Batch Identifier', controller: batchIdCtrl, hint: 'B-8902')),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: _buildDropdownField(
-                                              label: 'Warehouse Storage Facility',
-                                              value: warehouseFacility,
-                                              items: const ['Select your warehouse', 'Main Central Warehouse', 'Godown A', 'Hub 2'],
-                                              onChanged: (val) => setModalState(() => warehouseFacility = val!),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    const SizedBox(height: 16),
-
-                                    // Subsection: Storage Zone & Coordinates
-                                    Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF0FDF4),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: const Color(0xFFBBF7D0)),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            '📍 Storage Zone & Coordinates (Warehouse Location)',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF166534),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          if (isNarrow)
-                                            Column(
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Expanded(child: _buildTextField(label: 'Storage Zone', controller: storageZoneCtrl, hint: 'Zone A')),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(child: _buildTextField(label: 'Rack Location', controller: rackLocationCtrl, hint: 'Rack 4')),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 10),
-                                                Row(
-                                                  children: [
-                                                    Expanded(child: _buildTextField(label: 'Shelf Location', controller: shelfLocationCtrl, hint: 'Shelf 2')),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(child: _buildTextField(label: 'Bin Location', controller: binLocationCtrl, hint: 'Bin B1')),
-                                                  ],
-                                                ),
-                                              ],
-                                            )
-                                          else
-                                            Row(
-                                              children: [
-                                                Expanded(child: _buildTextField(label: 'Storage Zone', controller: storageZoneCtrl, hint: 'Zone A')),
-                                                const SizedBox(width: 10),
-                                                Expanded(child: _buildTextField(label: 'Rack Location', controller: rackLocationCtrl, hint: 'Rack 4')),
-                                                const SizedBox(width: 10),
-                                                Expanded(child: _buildTextField(label: 'Shelf Location', controller: shelfLocationCtrl, hint: 'Shelf 2')),
-                                                const SizedBox(width: 10),
-                                                Expanded(child: _buildTextField(label: 'Bin Location', controller: binLocationCtrl, hint: 'Bin B1')),
-                                              ],
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-
-                                    // Expiry / Perishable Checkbox Card
-                                    Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        children: [
-                                          Checkbox(
-                                            value: isExpiryApplicable,
-                                            activeColor: const Color(0xFF166534),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                                            onChanged: (val) => setModalState(() => isExpiryApplicable = val ?? false),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          const Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'Expiry Applicable / Perishable Product',
-                                                  style: TextStyle(
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Color(0xFF0F172A),
-                                                  ),
-                                                ),
-                                                SizedBox(height: 2),
-                                                Text(
-                                                  'Enable only for items with limited shelf-life (food, pharma, cosmetics). Leave unchecked for electronics, hardware, furniture, etc.',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: Color(0xFF64748B),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-
-                                    // Warranty Details Yes / No
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Warranty Details',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF1E293B),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Row(
-                                          children: [
-                                            OutlinedButton(
-                                              onPressed: () => setModalState(() => hasWarranty = true),
-                                              style: OutlinedButton.styleFrom(
-                                                backgroundColor: hasWarranty ? const Color(0xFF334155) : Colors.white,
-                                                foregroundColor: hasWarranty ? Colors.white : const Color(0xFF475569),
-                                                side: BorderSide(color: hasWarranty ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                                              ),
-                                              child: const Text('Yes', style: TextStyle(fontWeight: FontWeight.bold)),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            ElevatedButton(
-                                              onPressed: () => setModalState(() => hasWarranty = false),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: !hasWarranty ? const Color(0xFF334155) : Colors.white,
-                                                foregroundColor: !hasWarranty ? Colors.white : const Color(0xFF475569),
-                                                elevation: 0,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                                              ),
-                                              child: const Text('No', style: TextStyle(fontWeight: FontWeight.bold)),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 22),
-
-                          // REGISTER PRODUCT SUBMIT BUTTON
-                          SizedBox(
-                            height: 50,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                final itemName = nameCtrl.text.trim();
-                                if (itemName.isEmpty) {
-                                  AppSnackbar.show(context, 'Please enter an item name.', type: SnackType.error);
-                                  return;
-                                }
-
-                                final rawGst = int.tryParse(gstRate.replaceAll(RegExp(r'[^0-9]'), '')) ?? 18;
-                                final purchaseCost = double.tryParse(purchaseCostCtrl.text.trim()) ?? 0.0;
-                                final retailPrice = double.tryParse(retailSellingCtrl.text.trim()) ?? 0.0;
-                                final openingStock = int.tryParse(openingQtyCtrl.text.trim()) ?? 0;
-                                final minAlert = int.tryParse(minQtyAlertCtrl.text.trim()) ?? 5;
-                                final reorderLvl = int.tryParse(reorderLevelCtrl.text.trim()) ?? 8;
-                                final damagedQty = int.tryParse(damagedQtyCtrl.text.trim()) ?? 0;
-                                final expiredQty = int.tryParse(expiredQtyCtrl.text.trim()) ?? 0;
-
-                                final newItem = ProductItem(
-                                  id: code,
-                                  name: itemName,
-                                  sku: skuCtrl.text.trim().isEmpty ? 'SKU-${Random().nextInt(9000) + 1000}' : skuCtrl.text.trim(),
-                                  code: code,
-                                  category: category,
-                                  brand: brandCtrl.text.trim().isEmpty ? 'No Brand' : brandCtrl.text.trim(),
-                                  buyPrice: purchaseCost,
-                                  sellPrice: retailPrice,
-                                  stock: isUnlimitedProduct ? 999999 : openingStock,
-                                  isUnlimited: isUnlimitedProduct || !isPhysicalProduct,
-                                  minStock: minAlert,
-                                  reorderStock: reorderLvl,
-                                  gstRate: rawGst,
-                                  hsnCode: hsnCtrl.text.trim().isEmpty ? '9503' : hsnCtrl.text.trim(),
-                                  damagedStock: damagedQty,
-                                  expiredStock: expiredQty,
-                                );
-
-                                setState(() {
-                                  _products.insert(0, newItem);
-                                });
-
-                                Navigator.of(dialogCtx).pop();
-                                AppSnackbar.show(
-                                  context,
-                                  'Product "$itemName" registered successfully into inventory catalog.',
-                                  type: SnackType.success,
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF6D28D9),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                elevation: 2,
-                              ),
-                              child: const Text(
-                                'Register Product',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 6: BULK IMPORT (CSV)
-  // ═══════════════════════════════════════════════════════════════
-  void _showBulkImportDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return Dialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFCE7F3),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(LucideIcons.uploadCloud, size: 20, color: Color(0xFFE11D48)),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Bulk Import (CSV)',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                            ),
-                            SizedBox(height: 2),
-                            Text('Import inventory items via spreadsheet', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                          ],
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () => Navigator.of(dialogCtx).pop(),
-                        child: const Icon(LucideIcons.x, size: 20, color: Color(0xFF64748B)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Upload simulation box
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFCBD5E1), style: BorderStyle.solid),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(LucideIcons.fileSpreadsheet, size: 38, color: Color(0xFFE11D48)),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Drag & drop product CSV file here',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Supported columns: Name, SKU, Code, Buy, Sell, Stock, GST, HSN',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                        ),
-                        const SizedBox(height: 16),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            // Instant import of sample products
-                            setState(() {
-                              _products.insert(
-                                0,
-                                ProductItem(
-                                  id: 'PRO-201',
-                                  name: 'organic brown sugar 1kg',
-                                  sku: 'sug201',
-                                  code: 'PRO-201',
-                                  category: 'Food',
-                                  brand: 'Organic Tattva',
-                                  buyPrice: 65.0,
-                                  sellPrice: 90.0,
-                                  stock: 50,
-                                  gstRate: 5,
-                                  hsnCode: '1701',
-                                ),
-                              );
-                              _products.insert(
-                                1,
-                                ProductItem(
-                                  id: 'PRO-202',
-                                  name: 'usb-c fast charger 65W',
-                                  sku: 'chg65w',
-                                  code: 'PRO-202',
-                                  category: 'Electronics',
-                                  brand: 'Anker',
-                                  buyPrice: 1200.0,
-                                  sellPrice: 1850.0,
-                                  stock: 12,
-                                  gstRate: 18,
-                                  hsnCode: '8504',
-                                ),
-                              );
-                            });
-                            Navigator.of(dialogCtx).pop();
-                            AppSnackbar.show(
-                              context,
-                              'Successfully imported 2 sample products from CSV.',
-                              type: SnackType.success,
-                            );
-                          },
-                          icon: const Icon(LucideIcons.sparkles, size: 14, color: Color(0xFFE11D48)),
-                          label: const Text('Import Sample CSV Data', style: TextStyle(color: Color(0xFFE11D48), fontWeight: FontWeight.bold)),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFFDA4AF)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  ElevatedButton(
-                    onPressed: () => Navigator.of(dialogCtx).pop(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE11D48),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 7: EDIT PRODUCT
-  // ═══════════════════════════════════════════════════════════════
-  void _showEditProductDialog(ProductItem product) {
-    final nameCtrl = TextEditingController(text: product.name);
-    final skuCtrl = TextEditingController(text: product.sku);
-    final brandCtrl = TextEditingController(text: product.brand);
-    final buyCtrl = TextEditingController(text: product.buyPrice.toStringAsFixed(0));
-    final sellCtrl = TextEditingController(text: product.sellPrice.toStringAsFixed(0));
-    final stockCtrl = TextEditingController(text: '${product.stock}');
-    final hsnCtrl = TextEditingController(text: product.hsnCode);
-    String category = product.category;
-    int gstRate = product.gstRate;
-    bool isUnlimited = product.isUnlimited;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 580),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(LucideIcons.pencil, size: 20, color: Color(0xFF2563EB)),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Edit Product: ${product.name}',
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                                ),
-                                const SizedBox(height: 2),
-                                Text('Code: ${product.code}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                              ],
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => Navigator.of(dialogCtx).pop(),
-                            child: const Icon(LucideIcons.x, size: 20, color: Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      _buildTextField(label: 'PRODUCT NAME', controller: nameCtrl, hint: 'Product name'),
-                      const SizedBox(height: 12),
-
-                      Row(
-                        children: [
-                          Expanded(child: _buildTextField(label: 'SKU', controller: skuCtrl, hint: 'SKU')),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildTextField(label: 'BRAND', controller: brandCtrl, hint: 'Brand')),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildDropdownField(
-                              label: 'CATEGORY',
-                              value: category,
-                              items: const ['Electronics', 'Food', 'General'],
-                              onChanged: (val) => setModalState(() => category = val!),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildDropdownField(
-                              label: 'GST RATE',
-                              value: '$gstRate%',
-                              items: const ['0%', '5%', '12%', '18%', '28%'],
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setModalState(() => gstRate = int.parse(val.replaceAll('%', '')));
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      Row(
-                        children: [
-                          Expanded(child: _buildTextField(label: 'BUY PRICE (₹)', controller: buyCtrl, hint: '0', isNumeric: true)),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildTextField(label: 'SELL PRICE (₹)', controller: sellCtrl, hint: '0', isNumeric: true)),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTextField(
-                              label: 'CURRENT STOCK',
-                              controller: stockCtrl,
-                              hint: '0',
-                              isNumeric: true,
-                              enabled: !isUnlimited,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildTextField(label: 'HSN CODE', controller: hsnCtrl, hint: 'HSN Code')),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () => Navigator.of(dialogCtx).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                          const SizedBox(width: 12),
-                          ElevatedButton(
-                            onPressed: () {
-                              setState(() {
-                                product.name = nameCtrl.text.trim();
-                                product.sku = skuCtrl.text.trim();
-                                product.brand = brandCtrl.text.trim();
-                                product.category = category;
-                                product.gstRate = gstRate;
-                                product.buyPrice = double.tryParse(buyCtrl.text.trim()) ?? product.buyPrice;
-                                product.sellPrice = double.tryParse(sellCtrl.text.trim()) ?? product.sellPrice;
-                                if (!isUnlimited) {
-                                  product.stock = int.tryParse(stockCtrl.text.trim()) ?? product.stock;
-                                }
-                                product.isUnlimited = isUnlimited;
-                                product.hsnCode = hsnCtrl.text.trim();
-                              });
-                              Navigator.of(dialogCtx).pop();
-                              AppSnackbar.show(
-                                context,
-                                'Updated "${product.name}" successfully.',
-                                type: SnackType.success,
-                              );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFE11D48),
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // MODAL 8: DELETE CONFIRMATION
-  // ═══════════════════════════════════════════════════════════════
-  void _showDeleteDialog(ProductItem product) {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Row(
-            children: [
-              const Icon(LucideIcons.alertTriangle, color: Color(0xFFDC2626), size: 22),
-              const SizedBox(width: 8),
-              const Text('Delete Product', style: TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Text('Are you sure you want to delete "${product.name}" (${product.code})? This action cannot be undone.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _products.removeWhere((p) => p.id == product.id);
-                });
-                Navigator.of(dialogCtx).pop();
-                AppSnackbar.show(
-                  context,
-                  'Deleted "${product.name}" from catalog.',
-                  type: SnackType.error,
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // FORM FIELD HELPERS
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildTextField({
-    required String label,
-    required TextEditingController controller,
-    required String hint,
-    bool isNumeric = false,
-    bool enabled = true,
-    Color? labelColor,
-    Widget? trailing,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            color: labelColor ?? const Color(0xFF64748B),
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: enabled ? Colors.white : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFCBD5E1)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDropdownField({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF64748B),
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFCBD5E1)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: items.contains(value) ? value : items.first,
-              isExpanded: true,
-              icon: const Icon(LucideIcons.chevronDown, size: 16, color: Color(0xFF64748B)),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-              items: items.map((it) => DropdownMenuItem(value: it, child: Text(it))).toList(),
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -3703,7 +1800,7 @@ class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
   final double height;
   final Widget child;
 
-  const _StickyTabNavDelegate({required this.height, required this.child});
+  _StickyTabNavDelegate({required this.height, required this.child});
 
   @override
   double get minExtent => height;
@@ -3712,8 +1809,12 @@ class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return SizedBox.expand(child: child);
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox(height: height, child: child);
   }
 
   @override
