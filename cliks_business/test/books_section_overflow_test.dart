@@ -31,6 +31,9 @@ import 'package:clicks_business_frontend/features/dashboard/dashboard_page.dart'
 import 'package:clicks_business_frontend/widgets/modals/sales_modals.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/repositories/supplier_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/services/supplier_api_service.dart';
 import 'package:clicks_business_frontend/widgets/bento/bento_chart_card.dart';
 import 'package:clicks_business_frontend/widgets/bento/bento_card.dart';
 import 'package:clicks_business_frontend/features/billing/pages/subscription_page.dart';
@@ -38,6 +41,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:clicks_business_frontend/features/billing/pages/accounting_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/expenses_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/gst_page.dart';
+
+SupplierRepository _buildOverflowMockSupplierRepo() {
+  return SupplierRepository(
+    apiService: SupplierApiService(
+      client: MockClient((_) async => http.Response(jsonEncode({'success': true, 'data': []}), 200)),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
 
 void main() {
   group('Books Section Mobile Pages & Tabs Overflow Checks', () {
@@ -788,8 +801,11 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: SuppliersPage(),
             ),
@@ -909,8 +925,11 @@ void main() {
 
       // 4. SuppliersPage on 320px
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: SuppliersPage(),
             ),
@@ -1088,10 +1107,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -1130,10 +1154,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );

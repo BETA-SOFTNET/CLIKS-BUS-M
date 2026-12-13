@@ -19,6 +19,9 @@ import 'package:clicks_business_frontend/features/payments/pages/rewards_page.da
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/repositories/supplier_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/services/supplier_api_service.dart';
 import 'package:clicks_business_frontend/core/navigation/navigation_provider.dart';
 
 void main() {
@@ -454,9 +457,68 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final mockClient = MockClient((req) async {
+      final p = req.url.path;
+      if (p.endsWith('/suppliers') && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {
+                'id': 'SUP-149',
+                'supplier_code': 'SUP-149',
+                'name': 'santo',
+                'phone': '6374943436',
+                'email': 'santhosh@bnxmail.com',
+                'outstanding_balance': 5000,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (p.endsWith('/suppliers/SUP-149/ledger')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'ledger': [
+                {'id': 'L1', 'date': '2026-12-01', 'description': 'Opening PO', 'debit': 5000, 'running_balance': 5000},
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (p.endsWith('/suppliers/SUP-149/balance-alert')) {
+        return http.Response(jsonEncode({'success': true, 'data': {'sent': true}}), 200);
+      }
+      return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+    });
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [
+          activeAccountProvider.overrideWithValue(
+            const AccountModel(
+              id: 'acc-sup',
+              name: 'Sup Biz',
+              email: 'sup@cliks.test',
+              avatarColor: Color(0xFF195BAC),
+              isActive: true,
+            ),
+          ),
+          supplierRepositoryProvider.overrideWithValue(
+            SupplierRepository(
+              apiService: SupplierApiService(
+                client: mockClient,
+                baseUrl: 'https://api.cliksbusiness.com/api/v1',
+                tokenResolver: (_) async => 'jwt',
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
           home: Scaffold(body: SuppliersPage()),
         ),
       ),

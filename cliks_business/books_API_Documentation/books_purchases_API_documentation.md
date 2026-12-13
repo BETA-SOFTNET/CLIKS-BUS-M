@@ -89,3 +89,56 @@ x-branch-id: <OPTIONAL_BRANCH_ID>
 ```
 
 ---
+
+## 2. `/purchase/suppliers` (`BusinessSuppliers.jsx`)
+
+### Endpoints Used
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/suppliers` | List all suppliers |
+| `POST` | `/suppliers` | Create supplier |
+| `PUT` | `/suppliers/:id` | Update supplier |
+| `DELETE` | `/suppliers/:id` | Delete supplier |
+| `GET` | `/suppliers/:id/ledger` | Get supplier ledger & running payable |
+| `POST` | `/suppliers/:id/payments` | Record payment to supplier |
+| `POST` | `/suppliers/import` | Bulk import suppliers |
+| `GET` | `/suppliers/export` | Export suppliers |
+| `GET` | `/suppliers/:id/chats` | Get supplier chat messages |
+| `POST` | `/suppliers/:id/chats` | Send chat message to supplier |
+| `POST` | `/suppliers/:id/balance-alert` | Trigger balance alert for supplier |
+| `POST` | `/suppliers/auto-reminders` | Auto-dispatch all supplier reminders |
+| `POST` | `/suppliers/:id/send-email` | Send email reminder to supplier |
+| `POST` | `/compliance/verify-gstin` | Verify supplier GSTIN |
+
+### Key Request Bodies & Responses
+
+**`POST /suppliers` Body:**
+
+```json
+{
+  "name": "Alpha Traders",
+  "company": "Alpha Traders Pvt Ltd",
+  "phone": "9876543210",
+  "email": "alpha@bnxmail.com",
+  "gstin": "27AAAAA0000A1Z5",
+  "address": "Mumbai, India"
+}
+```
+
+**`POST /suppliers/:id/payments` Body:**
+
+```json
+{ "amount": 1000, "payment_mode": "Bank Transfer", "reference_number": "NEFT-9988", "notes": "Supplier settlement" }
+```
+
+**`GET /suppliers` Response:**
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": 1, "name": "Alpha Traders", "phone": "9876543210", "email": "alpha@bnxmail.com", "outstanding_balance": 590 }
+  ]
+}
+```

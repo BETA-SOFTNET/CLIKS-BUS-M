@@ -10,6 +10,9 @@ import 'package:clicks_business_frontend/features/billing/pages/billing_page.dar
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/repositories/supplier_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/services/supplier_api_service.dart';
 import 'package:clicks_business_frontend/features/purchases/purchase_invoice/providers/purchase_state_provider.dart';
 import 'package:clicks_business_frontend/features/purchases/purchase_invoice/repositories/purchase_repository.dart';
 import 'package:clicks_business_frontend/features/purchases/purchase_invoice/services/purchase_api_service.dart';
@@ -55,6 +58,58 @@ PurchaseRepository _buildMobileCardMockPurchaseRepo() {
                   'status': 'COMPLETED',
                 }
               ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
+
+SupplierRepository _buildMobileCardMockSupplierRepo() {
+  return SupplierRepository(
+    apiService: SupplierApiService(
+      client: MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/suppliers')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'SUP-101',
+                  'supplier_code': 'SUP-101',
+                  'name': 'Mobile Vendor',
+                  'phone': '9876543210',
+                  'email': 'mobile@bnxmail.com',
+                  'gstin': '27AABCT1234F1Z5',
+                  'credit_limit': 50000,
+                  'outstanding_balance': 2500,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (p.endsWith('/suppliers/SUP-101/ledger')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'ledger': [
+                  {
+                    'id': 'L1',
+                    'date': '2026-12-10',
+                    'description': 'Purchase Invoice',
+                    'debit': 2500,
+                    'running_balance': 2500,
+                  },
+                ],
+              },
             }),
             200,
           );
@@ -334,10 +389,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-mob',
+                name: 'Mobile Sup Biz',
+                email: 'mob@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -369,10 +438,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-mac',
+                name: 'Mac Sup Biz',
+                email: 'mac@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -437,9 +520,23 @@ void main() {
 
       // 4. SuppliersPage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: SuppliersPage()),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-320',
+                name: 'Sup 320 Biz',
+                email: 'sup320@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: SuppliersPage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
