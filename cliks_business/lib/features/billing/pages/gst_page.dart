@@ -364,46 +364,6 @@ class _GstPageState extends ConsumerState<GstPage> {
     }
   }
 
-  void _openGenerateGstInvoiceDialog() {
-    ref.read(gstStateProvider.notifier).ensureInvoiceFormDependencies();
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => _GenerateGstInvoiceDialog(
-        onSubmit: (payload) async {
-          final created = await ref
-              .read(gstStateProvider.notifier)
-              .createGstInvoice(payload);
-          if (!mounted) return;
-          _selectTab(0);
-          _showGstSnackBar(
-            'GST Invoice "${created.invoiceNumber}" generated.',
-          );
-        },
-      ),
-    );
-  }
-
-  void _openEwayBillDialog() {
-    ref.read(gstStateProvider.notifier).loadTabIfNeeded(0);
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => _EwayBillManagementDialog(
-        onGenerate: (payload) async {
-          final created = await ref
-              .read(gstStateProvider.notifier)
-              .generateEwayBill(payload);
-          if (!mounted) return;
-          _showGstSnackBar(
-            'E-Way Bill "${created.ewayBillNumber}" generated (internal record).',
-            color: const Color(0xFF2563EB),
-          );
-        },
-      ),
-    );
-  }
-
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -425,17 +385,29 @@ class _GstPageState extends ConsumerState<GstPage> {
   // ─── ACTION MODALS ──────────────────────────────────────────
 
   void _openVerifyVendorInvoiceModal({VendorInvoiceItem? initialItem}) {
-    _handleRunReconciliation();
-  }
-
-  void _openQrCodeModal(Gstr1InvoiceItem item) {
-    final model = _findGstInvoiceModel(item.invNo);
+    ref.read(gstStateProvider.notifier).ensureInvoiceFormDependencies();
+    final suppliers = ref.read(gstStateProvider).suppliers.data;
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => _InvoiceQrCodeDialog(
-        item: item,
-        hasBackendQr: model?.qrCodeData != null && model!.qrCodeData!.isNotEmpty,
+      builder: (ctx) => _VerifyVendorInvoiceDialog(
+        initialItem: initialItem,
+        suppliers: suppliers,
+        onSettle: (payload) async {
+          try {
+            await ref
+                .read(gstStateProvider.notifier)
+                .runReconciliation(payload);
+            if (!mounted) return;
+            _showGstSnackBar(
+              'Vendor invoice reconciliation submitted.',
+              color: const Color(0xFF2563EB),
+            );
+          } catch (e) {
+            if (!mounted) return;
+            _showGstSnackBar(e.toString(), isError: true);
+          }
+        },
       ),
     );
   }
@@ -848,81 +820,38 @@ class _GstPageState extends ConsumerState<GstPage> {
   // 1. TOP HEADER (Image 1, 2, 3, 4)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTopHeader(bool isMobile) {
-    final actions = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        OutlinedButton.icon(
-          onPressed: _openEwayBillDialog,
-          icon: Icon(LucideIcons.truck, size: isMobile ? 13 : 14),
-          label: Text(
-            'E-Way Bills',
-            style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.w700),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF0F172A),
-            side: const BorderSide(color: Color(0xFFCBD5E1)),
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-        ),
-        ElevatedButton.icon(
-          onPressed: _openGenerateGstInvoiceDialog,
-          icon: Icon(LucideIcons.plus, size: isMobile ? 13 : 14),
-          label: Text(
-            'Generate GST Invoice',
-            style: TextStyle(fontSize: isMobile ? 11.5 : 12.5, fontWeight: FontWeight.bold),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE11D48),
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-        ),
-      ],
-    );
-
     if (isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      return Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE11D48),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(LucideIcons.percent, color: Colors.white, size: 18),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'GST & Tax Compliance',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    Text(
-                      'Prepare returns, authenticate tax records, and reconcile purchase ITC.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE11D48),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(LucideIcons.percent, color: Colors.white, size: 18),
           ),
-          const SizedBox(height: 10),
-          actions,
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GST & Tax Compliance',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                Text(
+                  'Prepare returns, authenticate tax records, and reconcile purchase ITC.',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
         ],
       );
     }
@@ -968,8 +897,6 @@ class _GstPageState extends ConsumerState<GstPage> {
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        actions,
       ],
     );
   }
@@ -1122,19 +1049,145 @@ class _GstPageState extends ConsumerState<GstPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMetricStatCards(bool isMobile) {
     final gstState = ref.read(gstStateProvider);
+    if (_activeTab == 1) {
+      // 8 KPI cards (2 rows of 4) for GSTR-2 (Purchase) backed by /gst/reconciliations & /gst/gstr3b
+      final netPayable = gstState.gstr3b.isLoaded
+          ? gstState.gstr3b.data.computedNetLiability
+          : math.max(0.0, gstState.gstr1TotalOutputGst - gstState.gstr2EligibleItc);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final c1 = _buildSingleStatCard(
+            label: 'TOTAL PURCHASE OUTLAY',
+            value: _formatCurrency(gstState.gstr2TotalPurchaseOutlay),
+            icon: LucideIcons.fileText,
+            iconColor: const Color(0xFF2563EB),
+            iconBgColor: const Color(0xFFEFF6FF),
+          );
+          final c2 = _buildSingleStatCard(
+            label: 'TOTAL INPUT GST',
+            value: _formatCurrency(gstState.gstr2TotalInputGst),
+            icon: LucideIcons.arrowDownLeft,
+            iconColor: const Color(0xFF059669),
+            iconBgColor: const Color(0xFFECFDF5),
+          );
+          final c3 = _buildSingleStatCard(
+            label: 'INPUT CGST + SGST',
+            value: _formatCurrency(gstState.gstr2InputCgstSgst),
+            icon: LucideIcons.percent,
+            iconColor: const Color(0xFF059669),
+            iconBgColor: const Color(0xFFECFDF5),
+          );
+          final c4 = _buildSingleStatCard(
+            label: 'INPUT IGST (INTER-STATE)',
+            value: _formatCurrency(gstState.gstr2InputIgst),
+            icon: LucideIcons.zap,
+            iconColor: const Color(0xFF7C3AED),
+            iconBgColor: const Color(0xFFF5F3FF),
+          );
+          final c5 = _buildSingleStatCard(
+            label: 'ELIGIBLE ITC (CLAIMED GSTR-2B)',
+            value: _formatCurrency(gstState.gstr2EligibleItc),
+            icon: LucideIcons.arrowUpRight,
+            iconColor: const Color(0xFF2563EB),
+            iconBgColor: const Color(0xFFEFF6FF),
+          );
+          final c6 = _buildSingleStatCard(
+            label: 'NET GST PAYABLE LIABILITY',
+            value: _formatCurrency(netPayable),
+            icon: LucideIcons.ban,
+            iconColor: const Color(0xFFDC2626),
+            iconBgColor: const Color(0xFFFEF2F2),
+          );
+          final c7 = _buildSingleStatCard(
+            label: 'VERIFIED BILLS',
+            value: '${gstState.gstr2VerifiedCount}',
+            icon: LucideIcons.building2,
+            iconColor: const Color(0xFF059669),
+            iconBgColor: const Color(0xFFECFDF5),
+          );
+          final c8 = _buildSingleStatCard(
+            label: 'TOTAL INVOICES',
+            value: '${gstState.reconciliations.data.length}',
+            icon: LucideIcons.activity,
+            iconColor: const Color(0xFF475569),
+            iconBgColor: const Color(0xFFF1F5F9),
+          );
+
+          if (constraints.maxWidth < 650) {
+            return Column(
+              children: [
+                c1,
+                const SizedBox(height: 10),
+                c2,
+                const SizedBox(height: 10),
+                c3,
+                const SizedBox(height: 10),
+                c4,
+                const SizedBox(height: 10),
+                c5,
+                const SizedBox(height: 10),
+                c6,
+                const SizedBox(height: 10),
+                c7,
+                const SizedBox(height: 10),
+                c8,
+              ],
+            );
+          }
+
+          if (constraints.maxWidth < 1050) {
+            return Column(
+              children: [
+                Row(children: [Expanded(child: c1), const SizedBox(width: 12), Expanded(child: c2)]),
+                const SizedBox(height: 12),
+                Row(children: [Expanded(child: c3), const SizedBox(width: 12), Expanded(child: c4)]),
+                const SizedBox(height: 12),
+                Row(children: [Expanded(child: c5), const SizedBox(width: 12), Expanded(child: c6)]),
+                const SizedBox(height: 12),
+                Row(children: [Expanded(child: c7), const SizedBox(width: 12), Expanded(child: c8)]),
+              ],
+            );
+          }
+
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: c1),
+                  const SizedBox(width: 12),
+                  Expanded(child: c2),
+                  const SizedBox(width: 12),
+                  Expanded(child: c3),
+                  const SizedBox(width: 12),
+                  Expanded(child: c4),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: c5),
+                  const SizedBox(width: 12),
+                  Expanded(child: c6),
+                  const SizedBox(width: 12),
+                  Expanded(child: c7),
+                  const SizedBox(width: 12),
+                  Expanded(child: c8),
+                ],
+              ),
+            ],
+          );
+        },
+      );
+    }
+
     if (_activeTab != 0) {
       final gstr3b = gstState.gstr3b.data;
-      final isGstr2 = _activeTab == 1;
-      // Tabs 1, 2, 3: 4 cards backed by /gst/reconciliations (Tab 1) or /gst/gstr3b (Tabs 2 & 3)
+      // Tabs 2 & 3: 4 cards backed by /gst/gstr3b
       return LayoutBuilder(
         builder: (context, constraints) {
           final card1 = _buildSingleStatCard(
-            label: isGstr2 ? 'TOTAL PURCHASE OUTLAY' : 'TOTAL OUTPUT GST COLLECTED',
-            value: _formatCurrency(
-              isGstr2
-                  ? gstState.gstr2TotalPurchaseOutlay
-                  : gstr3b.totalOutputLiability,
-            ),
+            label: 'TOTAL OUTPUT GST COLLECTED',
+            value: _formatCurrency(gstr3b.totalOutputLiability),
             icon: LucideIcons.arrowUpRight,
             iconColor: const Color(0xFFE11D48),
             iconBgColor: const Color(0xFFFFF1F2),
@@ -1142,29 +1195,23 @@ class _GstPageState extends ConsumerState<GstPage> {
 
           final card2 = _buildSingleStatCard(
             label: 'ELIGIBLE ITC (CLAIMED GSTR-2B)',
-            value: _formatCurrency(
-              isGstr2 ? gstState.gstr2EligibleItc : gstr3b.itcAvailable,
-            ),
+            value: _formatCurrency(gstr3b.itcAvailable),
             icon: LucideIcons.arrowDownLeft,
             iconColor: const Color(0xFF059669),
             iconBgColor: const Color(0xFFECFDF5),
           );
 
           final card3 = _buildSingleStatCard(
-            label: isGstr2 ? 'VERIFIED BILLS' : 'NET GST PAYABLE LIABILITY',
-            value: isGstr2
-                ? '${gstState.gstr2VerifiedCount} / ${gstState.reconciliations.data.length}'
-                : _formatCurrency(gstr3b.computedNetLiability),
-            icon: isGstr2 ? LucideIcons.checkCircle2 : LucideIcons.ban,
-            iconColor: isGstr2 ? const Color(0xFF2563EB) : const Color(0xFFDC2626),
-            iconBgColor: isGstr2 ? const Color(0xFFEFF6FF) : const Color(0xFFFEF2F2),
+            label: 'NET GST PAYABLE LIABILITY',
+            value: _formatCurrency(gstr3b.computedNetLiability),
+            icon: LucideIcons.ban,
+            iconColor: const Color(0xFFDC2626),
+            iconBgColor: const Color(0xFFFEF2F2),
           );
 
           final card4 = _buildSingleStatCard(
-            label: isGstr2 ? 'TOTAL INPUT GST' : 'CUMULATIVE TAXABLE SALES',
-            value: _formatCurrency(
-              isGstr2 ? gstState.gstr2TotalInputGst : gstr3b.outwardTaxable,
-            ),
+            label: 'CUMULATIVE TAXABLE SALES',
+            value: _formatCurrency(gstr3b.outwardTaxable),
             icon: LucideIcons.fileText,
             iconColor: const Color(0xFF2563EB),
             iconBgColor: const Color(0xFFEFF6FF),
@@ -1647,7 +1694,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                               .loadTabIfNeeded(0, force: true),
                           emptyTitle: 'No GST sales invoices recorded yet.',
                           emptySubtitle:
-                              'Click "+ Generate GST Invoice" to create a GST invoice.',
+                              'GST sales invoices will appear here once billed.',
                         )
                       else if (ref.read(gstStateProvider).invoices.error != null &&
                           _gstr1Invoices.isEmpty)
@@ -1660,7 +1707,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                               .loadTabIfNeeded(0, force: true),
                           emptyTitle: 'No GST sales invoices recorded yet.',
                           emptySubtitle:
-                              'Click "+ Generate GST Invoice" to create a GST invoice.',
+                              'GST sales invoices will appear here once billed.',
                         )
                       else if (_filteredGstr1.isEmpty)
                         Padding(
@@ -1778,27 +1825,11 @@ class _GstPageState extends ConsumerState<GstPage> {
                                     ],
                                   ),
                                 ),
-                                // ACTIONS (QR code + Delete from Image 2!)
+                                // ACTIONS (Delete)
                                 Expanded(
                                   flex: 10,
                                   child: Row(
                                     children: [
-                                      Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          onTap: () => _openQrCodeModal(inv),
-                                          borderRadius: BorderRadius.circular(4),
-                                          child: Container(
-                                            padding: EdgeInsets.all(isMobile ? 4.5 : 6),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFEFF6FF),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Icon(LucideIcons.qrCode, size: isMobile ? 12 : 14, color: const Color(0xFF2563EB)),
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(width: isMobile ? 4 : 6),
                                       Material(
                                         color: Colors.transparent,
                                         child: InkWell(
@@ -1846,7 +1877,7 @@ class _GstPageState extends ConsumerState<GstPage> {
             .loadTabIfNeeded(0, force: true),
         emptyTitle: 'No GST sales invoices recorded yet.',
         emptySubtitle:
-            'Click "+ Generate GST Invoice" to create a GST invoice.',
+            'GST sales invoices will appear here once billed.',
       );
     }
     if (_filteredGstr1.isEmpty) {
@@ -2094,27 +2125,10 @@ class _GstPageState extends ConsumerState<GstPage> {
               const Divider(height: 1, color: Color(0xFFE2E8F0)),
               const SizedBox(height: 8),
 
-              // Actions (QR Code button and Delete button)
+              // Actions (Delete button)
               Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _openQrCodeModal(inv),
-                      icon: const Icon(LucideIcons.qrCode, size: 14),
-                      label: const Text(
-                        'E-Invoice QR',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF2563EB),
-                        side: const BorderSide(color: Color(0xFFBFDBFE)),
-                        backgroundColor: const Color(0xFFEFF6FF),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                   InkWell(
                     onTap: () {
                       setState(() => _gstr1Invoices.remove(inv));
@@ -2187,7 +2201,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     onPressed: () => _openVerifyVendorInvoiceModal(),
                     icon: const Icon(LucideIcons.plus, size: 13),
                     label: const Text(
-                      'Run GST Reconciliation',
+                      'Verify Vendor Invoice',
                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -2217,7 +2231,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                   onPressed: () => _openVerifyVendorInvoiceModal(),
                   icon: const Icon(LucideIcons.plus, size: 14),
                   label: const Text(
-                    'Run GST Reconciliation',
+                    'Verify Vendor Invoice',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
@@ -3661,11 +3675,12 @@ class _TableHeaderText extends StatelessWidget {
 
 class _VerifyVendorInvoiceDialog extends StatefulWidget {
   final VendorInvoiceItem? initialItem;
-  final void Function(VendorInvoiceItem item) onSettle;
+  final List<GstSupplierModel> suppliers;
+  final Future<void> Function(Map<String, dynamic> payload) onSettle;
 
   const _VerifyVendorInvoiceDialog({
-    // ignore: unused_element_parameter
     this.initialItem,
+    this.suppliers = const [],
     required this.onSettle,
   });
 
@@ -3678,19 +3693,22 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _amountCtrl;
 
+  String? _selectedSupplierId;
   String _gstRate = '18% GST';
   String _matchStatus = 'PENDING';
+  bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
-    _gstinCtrl = TextEditingController(text: widget.initialItem?.gstin ?? '27AAAA1111A1Z1');
-    _nameCtrl = TextEditingController(text: widget.initialItem?.vendor ?? 'Acme Hardwares');
+    _gstinCtrl = TextEditingController(text: widget.initialItem?.gstin ?? '');
+    _nameCtrl = TextEditingController(text: widget.initialItem?.vendor ?? '');
     _amountCtrl = TextEditingController(
-      text: widget.initialItem != null ? widget.initialItem!.totalVal.toInt().toString() : '',
+      text: widget.initialItem != null ? widget.initialItem!.totalVal.toStringAsFixed(0) : '',
     );
-    if (widget.initialItem != null) {
-      _matchStatus = widget.initialItem!.status;
+    if (widget.initialItem != null &&
+        const ['PENDING', 'VERIFIED', 'MATCHED', 'DISPUTED'].contains(widget.initialItem!.status.toUpperCase())) {
+      _matchStatus = widget.initialItem!.status.toUpperCase();
     }
   }
 
@@ -3702,39 +3720,49 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
     super.dispose();
   }
 
-  void _submit() {
-    final gstin = _gstinCtrl.text.trim().isNotEmpty ? _gstinCtrl.text.trim() : '27AAAA1111A1Z1';
-    final name = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Acme Hardwares';
-    final total = double.tryParse(_amountCtrl.text.trim()) ?? 5000.0;
+  Future<void> _submit() async {
+    final gstin = _gstinCtrl.text.trim();
+    final name = _nameCtrl.text.trim();
+    final total = double.tryParse(_amountCtrl.text.trim());
 
-    double gstPct = 0.18;
-    if (_gstRate.contains('5%')) gstPct = 0.05;
-    if (_gstRate.contains('12%')) gstPct = 0.12;
-    if (_gstRate.contains('28%')) gstPct = 0.28;
-    if (_gstRate.contains('0%')) gstPct = 0.00;
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a vendor name.'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
+    if (total == null || total <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid invoice amount greater than 0.'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
 
-    final gstAmt = total * gstPct;
-    final halfGst = (gstAmt / 2).toStringAsFixed(2);
-    final splitStr = 'C: ₹$halfGst / S: ₹$halfGst';
+    double gstPct = 18;
+    if (_gstRate.contains('5%')) gstPct = 5;
+    if (_gstRate.contains('12%')) gstPct = 12;
+    if (_gstRate.contains('28%')) gstPct = 28;
+    if (_gstRate.contains('0%')) gstPct = 0;
 
-    final invNo = widget.initialItem?.invNo ?? 'BILL-${100000 + math.Random().nextInt(899999)}';
-    final now = DateTime.now();
-    final dateStr = widget.initialItem?.date ?? '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final gstAmt = total * (gstPct / 100.0);
+    final payload = <String, dynamic>{
+      'vendor_name': name,
+      if (gstin.isNotEmpty) 'vendor_gstin': gstin,
+      if (widget.initialItem != null) 'invoice_number': widget.initialItem!.invNo,
+      'invoice_amount': total,
+      'gst_percentage': gstPct,
+      'total_gst': gstAmt,
+      'eligible_itc': gstAmt,
+      'status': _matchStatus,
+    };
 
-    final item = VendorInvoiceItem(
-      gstin: gstin,
-      vendor: name,
-      invNo: invNo,
-      date: dateStr,
-      totalVal: total,
-      gstAmt: gstAmt,
-      split: splitStr,
-      eligibleItc: gstAmt,
-      status: _matchStatus,
-    );
-
-    widget.onSettle(item);
-    Navigator.of(context).pop();
+    setState(() => _submitting = true);
+    try {
+      await widget.onSettle(payload);
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -3812,7 +3840,59 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
                 ),
                 const SizedBox(height: 20),
 
-                // Row 1: VENDOR GSTIN & VENDOR NAME (Image 4)
+                // Choose Registered Supplier (Image 3)
+                const Text(
+                  'CHOOSE REGISTERED SUPPLIER',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.2),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedSupplierId,
+                      isExpanded: true,
+                      hint: const Text(
+                        '-- Select from Registered Suppliers --',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      ),
+                      items: widget.suppliers
+                          .map(
+                            (s) => DropdownMenuItem<String>(
+                              value: s.id,
+                              child: Text(
+                                s.gstin.isNotEmpty ? '${s.name} (${s.gstin})' : s.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val == null) return;
+                        final match = widget.suppliers.where((s) => s.id == val).firstOrNull;
+                        setState(() {
+                          _selectedSupplierId = val;
+                          if (match != null) {
+                            _nameCtrl.text = match.name;
+                            if (match.gstin.isNotEmpty) {
+                              _gstinCtrl.text = match.gstin;
+                            }
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Row 1: VENDOR GSTIN & VENDOR NAME * (Image 3)
                 Row(
                   children: [
                     Expanded(
@@ -3821,7 +3901,7 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
                         children: [
                           const Text('VENDOR GSTIN', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.2)),
                           const SizedBox(height: 6),
-                          _buildField(_gstinCtrl, '27AAAA1111A1Z1'),
+                          _buildField(_gstinCtrl, 'E.G. 27AAAAA1111A1Z1'),
                         ],
                       ),
                     ),
@@ -3830,9 +3910,9 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('VENDOR NAME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.2)),
+                          const Text('VENDOR NAME *', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.2)),
                           const SizedBox(height: 6),
-                          _buildField(_nameCtrl, 'Acme Hardwares'),
+                          _buildField(_nameCtrl, 'e.g. Acme Corp'),
                         ],
                       ),
                     ),
@@ -3882,21 +3962,21 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
                 ),
                 const SizedBox(height: 24),
 
-                // Bottom button: Settle Reconciliation Status (Slate-blue in Image 4)
+                // Bottom button: Settle Reconciliation Status (Slate-blue in Image 3)
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _submit,
+                    onPressed: _submitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF8B9CB2),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      'Settle Reconciliation Status',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    child: Text(
+                      _submitting ? 'Submitting...' : 'Settle Reconciliation Status',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -3964,132 +4044,6 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
   }
 }
 
-// ─── INVOICE QR CODE MODAL ────────────────────────────────────
-
-class _InvoiceQrCodeDialog extends StatelessWidget {
-  final Gstr1InvoiceItem item;
-  final bool hasBackendQr;
-
-  const _InvoiceQrCodeDialog({
-    required this.item,
-    this.hasBackendQr = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Center(
-        child: Container(
-          width: 420,
-          constraints: const BoxConstraints(maxWidth: 440),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'e-Invoice QR Code',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: 160,
-                height: 160,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(LucideIcons.qrCode, size: 90, color: Color(0xFF0F172A)),
-                      SizedBox(height: 6),
-                      Text('NIC GST Verified', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                item.invNo,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'IRN: 89f1a2938471bc890192837492817492019...',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Total Value', style: TextStyle(fontSize: 12, color: Color(0xFF2563EB), fontWeight: FontWeight.w600)),
-                    Text(_formatCurrency(item.taxableValue + item.totalGst), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1E40AF))),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: const Text('Close', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ─── MOBILE TAB HELPER DATA ───────────────────────────────────
 
 class _GstTabNavData {
@@ -4118,700 +4072,3 @@ class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
-// ─── GENERATE GST INVOICE MODAL ───────────────────────────────
-
-class _GenerateGstInvoiceDialog extends ConsumerStatefulWidget {
-  final Future<void> Function(Map<String, dynamic> payload) onSubmit;
-
-  const _GenerateGstInvoiceDialog({required this.onSubmit});
-
-  @override
-  ConsumerState<_GenerateGstInvoiceDialog> createState() =>
-      _GenerateGstInvoiceDialogState();
-}
-
-class _GenerateGstInvoiceDialogState
-    extends ConsumerState<_GenerateGstInvoiceDialog> {
-  final _customerNameCtrl = TextEditingController();
-  final _customerGstinCtrl = TextEditingController();
-  final _dateCtrl = TextEditingController(
-    text: () {
-      final now = DateTime.now();
-      return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    }(),
-  );
-  final _itemNameCtrl = TextEditingController();
-  final _hsnCtrl = TextEditingController();
-  final _qtyCtrl = TextEditingController(text: '1');
-  final _rateCtrl = TextEditingController();
-  double _gstPct = 18.0;
-  bool _showQuickAddCustomer = false;
-  final _quickPhoneCtrl = TextEditingController();
-  bool _isSubmitting = false;
-  String? _errorText;
-
-  @override
-  void dispose() {
-    _customerNameCtrl.dispose();
-    _customerGstinCtrl.dispose();
-    _dateCtrl.dispose();
-    _itemNameCtrl.dispose();
-    _hsnCtrl.dispose();
-    _qtyCtrl.dispose();
-    _rateCtrl.dispose();
-    _quickPhoneCtrl.dispose();
-    super.dispose();
-  }
-
-  double get _qty => double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
-  double get _rate => double.tryParse(_rateCtrl.text.trim()) ?? 0.0;
-  double get _taxable => _qty * _rate;
-  double get _gstAmount => _taxable * (_gstPct / 100.0);
-  double get _totalAmount => _taxable + _gstAmount;
-
-  bool get _isInterState {
-    final supplierCode = ref.read(gstStateProvider).effectiveStateCode;
-    final custGstin = _customerGstinCtrl.text.trim();
-    if (supplierCode.length >= 2 && custGstin.length >= 2) {
-      return supplierCode.substring(0, 2) != custGstin.substring(0, 2);
-    }
-    return false;
-  }
-
-  Future<void> _quickAddCustomer() async {
-    final name = _customerNameCtrl.text.trim();
-    if (name.isEmpty) {
-      setState(() => _errorText = 'Enter customer name to quick-add.');
-      return;
-    }
-    setState(() {
-      _isSubmitting = true;
-      _errorText = null;
-    });
-    try {
-      await ref.read(gstStateProvider.notifier).quickAddCustomer({
-        'name': name,
-        if (_customerGstinCtrl.text.trim().isNotEmpty)
-          'gstin': _customerGstinCtrl.text.trim(),
-        if (_quickPhoneCtrl.text.trim().isNotEmpty)
-          'phone': _quickPhoneCtrl.text.trim(),
-      });
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _showQuickAddCustomer = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _errorText = e.toString();
-        });
-      }
-    }
-  }
-
-  Future<void> _submit() async {
-    if (_isSubmitting) return;
-    final custName = _customerNameCtrl.text.trim();
-    final itemName = _itemNameCtrl.text.trim();
-    if (custName.isEmpty) {
-      setState(() => _errorText = 'Please select or enter a customer name.');
-      return;
-    }
-    if (itemName.isEmpty) {
-      setState(() => _errorText = 'Please select or enter an item name.');
-      return;
-    }
-    if (_qty <= 0 || _rate <= 0) {
-      setState(() => _errorText = 'Quantity and rate must be greater than zero.');
-      return;
-    }
-
-    final payload = <String, dynamic>{
-      'customer_name': custName,
-      if (_customerGstinCtrl.text.trim().isNotEmpty)
-        'customer_gstin': _customerGstinCtrl.text.trim(),
-      'invoice_date': _dateCtrl.text.trim(),
-      'items': [
-        {
-          'name': itemName,
-          if (_hsnCtrl.text.trim().isNotEmpty) 'hsn_code': _hsnCtrl.text.trim(),
-          'quantity': _qty,
-          'rate': _rate,
-          'gst_percentage': _gstPct,
-        },
-      ],
-      'total_amount': _totalAmount,
-    };
-
-    setState(() {
-      _isSubmitting = true;
-      _errorText = null;
-    });
-    try {
-      await widget.onSubmit(payload);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _errorText = e.toString();
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final gstState = ref.watch(gstStateProvider);
-    final customers = gstState.customers.data;
-    final products = gstState.inventory.data;
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Center(
-        child: Container(
-          width: 560,
-          constraints: BoxConstraints(
-            maxWidth: 580,
-            maxHeight: MediaQuery.of(context).size.height * 0.9,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Generate GST Invoice',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(LucideIcons.x, size: 18),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Customer (${customers.length} available)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(
-                        () => _showQuickAddCustomer = !_showQuickAddCustomer,
-                      ),
-                      child: Text(
-                        _showQuickAddCustomer ? 'Cancel Quick-Add' : '+ Quick-Add Customer',
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-                if (customers.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: customers.take(6).map((c) {
-                      return ActionChip(
-                        label: Text(c.name, style: const TextStyle(fontSize: 11)),
-                        onPressed: () => setState(() {
-                          _customerNameCtrl.text = c.name;
-                          _customerGstinCtrl.text = c.gstin;
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                TextField(
-                  controller: _customerNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Customer Name *',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _customerGstinCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Customer GSTIN (Optional for B2C)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _dateCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Invoice Date (YYYY-MM-DD)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_showQuickAddCustomer) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _quickPhoneCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone (Optional)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: _isSubmitting ? null : _quickAddCustomer,
-                        child: const Text('Save Customer'),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Text(
-                  'Line Item (${products.length} inventory items loaded)',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-                if (products.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: products.take(6).map((p) {
-                      return ActionChip(
-                        label: Text(
-                          '${p.name}${p.hsnCode.isNotEmpty ? ' (${p.hsnCode})' : ''}',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        onPressed: () => setState(() {
-                          _itemNameCtrl.text = p.name;
-                          _hsnCtrl.text = p.hsnCode;
-                          if (p.unitPrice > 0) {
-                            _rateCtrl.text = p.unitPrice.toStringAsFixed(0);
-                          }
-                          if (p.gstPercentage > 0) _gstPct = p.gstPercentage;
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _itemNameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Product / Service Name *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _hsnCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'HSN Code',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _qtyCtrl,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Qty *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _rateCtrl,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Rate (₹) *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButtonFormField<double>(
-                        initialValue: [0.0, 5.0, 12.0, 18.0, 28.0].contains(_gstPct)
-                            ? _gstPct
-                            : 18.0,
-                        decoration: const InputDecoration(
-                          labelText: 'GST %',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: const [0.0, 5.0, 12.0, 18.0, 28.0]
-                            .map((r) => DropdownMenuItem(value: r, child: Text('${r.toInt()}%')))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _gstPct = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Taxable: ${_formatCurrency(_taxable)}  |  ${_isInterState ? 'IGST' : 'CGST+SGST'}: ${_formatCurrency(_gstAmount)}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Total Amount: ${_formatCurrency(_totalAmount)}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_errorText != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _errorText!,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                      child: const Text('Cancel'),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE11D48),
-                        foregroundColor: Colors.white,
-                      ),
-                      child: Text(_isSubmitting ? 'Generating...' : 'Generate Invoice'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─── E-WAY BILL MANAGEMENT MODAL ──────────────────────────────
-
-class _EwayBillManagementDialog extends ConsumerStatefulWidget {
-  final Future<void> Function(Map<String, dynamic> payload) onGenerate;
-
-  const _EwayBillManagementDialog({required this.onGenerate});
-
-  @override
-  ConsumerState<_EwayBillManagementDialog> createState() =>
-      _EwayBillManagementDialogState();
-}
-
-class _EwayBillManagementDialogState
-    extends ConsumerState<_EwayBillManagementDialog> {
-  final _invCtrl = TextEditingController();
-  final _transporterCtrl = TextEditingController();
-  final _vehicleCtrl = TextEditingController();
-  final _distanceCtrl = TextEditingController();
-  bool _isSubmitting = false;
-  String? _errorText;
-
-  @override
-  void dispose() {
-    _invCtrl.dispose();
-    _transporterCtrl.dispose();
-    _vehicleCtrl.dispose();
-    _distanceCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_isSubmitting) return;
-    final inv = _invCtrl.text.trim();
-    final transporter = _transporterCtrl.text.trim();
-    final vehicle = _vehicleCtrl.text.trim();
-    final dist = double.tryParse(_distanceCtrl.text.trim()) ?? 0.0;
-    if (inv.isEmpty || transporter.isEmpty || vehicle.isEmpty || dist <= 0) {
-      setState(
-        () => _errorText = 'Enter invoice number, transporter, vehicle number, and distance (> 0 km).',
-      );
-      return;
-    }
-
-    final payload = <String, dynamic>{
-      'invoice_number': inv,
-      'transporter_name': transporter,
-      'vehicle_number': vehicle,
-      'distance_km': dist,
-    };
-
-    setState(() {
-      _isSubmitting = true;
-      _errorText = null;
-    });
-    try {
-      await widget.onGenerate(payload);
-      if (mounted) {
-        _invCtrl.clear();
-        _transporterCtrl.clear();
-        _vehicleCtrl.clear();
-        _distanceCtrl.clear();
-        setState(() => _isSubmitting = false);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _errorText = e.toString();
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final gstState = ref.watch(gstStateProvider);
-    final eways = gstState.eways.data;
-    final invoices = gstState.activeSalesInvoices;
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Center(
-        child: Container(
-          width: 560,
-          constraints: BoxConstraints(
-            maxWidth: 580,
-            maxHeight: MediaQuery.of(context).size.height * 0.9,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'E-Way Bill Management',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(LucideIcons.x, size: 18),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (invoices.isNotEmpty) ...[
-                  const Text(
-                    'Select Invoice:',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: invoices.take(6).map((inv) {
-                      return ActionChip(
-                        label: Text(inv.invoiceNumber, style: const TextStyle(fontSize: 11)),
-                        onPressed: () => setState(() => _invCtrl.text = inv.invoiceNumber),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _invCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Invoice Number *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _transporterCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Transporter Name *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _vehicleCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Vehicle Number *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _distanceCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Distance (KM) *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_errorText != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _errorText!,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
-                    ),
-                    child: Text(_isSubmitting ? 'Generating...' : 'Generate E-Way Bill'),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Divider(height: 1),
-                const SizedBox(height: 12),
-                Text(
-                  'Existing E-Way Bills (${eways.length})',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                if (gstState.eways.isLoading && eways.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                  )
-                else if (eways.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      'No E-Way bills generated yet.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                  )
-                else
-                  ...eways.map(
-                    (ewb) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${ewb.ewayBillNumber} • ${ewb.invoiceNumber}',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${ewb.transporterName} • ${ewb.vehicleNumber} • ${ewb.distanceKm.toStringAsFixed(0)} km',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      trailing: Text(
-                        ewb.status,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF166534),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

@@ -97,32 +97,45 @@ class CaState {
     );
   }
 
+  /// All connected partners (from /ca/clients and /ca/team/members).
+  List<({String id, String email, String name, String connectedAt, String role, bool isTeamMember})>
+      get connectedPartners {
+    final list = <({String id, String email, String name, String connectedAt, String role, bool isTeamMember})>[];
+    final seen = <String>{};
+    for (final c in clients.data) {
+      final key = (c.email.isNotEmpty ? c.email : c.id).toLowerCase();
+      if (seen.add(key)) {
+        list.add((
+          id: c.id,
+          email: c.email,
+          name: c.name,
+          connectedAt: c.connectedAt,
+          role: c.role,
+          isTeamMember: false,
+        ));
+      }
+    }
+    for (final m in teamMembers.data) {
+      final key = (m.email.isNotEmpty ? m.email : m.id).toLowerCase();
+      if (seen.add(key)) {
+        list.add((
+          id: m.id,
+          email: m.email,
+          name: m.name,
+          connectedAt: m.joinedAt,
+          role: m.role,
+          isTeamMember: true,
+        ));
+      }
+    }
+    return list;
+  }
+
   /// Primary connected partner (from /ca/clients or active /ca/team/members).
   ({String id, String email, String name, String connectedAt, String role, bool isTeamMember})?
       get primaryPartner {
-    if (clients.data.isNotEmpty) {
-      final c = clients.data.first;
-      return (
-        id: c.id,
-        email: c.email,
-        name: c.name,
-        connectedAt: c.connectedAt,
-        role: c.role,
-        isTeamMember: false,
-      );
-    }
-    if (teamMembers.data.isNotEmpty) {
-      final m = teamMembers.data.first;
-      return (
-        id: m.id,
-        email: m.email,
-        name: m.name,
-        connectedAt: m.joinedAt,
-        role: m.role,
-        isTeamMember: true,
-      );
-    }
-    return null;
+    final all = connectedPartners;
+    return all.isNotEmpty ? all.first : null;
   }
 
   CaState copyWith({
@@ -222,7 +235,6 @@ class CaStateNotifier extends StateNotifier<CaState> {
       fetchTeamMembers(force: true),
       fetchTeamRequests(force: true),
       fetchInvitations(force: true),
-      fetchPermissions(force: true),
       fetchInvoices(force: true),
       fetchPayments(force: true),
       fetchAuditSessions(force: true),
@@ -454,6 +466,16 @@ class CaStateNotifier extends StateNotifier<CaState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      if (e is CaApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          payments: CaResourceState(
+            data: const [],
+            status: CaLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
       final msg = e is CaApiException ? e.message : e.toString();
       state = state.copyWith(
         payments: state.payments.copyWith(status: CaLoadStatus.error, error: msg),

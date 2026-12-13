@@ -9377,16 +9377,25 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ══════════════════════════════════════════════════════════════════════════
   // 2. ADD NEW BANK MODAL (EXACT MATCH TO SCREENSHOT)
   // ══════════════════════════════════════════════════════════════════════════
-  void _openAddBankModal(BuildContext context) {
-    final bankNameCtrl = TextEditingController();
-    final accountNameCtrl = TextEditingController();
-    final accountNumCtrl = TextEditingController();
-    final ifscCtrl = TextEditingController();
-    final branchCtrl = TextEditingController();
-    final openingBalCtrl = TextEditingController();
+  void _openAddBankModal(BuildContext context, {_BankAccountData? existingBank}) {
+    final isEdit = existingBank != null;
+    final bankNameCtrl = TextEditingController(text: existingBank?.holder ?? '');
+    final accountNameCtrl = TextEditingController(text: existingBank?.name ?? '');
+    final accountNumCtrl = TextEditingController(text: existingBank?.accountNumber ?? '');
+    final ifscCtrl = TextEditingController(text: existingBank?.ifsc ?? '');
+    final branchCtrl = TextEditingController(text: existingBank?.branch ?? '');
+    final openingBalCtrl = TextEditingController(
+      text: existingBank != null ? existingBank.balance.toStringAsFixed(2) : '',
+    );
 
-    String selectedAccountType = 'Savings';
-    String selectedStatus = 'Active';
+    String selectedAccountType = existingBank?.accountType ?? 'Savings';
+    if (!const ['Savings', 'Current', 'Overdraft', 'Cash Credit'].contains(selectedAccountType)) {
+      selectedAccountType = 'Savings';
+    }
+    String selectedStatus = existingBank?.status ?? 'Active';
+    if (!const ['Active', 'Inactive'].contains(selectedStatus)) {
+      selectedStatus = 'Active';
+    }
 
     showDialog(
       context: context,
@@ -9542,9 +9551,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Add New Bank Account',
+                              isEdit ? 'Edit Bank Account' : 'Add New Bank Account',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -9745,28 +9754,47 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                       : (bName.isNotEmpty ? bName : 'Account');
 
                               try {
-                                await ref
-                                    .read(accountingStateProvider.notifier)
-                                    .createBankAccount(
-                                      bankName: effectiveName,
-                                      accountHolder: effectiveHolder,
-                                      accountNumber: accNum,
-                                      ifsc: ifsc,
-                                      branch: branch,
-                                      currentBalance: bal,
-                                    );
+                                final notifier = ref.read(accountingStateProvider.notifier);
+                                if (isEdit) {
+                                  await notifier.updateBankAccount(
+                                    accountId: existingBank.id,
+                                    payload: {
+                                      'bank_name': effectiveName,
+                                      'account_holder': effectiveHolder,
+                                      'account_number': accNum,
+                                      'ifsc': ifsc,
+                                      'branch': branch,
+                                      'current_balance': bal,
+                                      'account_type': selectedAccountType,
+                                      'status': selectedStatus,
+                                    },
+                                  );
+                                } else {
+                                  await notifier.createBankAccount(
+                                    bankName: effectiveName,
+                                    accountHolder: effectiveHolder,
+                                    accountNumber: accNum,
+                                    ifsc: ifsc,
+                                    branch: branch,
+                                    currentBalance: bal,
+                                  );
+                                }
                                 if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
                                 AppSnackbar.show(
                                   context,
-                                  'Bank account added successfully',
+                                  isEdit
+                                      ? 'Bank account updated successfully'
+                                      : 'Bank account added successfully',
                                   type: SnackType.success,
                                 );
                               } catch (e) {
                                 if (!context.mounted) return;
                                 AppSnackbar.show(
                                   context,
-                                  'Failed to create bank account: $e',
+                                  isEdit
+                                      ? 'Failed to update bank account: $e'
+                                      : 'Failed to create bank account: $e',
                                   type: SnackType.error,
                                 );
                               }
@@ -9782,9 +9810,9 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          child: const Text(
-                            'Save Bank Account',
-                            style: TextStyle(
+                          child: Text(
+                            isEdit ? 'Save Changes' : 'Save Bank Account',
+                            style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -10034,6 +10062,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                           icon: const Icon(LucideIcons.arrowLeftRight, size: 14, color: Color(0xFF2563EB)),
                           label: const Text('Transfer', style: TextStyle(fontSize: 12)),
                         ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openAddBankModal(context, existingBank: bank);
+                        },
+                        icon: const Icon(LucideIcons.pencil, size: 14, color: Color(0xFF475569)),
+                        label: const Text('Edit', style: TextStyle(fontSize: 12)),
+                      ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           final confirm = await showDialog<bool>(

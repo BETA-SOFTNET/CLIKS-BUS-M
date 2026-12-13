@@ -1,7 +1,82 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/providers/accounting_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/repositories/accounting_repository.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/services/accounting_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/accounting_page.dart';
+
+AccountingRepository _buildMockAccountingRepo() {
+  final client = MockClient((req) async {
+    final path = req.url.path;
+    if (path.endsWith('/accounting/profit-loss')) {
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'totalIncome': 250000,
+            'totalExpenses': 120000,
+            'netProfit': 130000,
+            'revenueBreakdown': [
+              {'category': 'Sales Revenue', 'amount': 200000},
+              {'category': 'Service Income', 'amount': 50000},
+            ],
+            'expenseBreakdown': [
+              {'category': 'Office Expenses', 'amount': 70000},
+              {'category': 'Rent & Utilities', 'amount': 50000},
+            ],
+          },
+        }),
+        200,
+      );
+    }
+    if (path.endsWith('/accounting/balance-sheet')) {
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'gstPayable': 18500,
+            'totalAssets': 300000,
+            'totalLiabilitiesAndEquity': 300000,
+          },
+        }),
+        200,
+      );
+    }
+    if (path.endsWith('/accounting/ledger')) {
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': [
+            {
+              'id': '1',
+              'entry_type': 'income',
+              'date': '2026-12-11',
+              'amount': 15000,
+              'category': 'Sales',
+              'mode': 'UPI',
+              'notes': 'Client payment',
+              'status': 'Completed',
+            },
+          ],
+        }),
+        200,
+      );
+    }
+    return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+  });
+
+  return AccountingRepository(
+    apiService: AccountingApiService(
+      client: client,
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'test-jwt',
+    ),
+  );
+}
 
 void main() {
   group('macOS Finance → Accounting Page UI Modernization Tests', () {
@@ -16,6 +91,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            accountingRepositoryProvider.overrideWithValue(_buildMockAccountingRepo()),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.macOS),
             home: const Scaffold(
@@ -31,13 +109,14 @@ void main() {
       expect(find.text('Compliance-ready financial management and GST reporting.'), findsOneWidget);
       expect(find.text('Record Entry'), findsOneWidget);
 
-      // 2. Verify 4 Financial KPI Cards
+      // 2. Verify 4 Financial KPI Cards (API-driven)
       expect(find.text('GROSS REVENUE'), findsOneWidget);
       expect(find.text('TOTAL EXPENSES'), findsOneWidget);
       expect(find.text('NET PROFIT'), findsOneWidget);
       expect(find.text('GST PAYABLE'), findsOneWidget);
-      expect(find.textContaining('10,00,00,07,06,880'), findsWidgets);
-      expect(find.textContaining('9,88,66,717.4'), findsOneWidget);
+      expect(find.textContaining('2,50,000'), findsWidgets);
+      expect(find.textContaining('1,20,000'), findsWidgets);
+      expect(find.textContaining('1,30,000'), findsWidgets);
       expect(find.text('LIVE POSITION'), findsNWidgets(4));
 
       // 3. Verify 7 Accounting Tabs
@@ -49,32 +128,15 @@ void main() {
       expect(find.text('GST'), findsOneWidget);
       expect(find.text('Day Book'), findsOneWidget);
 
-      // 4. Verify Revenue Breakdown (P & L active by default)
+      // 4. Verify Revenue & Expense Breakdowns (API-driven)
       expect(find.text('Revenue Breakdown'), findsOneWidget);
-      expect(find.text('3 Sources'), findsOneWidget);
       expect(find.text('Sales Revenue'), findsOneWidget);
       expect(find.text('Service Income'), findsOneWidget);
-      expect(find.text('Other Income'), findsOneWidget);
-      expect(find.text('100%'), findsWidgets);
-
-      // 5. Verify Expense Breakdown
       expect(find.text('Expense Breakdown'), findsOneWidget);
-      expect(find.text('13 Categories'), findsOneWidget);
       expect(find.text('Office Expenses'), findsOneWidget);
       expect(find.text('Rent & Utilities'), findsOneWidget);
-      expect(find.text('Salary & Wages'), findsOneWidget);
-      expect(find.text('Marketing & Advertising'), findsOneWidget);
-      expect(find.text('Travel & Meals'), findsOneWidget);
-      expect(find.text('Vehicle Expenses'), findsOneWidget);
-      expect(find.text('Software & Subscription'), findsOneWidget);
-      expect(find.text('Repairs & Maintenance'), findsOneWidget);
-      expect(find.text('Bank Charges'), findsOneWidget);
-      expect(find.text('Taxes & Government Fees'), findsOneWidget);
-      expect(find.text('Insurance'), findsOneWidget);
-      expect(find.text('Inventory Purchase'), findsOneWidget);
-      expect(find.text('Miscellaneous'), findsOneWidget);
 
-      // 6. Zero overflow errors
+      // 5. Zero overflow errors
       expect(tester.takeException(), isNull);
     });
 
@@ -209,6 +271,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            accountingRepositoryProvider.overrideWithValue(_buildMockAccountingRepo()),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.macOS),
             home: const Scaffold(

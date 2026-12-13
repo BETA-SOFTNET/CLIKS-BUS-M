@@ -163,6 +163,7 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _buildComplianceChecklistCard(),
+                        _buildProfessionalInvoicesSection(),
                         const SizedBox(height: 20),
                         _buildAccountantConnectionCard(),
                         const SizedBox(height: 20),
@@ -174,13 +175,14 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Left Column (Compliance Checklist & Credentials)
+                        // Left Column (Compliance Checklist, CA Invoices & Credentials)
                         Expanded(
                           flex: 11,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _buildComplianceChecklistCard(),
+                              _buildProfessionalInvoicesSection(),
                               const SizedBox(height: 20),
                               _buildPortalCredentialsCard(),
                             ],
@@ -556,10 +558,9 @@ class _FintechPageState extends ConsumerState<FintechPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildAccountantConnectionCard() {
     final caState = ref.read(caStateProvider);
-    final partner = caState.primaryPartner;
+    final partners = caState.connectedPartners;
+    final partner = partners.isNotEmpty ? partners.first : null;
     final isConnected = partner != null;
-    final permsAsync = caState.permissions;
-    final invoicesAsync = caState.invoices;
 
     return Container(
       decoration: BoxDecoration(
@@ -729,74 +730,99 @@ class _FintechPageState extends ConsumerState<FintechPage> {
               emptySubtitle: '',
             )
           else if (isConnected)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFDCFCE7)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFDCFCE7),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(LucideIcons.user, color: Color(0xFF16A34A), size: 18),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          partner.email.isNotEmpty ? partner.email : partner.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF166534),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                          ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: partners.map((p) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFDCFCE7)),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          partner.connectedAt.isNotEmpty
-                              ? '${partner.role} • Connected ${partner.connectedAt}'
-                              : partner.role,
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 10.5,
-                          ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFDCFCE7),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(LucideIcons.user, color: Color(0xFF16A34A), size: 18),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.email.isNotEmpty ? p.email : p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF166534),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    p.connectedAt.isNotEmpty
+                                        ? 'Authorized Accountant Partner •\nConnected since ${p.connectedAt}'
+                                        : 'Authorized Accountant Partner • ${p.role}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF16A34A),
+                                      fontSize: 10.5,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () => _handleRevokePartner(p),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF1F2),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFFECDD3)),
+                                ),
+                                child: const Text(
+                                  'Revoke Access',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFFE11D48),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => _handleRevokePartner(partner),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1F2),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFECDD3)),
                       ),
-                      child: const Text(
-                        'Revoke Access',
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Security Clearance & Shared Privileges:',
                         style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFE11D48),
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      _buildStaticPrivilegesGrid(),
+                    ],
                   ),
-                ],
-              ),
+                );
+              }).toList(),
             )
           else
             Column(
@@ -836,143 +862,339 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                     ),
                   ],
                 ),
-              ],
-            ),
-          const SizedBox(height: 18),
-
-          // Security Clearance & Shared Privileges (from GET /ca/team/permissions)
-          Text(
-            isConnected
-                ? 'Security Clearance & Shared Privileges:'
-                : 'What you will share with your FIN-PRO:',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (permsAsync.isLoading && permsAsync.data.isEmpty)
-            _buildCaInlineState(
-              isLoading: true,
-              error: null,
-              hasData: false,
-              onRetry: () => ref.read(caStateProvider.notifier).fetchPermissions(force: true),
-              emptyTitle: 'No permissions configured.',
-              emptySubtitle: '',
-            )
-          else if (permsAsync.error != null && permsAsync.data.isEmpty)
-            _buildCaInlineState(
-              isLoading: false,
-              error: permsAsync.error,
-              hasData: false,
-              onRetry: () => ref.read(caStateProvider.notifier).fetchPermissions(force: true),
-              emptyTitle: 'No permissions configured.',
-              emptySubtitle: '',
-            )
-          else if (permsAsync.data.isEmpty && !isConnected)
-            Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildPrivilegeTile(
-                        title: 'Check GST & Tax Records',
-                        subtitle: 'Validates input credit & filing status',
-                        granted: true,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildPrivilegeTile(
-                        title: 'Analyze Invoices & Fraud Risks',
-                        subtitle: 'Flags suspicious payments & variance scores',
-                        granted: true,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 18),
+                const Text(
+                  'What you will share with your FIN-PRO:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildPrivilegeTile(
-                        title: 'Map International Accounts',
-                        subtitle: 'IFRS / US GAAP layout mapping',
-                        granted: true,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildPrivilegeTile(
-                        title: 'Reconcile Bank Feed Transactions',
-                        subtitle: 'Matches inbound ledger payments',
-                        granted: true,
-                      ),
-                    ),
-                  ],
-                ),
+                _buildStaticPrivilegesGrid(),
               ],
-            )
-          else if (permsAsync.data.isEmpty)
-            const Text(
-              'No shared privileges granted for this account yet.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-            )
-          else
-            Column(
-              children: permsAsync.data
-                  .map(
-                    (p) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _buildPrivilegeTile(
-                        title: p.title,
-                        subtitle: p.description.isNotEmpty
-                            ? p.description
-                            : (p.granted ? 'Access Granted' : 'Access Denied'),
-                        granted: p.granted,
-                      ),
-                    ),
-                  )
-                  .toList(),
             ),
-          const SizedBox(height: 18),
+        ],
+      ),
+    );
+  }
 
-          // CA Professional Service Invoice (from GET /ca/invoices)
-          const Text(
-            'CA Professional Service Invoice:',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+  Widget _buildStaticPrivilegesGrid() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _buildPrivilegeTile(
+                title: 'Check GST & Tax Records',
+                subtitle: 'Validates input credit & filing status',
+                granted: true,
+              ),
             ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _buildPrivilegeTile(
+                title: 'Analyze Invoices & Fraud Risks',
+                subtitle: 'Flags suspicious payments & variance scores',
+                granted: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _buildPrivilegeTile(
+                title: 'Map International Accounts',
+                subtitle: 'IFRS / US GAAP layout mapping',
+                granted: true,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _buildPrivilegeTile(
+                title: 'Reconcile Bank Feed Transactions',
+                subtitle: 'Matches inbound ledger payments',
+                granted: true,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProfessionalInvoicesSection() {
+    final caState = ref.read(caStateProvider);
+    final invoicesAsync = caState.invoices;
+    if (invoicesAsync.isLoading && invoicesAsync.data.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 20),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          const SizedBox(height: 10),
-          if (invoicesAsync.isLoading && invoicesAsync.data.isEmpty)
-            _buildCaInlineState(
-              isLoading: true,
-              error: null,
-              hasData: false,
-              onRetry: () => ref.read(caStateProvider.notifier).fetchInvoices(force: true),
-              emptyTitle: 'No professional service invoices yet.',
-              emptySubtitle: '',
-            )
-          else if (invoicesAsync.error != null && invoicesAsync.data.isEmpty)
-            _buildCaInlineState(
-              isLoading: false,
-              error: invoicesAsync.error,
-              hasData: false,
-              onRetry: () => ref.read(caStateProvider.notifier).fetchInvoices(force: true),
-              emptyTitle: 'No professional service invoices yet.',
-              emptySubtitle: '',
-            )
-          else if (invoicesAsync.data.isEmpty)
-            const Text(
-              'No professional service invoices recorded for this account.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-            )
-          else
-            ...invoicesAsync.data.map(_buildCaInvoiceTile),
+          padding: const EdgeInsets.all(20),
+          child: _buildCaInlineState(
+            isLoading: true,
+            error: null,
+            hasData: false,
+            onRetry: () => ref.read(caStateProvider.notifier).fetchInvoices(force: true),
+            emptyTitle: 'No professional service invoices yet.',
+            emptySubtitle: '',
+          ),
+        ),
+      );
+    }
+    if (invoicesAsync.error != null && invoicesAsync.data.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 20),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: _buildCaInlineState(
+            isLoading: false,
+            error: invoicesAsync.error,
+            hasData: false,
+            onRetry: () => ref.read(caStateProvider.notifier).fetchInvoices(force: true),
+            emptyTitle: 'No professional service invoices yet.',
+            emptySubtitle: '',
+          ),
+        ),
+      );
+    }
+    if (invoicesAsync.data.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final primaryInvoice =
+        invoicesAsync.data.where((i) => i.status != 'PAID').firstOrNull ??
+            invoicesAsync.data.first;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: _buildProfessionalInvoiceCard(primaryInvoice),
+    );
+  }
+
+  Widget _buildProfessionalInvoiceCard(CaInvoiceModel inv) {
+    final isPaid = inv.status == 'PAID';
+    final caLabel = inv.caName.isNotEmpty
+        ? inv.caName
+        : (inv.caEmail.isNotEmpty ? inv.caEmail : '—');
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isPaid ? const Color(0xFFE2E8F0) : const Color(0xFF1D4ED8),
+          width: isPaid ? 1 : 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.briefcase, size: 17, color: Color(0xFF1E3A8A)),
+              const SizedBox(width: 8),
+              const Text('💼', style: TextStyle(fontSize: 15)),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'CA Professional Service Invoice',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isPaid ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  isPaid ? 'Paid' : 'Payment Pending',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isPaid ? const Color(0xFF166534) : const Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 420;
+              final itemWidth = narrow
+                  ? (constraints.maxWidth - 12) / 2
+                  : (constraints.maxWidth - 24) / 3;
+              Widget metaItem(String label, String value, {Color valueColor = const Color(0xFF0F172A)}) {
+                return SizedBox(
+                  width: itemWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: valueColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return Wrap(
+                spacing: 12,
+                runSpacing: 14,
+                children: [
+                  metaItem('ACCOUNTANT / CA', caLabel),
+                  metaItem('INVOICE NUMBER', inv.invoiceNumber),
+                  metaItem('AUDIT DATE', inv.invoiceDate.isNotEmpty ? inv.invoiceDate : '—'),
+                  metaItem('TOTAL DURATION', inv.title.isNotEmpty ? inv.title : '—', valueColor: const Color(0xFF2563EB)),
+                  metaItem('PROFESSIONAL FEE', '₹${inv.professionalFee.toStringAsFixed(0)}'),
+                  metaItem('GRAND TOTAL (INCL GST)', '₹${inv.grandTotal.toStringAsFixed(0)}', valueColor: const Color(0xFF16A34A)),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 400;
+              final viewBtn = OutlinedButton(
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text(inv.invoiceNumber),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Title: ${inv.title}'),
+                          Text('Accountant: $caLabel'),
+                          Text('Date: ${inv.invoiceDate.isNotEmpty ? inv.invoiceDate : '—'}'),
+                          Text('Professional Fee: ₹${inv.professionalFee.toStringAsFixed(2)}'),
+                          Text('GST: ₹${inv.gstAmount.toStringAsFixed(2)}'),
+                          Text('Grand Total: ₹${inv.grandTotal.toStringAsFixed(2)}'),
+                          Text('Status: ${inv.status}'),
+                        ],
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                      ],
+                    ),
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  foregroundColor: const Color(0xFF334155),
+                  side: BorderSide.none,
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('View Invoice', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              );
+              final downloadBtn = OutlinedButton(
+                onPressed: () {
+                  AppSnackbar.show(
+                    context,
+                    'Invoice ${inv.invoiceNumber} summary ready.',
+                    type: SnackType.info,
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF1D4ED8),
+                  side: const BorderSide(color: Color(0xFF1D4ED8)),
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Download PDF', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              );
+              final payBtn = !isPaid
+                  ? ElevatedButton(
+                      onPressed: () => _openPayCaInvoiceDialog(inv),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF15803D),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: const Text('Pay Now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    )
+                  : null;
+
+              if (narrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: viewBtn),
+                        const SizedBox(width: 8),
+                        Expanded(child: downloadBtn),
+                      ],
+                    ),
+                    if (payBtn != null) ...[
+                      const SizedBox(height: 8),
+                      payBtn,
+                    ],
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: viewBtn),
+                  const SizedBox(width: 10),
+                  Expanded(child: downloadBtn),
+                  if (payBtn != null) ...[
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: payBtn),
+                  ],
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
@@ -1030,82 +1252,6 @@ class _FintechPageState extends ConsumerState<FintechPage> {
       if (!mounted) return;
       AppSnackbar.show(context, e.toString(), type: SnackType.error);
     }
-  }
-
-  Widget _buildCaInvoiceTile(CaInvoiceModel inv) {
-    final isPaid = inv.status == 'PAID';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  '${inv.invoiceNumber} • ${inv.title}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isPaid ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  inv.status,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: isPaid ? const Color(0xFF166534) : const Color(0xFFB45309),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Accountant: ${inv.caEmail.isNotEmpty ? inv.caEmail : (inv.caName.isNotEmpty ? inv.caName : '—')}  •  Date: ${inv.invoiceDate.isNotEmpty ? inv.invoiceDate : '—'}',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Fee: ₹${inv.professionalFee.toStringAsFixed(0)}  |  Grand Total: ₹${inv.grandTotal.toStringAsFixed(0)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                ),
-              ),
-              if (!isPaid) ...[
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: () => _openPayCaInvoiceDialog(inv),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF166534),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  ),
-                  child: const Text('Pay Now', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _openPayCaInvoiceDialog(CaInvoiceModel inv) async {

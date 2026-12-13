@@ -262,19 +262,6 @@ void main() {
       expect(g9.hasData, isTrue);
       expect(g9.totalOutwardTaxable, 500000.0);
 
-      final eways = await repo.getEwayBills(accountEmail: email, branchId: branch);
-      expect(eways.first.ewayBillNumber, '121000123456');
-      await repo.generateEwayBill(
-        payload: {
-          'invoice_number': 'INV-001',
-          'transporter_name': 'BlueDart',
-          'vehicle_number': 'MH12AB1234',
-          'distance_km': 120,
-        },
-        accountEmail: email,
-        branchId: branch,
-      );
-
       final settings = await repo.getGstSettings(accountEmail: email, branchId: branch);
       expect(settings.gstin, '27AAAAA0000A1Z5');
       expect(settings.isVerified, isTrue);
@@ -297,17 +284,13 @@ void main() {
       final sups = await repo.getSuppliers(accountEmail: email, branchId: branch);
       expect(sups.first.name, 'Alpha Supplies');
 
-      expect(calls.length, 16);
+      expect(calls.length, 14);
       expect(calls.contains('GET /api/v1/gst/gstr9?fy=2025-26'), isTrue);
       for (final headers in capturedHeaders) {
         expect(headers['Authorization'], 'Bearer gst-jwt-token');
         expect(headers['Accept'], 'application/json');
         expect(headers['x-branch-id'], 'BR-7');
       }
-      expect(
-        capturedBodies['POST /api/v1/compliance/eway-bill']['vehicle_number'],
-        'MH12AB1234',
-      );
     });
 
     test('handles 400, 401, 403, 404, 422, 500 and network errors', () async {

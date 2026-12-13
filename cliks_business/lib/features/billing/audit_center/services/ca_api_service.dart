@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/token_service.dart';
 
@@ -252,25 +253,50 @@ class CaApiService {
     }
   }
 
-  Future<dynamic> _execute(Future<http.Response> Function() requestFn) async {
+  Future<dynamic> _execute(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    Future<http.Response> Function() requestFn,
+  ) async {
+    final sw = Stopwatch()..start();
+    final hasAuth = headers.containsKey('Authorization');
+    final branch = headers['x-branch-id'];
+    debugPrint(
+      '[AUDIT CENTER API REQUEST] $method $uri (auth: $hasAuth${branch != null ? ', branch: $branch' : ''})',
+    );
     try {
       final response = await requestFn().timeout(timeout);
+      sw.stop();
+      debugPrint(
+        '[AUDIT CENTER API RESPONSE] $method $uri | Status: ${response.statusCode} | ${sw.elapsedMilliseconds}ms',
+      );
       return _parseEnvelope(response);
-    } on CaApiException {
+    } on CaApiException catch (e) {
+      sw.stop();
+      debugPrint(
+        '[AUDIT CENTER API ERROR] $method $uri | Status: ${e.statusCode} | ${e.message}',
+      );
       rethrow;
     } on SocketException {
+      sw.stop();
+      debugPrint('[AUDIT CENTER API ERROR] $method $uri | Network unavailable');
       throw const CaApiException(
         statusCode: 0,
         message: 'Network unavailable. Check your internet connection.',
         errorCode: 'NETWORK_ERROR',
       );
     } on TimeoutException {
+      sw.stop();
+      debugPrint('[AUDIT CENTER API ERROR] $method $uri | Timeout (${sw.elapsedMilliseconds}ms)');
       throw const CaApiException(
         statusCode: 408,
         message: 'Request timed out. Please try again.',
         errorCode: 'TIMEOUT',
       );
     } on http.ClientException {
+      sw.stop();
+      debugPrint('[AUDIT CENTER API ERROR] $method $uri | ClientException');
       throw const CaApiException(
         statusCode: 0,
         message: 'Connection error while contacting Audit Center server.',
@@ -290,7 +316,7 @@ class CaApiService {
       branchId: branchId,
     );
     final uri = _buildUri(endpoint, queryParameters);
-    return _execute(() => _client.get(uri, headers: headers));
+    return _execute('GET', uri, headers, () => _client.get(uri, headers: headers));
   }
 
   Future<dynamic> post(
@@ -305,6 +331,9 @@ class CaApiService {
     );
     final uri = _buildUri(endpoint);
     return _execute(
+      'POST',
+      uri,
+      headers,
       () => _client.post(
         uri,
         headers: headers,
@@ -325,6 +354,9 @@ class CaApiService {
     );
     final uri = _buildUri(endpoint);
     return _execute(
+      'PUT',
+      uri,
+      headers,
       () => _client.put(
         uri,
         headers: headers,
@@ -343,6 +375,6 @@ class CaApiService {
       branchId: branchId,
     );
     final uri = _buildUri(endpoint);
-    return _execute(() => _client.delete(uri, headers: headers));
+    return _execute('DELETE', uri, headers, () => _client.delete(uri, headers: headers));
   }
 }

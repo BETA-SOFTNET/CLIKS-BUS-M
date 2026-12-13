@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/token_service.dart';
 
@@ -228,25 +229,50 @@ class AccountingApiService {
     }
   }
 
-  Future<dynamic> _execute(Future<http.Response> Function() requestFn) async {
+  Future<dynamic> _execute(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    Future<http.Response> Function() requestFn,
+  ) async {
+    final sw = Stopwatch()..start();
+    final hasAuth = headers.containsKey('Authorization');
+    final branch = headers['x-branch-id'];
+    debugPrint(
+      '[ACCOUNTING API REQUEST] $method $uri (auth: $hasAuth${branch != null ? ', branch: $branch' : ''})',
+    );
     try {
       final response = await requestFn().timeout(timeout);
+      sw.stop();
+      debugPrint(
+        '[ACCOUNTING API RESPONSE] $method $uri | Status: ${response.statusCode} | ${sw.elapsedMilliseconds}ms',
+      );
       return _parseEnvelope(response);
-    } on AccountingApiException {
+    } on AccountingApiException catch (e) {
+      sw.stop();
+      debugPrint(
+        '[ACCOUNTING API ERROR] $method $uri | Status: ${e.statusCode} | ${e.message}',
+      );
       rethrow;
     } on SocketException {
+      sw.stop();
+      debugPrint('[ACCOUNTING API ERROR] $method $uri | Network unavailable');
       throw const AccountingApiException(
         statusCode: 0,
         message: 'Network unavailable. Check your internet connection.',
         errorCode: 'NETWORK_ERROR',
       );
     } on TimeoutException {
+      sw.stop();
+      debugPrint('[ACCOUNTING API ERROR] $method $uri | Timeout (${sw.elapsedMilliseconds}ms)');
       throw const AccountingApiException(
         statusCode: 408,
         message: 'Request timed out. Please try again.',
         errorCode: 'TIMEOUT',
       );
     } on http.ClientException catch (e) {
+      sw.stop();
+      debugPrint('[ACCOUNTING API ERROR] $method $uri | ClientException: ${e.message}');
       throw AccountingApiException(
         statusCode: 0,
         message: 'Network error: ${e.message}',
@@ -263,7 +289,7 @@ class AccountingApiService {
   }) async {
     final uri = _buildUri(endpoint, queryParameters);
     final headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
-    return _execute(() => _client.get(uri, headers: headers));
+    return _execute('GET', uri, headers, () => _client.get(uri, headers: headers));
   }
 
   Future<dynamic> post(
@@ -274,7 +300,7 @@ class AccountingApiService {
   }) async {
     final uri = _buildUri(endpoint);
     final headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
-    return _execute(() => _client.post(uri, headers: headers, body: json.encode(body)));
+    return _execute('POST', uri, headers, () => _client.post(uri, headers: headers, body: json.encode(body)));
   }
 
   Future<dynamic> put(
@@ -285,7 +311,7 @@ class AccountingApiService {
   }) async {
     final uri = _buildUri(endpoint);
     final headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
-    return _execute(() => _client.put(uri, headers: headers, body: json.encode(body)));
+    return _execute('PUT', uri, headers, () => _client.put(uri, headers: headers, body: json.encode(body)));
   }
 
   Future<dynamic> delete(
@@ -295,6 +321,6 @@ class AccountingApiService {
   }) async {
     final uri = _buildUri(endpoint);
     final headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
-    return _execute(() => _client.delete(uri, headers: headers));
+    return _execute('DELETE', uri, headers, () => _client.delete(uri, headers: headers));
   }
 }

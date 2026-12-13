@@ -115,39 +115,6 @@ class GstRepository {
     return Gstr9SummaryModel(financialYear: fy);
   }
 
-  // E. E-Way Bills
-  Future<List<GstEwayBillModel>> getEwayBills({
-    String? accountEmail,
-    String? branchId,
-  }) async {
-    final data = await _api.get(
-      '/gst/eways',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractGstJsonList(
-      data,
-      const ['eways', 'ewayBills', 'items', 'records', 'rows'],
-    ).map(GstEwayBillModel.fromJson).toList();
-  }
-
-  Future<GstEwayBillModel> generateEwayBill({
-    required Map<String, dynamic> payload,
-    String? accountEmail,
-    String? branchId,
-  }) async {
-    final data = await _api.post(
-      '/compliance/eway-bill',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    if (data is Map<String, dynamic>) {
-      return GstEwayBillModel.fromJson(data);
-    }
-    return GstEwayBillModel.fromJson(payload);
-  }
-
   // F. GST Settings
   Future<GstSettingsModel> getGstSettings({
     String? accountEmail,

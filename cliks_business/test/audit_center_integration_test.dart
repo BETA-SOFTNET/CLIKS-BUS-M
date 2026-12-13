@@ -367,8 +367,12 @@ void main() {
 
       expect(find.text('Reconcile Q3 ITC'), findsOneWidget);
       expect(find.text('liveca@firm.test'), findsOneWidget);
-      expect(find.text('GST Audit Access'), findsOneWidget);
-      expect(find.text('CA-LIVE-99 • Q3 Filing'), findsOneWidget);
+      expect(find.text('Check GST & Tax Records'), findsOneWidget);
+      expect(find.text('CA-LIVE-99'), findsOneWidget);
+      expect(find.text('View Invoice'), findsOneWidget);
+      expect(find.text('Download PDF'), findsOneWidget);
+      expect(find.text('Pay Now'), findsOneWidget);
+      expect(find.text('Payment Pending'), findsOneWidget);
       expect(find.text('ghhj'), findsNothing);
       expect(find.text('beta@beta-softnet.com'), findsNothing);
       expect(find.text('connectwithravi2004@gmail.com'), findsNothing);

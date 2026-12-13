@@ -57,7 +57,6 @@ class GstState {
   final GstResourceState<List<GstReconciliationModel>> reconciliations;
   final GstResourceState<Gstr3bSummaryModel> gstr3b;
   final GstResourceState<Gstr9SummaryModel> gstr9;
-  final GstResourceState<List<GstEwayBillModel>> eways;
   final GstResourceState<GstSettingsModel> settings;
   final GstResourceState<GstBusinessProfileModel> profile;
   final GstResourceState<List<GstCustomerModel>> customers;
@@ -77,7 +76,6 @@ class GstState {
     this.gstr9 = const GstResourceState(
       data: Gstr9SummaryModel(financialYear: '2025-26'),
     ),
-    this.eways = const GstResourceState(data: []),
     this.settings = const GstResourceState(data: GstSettingsModel()),
     this.profile = const GstResourceState(data: GstBusinessProfileModel()),
     this.customers = const GstResourceState(data: []),
@@ -157,6 +155,12 @@ class GstState {
   double get gstr2TotalInputGst =>
       reconciliations.data.fold<double>(0.0, (s, r) => s + r.totalGst);
 
+  double get gstr2InputCgstSgst =>
+      reconciliations.data.fold<double>(0.0, (s, r) => s + r.cgst + r.sgst);
+
+  double get gstr2InputIgst =>
+      reconciliations.data.fold<double>(0.0, (s, r) => s + r.igst);
+
   double get gstr2EligibleItc =>
       reconciliations.data.fold<double>(0.0, (s, r) => s + r.eligibleItc);
 
@@ -200,7 +204,6 @@ class GstState {
     GstResourceState<List<GstReconciliationModel>>? reconciliations,
     GstResourceState<Gstr3bSummaryModel>? gstr3b,
     GstResourceState<Gstr9SummaryModel>? gstr9,
-    GstResourceState<List<GstEwayBillModel>>? eways,
     GstResourceState<GstSettingsModel>? settings,
     GstResourceState<GstBusinessProfileModel>? profile,
     GstResourceState<List<GstCustomerModel>>? customers,
@@ -218,7 +221,6 @@ class GstState {
       reconciliations: reconciliations ?? this.reconciliations,
       gstr3b: gstr3b ?? this.gstr3b,
       gstr9: gstr9 ?? this.gstr9,
-      eways: eways ?? this.eways,
       settings: settings ?? this.settings,
       profile: profile ?? this.profile,
       customers: customers ?? this.customers,
@@ -291,13 +293,13 @@ class GstStateNotifier extends StateNotifier<GstState> {
         await Future.wait([
           _fetchGstInvoices(force: force),
           _fetchBillingInvoices(force: force),
-          _fetchEwayBills(force: force),
         ]);
         break;
       case 1:
         await Future.wait([
           _fetchReconciliations(force: force),
           _fetchSuppliers(force: false),
+          _fetchGstr3b(force: false),
         ]);
         break;
       case 2:
@@ -319,6 +321,7 @@ class GstStateNotifier extends StateNotifier<GstState> {
     await Future.wait([
       _fetchCustomers(force: false),
       _fetchInventory(force: false),
+      _fetchSuppliers(force: false),
     ]);
   }
 
@@ -472,6 +475,16 @@ class GstStateNotifier extends StateNotifier<GstState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      if (e is GstApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          reconciliations: GstResourceState(
+            data: const [],
+            status: GstLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
       final msg = e is GstApiException ? e.message : e.toString();
       state = state.copyWith(
         reconciliations:
@@ -502,6 +515,16 @@ class GstStateNotifier extends StateNotifier<GstState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      if (e is GstApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          gstr3b: GstResourceState(
+            data: const Gstr3bSummaryModel(),
+            status: GstLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
       final msg = e is GstApiException ? e.message : e.toString();
       state = state.copyWith(
         gstr3b: state.gstr3b.copyWith(status: GstLoadStatus.error, error: msg),
@@ -537,38 +560,19 @@ class GstStateNotifier extends StateNotifier<GstState> {
       );
     } catch (e) {
       if (!mounted || gen != state.generation) return;
+      if (e is GstApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          gstr9: GstResourceState(
+            data: Gstr9SummaryModel(financialYear: fy),
+            status: GstLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
       final msg = e is GstApiException ? e.message : e.toString();
       state = state.copyWith(
         gstr9: state.gstr9.copyWith(status: GstLoadStatus.error, error: msg),
-      );
-    }
-  }
-
-  Future<void> _fetchEwayBills({required bool force}) async {
-    if (state.eways.isLoading) return;
-    if (!force && state.eways.isLoaded && !state.eways.isStale()) return;
-    final gen = state.generation;
-    state = state.copyWith(
-      eways: state.eways.copyWith(status: GstLoadStatus.loading, clearError: true),
-    );
-    try {
-      final result = await _repo.getEwayBills(
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
-      );
-      if (!mounted || gen != state.generation) return;
-      state = state.copyWith(
-        eways: GstResourceState(
-          data: result,
-          status: GstLoadStatus.loaded,
-          lastFetchedAt: DateTime.now(),
-        ),
-      );
-    } catch (e) {
-      if (!mounted || gen != state.generation) return;
-      final msg = e is GstApiException ? e.message : e.toString();
-      state = state.copyWith(
-        eways: state.eways.copyWith(status: GstLoadStatus.error, error: msg),
       );
     }
   }
@@ -717,24 +721,6 @@ class GstStateNotifier extends StateNotifier<GstState> {
         _fetchReconciliations(force: true),
         _fetchGstr3b(force: true),
       ]);
-    } catch (_) {
-      if (mounted) state = state.copyWith(isSubmitting: false);
-      rethrow;
-    }
-  }
-
-  Future<GstEwayBillModel> generateEwayBill(Map<String, dynamic> payload) async {
-    state = state.copyWith(isSubmitting: true);
-    try {
-      final created = await _repo.generateEwayBill(
-        payload: payload,
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
-      );
-      if (!mounted) return created;
-      state = state.copyWith(isSubmitting: false);
-      await _fetchEwayBills(force: true);
-      return created;
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;
