@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../customers/models/customer_models.dart';
 
 class CustomerFormData {
   final String name;
@@ -39,16 +40,45 @@ class CustomerFormData {
     this.preferredReminder = 'WhatsApp',
     this.accountStatus = 'Active',
   });
+
+  Map<String, dynamic> toApiPayload() {
+    return {
+      'name': name,
+      if (shopName.isNotEmpty) 'business_name': shopName,
+      if (shopName.isNotEmpty) 'shop_name': shopName,
+      'customer_type': customerType,
+      if (phone.isNotEmpty) 'phone': phone,
+      if (alternatePhone.isNotEmpty) 'alternate_phone': alternatePhone,
+      if (email.isNotEmpty) 'email': email,
+      if (website.isNotEmpty) 'website': website,
+      if (gstin.isNotEmpty) 'gstin': gstin.toUpperCase(),
+      if (panNumber.isNotEmpty) 'pan_number': panNumber.toUpperCase(),
+      'tax_type': taxType,
+      if (placeOfSupply.isNotEmpty) 'place_of_supply': placeOfSupply,
+      if (shippingAddress.isNotEmpty) 'shipping_address': shippingAddress,
+      'opening_balance': openingBalance,
+      'credit_limit': creditLimit,
+      'due_days': dueDays,
+      'preferred_reminder': preferredReminder,
+      'status': accountStatus.toLowerCase(),
+    };
+  }
 }
 
 class CustomerRegistrationDialog extends StatefulWidget {
   final VoidCallback? onClose;
   final ValueChanged<CustomerFormData>? onCustomerRegistered;
+  final Future<void> Function(CustomerFormData data)? onSubmitAsync;
+  final Future<GstinVerificationModel> Function(String gstin)? onVerifyGstin;
+  final CustomerModel? initialCustomer;
 
   const CustomerRegistrationDialog({
     super.key,
     this.onClose,
     this.onCustomerRegistered,
+    this.onSubmitAsync,
+    this.onVerifyGstin,
+    this.initialCustomer,
   });
 
   @override
@@ -80,10 +110,56 @@ class _CustomerRegistrationDialogState
   String _accountStatus = 'Active';
 
   int _addressCharCount = 0;
+  bool _isSubmitting = false;
+  bool _isVerifyingGstin = false;
+  GstinVerificationModel? _gstinResult;
+  String? _gstinError;
+  String? _submitError;
+
+  bool get _isEditing => widget.initialCustomer != null;
 
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialCustomer;
+    if (initial != null) {
+      _nameCtrl.text = initial.name;
+      _shopCtrl.text =
+          initial.businessName == 'Personal' ? '' : initial.businessName;
+      _phoneCtrl.text = initial.phone ?? '';
+      _altPhoneCtrl.text = initial.alternatePhone ?? '';
+      _emailCtrl.text = initial.email;
+      _websiteCtrl.text = initial.website;
+      _gstinCtrl.text =
+          initial.gstin == 'Unregistered' ? '' : initial.gstin;
+      _panCtrl.text = initial.panNumber;
+      _placeCtrl.text =
+          initial.placeOfSupply.isEmpty ? 'Delhi' : initial.placeOfSupply;
+      _addressCtrl.text = initial.shippingAddress;
+      _addressCharCount = _addressCtrl.text.length;
+      _openingBalanceCtrl.text = initial.openingBalance.toStringAsFixed(0);
+      _creditLimitCtrl.text = initial.creditLimit.toStringAsFixed(0);
+      _dueDaysCtrl.text = initial.dueDays.toString();
+
+      const validTypes = ['Wholesale', 'Retail', 'Distributor', 'VIP'];
+      if (validTypes.contains(initial.customerType)) {
+        _customerType = initial.customerType;
+      }
+      const validTax = [
+        'Registered Business',
+        'Unregistered Business',
+        'Composition Scheme',
+        'Consumer',
+      ];
+      if (validTax.contains(initial.taxType)) {
+        _taxType = initial.taxType;
+      }
+      const validReminders = ['WhatsApp', 'SMS', 'Email', 'None'];
+      if (validReminders.contains(initial.preferredReminder)) {
+        _preferredReminder = initial.preferredReminder;
+      }
+      _accountStatus = initial.isActiveStatus ? 'Active' : 'Inactive';
+    }
     _addressCtrl.addListener(() {
       if (mounted) {
         setState(() {
@@ -111,14 +187,62 @@ class _CustomerRegistrationDialogState
     super.dispose();
   }
 
-  void _handleSubmit() {
+  Future<void> _handleVerifyGstin() async {
+    final gstin = _gstinCtrl.text.trim().toUpperCase();
+    if (gstin.length != 15) {
+      setState(() {
+        _gstinError = 'Enter a valid 15-character GSTIN to verify.';
+        _gstinResult = null;
+      });
+      return;
+    }
+    if (widget.onVerifyGstin == null) return;
+
+    setState(() {
+      _isVerifyingGstin = true;
+      _gstinError = null;
+    });
+    try {
+      final result = await widget.onVerifyGstin!(gstin);
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingGstin = false;
+        _gstinResult = result;
+        if (result.tradeName.isNotEmpty && _shopCtrl.text.trim().isEmpty) {
+          _shopCtrl.text = result.tradeName;
+        }
+        if (result.legalName.isNotEmpty && _nameCtrl.text.trim().isEmpty) {
+          _nameCtrl.text = result.legalName;
+        }
+        if (result.address.isNotEmpty && _addressCtrl.text.trim().isEmpty) {
+          _addressCtrl.text = result.address;
+        }
+        if (result.stateJurisdiction.isNotEmpty) {
+          _placeCtrl.text = result.stateJurisdiction;
+        }
+        _taxType = 'Registered Business';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingGstin = false;
+        _gstinResult = null;
+        _gstinError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _handleSubmit() async {
     if (_nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter customer name'),
-          backgroundColor: Color(0xFFEF4444),
-        ),
-      );
+      setState(() => _submitError = 'Please enter customer name');
+      return;
+    }
+
+    final openingBal = double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0.0;
+    final creditLim = double.tryParse(_creditLimitCtrl.text.trim()) ?? 50000.0;
+    final dueDays = int.tryParse(_dueDaysCtrl.text.trim()) ?? 30;
+    if (creditLim < 0 || dueDays < 0) {
+      setState(() => _submitError = 'Credit limit and due days cannot be negative.');
       return;
     }
 
@@ -130,17 +254,41 @@ class _CustomerRegistrationDialogState
       alternatePhone: _altPhoneCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       website: _websiteCtrl.text.trim(),
-      gstin: _gstinCtrl.text.trim(),
-      panNumber: _panCtrl.text.trim(),
+      gstin: _gstinCtrl.text.trim().toUpperCase(),
+      panNumber: _panCtrl.text.trim().toUpperCase(),
       taxType: _taxType,
       placeOfSupply: _placeCtrl.text.trim(),
       shippingAddress: _addressCtrl.text.trim(),
-      openingBalance: double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0.0,
-      creditLimit: double.tryParse(_creditLimitCtrl.text.trim()) ?? 50000.0,
-      dueDays: int.tryParse(_dueDaysCtrl.text.trim()) ?? 30,
+      openingBalance: openingBal,
+      creditLimit: creditLim,
+      dueDays: dueDays,
       preferredReminder: _preferredReminder,
       accountStatus: _accountStatus,
     );
+
+    if (widget.onSubmitAsync != null) {
+      setState(() {
+        _isSubmitting = true;
+        _submitError = null;
+      });
+      try {
+        await widget.onSubmitAsync!(data);
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        if (widget.onClose != null) {
+          widget.onClose!();
+        } else if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _submitError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+      return;
+    }
 
     widget.onCustomerRegistered?.call(data);
 
@@ -262,10 +410,12 @@ class _CustomerRegistrationDialogState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Text(
-                  'New Customer Registration',
-                  style: TextStyle(
+                  _isEditing
+                      ? 'Edit Customer Profile'
+                      : 'New Customer Registration',
+                  style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A),
@@ -274,10 +424,12 @@ class _CustomerRegistrationDialogState
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Add customer details to start doing business with them.',
-                  style: TextStyle(
+                  _isEditing
+                      ? 'Update customer tax, contact, and credit settings.'
+                      : 'Add customer details to start doing business with them.',
+                  style: const TextStyle(
                     fontSize: 11.5,
                     color: Color(0xFF64748B),
                   ),
@@ -542,11 +694,89 @@ class _CustomerRegistrationDialogState
   // SECTION 2: TAX & ADDRESS DETAILS
   // ═══════════════════════════════════════════════════════════════════
   Widget _buildTaxAndAddressFields(bool isMobile) {
-    final gstinField = _buildInputField(
-      label: 'GSTIN',
-      hintText: 'e.g. 27AABCU9603R1ZN',
-      controller: _gstinCtrl,
-      prefixIcon: LucideIcons.creditCard,
+    final gstinField = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: _buildInputField(
+                label: 'GSTIN',
+                hintText: 'e.g. 27AABCU9603R1ZN',
+                controller: _gstinCtrl,
+                prefixIcon: LucideIcons.creditCard,
+              ),
+            ),
+            if (widget.onVerifyGstin != null) ...[
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 40,
+                child: OutlinedButton(
+                  onPressed: _isVerifyingGstin ? null : _handleVerifyGstin,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF5F3FF),
+                    side: const BorderSide(color: Color(0xFFDDD6FE)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: _isVerifyingGstin
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Verify GSTIN',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF6D28D9),
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (_gstinError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _gstinError!,
+            style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
+          ),
+        ],
+        if (_gstinResult != null) ...[
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: _gstinResult!.isActive
+                  ? const Color(0xFFECFDF5)
+                  : const Color(0xFFFEF3C7),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _gstinResult!.isActive
+                    ? const Color(0xFFA7F3D0)
+                    : const Color(0xFFFDE68A),
+              ),
+            ),
+            child: Text(
+              'GSTIN ${_gstinResult!.status}: ${_gstinResult!.legalName.isNotEmpty ? _gstinResult!.legalName : _gstinResult!.tradeName}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _gstinResult!.isActive
+                    ? const Color(0xFF15803D)
+                    : const Color(0xFFB45309),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
 
     final panField = _buildInputField(
@@ -818,11 +1048,20 @@ class _CustomerRegistrationDialogState
     );
 
     final registerBtn = ElevatedButton.icon(
-      onPressed: _handleSubmit,
-      icon: const Icon(LucideIcons.check, size: 16, color: Colors.white),
-      label: const Text(
-        'Register Customer',
-        style: TextStyle(
+      onPressed: _isSubmitting ? null : _handleSubmit,
+      icon: _isSubmitting
+          ? const SizedBox(
+              width: 15,
+              height: 15,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(LucideIcons.check, size: 16, color: Colors.white),
+      label: Text(
+        _isEditing ? 'Save Changes' : 'Register Customer',
+        style: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
           color: Colors.white,
@@ -841,26 +1080,51 @@ class _CustomerRegistrationDialogState
       ),
     );
 
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 12 : 22,
-        vertical: 14,
-      ),
-      child: isMobile
-          ? Row(
-              children: [
-                Expanded(child: cancelBtn),
-                const SizedBox(width: 8),
-                Expanded(flex: 2, child: registerBtn),
-              ],
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                cancelBtn,
-                registerBtn,
-              ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_submitError != null)
+          Container(
+            width: double.infinity,
+            margin: EdgeInsets.fromLTRB(
+              isMobile ? 12 : 22,
+              10,
+              isMobile ? 12 : 22,
+              0,
             ),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFFECACA)),
+            ),
+            child: Text(
+              _submitError!,
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF991B1B)),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 22,
+            vertical: 14,
+          ),
+          child: isMobile
+              ? Row(
+                  children: [
+                    Expanded(child: cancelBtn),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 2, child: registerBtn),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    cancelBtn,
+                    registerBtn,
+                  ],
+                ),
+        ),
+      ],
     );
   }
 

@@ -23,6 +23,9 @@ import 'package:clicks_business_frontend/features/billing/sales_invoice/reposito
 import 'package:clicks_business_frontend/features/billing/sales_invoice/services/sales_invoice_api_service.dart';
 import 'package:clicks_business_frontend/features/payments/pages/rewards_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
+import 'package:clicks_business_frontend/features/billing/customers/providers/customers_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/customers/repositories/customer_repository.dart';
+import 'package:clicks_business_frontend/features/billing/customers/services/customer_api_service.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
 import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
@@ -368,9 +371,62 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final mockCustomerRepo = CustomerRepository(
+      api: CustomerApiService(
+        tokenResolver: (_) async => 'test.jwt.token',
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/crm/customers')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'customers': [
+                    {
+                      'id': 'cust-1',
+                      'customer_code': 'CUST-1001',
+                      'name': 'Ravi Kumar',
+                      'business_name': 'Ravi Traders',
+                      'customer_type': 'Wholesale',
+                      'phone': '9876543210',
+                      'email': 'ravi@example.com',
+                      'gstin': '27AABCU9603R1ZN',
+                      'credit_limit': 50000,
+                      'outstanding_balance': 12500,
+                      'status': 'Active',
+                    },
+                  ],
+                  'pagination': {'page': 1, 'limit': 50, 'total': 1, 'totalPages': 1},
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/crm/customers/cust-1/ledger')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'opening_balance': 0,
+                  'total_debit': 12500,
+                  'total_credit': 0,
+                  'net_outstanding': 12500,
+                  'entries': [],
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+        }),
+      ),
+    );
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [
+          customersRepositoryProvider.overrideWithValue(mockCustomerRepo),
+        ],
+        child: const MaterialApp(
           home: Scaffold(body: CustomersPage()),
         ),
       ),

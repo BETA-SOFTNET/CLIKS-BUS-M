@@ -8,6 +8,9 @@ import 'package:clicks_business_frontend/data/account_provider.dart';
 import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/billing/pages/billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
+import 'package:clicks_business_frontend/features/billing/customers/providers/customers_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/customers/repositories/customer_repository.dart';
+import 'package:clicks_business_frontend/features/billing/customers/services/customer_api_service.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
 import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
@@ -17,6 +20,58 @@ import 'package:clicks_business_frontend/features/purchases/purchase_invoice/pro
 import 'package:clicks_business_frontend/features/purchases/purchase_invoice/repositories/purchase_repository.dart';
 import 'package:clicks_business_frontend/features/purchases/purchase_invoice/services/purchase_api_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+CustomerRepository _buildMobileCardMockCustomerRepo() {
+  return CustomerRepository(
+    api: CustomerApiService(
+      tokenResolver: (_) async => 'test.jwt.token',
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/crm/customers')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'customers': [
+                  {
+                    'id': 'cust-1',
+                    'customer_code': 'CUST-1001',
+                    'name': 'Ravi Kumar',
+                    'business_name': 'Ravi Traders',
+                    'customer_type': 'Wholesale',
+                    'phone': '9876543210',
+                    'email': 'ravi@example.com',
+                    'gstin': '27AABCU9603R1ZN',
+                    'credit_limit': 50000,
+                    'outstanding_balance': 12500,
+                    'status': 'Active',
+                  },
+                ],
+                'pagination': {'page': 1, 'limit': 50, 'total': 1, 'totalPages': 1},
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/crm/customers/cust-1/ledger')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'opening_balance': 0,
+                'total_debit': 12500,
+                'total_credit': 0,
+                'net_outstanding': 12500,
+                'entries': [],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+    ),
+  );
+}
 
 PurchaseRepository _buildMobileCardMockPurchaseRepo() {
   return PurchaseRepository(
@@ -222,10 +277,17 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: CustomersPage(),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: CustomersPage(),
+            ),
           ),
         ),
       );
@@ -263,10 +325,17 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: CustomersPage(),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: CustomersPage(),
+            ),
           ),
         ),
       );
@@ -493,9 +562,16 @@ void main() {
 
       // 2. CustomersPage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: CustomersPage()),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: CustomersPage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
