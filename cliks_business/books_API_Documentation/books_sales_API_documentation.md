@@ -142,3 +142,155 @@
 ```
 
 ---
+
+## 2. /sales/invoice (BusinessBilling.jsx)
+
+### 2.1 List Invoices
+
+- *Endpoint*: GET /billing/invoices?branch_id=1&page=1&limit=50&search=
+- *Response*:
+json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 502,
+      "invoice_number": "INV-00502",
+      "customer_id": 12,
+      "customer_name": "Rama Traders",
+      "customer_gstin": "33AABCU9603R1ZM",
+      "invoice_date": "2026-12-13",
+      "due_date": "2026-12-20",
+      "subtotal": 1000,
+      "tax_total": 180,
+      "grand_total": 1180,
+      "amount_paid": 500,
+      "balance_due": 680,
+      "status": "partial"
+    }
+  ],
+  "meta": { "total": 1 }
+}
+
+### 2.2 Get Next Invoice Number
+
+- *Endpoint*: GET /billing/next-number?type=invoice&prefix=INV
+- *Response*:
+json
+{
+  "success": true,
+  "data": {
+    "next_number": "INV-00503"
+  }
+}
+
+### 2.3 Create Invoice
+
+- *Endpoint*: POST /billing/invoices
+- *Request Body*:
+json
+{
+  "invoice_number": "INV-00503",
+  "customer_id": 12,
+  "customer_name": "Rama Traders",
+  "customer_gstin": "33AABCU9603R1ZM",
+  "invoice_date": "2026-12-13",
+  "due_date": "2026-12-20",
+  "payment_mode": "UPI",
+  "amount_paid": 1180,
+  "subtotal": 1000,
+  "tax_total": 180,
+  "grand_total": 1180,
+  "notes": "Thank you for your business",
+  "items": [
+    {
+      "product_id": 45,
+      "name": "Water Can 20L",
+      "hsn_code": "2201",
+      "qty": 10,
+      "rate": 100,
+      "discount": 0,
+      "gst_rate": 18,
+      "cgst": 90,
+      "sgst": 90,
+      "igst": 0,
+      "total": 1180
+    }
+  ]
+}
+
+- *Response*:
+json
+{
+  "success": true,
+  "data": {
+    "id": 503,
+    "invoice_number": "INV-00503",
+    "grand_total": 1180,
+    "status": "paid"
+  }
+}
+
+### 2.4 Update / Delete Invoice
+
+- *Update*: PUT /billing/invoices/:id (same body as Create Invoice) → { "success": true, "data": { ... } }
+- *Delete*: DELETE /billing/invoices/:id → { "success": true, "message": "Invoice deleted" }
+
+### 2.5 Invoice Payments
+
+- *Get Payments*: GET /billing/invoices/:id/payments → { "success": true, "data": [{ "id": 1, "amount": 500, "payment_mode": "Cash", "payment_date": "2026-12-13" }] }
+- *Add Payment*: POST /billing/invoices/:id/payments
+- *Request Body*:
+json
+{
+  "amount": 680,
+  "payment_mode": "UPI",
+  "payment_date": "2026-12-13",
+  "reference_no": "UPI123456789",
+  "notes": "Final settlement"
+}
+
+- *Response*:
+json
+{
+  "success": true,
+  "data": {
+    "id": 2,
+    "invoice_id": 502,
+    "amount": 680,
+    "balance_due": 0
+  }
+}
+
+### 2.6 Sales Returns (Credit Notes)
+
+- *List*: GET /returns?type=sales → { "success": true, "data": [...] }
+- *Create*: POST /returns
+- *Request Body*:
+json
+{
+  "invoice_id": 502,
+  "customer_id": 12,
+  "return_date": "2026-12-13",
+  "reason": "Damaged goods",
+  "total_amount": 118,
+  "items": [
+    { "product_id": 45, "qty": 1, "rate": 100, "gst_rate": 18, "total": 118 }
+  ]
+}
+
+- *Response*: { "success": true, "data": { "id": 10, "return_number": "CN-0010", "total_amount": 118 } }
+
+### 2.7 E-Invoice (IRN), E-Way Bill & Delivery Challan
+
+- *Generate IRN*: POST /compliance/einvoice/generate
+  - Body: { "invoice_id": 503 }
+  - Response: { "success": true, "data": { "irn": "a1b2c3...", "ack_no": "11223344", "ack_date": "2026-12-13", "qr_code": "data:image/png;base64,..." } }
+- *Generate E-Way Bill*: POST /compliance/eway-bill/generate
+  - Body: { "invoice_id": 503, "transporter_id": "33AA...", "vehicle_no": "TN01AB1234", "distance_km": 45, "transport_mode": "Road" }
+  - Response: { "success": true, "data": { "eway_bill_no": "341000123456", "valid_upto": "2026-12-14 23:59:00" } }
+- *Create Delivery Challan*: POST /compliance/delivery-challans
+  - Body: { "challan_no": "DC-001", "customer_id": 12, "challan_date": "2026-12-13", "vehicle_no": "TN01AB1234", "items": [{ "product_id": 45, "qty": 10 }] }
+  - Response: { "success": true, "data": { "id": 1, "challan_no": "DC-001", "status": "draft" } }
+
+---
