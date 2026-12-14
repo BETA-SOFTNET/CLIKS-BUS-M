@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../hr_staff/providers/hr_staff_state_provider.dart';
 
 // ─── DATA MODELS ──────────────────────────────────────────────
 
@@ -176,41 +177,57 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
   ];
 
   late List<PayrollRecordItem> _payrollRegister;
-  late List<SalaryStructureItem> _structures;
-  late List<ComplianceRecordItem> _complianceList;
+  List<SalaryStructureItem> get _structures {
+    final employees = ref.read(hrStaffStateProvider).employees.data;
+    return employees.map((e) {
+      final hra = e.hra > 0 ? e.hra : 0.0;
+      final monthly = e.baseSalary + hra + e.bonus;
+      return SalaryStructureItem(
+        empName: e.name,
+        basicBase: e.baseSalary,
+        hra: hra,
+        specialAllowances: e.bonus,
+        annualCtc: monthly * 12,
+      );
+    }).toList();
+  }
+
+  List<ComplianceRecordItem> get _complianceList {
+    final employees = ref.read(hrStaffStateProvider).employees.data;
+    return employees.map((e) {
+      return ComplianceRecordItem(
+        empName: e.name,
+        panNumber: e.maskedPan,
+        uanNumber: e.pfNumber.isNotEmpty ? e.pfNumber : 'Not provided',
+        esiNumber: e.esiNumber.isNotEmpty ? e.esiNumber : 'Not provided',
+        monthlyEpf: e.baseSalary * 0.12,
+      );
+    }).toList();
+  }
+
   late List<LoanRecordItem> _loans;
   late List<SalaryAdvanceItem> _salaryAdvances;
 
   @override
   void initState() {
     super.initState();
-
-    // Matching Image 1 initial display with 0 values
     _payrollRegister = [];
-
-    _structures = [
-      SalaryStructureItem(
-        empName: 'kiran Kumar C',
-        basicBase: 50000.0,
-        hra: 5000.0,
-        specialAllowances: 2000.0,
-        annualCtc: 684000.0,
-      ),
-    ];
-
-    _complianceList = [
-      ComplianceRecordItem(
-        empName: 'kiran Kumar C',
-        panNumber: 'HSBDCHSBCBHCJH',
-        uanNumber: 'AKJDCJHEBCJ , HEB , HBE',
-        esiNumber: '3122334455009',
-        monthlyEpf: 6000.0,
-      ),
-    ];
-
     _loans = [];
     _salaryAdvances = [];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(hrStaffStateProvider.notifier).initializeIfNeeded();
+    });
   }
+
+  List<String> get _liveEmployeeNames => ref
+      .read(hrStaffStateProvider)
+      .employees
+      .data
+      .map((e) => e.name.trim())
+      .where((n) => n.isNotEmpty)
+      .toSet()
+      .toList();
 
   @override
   void dispose() {
@@ -257,7 +274,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _GrantEmployeeLoanDialog(
-        employees: const ['kiran Kumar C', 'Ravi Kumar', 'Arun Kumar', 'Priya Sharma'],
+        employees: _liveEmployeeNames,
         onGrantLoan: (newLoan) {
           setState(() {
             _loans.insert(0, newLoan);
@@ -281,7 +298,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _DisburseSalaryAdvanceDialog(
-        employees: const ['kiran Kumar C', 'Ravi Kumar', 'Arun Kumar', 'Priya Sharma'],
+        employees: _liveEmployeeNames,
         onDisburse: (newAdvance) {
           setState(() {
             _salaryAdvances.insert(0, newAdvance);
@@ -305,7 +322,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => _ProcessMonthlyPayrollDialog(
-        employees: const ['kiran Kumar C', 'Ravi Kumar', 'Arun Kumar', 'Priya Sharma'],
+        employees: _liveEmployeeNames,
         onProcess: (newRecord) {
           setState(() {
             _payrollRegister.insert(0, newRecord);
@@ -388,6 +405,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(hrStaffStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
 
