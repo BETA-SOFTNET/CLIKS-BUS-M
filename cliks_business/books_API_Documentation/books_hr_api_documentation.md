@@ -83,3 +83,73 @@ json
   - POST /expenses/claims/:id/pay (Body: { "payment_mode": "Bank Transfer" }) → { "success": true, "status": "paid" }
 
 ---
+
+## 2. /hr/payroll (BusinessPayroll.jsx)
+
+### 2.1 List Payroll Records
+
+- *Endpoint*: GET /payroll?month=2026-12
+- *Response*:
+json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 201,
+      "employee_id": 14,
+      "employee_name": "Arun Kumar",
+      "month": "2026-12",
+      "base_salary": 25000,
+      "bonus": 2000,
+      "deductions": 500,
+      "net_pay": 26500,
+      "status": "pending"
+    }
+  ]
+}
+
+### 2.2 Process Payroll
+
+- *Endpoint*: POST /payroll/process
+- *Request Body*:
+json
+{
+  "month": "2026-12",
+  "employee_ids": [14, 15],
+  "include_attendance": true
+}
+
+- *Response*:
+json
+{
+  "success": true,
+  "processed_count": 2,
+  "data": [ ... ]
+}
+
+### 2.3 Release Salary
+
+- *Endpoint*: POST /payroll/:id/release
+- *Request Body*:
+json
+{
+  "payment_mode": "Bank Transfer",
+  "payment_date": "2026-12-14",
+  "reference_no": "NEFT998877"
+}
+
+- *Response*: { "success": true, "data": { "id": 201, "status": "paid" } }
+
+### 2.4 Advances & Loans
+
+- *Create Advance*: POST /payroll/advances
+  - Body: { "employee_id": 14, "amount": 5000, "reason": "Medical emergency" }
+  - Response: { "success": true, "data": { "id": 31, "amount": 5000 } }
+- *Create Loan*: POST /payroll/loans
+  - Body: { "employee_id": 14, "amount": 20000, "emi_months": 4, "interest_rate": 0 }
+  - Response: { "success": true, "data": { "id": 12, "amount": 20000, "emi_amount": 5000 } }
+
+### 2.5 Update / Delete Payroll
+
+- *Update*: PUT /payroll/:id (Body: { "bonus": 3000, "deductions": 500 }) → { "success": true, "data": { ... } }
+- *Delete*: DELETE /payroll/:id → { "success": true, "message": "Payroll record deleted" }

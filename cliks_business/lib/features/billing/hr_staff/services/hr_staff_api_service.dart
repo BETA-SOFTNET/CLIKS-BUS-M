@@ -32,11 +32,14 @@ class HrStaffApiException implements Exception {
 /// Dedicated HTTP client for Books -> HR endpoints (`books_hr_api_documentation.md`).
 ///
 /// Guarantees:
+/// - Gates every outgoing HR request behind a single-flight SSO `Completer`
+///   so concurrent requests share one `POST /auth/sso` exchange and never fire
+///   before SSO finishes.
+/// - Fails fast with `HrStaffApiException(401)` if SSO/token resolution fails
+///   rather than dispatching unauthenticated HR requests.
 /// - Resolves fresh `Authorization: Bearer <token>` and `x-branch-id` per request.
-/// - Proactively refreshes expired JWTs and handles HTTP `401 Unauthorized`
-///   via single-flight refresh/SSO lock (concurrent 401s share one refresh)
-///   with at most one retry per request.
-/// - Clears stale Cliks auth state cleanly when refresh/SSO fails.
+/// - Handles HTTP `401 Unauthorized` via single-flight refresh/SSO lock with at
+///   most one retry per request.
 class HrStaffApiService {
   static const String defaultBaseUrl = String.fromEnvironment(
     'CLIKS_BOOKS_API_URL',
@@ -48,21 +51,27 @@ class HrStaffApiService {
   final http.Client _client;
   final HrStaffTokenResolver? _customTokenResolver;
   final HrStaffTokenRefresher? _customTokenRefresher;
+  final HrStaffTokenResolver? _customBnxTokenResolver;
   final Duration timeout;
 
+  // Single-flight SSO and refresh gates shared across all concurrent HR calls.
   static final Map<String, Future<String?>> _inFlightSso = {};
   static final Map<String, Future<String?>> _inFlightRefresh = {};
+  static final Map<String, String> _memoryCliksTokens = {};
+  static int _authGeneration = 0;
 
   HrStaffApiService({
     String? baseUrl,
     http.Client? client,
     HrStaffTokenResolver? tokenResolver,
     HrStaffTokenRefresher? tokenRefresher,
+    HrStaffTokenResolver? bnxTokenResolver,
     this.timeout = const Duration(seconds: 25),
   })  : baseUrl = _normalizeBaseUrl(baseUrl ?? defaultBaseUrl),
         _client = client ?? http.Client(),
         _customTokenResolver = tokenResolver,
-        _customTokenRefresher = tokenRefresher;
+        _customTokenRefresher = tokenRefresher,
+        _customBnxTokenResolver = bnxTokenResolver;
 
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim();
@@ -107,25 +116,57 @@ class HrStaffApiService {
     return false;
   }
 
-  /// Clears in-memory and persisted Cliks SSO state for [accountEmail] (or all).
+  /// Resets in-memory SSO gates, cached Cliks tokens, and persisted Cliks JWTs
+  /// when logging out, switching accounts/branches, or receiving terminal 401s.
   static Future<void> invalidateAuthCache([String? accountEmail]) async {
+    _authGeneration++;
     final clean = (accountEmail ?? '').trim().toLowerCase();
     if (clean.isNotEmpty && clean != 'loading') {
       _inFlightSso.remove(clean);
       _inFlightRefresh.remove(clean);
+      _memoryCliksTokens.remove(clean);
       ApiClient.invalidateCliksToken(clean);
       await TokenService.clearCliksAccessToken(clean);
     } else {
       _inFlightSso.clear();
       _inFlightRefresh.clear();
+      _memoryCliksTokens.clear();
       ApiClient.invalidateCliksToken();
       await TokenService.clearCliksAccessToken();
     }
   }
 
+  Future<String> _resolveLockKey(String? accountEmail) async {
+    var normalized = (accountEmail ?? '').trim().toLowerCase();
+    if (normalized.isEmpty || normalized == 'loading') {
+      normalized =
+          (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    }
+    return normalized.isEmpty ? '__default__' : normalized;
+  }
+
+  Future<String?> _readStoredBnxToken(String lockKey) async {
+    if (_customBnxTokenResolver != null) {
+      final raw = await _customBnxTokenResolver(
+        lockKey == '__default__' ? null : lockKey,
+      );
+      final clean = normalizeBearerToken(raw);
+      return clean.isEmpty ? null : clean;
+    }
+    if (lockKey != '__default__') {
+      final perAccount = normalizeBearerToken(
+        await TokenService.getTokenForAccount(lockKey),
+      );
+      if (perAccount.isNotEmpty) return perAccount;
+    }
+    final active = normalizeBearerToken(await TokenService.getAccessToken());
+    return active.isEmpty ? null : active;
+  }
+
   Future<String?> _exchangeBnxForCliksToken(
-    String emailKey,
+    String lockKey,
     String bnxToken,
+    int capturedGen,
   ) async {
     final endpoints = <String>[
       '$baseUrl/auth/sso',
@@ -159,11 +200,16 @@ class HrStaffApiService {
                         decoded['token']))
                 ?.toString();
             final clean = normalizeBearerToken(rawToken);
-            if (TokenService.isValidJwt(clean)) {
-              if (emailKey.isNotEmpty) {
-                await TokenService.saveCliksAccessToken(clean, emailKey);
-              } else {
-                await TokenService.saveCliksAccessToken(clean);
+            if (clean.isNotEmpty) {
+              if (capturedGen == _authGeneration) {
+                _memoryCliksTokens[lockKey] = clean;
+                if (TokenService.isValidJwt(clean)) {
+                  if (lockKey != '__default__') {
+                    await TokenService.saveCliksAccessToken(clean, lockKey);
+                  } else {
+                    await TokenService.saveCliksAccessToken(clean);
+                  }
+                }
               }
               return clean;
             }
@@ -176,7 +222,10 @@ class HrStaffApiService {
     return null;
   }
 
-  Future<String?> _refreshBnxTokenAndExchange(String emailKey) async {
+  Future<String?> _refreshBnxTokenAndExchange(
+    String lockKey,
+    int capturedGen,
+  ) async {
     final refresh = await TokenService.getRefreshToken();
     if (refresh == null || refresh.trim().isEmpty) {
       return null;
@@ -210,7 +259,11 @@ class HrStaffApiService {
               accessToken: newAccess,
               refreshToken: newRefresh,
             );
-            return await _exchangeBnxForCliksToken(emailKey, newAccess);
+            return await _exchangeBnxForCliksToken(
+              lockKey,
+              newAccess,
+              capturedGen,
+            );
           }
         }
       }
@@ -220,7 +273,9 @@ class HrStaffApiService {
     return null;
   }
 
-  Future<String?> _resolveToken(String? accountEmail) async {
+  /// Ensures SSO / token resolution completes BEFORE any HR endpoint fires.
+  /// Concurrent callers for the same account share a single `Completer` future.
+  Future<String?> ensureAuthenticated(String? accountEmail) async {
     if (_customTokenResolver != null) {
       final resolved = normalizeBearerToken(
         await _customTokenResolver(accountEmail),
@@ -228,124 +283,139 @@ class HrStaffApiService {
       return resolved.isEmpty ? null : resolved;
     }
 
-    var normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
-    if (normalizedEmail.isEmpty || normalizedEmail == 'loading') {
-      normalizedEmail =
-          (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    final lockKey = await _resolveLockKey(accountEmail);
+
+    // 1. If an SSO exchange is already in progress, await the same Future.
+    final activeSso = _inFlightSso[lockKey];
+    if (activeSso != null) {
+      return activeSso;
     }
 
-    if (normalizedEmail.isNotEmpty) {
-      final cliksToken = normalizeBearerToken(
-        await TokenService.getCliksAccessToken(normalizedEmail),
-      );
-      if (TokenService.isValidJwt(cliksToken) && !isJwtExpired(cliksToken)) {
-        return cliksToken;
-      }
+    // 2. Check cached / persisted Cliks token (skip if expired).
+    final memToken = _memoryCliksTokens[lockKey];
+    if (memToken != null &&
+        memToken.isNotEmpty &&
+        !isJwtExpired(memToken)) {
+      return memToken;
+    }
 
-      final bnxToken = normalizeBearerToken(
-        await TokenService.getTokenForAccount(normalizedEmail),
+    if (_customBnxTokenResolver == null) {
+      final storedCliks = normalizeBearerToken(
+        lockKey != '__default__'
+            ? await TokenService.getCliksAccessToken(lockKey)
+            : await TokenService.getCliksAccessToken(),
       );
-      if (TokenService.isValidJwt(bnxToken)) {
-        final existing = _inFlightSso[normalizedEmail];
-        final future =
-            existing ?? _exchangeBnxForCliksToken(normalizedEmail, bnxToken);
-        _inFlightSso[normalizedEmail] = future;
-        try {
-          final ssoToken = await future;
-          if (ssoToken != null && ssoToken.isNotEmpty) {
-            return ssoToken;
-          }
-        } finally {
-          if (identical(_inFlightSso[normalizedEmail], future)) {
-            _inFlightSso.remove(normalizedEmail);
-          }
-        }
+      if (TokenService.isValidJwt(storedCliks) && !isJwtExpired(storedCliks)) {
+        _memoryCliksTokens[lockKey] = storedCliks;
+        return storedCliks;
       }
     }
 
-    final activeCliks = normalizeBearerToken(
-      await TokenService.getCliksAccessToken(),
-    );
-    if (TokenService.isValidJwt(activeCliks) && !isJwtExpired(activeCliks)) {
-      return activeCliks;
+    // 3. Re-check in-flight SSO lock after async storage read, then create Completer gate.
+    final existingAfterRead = _inFlightSso[lockKey];
+    if (existingAfterRead != null) {
+      return existingAfterRead;
     }
 
-    final activeBnx = normalizeBearerToken(await TokenService.getAccessToken());
-    if (TokenService.isValidJwt(activeBnx)) {
-      final lockKey = normalizedEmail.isEmpty ? '__default__' : normalizedEmail;
-      final existing = _inFlightSso[lockKey];
-      final future = existing ?? _exchangeBnxForCliksToken(normalizedEmail, activeBnx);
-      _inFlightSso[lockKey] = future;
+    final completer = Completer<String?>();
+    _inFlightSso[lockKey] = completer.future;
+    final capturedGen = _authGeneration;
+
+    () async {
       try {
-        final ssoToken = await future;
-        if (ssoToken != null && ssoToken.isNotEmpty) {
-          return ssoToken;
+        final bnxToken = await _readStoredBnxToken(lockKey);
+        if (bnxToken == null || !TokenService.isValidJwt(bnxToken)) {
+          completer.complete(null);
+          return;
+        }
+        final exchanged = await _exchangeBnxForCliksToken(
+          lockKey,
+          bnxToken,
+          capturedGen,
+        );
+        completer.complete(exchanged);
+      } catch (e, st) {
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
         }
       } finally {
-        if (identical(_inFlightSso[lockKey], future)) {
+        if (identical(_inFlightSso[lockKey], completer.future)) {
           _inFlightSso.remove(lockKey);
         }
       }
-    }
-    return null;
+    }();
+
+    return completer.future;
   }
 
   /// Single-flight 401 recovery: clears stale Cliks token, re-runs SSO (or
   /// refreshes BNX token then re-runs SSO), and returns fresh JWT or `null`.
   Future<String?> _refreshAndReAuth(String? accountEmail) async {
-    var normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
-    if (normalizedEmail.isEmpty || normalizedEmail == 'loading') {
-      normalizedEmail =
-          (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    }
-    final lockKey = normalizedEmail.isEmpty ? '__default__' : normalizedEmail;
+    final lockKey = await _resolveLockKey(accountEmail);
 
     final inFlight = _inFlightRefresh[lockKey];
     if (inFlight != null) {
       return inFlight;
     }
 
-    final future = () async {
-      if (_customTokenRefresher != null) {
-        final custom = normalizeBearerToken(
-          await _customTokenRefresher(accountEmail),
+    final completer = Completer<String?>();
+    _inFlightRefresh[lockKey] = completer.future;
+
+    () async {
+      try {
+        if (_customTokenRefresher != null) {
+          final custom = normalizeBearerToken(
+            await _customTokenRefresher(accountEmail),
+          );
+          completer.complete(custom.isEmpty ? null : custom);
+          return;
+        }
+
+        await invalidateAuthCache(
+          lockKey == '__default__' ? null : lockKey,
         );
-        return custom.isEmpty ? null : custom;
-      }
+        final capturedGen = _authGeneration;
 
-      await invalidateAuthCache(normalizedEmail);
+        // 1. Try SSO exchange with current BNX token
+        final bnxToken = await _readStoredBnxToken(lockKey);
+        if (bnxToken != null &&
+            TokenService.isValidJwt(bnxToken) &&
+            !isJwtExpired(bnxToken)) {
+          final sso = await _exchangeBnxForCliksToken(
+            lockKey,
+            bnxToken,
+            capturedGen,
+          );
+          if (sso != null && sso.isNotEmpty) {
+            completer.complete(sso);
+            return;
+          }
+        }
 
-      // 1. Try SSO exchange with current BNX token
-      final bnxToken = normalizeBearerToken(
-        normalizedEmail.isNotEmpty
-            ? await TokenService.getTokenForAccount(normalizedEmail)
-            : await TokenService.getAccessToken(),
-      );
-      if (TokenService.isValidJwt(bnxToken) && !isJwtExpired(bnxToken)) {
-        final sso = await _exchangeBnxForCliksToken(normalizedEmail, bnxToken);
-        if (sso != null && sso.isNotEmpty) {
-          return sso;
+        // 2. BNX token expired or rejected -> try BNX refresh token + SSO
+        final refreshedSso = await _refreshBnxTokenAndExchange(
+          lockKey,
+          capturedGen,
+        );
+        if (refreshedSso != null && refreshedSso.isNotEmpty) {
+          completer.complete(refreshedSso);
+          return;
+        }
+
+        await invalidateAuthCache(lockKey == '__default__' ? null : lockKey);
+        completer.complete(null);
+      } catch (e, st) {
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
+        }
+      } finally {
+        if (identical(_inFlightRefresh[lockKey], completer.future)) {
+          _inFlightRefresh.remove(lockKey);
         }
       }
-
-      // 2. BNX token expired or rejected -> try BNX refresh token + SSO
-      final refreshedSso = await _refreshBnxTokenAndExchange(normalizedEmail);
-      if (refreshedSso != null && refreshedSso.isNotEmpty) {
-        return refreshedSso;
-      }
-
-      await invalidateAuthCache(normalizedEmail);
-      return null;
     }();
 
-    _inFlightRefresh[lockKey] = future;
-    try {
-      return await future;
-    } finally {
-      if (identical(_inFlightRefresh[lockKey], future)) {
-        _inFlightRefresh.remove(lockKey);
-      }
-    }
+    return completer.future;
   }
 
   Uri _buildUri(String endpoint, [Map<String, String>? queryParameters]) {
@@ -363,21 +433,15 @@ class HrStaffApiService {
     return filtered.isEmpty ? uri : uri.replace(queryParameters: filtered);
   }
 
-  Future<Map<String, String>> _buildHeaders({
-    String? accountEmail,
+  Map<String, String> _buildHeadersWithToken({
+    required String token,
     String? branchId,
-    String? tokenOverride,
-  }) async {
+  }) {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'Authorization': 'Bearer ${normalizeBearerToken(token)}',
     };
-    final token = normalizeBearerToken(
-      tokenOverride ?? await _resolveToken(accountEmail),
-    );
-    if (token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
-    }
     final cleanBranch = (branchId ?? '').trim();
     if (cleanBranch.isNotEmpty && cleanBranch != 'All Showrooms') {
       headers['x-branch-id'] = cleanBranch;
@@ -477,15 +541,27 @@ class HrStaffApiService {
     required Future<http.Response> Function(Map<String, String> headers)
         requestFn,
   }) async {
-    final headers = await _buildHeaders(
-      accountEmail: accountEmail,
+    // Gate EVERY HR call behind SSO / token resolution before dispatching.
+    final resolvedToken = await ensureAuthenticated(accountEmail);
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      debugPrint(
+        '[HR API AUTH] Aborting $method $uri — SSO/session authentication unavailable',
+      );
+      throw const HrStaffApiException(
+        statusCode: 401,
+        message: 'Session expired or SSO unavailable. Please sign in again.',
+        errorCode: 'SSO_AUTH_REQUIRED',
+      );
+    }
+
+    final headers = _buildHeadersWithToken(
+      token: resolvedToken,
       branchId: branchId,
     );
     final sw = Stopwatch()..start();
-    final hasAuth = headers.containsKey('Authorization');
     final branch = headers['x-branch-id'];
     debugPrint(
-      '[HR API REQUEST] $method $uri (auth: $hasAuth${branch != null ? ', branch: $branch' : ''})',
+      '[HR API REQUEST] $method $uri (auth: true${branch != null ? ', branch: $branch' : ''})',
     );
 
     try {
@@ -501,10 +577,9 @@ class HrStaffApiService {
         );
         final refreshedToken = await _refreshAndReAuth(accountEmail);
         if (refreshedToken != null && refreshedToken.isNotEmpty) {
-          final retryHeaders = await _buildHeaders(
-            accountEmail: accountEmail,
+          final retryHeaders = _buildHeadersWithToken(
+            token: refreshedToken,
             branchId: branchId,
-            tokenOverride: refreshedToken,
           );
           final retrySw = Stopwatch()..start();
           debugPrint(

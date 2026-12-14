@@ -116,9 +116,9 @@ class HrStaffStateNotifier extends StateNotifier<HrStaffState> {
       return;
     }
 
-    if (normalizedAccount != state.accountKey && state.accountKey.isNotEmpty) {
-      HrStaffApiService.invalidateAuthCache(state.accountKey);
-    }
+    HrStaffApiService.invalidateAuthCache(
+      state.accountKey.isNotEmpty ? state.accountKey : null,
+    );
 
     final nextGen = state.generation + 1;
     state = HrStaffState.fresh(

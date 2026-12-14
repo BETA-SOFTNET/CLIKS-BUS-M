@@ -372,7 +372,7 @@ void main() {
       final api = HrStaffApiService(
         baseUrl: 'https://api.cliksbusiness.com/api/v1',
         client: client,
-        tokenResolver: (_) async => null,
+        tokenResolver: (_) async => 'eyJ.test.token',
       );
 
       await expectLater(
@@ -505,6 +505,192 @@ void main() {
       );
       expect(
         seenRequests.any((r) => r['auth'] == 'Bearer token.biz.b' && r['branch'] == 'BR-B'),
+        isTrue,
+      );
+    });
+
+    test('gates concurrent HR requests behind a single delayed POST /auth/sso exchange', () async {
+      await HrStaffApiService.invalidateAuthCache();
+      addTearDown(() => HrStaffApiService.invalidateAuthCache());
+
+      const bnxJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.bnxsig';
+      const cliksJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.clikssig';
+
+      final ssoCompleter = Completer<http.Response>();
+      var ssoCalls = 0;
+      var hrCallsBeforeSsoResolves = 0;
+      var ssoResolved = false;
+      final hrRequests = <Map<String, String?>>[];
+
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/auth/sso')) {
+          ssoCalls++;
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['bnxToken'], bnxJwt);
+          return ssoCompleter.future;
+        }
+        if (!ssoResolved) {
+          hrCallsBeforeSsoResolves++;
+        }
+        hrRequests.add({
+          'path': req.url.path,
+          'auth': req.headers['Authorization'],
+          'branch': req.headers['x-branch-id'],
+        });
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final api = HrStaffApiService(
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        client: client,
+        bnxTokenResolver: (_) async => bnxJwt,
+      );
+      final notifier = HrStaffStateNotifier(
+        repository: HrStaffRepository(apiService: api),
+        accountKey: 'sso@biz.test',
+        branchScope: 'BR-SSO',
+      );
+
+      final initFuture = notifier.initializeIfNeeded();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      expect(ssoCalls, 1);
+      expect(hrCallsBeforeSsoResolves, 0);
+      expect(hrRequests, isEmpty);
+
+      ssoResolved = true;
+      ssoCompleter.complete(
+        http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'token': cliksJwt},
+          }),
+          200,
+        ),
+      );
+      await initFuture;
+
+      expect(ssoCalls, 1);
+      expect(hrCallsBeforeSsoResolves, 0);
+      expect(hrRequests.length, 3);
+      expect(
+        hrRequests.map((r) => r['path']).toSet(),
+        containsAll([
+          '/api/v1/staffing/employees',
+          '/api/v1/attendance/logs',
+          '/api/v1/expenses/claims',
+        ]),
+      );
+      expect(
+        hrRequests.every((r) => r['auth'] == 'Bearer $cliksJwt' && r['branch'] == 'BR-SSO'),
+        isTrue,
+      );
+    });
+
+    test('fails fast without sending HR requests when POST /auth/sso fails', () async {
+      await HrStaffApiService.invalidateAuthCache();
+      addTearDown(() => HrStaffApiService.invalidateAuthCache());
+
+      const bnxJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.bnxsig';
+      var primarySsoCalls = 0;
+      var hrCalls = 0;
+
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/auth/sso')) {
+          if (req.url.host == 'api.cliksbusiness.com') {
+            primarySsoCalls++;
+          }
+          return http.Response(
+            jsonEncode({'success': false, 'message': 'Invalid BNX token'}),
+            401,
+          );
+        }
+        hrCalls++;
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final api = HrStaffApiService(
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        client: client,
+        bnxTokenResolver: (_) async => bnxJwt,
+      );
+
+      Future<Object?> captureError(Future<dynamic> future) async {
+        try {
+          await future;
+          return null;
+        } catch (e) {
+          return e;
+        }
+      }
+
+      final results = await Future.wait([
+        captureError(api.get('/staffing/employees', accountEmail: 'sso@biz.test')),
+        captureError(api.get('/attendance/logs', accountEmail: 'sso@biz.test')),
+        captureError(api.get('/expenses/claims', accountEmail: 'sso@biz.test')),
+      ]);
+
+      expect(primarySsoCalls, 1);
+      expect(hrCalls, 0);
+      for (final err in results) {
+        expect(
+          err,
+          isA<HrStaffApiException>()
+              .having((e) => e.isUnauthorized, 'isUnauthorized', isTrue)
+              .having((e) => e.errorCode, 'errorCode', 'SSO_AUTH_REQUIRED'),
+        );
+      }
+    });
+
+    test('branch switch resets SSO cache and awaits fresh POST /auth/sso', () async {
+      await HrStaffApiService.invalidateAuthCache();
+      addTearDown(() => HrStaffApiService.invalidateAuthCache());
+
+      const bnxJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.bnxsig';
+      const cliksA = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.clikssiga';
+      const cliksB = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.clikssigb';
+
+      var ssoCalls = 0;
+      final hrRequests = <Map<String, String?>>[];
+
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/auth/sso')) {
+          ssoCalls++;
+          final token = ssoCalls == 1 ? cliksA : cliksB;
+          return http.Response(
+            jsonEncode({'success': true, 'data': {'token': token}}),
+            200,
+          );
+        }
+        hrRequests.add({
+          'auth': req.headers['Authorization'],
+          'branch': req.headers['x-branch-id'],
+        });
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final api = HrStaffApiService(
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        client: client,
+        bnxTokenResolver: (_) async => bnxJwt,
+      );
+      final notifier = HrStaffStateNotifier(
+        repository: HrStaffRepository(apiService: api),
+        accountKey: 'sso@biz.test',
+        branchScope: 'BR-1',
+      );
+
+      await notifier.initializeIfNeeded();
+      notifier.updateContext(accountKey: 'sso@biz.test', branchScope: 'BR-2');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(ssoCalls, 2);
+      expect(
+        hrRequests.any((r) => r['auth'] == 'Bearer $cliksA' && r['branch'] == 'BR-1'),
+        isTrue,
+      );
+      expect(
+        hrRequests.any((r) => r['auth'] == 'Bearer $cliksB' && r['branch'] == 'BR-2'),
         isTrue,
       );
     });
