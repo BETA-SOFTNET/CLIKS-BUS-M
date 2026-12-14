@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../pos/models/pos_models.dart'
+    show PosHeldCartModel, PosOrderModel, PosProductModel;
+import '../pos/providers/pos_state_provider.dart';
 import '../widgets/pos_barcode_scanner_dialog.dart';
 import '../widgets/pos_modals.dart';
 import '../widgets/pos_settings_dialog.dart';
-import '../widgets/quick_register_item_dialog.dart';
 import '../../customer_view/pages/customer_home_page.dart';
 
 class _PosProductItem {
@@ -16,7 +18,8 @@ class _PosProductItem {
   double price;
   int stock;
   String? imageUrl;
-  final String unit = 'PCS';
+  final String unit;
+  final PosProductModel? model;
 
   _PosProductItem({
     required this.id,
@@ -25,7 +28,24 @@ class _PosProductItem {
     required this.category,
     required this.price,
     required this.stock,
+    this.imageUrl,
+    this.unit = 'PCS',
+    this.model,
   });
+
+  factory _PosProductItem.fromModel(PosProductModel m) => _PosProductItem(
+        id: m.id,
+        name: m.name,
+        sku: m.sku.isNotEmpty
+            ? m.sku
+            : (m.barcode.isNotEmpty ? m.barcode : 'SKU: ${m.id}'),
+        category: m.category,
+        price: m.sellingPrice,
+        stock: m.stockQuantity,
+        imageUrl: m.imageUrl,
+        unit: m.unit,
+        model: m,
+      );
 }
 
 class _PosCartLine {
@@ -63,254 +83,117 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   // Customer state
   final TextEditingController _customerSearchCtrl = TextEditingController();
   bool _showCustomerDropdown = false;
-  PosRegisteredCustomer? _selectedCustomer;
-  final List<PosRegisteredCustomer> _customers = [
-    const PosRegisteredCustomer(
-      id: 'c1',
-      custCode: 'CUST-6299',
-      name: 'sdkhjcb',
-      phone: '9283923847',
-      email: 'kdhjfsb123@bnxmail.com',
-      points: 0,
-    ),
-    const PosRegisteredCustomer(
-      id: 'c2',
-      custCode: 'CUST-1136',
-      name: 'ramani',
-      phone: '9952542226',
-      email: 'ramaniteam123@bnxmail.com',
-      points: 0,
-    ),
-    const PosRegisteredCustomer(
-      id: 'c3',
-      custCode: 'CUST-9807',
-      name: 'NIIT400',
-      phone: '9456161498',
-      email: 'aruntest@bnxmail.com',
-      points: 0,
-    ),
-  ];
+  bool _showHeldCartsDropdown = false;
 
   // Payment modifiers
-  bool _isDiscountPercent = true;
-  double _discountValue = 0.0;
   final TextEditingController _discountCtrl = TextEditingController();
-  double _gstRate = 0.18; // 18%
-  final double _ptsRedeemed = 0.0;
   bool _paymentSummaryExpanded = true;
 
-  // Held cart & Order history
-  List<_PosCartLine>? _heldCart;
-  late List<PosOrderRecord> _orderHistory;
-  PosSystemSettings _posSettings = const PosSystemSettings();
+  PosState get _posState => ref.read(posStateProvider);
 
-  // Product Catalog matching screenshot
-  late List<_PosProductItem> _products;
+  List<PosRegisteredCustomer> get _customers => _posState.customers
+      .map(
+        (c) => PosRegisteredCustomer(
+          id: c.id,
+          custCode: c.custCode,
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+          gstin: c.gstin,
+          points: c.pointsBalance,
+          creditHeld: c.outstandingBalance,
+          creditLimit: c.creditLimit,
+        ),
+      )
+      .toList();
 
-  // Active Cart
-  late List<_PosCartLine> _cart;
+  PosRegisteredCustomer? get _selectedCustomer {
+    final c = _posState.selectedCustomer;
+    if (c == null) return null;
+    return PosRegisteredCustomer(
+      id: c.id,
+      custCode: c.custCode,
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      gstin: c.gstin,
+      points: c.pointsBalance,
+      creditHeld: c.outstandingBalance,
+      creditLimit: c.creditLimit,
+    );
+  }
+
+  bool get _isDiscountPercent => _posState.isDiscountPercent;
+  double get _discountValue => _posState.discountValue;
+  double get _gstRate => (_posState.customGstRatePercent ?? 18.0) / 100.0;
+  double get _ptsRedeemed => _posState.loyaltyPointsRedeemed.toDouble();
+  PosSystemSettings get _posSettings => _posState.settings;
+  bool get _hasHeldCart => _posState.heldCarts.isNotEmpty;
+
+  List<_PosProductItem> get _products => _posState.products
+      .map(
+        (m) => _PosProductItem(
+          id: m.id,
+          name: m.name,
+          sku: m.sku.isNotEmpty
+              ? m.sku
+              : (m.barcode.isNotEmpty ? m.barcode : 'SKU: ${m.id}'),
+          category: m.category,
+          price: m.sellingPrice,
+          stock: _posState.effectiveStock(m),
+          imageUrl: m.imageUrl,
+          unit: m.unit,
+          model: m,
+        ),
+      )
+      .toList();
+
+  List<_PosCartLine> get _cart => _posState.cart
+      .map(
+        (line) => _PosCartLine(
+          product: _PosProductItem.fromModel(line.product),
+          quantity: line.quantity,
+        ),
+      )
+      .toList();
+
+  PosOrderRecord _toOrderRecord(PosOrderModel o) {
+    final raw = o.subtotal - o.discountAmount + o.taxTotal;
+    return PosOrderRecord(
+      billNo: o.orderNumber.isNotEmpty ? o.orderNumber : o.id,
+      createdAt: o.createdAt,
+      customerName: o.customerName,
+      billedBy: _posState.accountKey.isNotEmpty ? _posState.accountKey : 'Cashier',
+      paymentMode: o.paymentMode,
+      subtotal: o.subtotal,
+      gstAmount: o.taxTotal,
+      roundOff: o.grandTotal - raw,
+      totalAmount: o.grandTotal,
+      items: o.items
+          .map(
+            (item) => PosOrderLine(
+              name: item.name,
+              qty: item.qty,
+              unit: 'PCS',
+              price: item.rate,
+              gstPercent: item.gstRate,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  List<PosOrderRecord> get _orderHistory =>
+      _posState.orders.map(_toOrderRecord).toList();
 
   @override
   void initState() {
     super.initState();
-
-    _products = [
-      _PosProductItem(
-        id: '1',
-        name: 'a new digit product',
-        sku: 'SKU: SKU-3752',
-        category: 'General',
-        price: 10004399.00,
-        stock: 416,
-      ),
-      _PosProductItem(
-        id: '2',
-        name: 'apple',
-        sku: 'SKU: app',
-        category: 'Electronics',
-        price: 500.00,
-        stock: 8,
-      ),
-      _PosProductItem(
-        id: '3',
-        name: 'BMW car',
-        sku: 'SKU: BMW-788',
-        category: 'vehicles',
-        price: 80000.00,
-        stock: 35,
-      ),
-      _PosProductItem(
-        id: '4',
-        name: 'car',
-        sku: 'SKU: 54',
-        category: 'Electronics',
-        price: 545.00,
-        stock: 29,
-      ),
-      _PosProductItem(
-        id: '5',
-        name: 'carrot',
-        sku: 'SKU: SKU-746095',
-        category: 'General',
-        price: 526.00,
-        stock: 1180,
-      ),
-      _PosProductItem(
-        id: '6',
-        name: 'erferfa',
-        sku: 'SKU: n rcn',
-        category: 'General',
-        price: 0.00,
-        stock: 0,
-      ),
-      _PosProductItem(
-        id: '7',
-        name: 'esrdfg',
-        sku: 'SKU: rvs',
-        category: 'Electronics',
-        price: 5465.00,
-        stock: 47,
-      ),
-      _PosProductItem(
-        id: '8',
-        name: 'laptop',
-        sku: 'SKU: j- rcn',
-        category: 'Electronics',
-        price: 54000.00,
-        stock: 72,
-      ),
-      _PosProductItem(
-        id: '9',
-        name: 'macbook',
-        sku: 'SKU: MAC-02',
-        category: 'Electronics',
-        price: 124999.00,
-        stock: 15,
-      ),
-      _PosProductItem(
-        id: '10',
-        name: 'milk',
-        sku: 'SKU: MILK-101',
-        category: 'General',
-        price: 65.00,
-        stock: 140,
-      ),
-      _PosProductItem(
-        id: '11',
-        name: 'new bottle',
-        sku: 'SKU: BOT-99',
-        category: 'Electronics',
-        price: 799.00,
-        stock: 55,
-      ),
-      _PosProductItem(
-        id: '12',
-        name: 'new product',
-        sku: 'SKU: FW-11',
-        category: 'Footwear',
-        price: 1899.00,
-        stock: 20,
-      ),
-      _PosProductItem(
-        id: '13',
-        name: 'curd aarokya',
-        sku: 'SKU: wijdhedh',
-        category: 'Electronics',
-        price: 45.00,
-        stock: 45,
-      ),
-      _PosProductItem(
-        id: '14',
-        name: 'gulob jamun',
-        sku: 'SKU: GUL-01',
-        category: 'Food',
-        price: 120.00,
-        stock: 50,
-      ),
-      _PosProductItem(
-        id: '15',
-        name: 'orange juice',
-        sku: 'SKU: BEV-03',
-        category: 'Food',
-        price: 90.00,
-        stock: 30,
-      ),
-      _PosProductItem(
-        id: '16',
-        name: 'pizza',
-        sku: 'SKU: PIZ-01',
-        category: 'Food',
-        price: 299.00,
-        stock: 25,
-      ),
-      _PosProductItem(
-        id: '17',
-        name: 'redmi note',
-        sku: 'SKU: MOB-88',
-        category: 'Electronics',
-        price: 14999.00,
-        stock: 40,
-      ),
-      _PosProductItem(
-        id: '18',
-        name: 'samsung s24',
-        sku: 'SKU: SAM-24',
-        category: 'Electronics',
-        price: 79999.00,
-        stock: 18,
-      ),
-      _PosProductItem(
-        id: '19',
-        name: 'tomato',
-        sku: 'SKU: VEG-02',
-        category: 'General',
-        price: 40.00,
-        stock: 200,
-      ),
-      _PosProductItem(
-        id: '20',
-        name: 'usb cable',
-        sku: 'SKU: ACC-10',
-        category: 'Electronics',
-        price: 199.00,
-        stock: 95,
-      ),
-      _PosProductItem(
-        id: '21',
-        name: 'vanilla ice cream',
-        sku: 'SKU: DES-05',
-        category: 'Food',
-        price: 80.00,
-        stock: 60,
-      ),
-      _PosProductItem(
-        id: '22',
-        name: 'wireless mouse',
-        sku: 'SKU: ACC-55',
-        category: 'Electronics',
-        price: 699.00,
-        stock: 42,
-      ),
-    ];
-
-    // Initial Cart items (starts empty matching screenshot)
-    _cart = [];
-    _orderHistory = [
-      PosOrderRecord(
-        billNo: 'MS--000002',
-        createdAt: DateTime.now(),
-        customerName: 'ramani',
-        billedBy: 'ravinew2004',
-        paymentMode: 'CASH',
-        subtotal: 4208,
-        gstAmount: 757.43,
-        roundOff: -0.43,
-        totalAmount: 4965,
-        items: const [
-          PosOrderLine(name: 'carrot', qty: 8, unit: 'PCS', price: 526, hsn: '547'),
-        ],
-      ),
-    ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(posStateProvider.notifier).initializeIfNeeded();
+      }
+    });
   }
 
   @override
@@ -323,12 +206,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   int _getCartQuantity(String productId) {
-    for (final item in _cart) {
-      if (item.product.id == productId) {
-        return item.quantity;
-      }
-    }
-    return 0;
+    return _posState.cartQuantityFor(productId);
   }
 
   int _getAvailableStock(_PosProductItem product) {
@@ -338,70 +216,46 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _addToCart(_PosProductItem product) {
-    final available = _getAvailableStock(product);
-    if (available <= 0) {
+    final model = product.model;
+    if (model == null) return;
+    final err = ref.read(posStateProvider.notifier).addToCart(model);
+    if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${product.name} is out of available stock!', style: GoogleFonts.inter()),
+          content: Text(err, style: GoogleFonts.inter()),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
           width: 380,
         ),
       );
-      return;
     }
-
-    setState(() {
-      final index = _cart.indexWhere((line) => line.product.id == product.id);
-      if (index >= 0) {
-        _cart[index].quantity++;
-      } else {
-        _cart.add(_PosCartLine(product: product, quantity: 1));
-      }
-    });
   }
 
   void _incrementCartItem(int index) {
-    final line = _cart[index];
-    if (line.quantity >= line.product.stock) {
+    final err = ref.read(posStateProvider.notifier).incrementCart(index);
+    if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Cannot add more. Only ${line.product.stock} ${line.product.unit} available in stock!',
-            style: GoogleFonts.inter(),
-          ),
+          content: Text(err, style: GoogleFonts.inter()),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
           width: 380,
         ),
       );
-      return;
     }
-    setState(() {
-      line.quantity++;
-    });
   }
 
   void _decrementCartItem(int index) {
-    setState(() {
-      if (_cart[index].quantity > 1) {
-        _cart[index].quantity--;
-      } else {
-        _cart.removeAt(index);
-      }
-    });
+    ref.read(posStateProvider.notifier).decrementCart(index);
   }
 
   void _removeCartItem(int index) {
-    setState(() {
-      _cart.removeAt(index);
-    });
+    ref.read(posStateProvider.notifier).removeCartItem(index);
   }
 
   void _clearCart() {
-    setState(() {
-      _cart.clear();
-    });
+    ref.read(posStateProvider.notifier).clearCart();
+    _discountCtrl.clear();
   }
 
   // ─── INCREASE STOCK MODAL (Matching Screenshot) ───
@@ -608,7 +462,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final addQty = int.tryParse(qtyCtrl.text.trim());
                         if (addQty == null || addQty <= 0) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -624,22 +478,39 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           );
                           return;
                         }
-                        setState(() {
-                          product.stock += addQty;
-                        });
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Added $addQty PCS to "${product.name}". Total stock is now ${product.stock} PCS.',
-                              style: GoogleFonts.inter(),
+                        final model = product.model;
+                        if (model == null) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nav = Navigator.of(ctx);
+                        try {
+                          await ref.read(posStateProvider.notifier).adjustProductStock(
+                                product: model,
+                                adjustmentType: 'IN',
+                                quantity: addQty,
+                              );
+                          if (ctx.mounted) nav.pop();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Added $addQty ${product.unit} to "${product.name}".',
+                                style: GoogleFonts.inter(),
+                              ),
+                              backgroundColor: const Color(0xFF16A34A),
+                              duration: const Duration(milliseconds: 1800),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
                             ),
-                            backgroundColor: const Color(0xFF16A34A),
-                            duration: const Duration(milliseconds: 1800),
-                            behavior: SnackBarBehavior.floating,
-                            width: 400,
-                          ),
-                        );
+                          );
+                        } catch (e) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Stock update failed: $e', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFDC2626),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF16A34A),
@@ -870,7 +741,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final deductQty = int.tryParse(qtyCtrl.text.trim());
                         if (deductQty == null || deductQty <= 0) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -886,7 +757,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         if (deductQty > product.stock) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Cannot deduct $deductQty PCS. Current stock is only ${product.stock} PCS.', style: GoogleFonts.inter()),
+                              content: Text('Cannot deduct $deductQty ${product.unit}. Current stock is only ${product.stock} ${product.unit}.', style: GoogleFonts.inter()),
                               backgroundColor: const Color(0xFFDC2626),
                               behavior: SnackBarBehavior.floating,
                               width: 380,
@@ -894,19 +765,36 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           );
                           return;
                         }
-                        setState(() {
-                          product.stock -= deductQty;
-                        });
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Deducted $deductQty PCS from "${product.name}". Total stock is now ${product.stock} PCS.', style: GoogleFonts.inter()),
-                            backgroundColor: const Color(0xFFEA580C),
-                            duration: const Duration(milliseconds: 1800),
-                            behavior: SnackBarBehavior.floating,
-                            width: 400,
-                          ),
-                        );
+                        final model = product.model;
+                        if (model == null) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nav = Navigator.of(ctx);
+                        try {
+                          await ref.read(posStateProvider.notifier).adjustProductStock(
+                                product: model,
+                                adjustmentType: 'OUT',
+                                quantity: deductQty,
+                              );
+                          if (ctx.mounted) nav.pop();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Deducted $deductQty ${product.unit} from "${product.name}".', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFEA580C),
+                              duration: const Duration(milliseconds: 1800),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        } catch (e) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Stock update failed: $e', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFDC2626),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFEA580C),
@@ -931,16 +819,16 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _deleteProduct(_PosProductItem product) {
-    setState(() {
-      _products.removeWhere((p) => p.id == product.id);
-      _cart.removeWhere((line) => line.product.id == product.id);
-    });
+    final idx = _cart.indexWhere((line) => line.product.id == product.id);
+    if (idx >= 0) {
+      ref.read(posStateProvider.notifier).removeCartItem(idx);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Item "${product.name}" deleted from catalog'),
-        duration: const Duration(milliseconds: 1500),
+        content: Text('Removed "${product.name}" from active cart. Manage catalog deletion in Inventory → Products.'),
+        duration: const Duration(milliseconds: 2200),
         behavior: SnackBarBehavior.floating,
-        width: 380,
+        width: 420,
       ),
     );
   }
@@ -1051,13 +939,41 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          product.name = nameCtrl.text.trim();
-                          product.price = double.tryParse(priceCtrl.text.trim()) ?? product.price;
-                          product.stock = int.tryParse(stockCtrl.text.trim()) ?? product.stock;
-                        });
-                        Navigator.of(ctx).pop();
+                      onPressed: () async {
+                        final newStock = int.tryParse(stockCtrl.text.trim());
+                        final model = product.model;
+                        if (newStock != null && newStock != product.stock && model != null) {
+                          final diff = newStock - product.stock;
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await ref.read(posStateProvider.notifier).adjustProductStock(
+                                  product: model,
+                                  adjustmentType: diff > 0 ? 'IN' : 'OUT',
+                                  quantity: diff.abs(),
+                                  reason: 'POS quick stock edit',
+                                );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Stock updated via backend.'),
+                                backgroundColor: Color(0xFF059669),
+                                behavior: SnackBarBehavior.floating,
+                                width: 300,
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to update stock: $e'),
+                                backgroundColor: const Color(0xFFDC2626),
+                                behavior: SnackBarBehavior.floating,
+                                width: 340,
+                              ),
+                            );
+                          }
+                        } else {
+                          Navigator.of(ctx).pop();
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF135029),
@@ -1076,40 +992,244 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     );
   }
 
-  double get _subtotal => _cart.fold(0.0, (sum, line) => sum + line.total);
-  double get _discountAmount {
-    if (_cart.isEmpty || _discountValue <= 0) return 0.0;
-    if (_isDiscountPercent) {
-      final pct = _discountValue.clamp(0.0, 100.0);
-      return _subtotal * (pct / 100);
-    }
-    return _discountValue.clamp(0.0, _subtotal);
-  }
-  double get _taxableAmount => (_subtotal - _discountAmount).clamp(0.0, double.infinity);
-  double get _gstAmount => _taxableAmount * _gstRate;
-  double get _rawTotal => (_taxableAmount + _gstAmount - _ptsRedeemed).clamp(0.0, double.infinity);
-  double get _roundOff => (_rawTotal.roundToDouble() - _rawTotal);
-  double get _payableAmount => _rawTotal.roundToDouble();
+  void _showQuickAddProductDialog() {
+    final nameCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final costCtrl = TextEditingController();
+    final stockCtrl = TextEditingController(text: '10');
+    String selectedCategory = _posState.categories.isNotEmpty
+        ? _posState.categories.first.name
+        : 'General';
+    double selectedGst = 18.0;
+    bool isSaving = false;
 
-  int get _todayOrdersCount {
-    final now = DateTime.now();
-    return _orderHistory
-        .where((o) =>
-            o.createdAt.year == now.year &&
-            o.createdAt.month == now.month &&
-            o.createdAt.day == now.day)
-        .length;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final categoryNames = {
+            selectedCategory,
+            ..._posState.categories.map((c) => c.name),
+            'General',
+          }.where((e) => e.trim().isNotEmpty).toList();
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(LucideIcons.packagePlus, color: Color(0xFF059669), size: 18),
+                        ),
+                        const SizedBox(width: 10),
+                        const Text(
+                          'Quick Register Product',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF64748B)),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Product Name *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: barcodeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'SKU / Barcode',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: selectedCategory,
+                            decoration: const InputDecoration(
+                              labelText: 'Category',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: categoryNames
+                                .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setDialogState(() => selectedCategory = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Selling Price (₹) *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: costCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Purchase Price (₹)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: stockCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Opening Stock',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<double>(
+                            initialValue: selectedGst,
+                            decoration: const InputDecoration(
+                              labelText: 'GST %',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: const [0.0, 5.0, 12.0, 18.0, 28.0]
+                                .map((g) => DropdownMenuItem(value: g, child: Text('${g.toInt()}% GST')))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setDialogState(() => selectedGst = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final name = nameCtrl.text.trim();
+                                  final price = double.tryParse(priceCtrl.text.trim());
+                                  if (name.isEmpty || price == null || price < 0) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Enter a valid product name and selling price.'),
+                                        backgroundColor: Color(0xFFDC2626),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  setDialogState(() => isSaving = true);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref.read(posStateProvider.notifier).quickRegisterProduct(
+                                          name: name,
+                                          barcode: barcodeCtrl.text.trim(),
+                                          category: selectedCategory,
+                                          sellingPrice: price,
+                                          purchasePrice: double.tryParse(costCtrl.text.trim()) ?? price * 0.8,
+                                          gstRate: selectedGst,
+                                          stockQuantity: int.tryParse(stockCtrl.text.trim()) ?? 0,
+                                        );
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Product "$name" registered.'),
+                                        backgroundColor: const Color(0xFF059669),
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    setDialogState(() => isSaving = false);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to register product: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                          ),
+                          child: Text(isSaving ? 'Saving...' : 'Save Product'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
-  double get _todaySalesTotal {
-    final now = DateTime.now();
-    return _orderHistory
-        .where((o) =>
-            o.createdAt.year == now.year &&
-            o.createdAt.month == now.month &&
-            o.createdAt.day == now.day)
-        .fold<double>(0.0, (sum, o) => sum + o.totalAmount);
-  }
+  double get _subtotal => _posState.subtotal;
+  double get _discountAmount => _posState.discountAmount;
+  double get _taxableAmount => _posState.taxableAmount;
+  double get _gstAmount => _posState.taxTotal;
+  double get _rawTotal => _posState.rawTotal;
+  double get _roundOff => _posState.roundOff;
+  double get _payableAmount => _posState.payableAmount;
+
+  int get _todayOrdersCount => _posState.todaySummary.orderCount;
+  double get _todaySalesTotal => _posState.todaySummary.totalSales;
 
   void _openPosSettingsDialog() {
     showDialog(
@@ -1117,9 +1237,10 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (_) => PosSystemSettingsDialog(
         initialSettings: _posSettings,
-        onSave: (updated) {
-          setState(() => _posSettings = updated);
-          ScaffoldMessenger.of(context).showSnackBar(
+        onSave: (updated) async {
+          final messenger = ScaffoldMessenger.of(context);
+          await ref.read(posStateProvider.notifier).saveSettings(updated);
+          messenger.showSnackBar(
             const SnackBar(
               content: Text('POS System Settings saved.'),
               backgroundColor: Color(0xFF2563EB),
@@ -1142,33 +1263,31 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     );
   }
 
-  void _handleBarcodeScanned(String code) {
-    final q = code.trim().toLowerCase();
+  Future<void> _handleBarcodeScanned(String code) async {
+    final q = code.trim();
     if (q.isEmpty) return;
 
-    final match = _products.where((p) {
-      final rawSku = p.sku.replaceFirst(RegExp(r'^SKU:\s*', caseSensitive: false), '').trim().toLowerCase();
-      return rawSku == q ||
-          p.sku.toLowerCase() == q ||
-          p.id.toLowerCase() == q ||
-          p.name.toLowerCase() == q ||
-          rawSku.contains(q);
-    }).firstOrNull;
+    final matchModel =
+        await ref.read(posStateProvider.notifier).findByBarcodeOrQuery(q);
 
-    if (match != null) {
-      _addToCart(match);
+    if (!mounted) return;
+    if (matchModel != null) {
+      final err = ref.read(posStateProvider.notifier).addToCart(matchModel);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Scanned "${match.name}" — added to cart.'),
-          backgroundColor: const Color(0xFF059669),
+          content: Text(
+            err ?? 'Scanned "${matchModel.name}" — added to cart.',
+          ),
+          backgroundColor:
+              err != null ? const Color(0xFFDC2626) : const Color(0xFF059669),
           behavior: SnackBarBehavior.floating,
-          width: 340,
+          width: 360,
         ),
       );
     } else {
       setState(() {
-        _searchQuery = code.trim();
-        _searchController.text = code.trim();
+        _searchQuery = q;
+        _searchController.text = q;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1188,41 +1307,300 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       builder: (_) => PosAddCustomerDialog(
         existingCustomers: _customers,
         onSelectExisting: (c) {
-          setState(() {
-            _selectedCustomer = c;
-            _showCustomerDropdown = false;
-          });
+          final match = _posState.customers
+              .where((m) => m.id == c.id || m.phone == c.phone)
+              .firstOrNull;
+          ref.read(posStateProvider.notifier).selectCustomer(match);
+          setState(() => _showCustomerDropdown = false);
         },
-        onRegisterNew: (c) {
-          setState(() {
-            _customers.insert(0, c);
-            _selectedCustomer = c;
-            _showCustomerDropdown = false;
-          });
+        onRegisterNew: (c) async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await ref.read(posStateProvider.notifier).registerCustomer(
+                  name: c.name,
+                  phone: c.phone,
+                  email: c.email,
+                  gstin: c.gstin,
+                );
+            if (mounted) {
+              setState(() => _showCustomerDropdown = false);
+            }
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Customer "${c.name}" registered.'),
+                backgroundColor: const Color(0xFF059669),
+                behavior: SnackBarBehavior.floating,
+                width: 320,
+              ),
+            );
+          } catch (e) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Failed to register customer: $e'),
+                backgroundColor: const Color(0xFFDC2626),
+                behavior: SnackBarBehavior.floating,
+                width: 360,
+              ),
+            );
+          }
         },
       ),
     );
   }
 
-  void _toggleHoldCart() {
-    if (_cart.isNotEmpty) {
-      setState(() {
-        _heldCart = List<_PosCartLine>.from(_cart);
-        _cart.clear();
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cart placed ON HOLD. Click "Restore Held" to resume.'),
-          behavior: SnackBarBehavior.floating,
-          width: 380,
-        ),
-      );
-    } else if (_heldCart != null && _heldCart!.isNotEmpty) {
-      setState(() {
-        _cart = List<_PosCartLine>.from(_heldCart!);
-        _heldCart = null;
-      });
+  Future<void> _toggleHoldCart() async {
+    if (_cart.isEmpty) {
+      if (_posState.heldCarts.isNotEmpty) {
+        setState(() => _showHeldCartsDropdown = !_showHeldCartsDropdown);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Add items to cart before placing on hold.'),
+            behavior: SnackBarBehavior.floating,
+            width: 340,
+          ),
+        );
+      }
+      return;
     }
+
+    final defaultLabel = _posState.activeHeldCartLabel?.isNotEmpty == true
+        ? _posState.activeHeldCartLabel!
+        : 'Cart #${_posState.heldCarts.length + 1}';
+    final labelCtrl = TextEditingController(text: defaultLabel);
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          LucideIcons.penLine,
+                          size: 18,
+                          color: Color(0xFF16A34A),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: isSaving ? null : () => Navigator.of(ctx).pop(),
+                        borderRadius: BorderRadius.circular(12),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(LucideIcons.x, size: 17, color: Color(0xFF94A3B8)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Input Required',
+                    style: GoogleFonts.inter(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Assign a name/label to identify this held cart:',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: labelCtrl,
+                    autofocus: true,
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF0F172A),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Cart #1',
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.5),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.5),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(
+                            'Cancel',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF334155),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final label = labelCtrl.text.trim().isEmpty
+                                      ? defaultLabel
+                                      : labelCtrl.text.trim();
+                                  setDialogState(() => isSaving = true);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref
+                                        .read(posStateProvider.notifier)
+                                        .holdCurrentCart(label: label);
+                                    _discountCtrl.clear();
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    if (mounted) {
+                                      setState(() => _showHeldCartsDropdown = false);
+                                    }
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Cart "$label" saved to Held Carts.'),
+                                        backgroundColor: const Color(0xFF16A34A),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 340,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    setDialogState(() => isSaving = false);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to hold cart: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 380,
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF16A34A),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(
+                            isSaving ? 'Saving...' : 'Confirm',
+                            style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRenameHeldCartDialog(PosHeldCartModel held) async {
+    final labelCtrl = TextEditingController(text: held.label);
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Rename Held Cart',
+                  style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: labelCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final newLabel = labelCtrl.text.trim();
+                        if (newLabel.isNotEmpty) {
+                          await ref
+                              .read(posStateProvider.notifier)
+                              .renameHeldCart(held, newLabel);
+                        }
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showEditGstDialog() {
@@ -1242,7 +1620,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             onPressed: () {
               final pct = double.tryParse(ctrl.text.trim());
               if (pct != null && pct >= 0 && pct <= 40) {
-                setState(() => _gstRate = pct / 100.0);
+                ref.read(posStateProvider.notifier).setCustomGstRate(pct);
               }
               Navigator.of(ctx).pop();
             },
@@ -1255,6 +1633,8 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _showProductInfoDialog(_PosProductItem product) {
+    final analyticsFuture =
+        ref.read(posStateProvider.notifier).getProductAnalytics(product.id);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1270,6 +1650,30 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             Text('Unit Price: ₹${_formatIndianCurrency(product.price)} / ${product.unit}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text('Available Stock: ${_getAvailableStock(product)} ${product.unit}', style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            FutureBuilder(
+              future: analyticsFuture,
+              builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Text('Loading 30-day sales analytics...', style: TextStyle(fontSize: 12, color: Color(0xFF64748B)));
+                }
+                if (snap.hasError || !snap.hasData) {
+                  return const Text('No 30-day analytics available.', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)));
+                }
+                final a = snap.data!;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('30-Day Performance', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                    const SizedBox(height: 4),
+                    Text('Units Sold: ${a.unitsSold}', style: const TextStyle(fontSize: 12)),
+                    Text('Revenue: ₹${_formatIndianCurrency(a.revenue)}', style: const TextStyle(fontSize: 12)),
+                  ],
+                );
+              },
+            ),
           ],
         ),
         actions: [
@@ -1382,7 +1786,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     return '${isNegative ? '-' : ''}$whole$dec';
   }
 
-  void _showCheckoutSuccess(String method) {
+  Future<void> _showCheckoutSuccess(String method) async {
     if (_cart.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1407,33 +1811,24 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       return;
     }
 
-    final seq = (_orderHistory.length + 1).toString().padLeft(6, '0');
-    final order = PosOrderRecord(
-      billNo: 'MS--$seq',
-      createdAt: DateTime.now(),
-      customerName: _selectedCustomer?.name ?? 'Walk-in Customer',
-      billedBy: 'Cashier',
-      paymentMode: method,
-      subtotal: _taxableAmount,
-      gstAmount: _gstAmount,
-      roundOff: _roundOff,
-      totalAmount: _payableAmount,
-      items: _cart
-          .map((c) => PosOrderLine(
-                name: c.product.name,
-                qty: c.quantity,
-                unit: c.product.unit,
-                price: c.product.price,
-                gstPercent: _gstRate * 100,
-              ))
-          .toList(),
-    );
-
-    setState(() {
-      _orderHistory.insert(0, order);
-    });
-
-    _openReceiptDialog(order, clearCartOnNewOrder: true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final created = await ref.read(posStateProvider.notifier).checkout(
+            paymentMode: method.toUpperCase(),
+          );
+      _discountCtrl.clear();
+      if (!mounted) return;
+      _openReceiptDialog(_toOrderRecord(created), clearCartOnNewOrder: false);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Checkout failed: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+          width: 400,
+        ),
+      );
+    }
   }
 
   void _openReceiptDialog(PosOrderRecord order, {bool clearCartOnNewOrder = false}) {
@@ -1471,14 +1866,21 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _showSalesHistoryDialog() {
+    ref.read(posStateProvider.notifier).loadOrders();
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.4),
-      builder: (dialogCtx) => PosBarcodeHistoryDialog(
-        orders: _orderHistory,
-        onShowBill: (order) {
-          Navigator.of(dialogCtx).pop();
-          _openReceiptDialog(order);
+      builder: (dialogCtx) => Consumer(
+        builder: (context, ref, _) {
+          final liveOrders =
+              ref.watch(posStateProvider).orders.map(_toOrderRecord).toList();
+          return PosBarcodeHistoryDialog(
+            orders: liveOrders,
+            onShowBill: (order) {
+              Navigator.of(dialogCtx).pop();
+              _openReceiptDialog(order);
+            },
+          );
         },
       ),
     );
@@ -1486,6 +1888,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(posStateProvider);
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
       body: LayoutBuilder(
@@ -1610,12 +2013,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
           ),
           const Spacer(),
           ElevatedButton.icon(
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => const QuickRegisterItemDialog(),
-              );
-            },
+            onPressed: _showQuickAddProductDialog,
             icon: const Icon(LucideIcons.plus, size: 14),
             label: const Text(
               'Add Product',
@@ -1923,15 +2321,25 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   // Curvy Category Dropdown (Replacing old horizontal list)
   Widget _buildCategoryDropdown() {
-    final categories = ['All Categories', 'General', 'Electronics', 'vehicles', 'Footwear', 'Food'];
+    final dynamicNames = _posState.categories
+        .map((c) => c.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
+    final categories = ['All Categories', ...dynamicNames];
     final displayLabel = _selectedCategory == 'All' ? 'All Categories' : _selectedCategory;
     final bool isSelected = _selectedCategory != 'All';
 
     return PopupMenuButton<String>(
       onSelected: (val) {
+        final nextCat = val == 'All Categories' ? 'All' : val;
         setState(() {
-          _selectedCategory = val == 'All Categories' ? 'All' : val;
+          _selectedCategory = nextCat;
         });
+        ref.read(posStateProvider.notifier).loadCatalog(
+              search: _searchQuery,
+              category: nextCat == 'All' ? '' : nextCat,
+            );
       },
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       elevation: 8,
@@ -2522,17 +2930,36 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   // Pill-shaped Curvy Warehouse Dropdown (placed near left of search icon)
   Widget _buildWarehouseDropdown() {
+    final warehouses = _posState.warehouses;
+    final selectedId = _posState.selectedWarehouseId;
+    final selectedLabel = selectedId.isEmpty
+        ? 'Warehouse'
+        : warehouses
+                .where((w) => w.id == selectedId)
+                .map((w) => w.name)
+                .firstOrNull ??
+            _selectedWarehouse;
+
     return PopupMenuButton<String>(
       onSelected: (val) {
+        final label = val.isEmpty
+            ? 'Warehouse'
+            : warehouses
+                    .where((w) => w.id == val)
+                    .map((w) => w.name)
+                    .firstOrNull ??
+                'Warehouse';
         setState(() {
-          _selectedWarehouse = val;
+          _selectedWarehouse = label;
         });
+        ref.read(posStateProvider.notifier).selectWarehouse(val);
       },
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       itemBuilder: (context) => [
-        const PopupMenuItem(value: 'Warehouse', child: Text('All Warehouses')),
-        const PopupMenuItem(value: 'Main Hub', child: Text('Main Central Hub')),
-        const PopupMenuItem(value: 'Retail Store 1', child: Text('Retail Store #1')),
+        const PopupMenuItem(value: '', child: Text('All Warehouses')),
+        ...warehouses.map(
+          (w) => PopupMenuItem(value: w.id, child: Text(w.name)),
+        ),
       ],
       child: Container(
         height: 40,
@@ -2548,7 +2975,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             const Icon(LucideIcons.warehouse, size: 14, color: Color(0xFF166534)),
             const SizedBox(width: 6),
             Text(
-              _selectedWarehouse,
+              selectedLabel,
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
             ),
             const SizedBox(width: 4),
@@ -2563,6 +2990,68 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   // 3. PRODUCT CATALOG GRID (Modern Curvy Cards)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildProductCatalogGrid(double availableWidth) {
+    final pos = _posState;
+    if (pos.isLoadingCatalog && _products.isEmpty) {
+      return Container(
+        height: 240,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF059669)),
+            SizedBox(height: 12),
+            Text(
+              'Loading POS catalog...',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (pos.catalogError != null && _products.isEmpty) {
+      return Container(
+        height: 220,
+        padding: const EdgeInsets.all(20),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(LucideIcons.circleAlert, size: 32, color: Color(0xFFDC2626)),
+            const SizedBox(height: 8),
+            Text(
+              pos.catalogError!,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF991B1B)),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => ref.read(posStateProvider.notifier).refreshAll(),
+              icon: const Icon(LucideIcons.refreshCw, size: 13),
+              label: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final filtered = _filteredProducts;
 
     if (filtered.isEmpty) {
@@ -2574,14 +3063,14 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE5E7EB)),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(LucideIcons.box, size: 36, color: Color(0xFF9CA3AF)),
-            SizedBox(height: 10),
+            const Icon(LucideIcons.box, size: 36, color: Color(0xFF9CA3AF)),
+            const SizedBox(height: 10),
             Text(
-              'No matching products found',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
+              _products.isEmpty ? 'No products available in this account' : 'No matching products found',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
             ),
           ],
         ),
@@ -3004,10 +3493,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                       ),
                       if (_selectedCustomer != null)
                         InkWell(
-                          onTap: () => setState(() {
-                            _selectedCustomer = null;
-                            _customerSearchCtrl.clear();
-                          }),
+                          onTap: () {
+                            ref.read(posStateProvider.notifier).selectCustomer(null);
+                            setState(() {
+                              _customerSearchCtrl.clear();
+                            });
+                          },
                           child: const Padding(
                             padding: EdgeInsets.only(right: 4),
                             child: Icon(LucideIcons.x, size: 13, color: Color(0xFF94A3B8)),
@@ -3122,11 +3613,16 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                       itemBuilder: (_, idx) {
                         final c = filteredCustomers[idx];
                         return InkWell(
-                          onTap: () => setState(() {
-                            _selectedCustomer = c;
-                            _showCustomerDropdown = false;
-                            _customerSearchCtrl.clear();
-                          }),
+                          onTap: () {
+                            final model = _posState.customers
+                                .where((m) => m.id == c.id || m.phone == c.phone)
+                                .firstOrNull;
+                            ref.read(posStateProvider.notifier).selectCustomer(model);
+                            setState(() {
+                              _showCustomerDropdown = false;
+                              _customerSearchCtrl.clear();
+                            });
+                          },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                             child: Row(
@@ -3176,45 +3672,161 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
           const SizedBox(height: 12),
 
           // ─── B. CART HEADER ───
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              Text(
-                'CART${_cart.isNotEmpty ? ' (${_cart.length})' : ''}',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF475569),
-                  letterSpacing: 0.4,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: _toggleHoldCart,
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _heldCart != null ? const Color(0xFFFEF3C7) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: _heldCart != null ? const Color(0xFFFCD34D) : const Color(0xFFE2E8F0)),
-                  ),
-                  child: Text(
-                    _cart.isEmpty && _heldCart != null ? 'Restore Held' : 'Hold Cart',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: _heldCart != null ? const Color(0xFFD97706) : const Color(0xFF475569),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'CART${_cart.isNotEmpty ? ' (${_cart.length})' : ''}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF475569),
+                      letterSpacing: 0.4,
                     ),
                   ),
-                ),
+                  if (_posState.activeHeldCartLabel != null &&
+                      _posState.activeHeldCartLabel!.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF16A34A),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _posState.activeHeldCartLabel!,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: _clearCart,
-                child: const Text(
-                  'Clear Cart',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFEF4444)),
-                ),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  InkWell(
+                    onTap: () {
+                      ref.read(posStateProvider.notifier).startNewEmptyCart();
+                      _discountCtrl.clear();
+                      setState(() => _showHeldCartsDropdown = false);
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Text(
+                        '+ New Cart',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: _toggleHoldCart,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _posState.activeHeldCartId != null
+                            ? const Color(0xFFDCFCE7)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _posState.activeHeldCartId != null
+                              ? const Color(0xFF86EFAC)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Text(
+                        _posState.activeHeldCartId != null ? 'Held (Update)' : 'Hold Cart',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: _posState.activeHeldCartId != null
+                              ? const Color(0xFF166534)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_hasHeldCart)
+                    InkWell(
+                      onTap: () => setState(() => _showHeldCartsDropdown = !_showHeldCartsDropdown),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFCD34D)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.shoppingCart, size: 11, color: Color(0xFFD97706)),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Carts (${_posState.heldCarts.length})',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              _showHeldCartsDropdown ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                              size: 11,
+                              color: const Color(0xFFB45309),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  InkWell(
+                    onTap: () {
+                      _clearCart();
+                      setState(() => _showHeldCartsDropdown = false);
+                    },
+                    child: const Text(
+                      'Clear Cart',
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFEF4444)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -3223,6 +3835,176 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         ],
       ),
     );
+
+    final Widget? heldCartsPopover = (_showHeldCartsDropdown && _hasHeldCart)
+        ? Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Held Carts (${_posState.heldCarts.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const Text(
+                              'Select a cart to resume editing',
+                              style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _showHeldCartsDropdown = false),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(LucideIcons.x, size: 14, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _posState.heldCarts.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, idx) {
+                      final held = _posState.heldCarts[idx];
+                      final isActive = _posState.activeHeldCartId == held.id;
+                      return InkWell(
+                        onTap: () async {
+                          await ref.read(posStateProvider.notifier).restoreHeldCart(held);
+                          if (mounted) {
+                            setState(() => _showHeldCartsDropdown = false);
+                          }
+                        },
+                        child: Container(
+                          color: isActive ? const Color(0xFFECFDF5) : Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (isActive) ...[
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            margin: const EdgeInsets.only(right: 5),
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFF16A34A),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            held.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isActive ? const Color(0xFF166534) : const Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${held.totalQty} items • ₹${_formatIndianCurrency(held.estimatedTotal)}',
+                                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(LucideIcons.penLine, size: 13, color: Color(0xFF64748B)),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                onPressed: () => _showRenameHeldCartDialog(held),
+                              ),
+                              IconButton(
+                                icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref.read(posStateProvider.notifier).deleteHeldCart(held.id);
+                                  } catch (e) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to delete held cart: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 360,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                InkWell(
+                  onTap: () {
+                    ref.read(posStateProvider.notifier).startNewEmptyCart();
+                    _discountCtrl.clear();
+                    setState(() => _showHeldCartsDropdown = false);
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      '+ Start New Empty Cart',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
 
     final cartListWidget = _cart.isEmpty
         ? Container(
@@ -3345,7 +4127,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             },
           );
 
-    final allocatedPts = (_payableAmount / 50).floor();
+    final allocatedPts = _posState.allocatedPointsPreview;
 
     final bottomPaymentSection = Container(
       decoration: const BoxDecoration(
@@ -3407,7 +4189,9 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                                 ),
                                 const SizedBox(width: 4),
                                 InkWell(
-                                  onTap: () => setState(() => _isDiscountPercent = true),
+                                  onTap: () => ref
+                                      .read(posStateProvider.notifier)
+                                      .setDiscount(isPercent: true, value: _discountValue),
                                   child: Text(
                                     '%',
                                     style: TextStyle(
@@ -3419,7 +4203,9 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                                 ),
                                 const Text(' | ', style: TextStyle(fontSize: 8.5, color: Color(0xFFCBD5E1))),
                                 InkWell(
-                                  onTap: () => setState(() => _isDiscountPercent = false),
+                                  onTap: () => ref
+                                      .read(posStateProvider.notifier)
+                                      .setDiscount(isPercent: false, value: _discountValue),
                                   child: Text(
                                     'Flat',
                                     style: TextStyle(
@@ -3444,7 +4230,10 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                                 controller: _discountCtrl,
                                 enabled: _cart.isNotEmpty,
                                 keyboardType: TextInputType.number,
-                                onChanged: (v) => setState(() => _discountValue = double.tryParse(v.trim()) ?? 0),
+                                onChanged: (v) => ref.read(posStateProvider.notifier).setDiscount(
+                                      isPercent: _isDiscountPercent,
+                                      value: double.tryParse(v.trim()) ?? 0,
+                                    ),
                                 style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                                 decoration: InputDecoration(
                                   hintText: _cart.isEmpty ? 'Cart is empty' : '0',
@@ -3631,7 +4420,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('Cash'),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Cash'),
                   icon: const Icon(LucideIcons.dollarSign, size: 13),
                   label: const Text('Cash', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -3646,7 +4435,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
               const SizedBox(width: 6),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('UPI'),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('UPI'),
                   icon: const Icon(LucideIcons.smartphone, size: 13),
                   label: const Text('UPI', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -3661,7 +4450,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
               const SizedBox(width: 6),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('Card'),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Card'),
                   icon: const Icon(LucideIcons.creditCard, size: 13),
                   label: const Text('Card', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -3677,7 +4466,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () => _showCheckoutSuccess('Credit'),
+                    onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Credit'),
                     icon: const Icon(LucideIcons.receiptText, size: 13),
                     label: const Text('Credit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
@@ -3696,12 +4485,26 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       ),
     );
 
+    final cartArea = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        cartListWidget,
+        if (heldCartsPopover != null)
+          Positioned(
+            top: 2,
+            right: 14,
+            width: 288,
+            child: heldCartsPopover,
+          ),
+      ],
+    );
+
     if (isFixedBottom) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           topSection,
-          Expanded(child: cartListWidget),
+          Expanded(child: cartArea),
           bottomPaymentSection,
         ],
       );
@@ -3710,7 +4513,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           topSection,
-          cartListWidget,
+          cartArea,
           bottomPaymentSection,
         ],
       );

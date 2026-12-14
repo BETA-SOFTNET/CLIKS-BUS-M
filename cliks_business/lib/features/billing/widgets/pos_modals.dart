@@ -436,6 +436,7 @@ class _PosBarcodeHistoryDialogState extends State<PosBarcodeHistoryDialog> {
   final _searchCtrl = TextEditingController();
   String _paymentFilter = 'All Payments';
   bool _onlyToday = false;
+  DateTime? _selectedDate;
 
   @override
   void dispose() {
@@ -450,6 +451,13 @@ class _PosBarcodeHistoryDialogState extends State<PosBarcodeHistoryDialog> {
       if (_onlyToday) {
         final d = o.createdAt;
         if (d.year != now.year || d.month != now.month || d.day != now.day) {
+          return false;
+        }
+      } else if (_selectedDate != null) {
+        final d = o.createdAt;
+        if (d.year != _selectedDate!.year ||
+            d.month != _selectedDate!.month ||
+            d.day != _selectedDate!.day) {
           return false;
         }
       }
@@ -575,7 +583,10 @@ class _PosBarcodeHistoryDialogState extends State<PosBarcodeHistoryDialog> {
                         ),
                         const SizedBox(width: 10),
                         OutlinedButton.icon(
-                          onPressed: () => setState(() => _onlyToday = !_onlyToday),
+                          onPressed: () => setState(() {
+                            _onlyToday = !_onlyToday;
+                            if (_onlyToday) _selectedDate = null;
+                          }),
                           icon: const Icon(LucideIcons.calendar, size: 14),
                           label: const Text('Today', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           style: OutlinedButton.styleFrom(
@@ -585,7 +596,39 @@ class _PosBarcodeHistoryDialogState extends State<PosBarcodeHistoryDialog> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: _selectedDate ?? DateTime.now(),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                _selectedDate = picked;
+                                _onlyToday = false;
+                              });
+                            } else if (_selectedDate != null) {
+                              setState(() => _selectedDate = null);
+                            }
+                          },
+                          icon: const Icon(LucideIcons.calendarDays, size: 14),
+                          label: Text(
+                            _selectedDate == null
+                                ? 'dd/mm/yyyy'
+                                : '${_selectedDate!.day.toString().padLeft(2, '0')}/${_selectedDate!.month.toString().padLeft(2, '0')}/${_selectedDate!.year}',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: _selectedDate != null ? const Color(0xFFECFDF5) : Colors.white,
+                            foregroundColor: _selectedDate != null ? const Color(0xFF059669) : const Color(0xFF475569),
+                            side: BorderSide(color: _selectedDate != null ? const Color(0xFF10B981) : const Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Container(
                           height: 38,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
