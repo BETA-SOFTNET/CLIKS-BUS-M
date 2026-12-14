@@ -4,6 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/navigation/navigation_provider.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_card.dart' as saas;
+import '../../core/widgets/safe_currency_text.dart';
 import '../../data/account_provider.dart';
 import '../../data/models/payment_models.dart';
 import '../../data/models/payment_transaction_models.dart';
@@ -192,19 +195,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   }
 
   String _formatIndianCurrency(double val) {
-    if (val.isNaN || val.isInfinite) return '0';
-    final isNeg = val < 0;
-    final rounded = val.abs().round();
-    final s = rounded.toString();
-    if (s.length <= 3) return isNeg ? '-$s' : s;
-    final last3 = s.substring(s.length - 3);
-    final rest = s.substring(0, s.length - 3);
-    final formattedRest = rest.replaceAllMapped(
-      RegExp(r'(\d+?)(?=(\d{2})+$)'),
-      (m) => '${m[1]},',
-    );
-    final result = '$formattedRest,$last3';
-    return isNeg ? '-$result' : result;
+    return SafeCurrencyFormatter.formatIndian(val, withSymbol: false);
   }
 
   @override
@@ -234,7 +225,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final metrics = _computeMetrics(_selectedTimeframe, accountingEntries);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF9), // Subtle clean tint
+      backgroundColor: AppColors.scaffoldBackground, // #F8FAFC
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
@@ -1038,95 +1029,72 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     required Color iconBg,
     required VoidCallback onTap,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x050F172A),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: iconBg,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Icon(icon, color: iconColor, size: 17),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          periodBadge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F5B2E),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+    return saas.AppCard(
+      topAccentColor: iconColor,
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
-                    height: 1.25,
+                child: Icon(icon, color: iconColor, size: 17),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.softRevenueTint,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                ),
-                const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
                   child: Text(
-                    value,
-                    style: GoogleFonts.inter(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
-                      letterSpacing: -0.4,
+                    periodBadge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F5B2E),
                     ),
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+              height: 1.25,
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          SafeCurrencyText(
+            formattedText: value,
+            style: GoogleFonts.inter(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.6,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1300,11 +1268,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
+        border: Border.all(color: AppColors.border, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
+            color: AppColors.textPrimary.withValues(alpha: 0.03),
+            blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],
@@ -1333,25 +1301,30 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       ),
                       child: Icon(icon, color: iconColor, size: 13),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isTrendPositive
-                            ? const Color(0xFFEFF6FF)
-                            : const Color(0xFFFFF7ED),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        trendText,
-                        style: GoogleFonts.inter(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
                           color: isTrendPositive
-                              ? const Color(0xFF2563EB)
-                              : const Color(0xFFEA580C),
+                              ? const Color(0xFFEFF6FF)
+                              : const Color(0xFFFFF7ED),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          trendText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: isTrendPositive
+                                ? const Color(0xFF2563EB)
+                                : const Color(0xFFEA580C),
+                          ),
                         ),
                       ),
                     ),

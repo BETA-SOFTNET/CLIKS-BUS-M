@@ -691,6 +691,12 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
                                               color: MobilePosColors.textMuted,
                                             ),
                                             border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                            disabledBorder: InputBorder.none,
+                                            errorBorder: InputBorder.none,
+                                            focusedErrorBorder: InputBorder.none,
+                                            filled: false,
                                             isDense: true,
                                             contentPadding:
                                                 const EdgeInsets.symmetric(

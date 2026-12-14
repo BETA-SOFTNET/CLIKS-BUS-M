@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
 
@@ -101,7 +102,7 @@ class _ReportsPageState extends State<ReportsPage> with SingleTickerProviderStat
     final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FB),
+      backgroundColor: AppColors.scaffoldBackground,
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
@@ -576,30 +577,16 @@ class _ReportGridCardWidgetState extends State<_ReportGridCardWidget> {
         transform: Matrix4.identity()..translate(0.0, _isHovered ? -2.0 : 0.0),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: _isHovered ? AppColors.primaryGreen.withValues(alpha: 0.45) : const Color(0xFFE5E7EB),
+            color: _isHovered ? AppColors.primaryGreen.withValues(alpha: 0.45) : AppColors.border,
             width: 1.0,
           ),
-          boxShadow: _isHovered
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+          boxShadow: _isHovered ? AppShadows.hover : AppShadows.saasCard,
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: () {
               AppSnackbar.show(context, "Opening ${card.title}...", type: SnackType.info);

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/token_service.dart';
 import '../../../data/repositories/user_repository.dart';
@@ -735,7 +736,7 @@ class _BusinessOnboardingScreenState
                   ),
                 ),
                 SizedBox(width: 6),
-                Icon(Icons.arrow_forward_rounded, size: 16),
+                Icon(LucideIcons.arrowRight, size: 16),
               ],
             ),
           ),
@@ -962,7 +963,7 @@ class _BusinessOnboardingScreenState
                   : () {
                       setState(() => _currentStep = 1);
                     },
-              icon: const Icon(Icons.arrow_back_rounded, size: 16),
+              icon: const Icon(LucideIcons.arrowLeft, size: 16),
               label: const Text(
                 'Back',
                 style: TextStyle(
@@ -1008,7 +1009,7 @@ class _BusinessOnboardingScreenState
                           ),
                         ),
                         SizedBox(width: 6),
-                        Icon(Icons.arrow_forward_rounded, size: 16),
+                        Icon(LucideIcons.arrowRight, size: 16),
                       ],
                     ),
             ),
@@ -1070,6 +1071,12 @@ class _BusinessOnboardingScreenState
                 fontWeight: FontWeight.w400,
               ),
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              filled: false,
               contentPadding: EdgeInsets.zero,
             ),
           ),
@@ -1134,8 +1141,8 @@ class _BusinessOnboardingScreenState
                 ),
               ),
               icon: const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 20,
+                LucideIcons.chevronDown,
+                size: 18,
                 color: Color(0xFF64748B),
               ),
               style: const TextStyle(
@@ -1214,6 +1221,12 @@ class _BusinessOnboardingScreenState
                     fontWeight: FontWeight.w400,
                   ),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  filled: false,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -1223,7 +1236,7 @@ class _BusinessOnboardingScreenState
                 bottom: 0,
                 right: 0,
                 child: Icon(
-                  Icons.drag_handle_rounded,
+                  LucideIcons.gripHorizontal,
                   size: 14,
                   color: const Color(0xFFCBD5E1).withValues(alpha: 0.8),
                 ),
@@ -1296,7 +1309,7 @@ class _BusinessOnboardingScreenState
             if (hasFile)
               IconButton(
                 onPressed: onClear,
-                icon: const Icon(Icons.close_rounded, size: 16),
+                icon: const Icon(LucideIcons.x, size: 16),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 color: const Color(0xFF64748B),

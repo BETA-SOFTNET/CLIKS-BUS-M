@@ -1240,6 +1240,12 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
                 hintText: 'Search payments...',
                 hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 suffixIcon: IconButton(
                   icon: const Icon(LucideIcons.x, size: 14, color: Color(0xFF64748B)),

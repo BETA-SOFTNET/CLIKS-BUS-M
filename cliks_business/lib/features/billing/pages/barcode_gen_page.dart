@@ -549,7 +549,13 @@ class _BarcodeGenPageState extends State<BarcodeGenPage> {
                         ),
                         child: TextField(
                           style: const TextStyle(fontSize: 12),
-                          decoration: const InputDecoration(border: InputBorder.none, hintText: 'Label Key'),
+                          decoration: const InputDecoration(border: InputBorder.none,
+enabledBorder: InputBorder.none,
+focusedBorder: InputBorder.none,
+disabledBorder: InputBorder.none,
+errorBorder: InputBorder.none,
+focusedErrorBorder: InputBorder.none,
+filled: false, hintText: 'Label Key'),
                           onChanged: (val) {
                             _customFields[idx]['key'] = val;
                             setState(() {});
@@ -570,7 +576,13 @@ class _BarcodeGenPageState extends State<BarcodeGenPage> {
                         ),
                         child: TextField(
                           style: const TextStyle(fontSize: 12),
-                          decoration: const InputDecoration(border: InputBorder.none, hintText: 'Label Value'),
+                          decoration: const InputDecoration(border: InputBorder.none,
+enabledBorder: InputBorder.none,
+focusedBorder: InputBorder.none,
+disabledBorder: InputBorder.none,
+errorBorder: InputBorder.none,
+focusedErrorBorder: InputBorder.none,
+filled: false, hintText: 'Label Value'),
                           onChanged: (val) {
                             _customFields[idx]['value'] = val;
                             setState(() {});
@@ -867,6 +879,12 @@ class _BarcodeGenPageState extends State<BarcodeGenPage> {
                   style: const TextStyle(fontSize: 12),
                   decoration: const InputDecoration(
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: EdgeInsets.zero,
                   ),

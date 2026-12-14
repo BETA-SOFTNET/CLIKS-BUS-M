@@ -174,7 +174,7 @@ Widget _addRowBtn(VoidCallback onTap) => GestureDetector(
     child: const Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(LucideIcons.plus, size: 11, color: Colors.white),
       SizedBox(width: 4),
-      Text('+ Add Row', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
+      Text('Add Row', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
     ]),
   ),
 );

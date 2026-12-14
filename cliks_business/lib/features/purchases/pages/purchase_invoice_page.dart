@@ -5261,13 +5261,13 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -5426,13 +5426,13 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -5490,7 +5490,7 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Colors.white),
                       SizedBox(width: 4),
-                      Text('+ Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text('Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                     ],
                   ),
                 ),
@@ -5895,7 +5895,8 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -6059,11 +6060,11 @@ class _NewPODialogState extends State<_NewPODialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
         constraints: BoxConstraints(
           maxWidth: 820,
-          maxHeight: MediaQuery.of(context).size.height * 0.92,
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -6339,13 +6340,13 @@ class _NewPODialogState extends State<_NewPODialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -6510,13 +6511,13 @@ class _NewPODialogState extends State<_NewPODialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -6573,7 +6574,7 @@ class _NewPODialogState extends State<_NewPODialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Color(0xFF166534)),
                       SizedBox(width: 4),
-                      Text('+ Create Product', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
+                      Text('Create Product', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
                     ],
                   ),
                 ),
@@ -6597,7 +6598,7 @@ class _NewPODialogState extends State<_NewPODialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Colors.white),
                       SizedBox(width: 4),
-                      Text('+ Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text('Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                     ],
                   ),
                 ),
@@ -6710,7 +6711,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (val) => item.sku = val,
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -6729,7 +6731,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -6748,7 +6751,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -6767,7 +6771,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -7102,7 +7107,8 @@ class _NewPODialogState extends State<_NewPODialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -7253,11 +7259,11 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
         constraints: BoxConstraints(
           maxWidth: 820,
-          maxHeight: MediaQuery.of(context).size.height * 0.92,
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -7513,13 +7519,13 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -7677,13 +7683,13 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -7877,7 +7883,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (val) => item.sku = val,
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -7896,7 +7903,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -7915,7 +7923,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -7934,7 +7943,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -8218,7 +8228,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),

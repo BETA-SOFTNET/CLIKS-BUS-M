@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_spacing.dart';
 
 class AppCard extends StatefulWidget {
@@ -10,6 +11,7 @@ class AppCard extends StatefulWidget {
   final VoidCallback? onTap;
   final Color? backgroundColor;
   final Border? border;
+  final Color? topAccentColor;
   final double elevation;
   final bool withAnimation;
 
@@ -20,6 +22,7 @@ class AppCard extends StatefulWidget {
     this.onTap,
     this.backgroundColor,
     this.border,
+    this.topAccentColor,
     this.elevation = 0,
     this.withAnimation = true,
   });
@@ -57,47 +60,41 @@ class _AppCardState extends State<AppCard> {
           ),
         decoration: BoxDecoration(
           color: widget.backgroundColor ?? AppColors.cardBackground,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: widget.border ??
               Border.all(
                 color: _hovered && widget.onTap != null
                     ? AppColors.primaryGreen.withValues(alpha: 0.35)
-                    : const Color(0xFFE5E7EB),
+                    : AppColors.border,
                 width: 1.0,
               ),
           boxShadow: _hovered && widget.onTap != null
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.025),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+              ? AppShadows.hover
+              : AppShadows.saasCard,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(12),
+              splashColor: AppColors.primaryGreen.withValues(alpha: 0.05),
+              highlightColor: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.topAccentColor != null)
+                    Container(height: 3, color: widget.topAccentColor),
+                  Padding(
+                    padding:
+                        widget.padding ?? const EdgeInsets.all(AppSpacing.xl),
+                    child: widget.child,
                   ),
                 ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(16),
-            splashColor: AppColors.primaryGreen.withValues(alpha: 0.05),
-            highlightColor: Colors.transparent,
-            child: Padding(
-              padding:
-                  widget.padding ?? const EdgeInsets.all(AppSpacing.xl),
-              child: widget.child,
+              ),
             ),
           ),
         ),
@@ -131,18 +128,12 @@ class AppAccentCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.saasCard,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: IntrinsicHeight(
           child: Row(
             children: [

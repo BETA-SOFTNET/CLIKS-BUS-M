@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_kpi_card.dart';
+import '../../../core/widgets/safe_currency_text.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
 import '../accounting/models/accounting_models.dart';
@@ -722,124 +724,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     required Widget iconWidget,
     VoidCallback? onTap,
   }) {
-    return InkWell(
+    return AppKpiCard(
+      label: label,
+      value: formattedValue,
+      accentColor: accentColor,
+      iconBgColor: iconBgColor,
+      icon: iconWidget,
+      statusText: 'LIVE POSITION',
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        height: 126,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x06000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            // Top accent indicator bar
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Container(height: 3.5, color: accentColor),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Top Row: Label and Icon Badge
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF64748B),
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: iconBgColor,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Center(child: iconWidget),
-                      ),
-                    ],
-                  ),
-                  // Financial Amount Value
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          formattedValue,
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                            letterSpacing: -0.6,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Bottom Live Position Badge
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: accentColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const Flexible(
-                        child: Text(
-                          'LIVE POSITION',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF64748B),
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -2302,108 +2194,16 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     required Widget iconWidget,
     VoidCallback? onTap,
   }) {
-    return InkWell(
+    return AppKpiCard(
+      label: label,
+      value: value,
+      accentColor: accentColor,
+      iconBgColor: iconBgColor,
+      icon: iconWidget,
+      statusText: 'LIVE POSITION',
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x06000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            children: [
-              // Top accent border indicator
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(height: 3.5, color: accentColor),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF64748B),
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: iconBgColor,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(child: iconWidget),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      value,
-                      style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Container(
-                        width: 5.5,
-                        height: 5.5,
-                        decoration: BoxDecoration(
-                          color: accentColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      const Text(
-                        'LIVE POSITION',
-                        style: TextStyle(
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF64748B),
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
+    );
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // 3. TAB PILLS NAVIGATION
@@ -5268,6 +5068,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                 color: Color(0xFF94A3B8),
                               ),
                               border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              filled: false,
                               isDense: true,
                               contentPadding: EdgeInsets.zero,
                             ),
@@ -5523,6 +5329,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                       color: Color(0xFF94A3B8),
                                     ),
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
+                                    errorBorder: InputBorder.none,
+                                    focusedErrorBorder: InputBorder.none,
+                                    filled: false,
                                     isDense: true,
                                     contentPadding: EdgeInsets.zero,
                                   ),
@@ -10771,42 +10583,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   }
 
   String _formatIndianCurrency(double amount) {
-    if (amount == 0 || !amount.isFinite) return '0';
-    final isNegative = amount < 0;
-    final absAmount = amount.abs();
-    if (absAmount >= 1e21) {
-      return '${isNegative ? '-' : ''}${absAmount.toStringAsExponential(2)}';
-    }
-
-    String fixedStr;
-    if (absAmount == absAmount.roundToDouble()) {
-      fixedStr = absAmount.toStringAsFixed(0);
-    } else {
-      fixedStr = absAmount.toStringAsFixed(2);
-      if (fixedStr.endsWith('.00')) {
-        fixedStr = fixedStr.substring(0, fixedStr.length - 3);
-      } else if (fixedStr.endsWith('0')) {
-        fixedStr = fixedStr.substring(0, fixedStr.length - 1);
-      }
-    }
-
-    final parts = fixedStr.split('.');
-    String intPart = parts[0];
-    final decPart = parts.length > 1 ? '.${parts[1]}' : '';
-
-    if (intPart.length > 3) {
-      final lastThree = intPart.substring(intPart.length - 3);
-      final remaining = intPart.substring(0, intPart.length - 3);
-      final buffer = StringBuffer();
-      for (int i = 0; i < remaining.length; i++) {
-        if (i > 0 && (remaining.length - i) % 2 == 0) {
-          buffer.write(',');
-        }
-        buffer.write(remaining[i]);
-      }
-      intPart = '${buffer.toString()},$lastThree';
-    }
-    return '${isNegative ? '-' : ''}$intPart$decPart';
+    return SafeCurrencyFormatter.formatIndian(amount, withSymbol: false);
   }
 }
 

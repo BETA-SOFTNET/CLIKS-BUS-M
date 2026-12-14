@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../data/account_provider.dart';
 import '../../../models/account_model.dart';
 import '../pages/login_screen.dart';
@@ -56,11 +57,11 @@ class AccountSwitcherSheet extends ConsumerWidget {
             child: Row(
               children: [
                 Icon(
-                  Icons.manage_accounts_outlined,
+                  LucideIcons.userCog,
                   color: isDark
                       ? const Color(0xFF60A5FA)
                       : const Color(0xFF1E5DB8),
-                  size: 22,
+                  size: 20,
                 ),
                 const SizedBox(width: 10),
                 Text(
@@ -102,9 +103,9 @@ class AccountSwitcherSheet extends ConsumerWidget {
                       ),
                     ),
                     child: Icon(
-                      Icons.add_rounded,
+                      LucideIcons.plus,
                       color: isDark ? Colors.white54 : Colors.grey.shade600,
-                      size: 22,
+                      size: 20,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -250,8 +251,8 @@ class _AccountTile extends ConsumerWidget {
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.check_rounded,
-                  size: 16,
+                  LucideIcons.check,
+                  size: 15,
                   color: Color(0xFF1E5DB8),
                 ),
               ),

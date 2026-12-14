@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/safe_currency_text.dart';
 import '../gst/models/gst_models.dart';
 import '../gst/providers/gst_state_provider.dart';
 
@@ -78,32 +81,7 @@ class _GstTabConfig {
 // ─── INDIAN CURRENCY FORMATTER ────────────────────────────────
 
 String _formatCurrency(double amount) {
-  if (amount == 0) return '₹0';
-  final isNeg = amount < 0;
-  final absAmt = amount.abs();
-  final integerPart = absAmt.toInt().toString();
-
-  // If there's a decimal component
-  final decimalPart = (absAmt - absAmt.toInt()).toStringAsFixed(2).substring(1);
-  final hasDecimals = decimalPart != '.00';
-
-  String formattedInt;
-  if (integerPart.length <= 3) {
-    formattedInt = integerPart;
-  } else {
-    final last3 = integerPart.substring(integerPart.length - 3);
-    final remaining = integerPart.substring(0, integerPart.length - 3);
-    final buffer = StringBuffer();
-    for (int i = 0; i < remaining.length; i++) {
-      if (i > 0 && (remaining.length - i) % 2 == 0) {
-        buffer.write(',');
-      }
-      buffer.write(remaining[i]);
-    }
-    formattedInt = '${buffer.toString()},$last3';
-  }
-
-  return '${isNeg ? '-' : ''}₹$formattedInt${hasDecimals ? decimalPart : ''}';
+  return SafeCurrencyFormatter.formatIndian(amount);
 }
 
 // ─── MAIN GST PAGE ────────────────────────────────────────────
@@ -1434,20 +1412,9 @@ class _GstPageState extends ConsumerState<GstPage> {
     required Color iconBgColor,
   }) {
     final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: isMobile ? 10 : 16),
+    return AppCard(
+      topAccentColor: iconColor,
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 10 : 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1461,25 +1428,22 @@ class _GstPageState extends ConsumerState<GstPage> {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: isMobile ? 8.5 : 9.5,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF64748B),
-                    letterSpacing: 0.3,
+                  style: GoogleFonts.inter(
+                    fontSize: isMobile ? 9 : 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.4,
                   ),
                 ),
                 SizedBox(height: isMobile ? 4 : 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: isMobile ? 15 : 19,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
-                      letterSpacing: -0.4,
-                    ),
+                SafeCurrencyText(
+                  formattedText: value,
+                  style: GoogleFonts.inter(
+                    fontSize: isMobile ? 15 : 19,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.6,
+                    fontFeatures: AppTextStyles.tabularFigures,
                   ),
                 ),
               ],
@@ -1494,7 +1458,7 @@ class _GstPageState extends ConsumerState<GstPage> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Center(
-              child: Icon(icon, size: isMobile ? 15 : 18, color: iconColor),
+              child: Icon(icon, size: isMobile ? 15 : 17, color: iconColor),
             ),
           ),
         ],
@@ -1634,6 +1598,12 @@ class _GstPageState extends ConsumerState<GstPage> {
                     : null,
                 contentPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 11),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
               ),
             ),
@@ -4005,6 +3975,12 @@ class _VerifyVendorInvoiceDialogState extends State<_VerifyVendorInvoiceDialog> 
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),

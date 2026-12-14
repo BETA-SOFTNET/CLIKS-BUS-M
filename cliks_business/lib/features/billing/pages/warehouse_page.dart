@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/safe_currency_text.dart';
 import '../inventory_warehouses/models/warehouse_models.dart';
 import '../inventory_warehouses/providers/warehouses_state_provider.dart';
 import '../inventory_warehouses/widgets/goods_inward_receipt_dialog.dart';
@@ -743,6 +745,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           subLabel: 'ACTIVE GODOWN FACILITIES',
           watermarkIcon: LucideIcons.warehouse,
           watermarkColor: const Color(0xFFFCE7F3),
+          accentColor: const Color(0xFFDB2777),
         );
 
         final card2 = _buildSingleMetricCard(
@@ -763,6 +766,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           subLabel: 'MULTI-WAREHOUSE WORTH',
           watermarkText: '₹',
           watermarkColor: const Color(0xFFDCFCE7),
+          accentColor: const Color(0xFF16A34A),
         );
 
         final card3 = _buildSingleMetricCard(
@@ -776,6 +780,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           subLabel: 'ACTIVE SHIPMENTS',
           watermarkIcon: LucideIcons.truck,
           watermarkColor: const Color(0xFFFEF3C7),
+          accentColor: const Color(0xFFD97706),
         );
 
         final card4 = _buildSingleMetricCard(
@@ -795,6 +800,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           subLabel: 'INWARD RECEIPTS AUDITED',
           watermarkIcon: LucideIcons.fileText,
           watermarkColor: const Color(0xFFF3E8FF),
+          accentColor: const Color(0xFF9333EA),
         );
 
         if (constraints.maxWidth < 650) {
@@ -865,14 +871,11 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
     IconData? watermarkIcon,
     String? watermarkText,
     required Color watermarkColor,
+    required Color accentColor,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+    return AppCard(
+      topAccentColor: accentColor,
+      padding: const EdgeInsets.all(16),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -904,14 +907,14 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             children: [
               iconBadge,
               const SizedBox(height: 12),
-              Text(
-                mainValue,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF0F172A),
+              SafeCurrencyText(
+                formattedText: mainValue,
+                style: GoogleFonts.inter(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.6,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               const SizedBox(height: 3),
@@ -919,11 +922,11 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
                 subLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: GoogleFonts.inter(
                   fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 0.4,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.5,
                 ),
               ),
             ],

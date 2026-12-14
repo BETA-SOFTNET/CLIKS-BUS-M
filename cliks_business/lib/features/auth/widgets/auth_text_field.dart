@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/auth_constants.dart';
 
 class AuthTextField extends StatefulWidget {
@@ -84,10 +85,10 @@ class _AuthTextFieldState extends State<AuthTextField> {
                     ? IconButton(
                         icon: Icon(
                           _obscureText
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
+                              ? LucideIcons.eyeOff
+                              : LucideIcons.eye,
                           color: AuthConstants.textSecondary,
-                          size: 20,
+                          size: 18,
                         ),
                         onPressed: () =>
                             setState(() => _obscureText = !_obscureText),

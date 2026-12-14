@@ -667,6 +667,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
                 )
               : null,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
       ),

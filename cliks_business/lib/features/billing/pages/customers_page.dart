@@ -904,6 +904,12 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             color: const Color(0xFF94A3B8),
           ),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           contentPadding: EdgeInsets.symmetric(
             horizontal: isMobile ? 10 : 12,
             vertical: isMobile ? 8 : 11,

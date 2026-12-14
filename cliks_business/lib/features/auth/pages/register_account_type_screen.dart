@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../notifiers/auth_notifier.dart';
@@ -748,6 +749,12 @@ class _RegisterAccountTypeScreenState
               ),
               suffixIcon: suffixIcon,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              filled: false,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
           ),
@@ -801,7 +808,7 @@ class _RegisterAccountTypeScreenState
               value: value,
               isExpanded: true,
               icon: const Icon(
-                Icons.arrow_drop_down_rounded,
+                LucideIcons.chevronDown,
                 color: Color(0xFF195BAC),
                 size: 28,
               ),
@@ -929,7 +936,7 @@ class _RegisterAccountTypeScreenState
                 color: isSelected ? Colors.white : Colors.transparent,
               ),
               child: isSelected
-                  ? const Icon(Icons.check, color: Color(0xFF195BAC), size: 14)
+                  ? const Icon(LucideIcons.check, color: Color(0xFF195BAC), size: 14)
                   : null,
             ),
           ],
@@ -1078,7 +1085,7 @@ class _RegisterAccountTypeScreenState
                           alignment: Alignment.centerLeft,
                           child: IconButton(
                             icon: const Icon(
-                              Icons.arrow_back_ios_rounded,
+                              LucideIcons.arrowLeft,
                               color: Color(0xFF0F172A),
                               size: 18,
                             ),
@@ -1090,7 +1097,7 @@ class _RegisterAccountTypeScreenState
                           'assets/bnx_mail_logo.png',
                           height: 48,
                           errorBuilder: (context, error, stackTrace) => const Icon(
-                            Icons.mark_email_read_rounded,
+                            LucideIcons.mailOpen,
                             size: 48,
                             color: Color(0xFF195BAC),
                           ),
@@ -1199,7 +1206,7 @@ class _RegisterAccountTypeScreenState
               Expanded(
                 child: _ChoiceCard(
                   icon: const Icon(
-                    Icons.person,
+                    LucideIcons.user,
                     color: Color(0xFF2563EB),
                     size: 28,
                   ),
@@ -1255,7 +1262,7 @@ class _RegisterAccountTypeScreenState
             children: [
               _ChoiceCard(
                 icon: const Icon(
-                  Icons.person,
+                  LucideIcons.user,
                   color: Color(0xFF2563EB),
                   size: 28,
                 ),
@@ -1423,7 +1430,7 @@ class _RegisterAccountTypeScreenState
           inputFormatters: [DobSlashInputFormatter()],
           suffixIcon: IconButton(
             icon: const Icon(
-              Icons.calendar_today_outlined,
+              LucideIcons.calendar,
               size: 18,
               color: Color(0xFF334155),
             ),
@@ -1579,6 +1586,12 @@ class _RegisterAccountTypeScreenState
                   decoration: const InputDecoration(
                     counterText: '',
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     hintText: 'e.g. johndoe123',
                     hintStyle: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
                     isDense: true,
@@ -1747,7 +1760,7 @@ class _RegisterAccountTypeScreenState
                               ),
                             ),
                             if (isSelected)
-                              const Icon(Icons.check, size: 16, color: Color(0xFF4F46E5)),
+                              const Icon(LucideIcons.check, size: 16, color: Color(0xFF4F46E5)),
                           ],
                         ),
                       );
@@ -1760,7 +1773,7 @@ class _RegisterAccountTypeScreenState
                       children: [
                         Text(_selectedCountry.flag, style: const TextStyle(fontSize: 16)),
                         const SizedBox(width: 4),
-                        const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B), size: 18),
+                        const Icon(LucideIcons.chevronDown, color: Color(0xFF64748B), size: 18),
                       ],
                     ),
                   ),
@@ -1787,6 +1800,12 @@ class _RegisterAccountTypeScreenState
                     style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      filled: false,
                       hintText: '',
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(vertical: 12),
@@ -1921,6 +1940,12 @@ class _RegisterAccountTypeScreenState
               decoration: const InputDecoration(
                 counterText: '',
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 hintText: '123456',
                 hintStyle: TextStyle(
                   fontSize: 16,
@@ -2174,7 +2199,7 @@ class _RegisterAccountTypeScreenState
           inputFormatters: [DobSlashInputFormatter()],
           suffixIcon: IconButton(
             icon: const Icon(
-              Icons.calendar_today_outlined,
+              LucideIcons.calendar,
               size: 18,
               color: Color(0xFF334155),
             ),
@@ -2372,6 +2397,12 @@ class _RegisterAccountTypeScreenState
             decoration: const InputDecoration(
               counterText: '',
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              filled: false,
               hintText: '1 2 3 4 5 6',
               hintStyle: TextStyle(
                 fontSize: 16,
@@ -2834,6 +2865,12 @@ class _RegisterAccountTypeScreenState
                   decoration: const InputDecoration(
                     counterText: '',
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     hintText: 'e.g. johndoe123',
                     hintStyle: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
                     isDense: true,
@@ -2981,6 +3018,12 @@ class _RegisterAccountTypeScreenState
             decoration: InputDecoration(
               counterText: '',
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              filled: false,
               hintText: hintText,
               hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
               isDense: true,
@@ -4580,7 +4623,7 @@ class _RegisterAccountTypeScreenState
                 alignment: Alignment.bottomRight,
                 children: [
                   Icon(
-                    Icons.person_rounded,
+                    LucideIcons.user,
                     color: Color(0xFF195BAC),
                     size: 32,
                   ),
@@ -4588,7 +4631,7 @@ class _RegisterAccountTypeScreenState
                     bottom: 1,
                     right: 1,
                     child: Icon(
-                      Icons.settings_rounded,
+                      LucideIcons.settings,
                       color: Color(0xFF195BAC),
                       size: 14,
                     ),
@@ -4622,21 +4665,21 @@ class _RegisterAccountTypeScreenState
           // Option Cards
           _buildAccountCard(
             type: 'personal',
-            icon: Icons.person_rounded,
+            icon: LucideIcons.user,
             title: 'Personal Use',
             subtitle: 'For individuals and daily communication',
             isSelected: _selectedType == 'personal',
           ),
           _buildAccountCard(
             type: 'business',
-            icon: Icons.business_center_rounded,
+            icon: LucideIcons.briefcase,
             title: 'Business Use',
             subtitle: 'For organizations and professional teams',
             isSelected: _selectedType == 'business',
           ),
           _buildAccountCard(
             type: 'child',
-            icon: Icons.face_rounded,
+            icon: LucideIcons.user,
             title: 'Child Use',
             subtitle: 'Available exclusively for users under 18 years of age',
             isSelected: _selectedType == 'child',
@@ -4706,7 +4749,7 @@ class _RegisterAccountTypeScreenState
                     child: _buildFormField(
                       label: 'Owner First Name',
                       hintText: 'John',
-                      icon: Icons.person_outline,
+                      icon: LucideIcons.user,
                       controller: _ownerFirstNameController,
                       errorText: _ownerFirstNameError,
                       maxLength: 30,
@@ -4722,7 +4765,7 @@ class _RegisterAccountTypeScreenState
                     child: _buildFormField(
                       label: 'Owner Last Name',
                       hintText: 'Doe',
-                      icon: Icons.person_outline,
+                      icon: LucideIcons.user,
                       controller: _ownerLastNameController,
                       errorText: _ownerLastNameError,
                       maxLength: 30,
@@ -4740,7 +4783,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Business Registration Number',
                 hintText: 'REG-12345678',
-                icon: Icons.apartment_rounded,
+                icon: LucideIcons.building2,
                 controller: _businessNameController,
                 errorText: _businessNameError,
                 maxLength: 50,
@@ -4755,7 +4798,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Phone Number',
                 hintText: '+1 234 567 8900',
-                icon: Icons.phone_outlined,
+                icon: LucideIcons.phone,
                 controller: _phoneController,
                 errorText: _phoneError,
                 maxLength: 20,
@@ -4860,7 +4903,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Admin Username',
                 hintText: 'e.g. admin_btc',
-                icon: Icons.alternate_email,
+                icon: LucideIcons.atSign,
                 controller: _adminUsernameController,
                 errorText: _adminUsernameError,
                 maxLength: 30,
@@ -4884,7 +4927,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Admin Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _adminPasswordController,
                 obscureText: _obscureAdminPassword,
                 errorText: _adminPasswordError,
@@ -4897,8 +4940,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscureAdminPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -4912,7 +4955,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Confirm Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _retypeAdminPasswordController,
                 obscureText: _obscureRetypeAdminPassword,
                 errorText: _retypeAdminPasswordError,
@@ -4925,8 +4968,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscureRetypeAdminPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -5045,7 +5088,7 @@ class _RegisterAccountTypeScreenState
                     child: _buildFormField(
                       label: "Child's First Name",
                       hintText: 'First Name',
-                      icon: Icons.face_outlined,
+                      icon: LucideIcons.user,
                       controller: _childFirstNameController,
                       errorText: _childFirstNameError,
                       maxLength: 30,
@@ -5061,7 +5104,7 @@ class _RegisterAccountTypeScreenState
                     child: _buildFormField(
                       label: "Child's Last Name",
                       hintText: 'Last Name',
-                      icon: Icons.face_outlined,
+                      icon: LucideIcons.user,
                       controller: _childLastNameController,
                       errorText: _childLastNameError,
                       maxLength: 30,
@@ -5077,7 +5120,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: "Child's Date of Birth",
                 hintText: 'YYYY-MM-DD',
-                icon: Icons.calendar_today_outlined,
+                icon: LucideIcons.calendar,
                 controller: _childDobController,
                 errorText: _childDobError,
                 readOnly: false, // Typing enabled
@@ -5091,7 +5134,7 @@ class _RegisterAccountTypeScreenState
                 },
                 suffixIcon: IconButton(
                   icon: const Icon(
-                    Icons.calendar_month_outlined,
+                    LucideIcons.calendarDays,
                     color: Color(0xFF195BAC),
                   ),
                   onPressed: () async {
@@ -5171,7 +5214,7 @@ class _RegisterAccountTypeScreenState
                             _personalGender = _childGender;
                           });
                         },
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                        icon: const Icon(LucideIcons.arrowRight, size: 16),
                         label: const Text(
                           'Create a Personal Account instead',
                           style: TextStyle(
@@ -5271,7 +5314,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: "Parent's Email Address",
                 hintText: 'parent@example.com',
-                icon: Icons.email_outlined,
+                icon: LucideIcons.mail,
                 controller: _parentEmailController,
                 errorText: _parentEmailError,
                 maxLength: 50,
@@ -5338,7 +5381,7 @@ class _RegisterAccountTypeScreenState
                               color: Color(0xFF195BAC),
                             ),
                           )
-                        : const Icon(Icons.send_rounded, size: 14),
+                        : const Icon(LucideIcons.send, size: 14),
                     label: Text(
                       _parentOtpMessage != null ? 'Resend OTP' : 'Send OTP',
                       style: const TextStyle(
@@ -5356,7 +5399,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Consent Code',
                 hintText: 'Enter 6-digit code',
-                icon: Icons.lock_clock_outlined,
+                icon: LucideIcons.lockKeyhole,
                 controller: _parentOtpController,
                 errorText: _parentOtpError,
                 maxLength: 6,
@@ -5475,7 +5518,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Create a custom handle',
                 hintText: 'e.g. johndoe123',
-                icon: Icons.alternate_email,
+                icon: LucideIcons.atSign,
                 controller: _childUsernameController,
                 errorText: _childUsernameError,
                 maxLength: 30,
@@ -5561,7 +5604,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _childPasswordController,
                 obscureText: _obscureChildPassword,
                 errorText: _childPasswordError,
@@ -5574,8 +5617,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscureChildPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -5589,7 +5632,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Confirm Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _childRetypePasswordController,
                 obscureText: _obscureChildRetypePassword,
                 errorText: _childRetypePasswordError,
@@ -5602,8 +5645,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscureChildRetypePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -5782,7 +5825,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'First Name',
                 hintText: 'John',
-                icon: Icons.person_outline,
+                icon: LucideIcons.user,
                 controller: _firstNameController,
                 errorText: _firstNameError,
                 maxLength: 15,
@@ -5795,7 +5838,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Last Name',
                 hintText: 'Doe',
-                icon: Icons.person_outline,
+                icon: LucideIcons.user,
                 controller: _lastNameController,
                 errorText: _lastNameError,
                 maxLength: 15,
@@ -5808,7 +5851,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Date of Birth',
                 hintText: 'YYYY-MM-DD',
-                icon: Icons.calendar_today_outlined,
+                icon: LucideIcons.calendar,
                 controller: _dobController,
                 errorText: _dobError,
                 readOnly: false, // Typing enabled
@@ -5822,7 +5865,7 @@ class _RegisterAccountTypeScreenState
                 },
                 suffixIcon: IconButton(
                   icon: const Icon(
-                    Icons.calendar_month_outlined,
+                    LucideIcons.calendarDays,
                     color: Color(0xFF195BAC),
                   ),
                   onPressed: () async {
@@ -5856,7 +5899,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Phone Number',
                 hintText: '+1 234 567 8900',
-                icon: Icons.phone_outlined,
+                icon: LucideIcons.phone,
                 controller: _personalPhoneController,
                 errorText: _personalPhoneError,
                 maxLength: 20,
@@ -5917,7 +5960,7 @@ class _RegisterAccountTypeScreenState
                             _childGender = _personalGender;
                           });
                         },
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                        icon: const Icon(LucideIcons.arrowRight, size: 16),
                         label: const Text(
                           'Create a Child Account instead',
                           style: TextStyle(
@@ -6056,7 +6099,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Create a custom handle',
                 hintText: 'e.g. johndoe123',
-                icon: Icons.alternate_email,
+                icon: LucideIcons.atSign,
                 controller: _usernameController,
                 errorText: _usernameError,
                 maxLength: 15,
@@ -6149,7 +6192,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 errorText: _passwordError,
@@ -6162,8 +6205,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -6177,7 +6220,7 @@ class _RegisterAccountTypeScreenState
               _buildFormField(
                 label: 'Confirm Password',
                 hintText: '••••••••',
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 controller: _retypePasswordController,
                 obscureText: _obscureRetypePassword,
                 errorText: _retypePasswordError,
@@ -6190,8 +6233,8 @@ class _RegisterAccountTypeScreenState
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscureRetypePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
+                        ? LucideIcons.eyeOff
+                        : LucideIcons.eye,
                     color: Colors.grey,
                     size: 20,
                   ),
@@ -6350,14 +6393,14 @@ class _RegisterAccountTypeScreenState
               child: Stack(
                 alignment: Alignment.bottomRight,
                 children: [
-                  Icon(Icons.mail_rounded, color: Color(0xFF22C55E), size: 32),
+                  Icon(LucideIcons.mail, color: Color(0xFF22C55E), size: 32),
                   Positioned(
                     bottom: 0,
                     right: 0,
                     child: CircleAvatar(
                       radius: 8,
                       backgroundColor: Color(0xFF22C55E),
-                      child: Icon(Icons.check, color: Colors.white, size: 10),
+                      child: Icon(LucideIcons.check, color: Colors.white, size: 10),
                     ),
                   ),
                 ],
@@ -6420,7 +6463,7 @@ class _RegisterAccountTypeScreenState
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.alternate_email,
+                        LucideIcons.atSign,
                         color: Color(0xFF195BAC),
                         size: 18,
                       ),
@@ -6452,6 +6495,12 @@ class _RegisterAccountTypeScreenState
                             fontSize: 14,
                           ),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          filled: false,
                         ),
                       ),
                     ),

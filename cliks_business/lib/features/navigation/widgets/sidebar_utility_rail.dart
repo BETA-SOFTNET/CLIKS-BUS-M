@@ -234,7 +234,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                   color: AppColors.primaryGreen,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.check, size: 8, color: Colors.white),
+                child: const Icon(LucideIcons.check, size: 8, color: Colors.white),
               ),
             ),
         ],
@@ -579,7 +579,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                Icons.splitscreen_rounded,
+                                LucideIcons.columns2,
                                 size: 13,
                                 color: AppColors.primaryGreen,
                               ),
@@ -791,10 +791,15 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
           padding: const EdgeInsets.only(top: 4.0),
           child: Row(
             children: [
-              Icon(
-                Icons.circle,
-                size: 8,
-                color: dayEvents.isNotEmpty ? Colors.amber : Colors.grey.shade400,
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: dayEvents.isNotEmpty
+                      ? Colors.amber
+                      : Colors.grey.shade400,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1072,6 +1077,12 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                   decoration: const InputDecoration(
                     hintText: 'Add a quick note...',
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 8),
                   ),

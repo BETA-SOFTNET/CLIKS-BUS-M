@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/auth_constants.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/auth_button.dart';
@@ -191,8 +192,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       height: 52,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.mark_email_unread_rounded,
-                        size: 52,
+                        LucideIcons.mailOpen,
+                        size: 48,
                         color: Color(0xFF2563EB),
                       ),
                     ),
@@ -245,7 +246,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               child: Row(
                                 children: [
                                   const Icon(
-                                    Icons.error_outline_rounded,
+                                    LucideIcons.circleAlert,
                                     size: 16,
                                     color: Color(0xFFDC2626),
                                   ),
@@ -300,6 +301,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   color: const Color(0xFF94A3B8),
                                 ),
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                                filled: false,
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 14,
@@ -359,6 +366,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   letterSpacing: 2,
                                 ),
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                                filled: false,
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 14,
@@ -414,7 +427,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                         ),
                                         child: _staySignedIn
                                             ? const Icon(
-                                                Icons.check,
+                                                LucideIcons.check,
                                                 size: 12,
                                                 color: Colors.white,
                                               )
@@ -500,7 +513,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                         ),
                                         const SizedBox(width: 6),
                                         const Icon(
-                                          Icons.arrow_forward_rounded,
+                                          LucideIcons.arrowRight,
                                           size: 16,
                                           color: Colors.white,
                                         ),
@@ -609,8 +622,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   height: 60,
                                   errorBuilder: (context, error, stackTrace) =>
                                       const Icon(
-                                    Icons.mail_outline,
-                                    size: 60,
+                                    LucideIcons.mail,
+                                    size: 56,
                                     color: AuthConstants.primaryBlue,
                                   ),
                                 ),
@@ -667,7 +680,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     AuthTextField(
                                       label: 'Email Address',
                                       hintText: 'name@bnxmail.com',
-                                      prefixIcon: Icons.alternate_email,
+                                      prefixIcon: LucideIcons.atSign,
                                       controller: _emailController,
                                       keyboardType: TextInputType.emailAddress,
                                       autofillHints: const [
@@ -691,7 +704,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     AuthTextField(
                                       label: 'Password',
                                       hintText: '••••••••',
-                                      prefixIcon: Icons.lock_outline,
+                                      prefixIcon: LucideIcons.lock,
                                       isPassword: true,
                                       controller: _passwordController,
                                       autofillHints: const [

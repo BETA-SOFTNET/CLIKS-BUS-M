@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class AppColors {
-  // ─── Tailwind-style Green/Slate Theme Palette ───
+  // ─── Brand Green Palette (Preserved) ───
   /// Header Background (Deep Green): rgb(19, 80, 41)
   static const Color headerBackground = Color(0xFF135029);
   static const Color deepGreen = Color(0xFF135029);
@@ -19,11 +19,16 @@ class AppColors {
   static const Color lightGreenBackground = Color(0xFFF0FDF4);
   static const Color sidebarBackground = Color(0xFFF0FDF4);
 
-  /// Scaffold Background: Color(0xFFF8FAFC)
+  /// Soft Semantic Row Tints
+  static const Color softRevenueTint = Color(0xFFF0FDF4);
+  static const Color softExpenseTint = Color(0xFFFEF2F2);
+  static const Color softInfoTint = Color(0xFFEFF6FF);
+
+  /// Page Canvas Background (#F8FAFC - Cool off-white for crisp white card contrast)
   static const Color scaffoldBackground = Color(0xFFF8FAFC);
   static const Color background = Color(0xFFF8FAFC);
 
-  /// Surface / White: rgb(255, 255, 255)
+  /// Surface / Pure White (#FFFFFF)
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
   static const Color cardBackground = Color(0xFFFFFFFF);
@@ -31,27 +36,28 @@ class AppColors {
   static const Color secondaryArea = Color(0xFFFFFFFF);
   static const Color white = Color(0xFFFFFFFF);
 
-  /// Text (Slate/Dark): rgb(30, 41, 59)
-  static const Color textSlateDark = Color(0xFF1E293B);
-  static const Color darkText = Color(0xFF1E293B);
+  /// Primary Text (Slate 900 #0F172A for sharp readability)
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSlateDark = Color(0xFF0F172A);
+  static const Color darkText = Color(0xFF0F172A);
 
-  /// Secondary Text: rgb(71, 85, 105)
-  static const Color secondaryText = Color(0xFF475569);
-  static const Color textSlateSecondary = Color(0xFF475569);
+  /// Secondary / Label Text (Slate 500 #64748B)
+  static const Color textSecondary = Color(0xFF64748B);
+  static const Color secondaryText = Color(0xFF64748B);
+  static const Color textSlateSecondary = Color(0xFF64748B);
 
-  /// Border Color (Tailwind Slate/Gray #E5E7EB): rgb(229, 231, 235)
-  static const Color border = Color(0xFFE5E7EB);
-  static const Color borderSlate = Color(0xFFE5E7EB);
-  static const Color defaultBorder = Color(0xFFE5E7EB);
+  /// Subtle Card & Divider Borders (#E2E8F0 - Slate 200, 1px crisp border)
+  static const Color border = Color(0xFFE2E8F0);
+  static const Color borderSlate = Color(0xFFE2E8F0);
+  static const Color defaultBorder = Color(0xFFE2E8F0);
+  static const Color divider = Color(0xFFE2E8F0);
+  static const Color tableBorder = Color(0xFFE2E8F0);
 
-  /// Table Border: rgb(229, 231, 235) / #e5e7eb
-  static const Color tableBorder = Color(0xFFE5E7EB);
-
-  /// Greenish Borders: rgb(220, 242, 228) and rgb(216, 243, 229)
+  /// Greenish Borders
   static const Color borderGreenLight = Color(0xFFDCF2E4);
   static const Color borderGreen = Color(0xFFD8F3E5);
 
-  /// Other Accents
+  /// Brand & Semantic Accents (Preserved)
   static const Color accentLightGreen = Color(0xFFDCF2E4);
   static const Color accentLightBlue = Color(0xFFEFF6FF);
   static const Color accentDarkNavy = Color(0xFF0B1329);
@@ -61,6 +67,7 @@ class AppColors {
 
   static const Color purpleAccent = Color(0xFF7B61FF);
   static const Color red = Color(0xFFE74C3C);
+  static const Color semanticRed = Color(0xFFDC2626);
   static const Color yellow = Color(0xFFF2C94C);
   static const Color hoverBackground = Color(0xFFDCF2E4);
 

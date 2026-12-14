@@ -685,6 +685,12 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                   decoration: const InputDecoration(
                     isDense: true,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -2563,21 +2569,35 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.circle, color: Colors.white54, size: 6),
-                            SizedBox(width: 4),
-                            Text('VISA/MC Card', style: TextStyle(color: Colors.white, fontSize: 8)),
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: Colors.white54,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Text('VISA/MC Card', style: TextStyle(color: Colors.white, fontSize: 8)),
                           ],
                         ),
                         Row(
                           children: [
-                            Icon(Icons.circle, color: AppColors.primaryGreen, size: 6),
-                            SizedBox(width: 4),
-                            Text('Auto SMS Reminders', style: TextStyle(color: Colors.white, fontSize: 8)),
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryGreen,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Text('Auto SMS Reminders', style: TextStyle(color: Colors.white, fontSize: 8)),
                           ],
                         ),
                       ],

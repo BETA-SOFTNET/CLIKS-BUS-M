@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/navigation/navigation_provider.dart';
@@ -71,33 +72,33 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   final List<_TabItem> _tabs = const [
     _TabItem(
       title: 'Home',
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home_outlined,
+      icon: LucideIcons.home,
+      selectedIcon: LucideIcons.home,
     ),
     _TabItem(
       title: 'Personal info',
-      icon: Icons.person_outline_rounded,
-      selectedIcon: Icons.person_outline_rounded,
+      icon: LucideIcons.user,
+      selectedIcon: LucideIcons.user,
     ),
     _TabItem(
       title: 'Payment &\nsubscription',
-      icon: Icons.credit_card_outlined,
-      selectedIcon: Icons.credit_card_outlined,
+      icon: LucideIcons.creditCard,
+      selectedIcon: LucideIcons.creditCard,
     ),
     _TabItem(
       title: 'Team & Sub-IDs',
-      icon: Icons.people_outline_rounded,
-      selectedIcon: Icons.people_outline_rounded,
+      icon: LucideIcons.users,
+      selectedIcon: LucideIcons.users,
     ),
     _TabItem(
       title: 'Account storage',
-      icon: Icons.inventory_2_outlined,
-      selectedIcon: Icons.inventory_2_outlined,
+      icon: LucideIcons.package,
+      selectedIcon: LucideIcons.package,
     ),
     _TabItem(
       title: 'B2Auth',
-      icon: Icons.verified_user_outlined,
-      selectedIcon: Icons.verified_user_outlined,
+      icon: LucideIcons.shieldCheck,
+      selectedIcon: LucideIcons.shieldCheck,
     ),
   ];
 
@@ -265,7 +266,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 20),
+                          icon: const Icon(LucideIcons.x, size: 20),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -289,8 +290,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                         suffixIcon: IconButton(
                           icon: Icon(
                             obscureCurrent
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                                ? LucideIcons.eyeOff
+                                : LucideIcons.eye,
                             size: 20,
                           ),
                           onPressed: () => setDialogState(
@@ -311,8 +312,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                         suffixIcon: IconButton(
                           icon: Icon(
                             obscureNew
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                                ? LucideIcons.eyeOff
+                                : LucideIcons.eye,
                             size: 20,
                           ),
                           onPressed: () =>
@@ -535,7 +536,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                         Row(
                           children: [
                             const Icon(
-                              Icons.security_rounded,
+                              LucideIcons.shield,
                               color: Color(0xFF1A73E8),
                               size: 24,
                             ),
@@ -552,7 +553,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                             ),
                             const Spacer(),
                             IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 20),
+                              icon: const Icon(LucideIcons.x, size: 20),
                               onPressed: () => Navigator.pop(dialogCtx),
                             ),
                           ],
@@ -600,7 +601,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                 ),
                                 IconButton(
                                   icon: const Icon(
-                                    Icons.copy_rounded,
+                                    LucideIcons.copy,
                                     size: 18,
                                     color: Color(0xFF1A73E8),
                                   ),
@@ -679,6 +680,12 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                       decoration: const InputDecoration(
                                         counterText: '',
                                         border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
+                                        errorBorder: InputBorder.none,
+                                        focusedErrorBorder: InputBorder.none,
+                                        filled: false,
                                         isDense: true,
                                         contentPadding: EdgeInsets.zero,
                                       ),
@@ -978,7 +985,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 20),
+                            icon: const Icon(LucideIcons.x, size: 20),
                             onPressed: () => Navigator.pop(ctx),
                           ),
                         ],
@@ -1014,7 +1021,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           hintText: 'Enter secure password',
                           suffixIcon: IconButton(
                             icon: Icon(
-                              obscure ? Icons.visibility_off : Icons.visibility,
+                              obscure ? LucideIcons.eyeOff : LucideIcons.eye,
                               size: 20,
                             ),
                             onPressed: () =>
@@ -1444,7 +1451,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           if (isMobile) ...[
             IconButton(
               icon: Icon(
-                Icons.arrow_back_rounded,
+                LucideIcons.arrowLeft,
                 color: isDark ? Colors.white70 : const Color(0xFF5F6368),
                 size: 20,
               ),
@@ -1473,7 +1480,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       width: 32,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.account_circle,
+                        LucideIcons.circleUser,
                         size: 32,
                         color: Color(0xFF1A73E8),
                       ),
@@ -1500,7 +1507,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // Help Icon (?)
             IconButton(
               icon: Icon(
-                Icons.help_outline_rounded,
+                LucideIcons.helpCircle,
                 color: isDark ? Colors.white70 : const Color(0xFF5F6368),
                 size: 22,
               ),
@@ -1511,7 +1518,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // Apps Launcher Icon (3x3 grid)
             IconButton(
               icon: Icon(
-                Icons.apps_rounded,
+                LucideIcons.layoutGrid,
                 color: isDark ? Colors.white70 : const Color(0xFF5F6368),
                 size: 22,
               ),
@@ -1632,7 +1639,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.add,
+                          LucideIcons.plus,
                           size: 19,
                           color: isDark
                               ? Colors.white
@@ -1678,7 +1685,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.logout_rounded,
+                          LucideIcons.logOut,
                           size: 19,
                           color: isDark
                               ? Colors.white
@@ -1740,8 +1747,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               const SizedBox(width: 4),
               Icon(
                 _isProfileMenuOpen
-                    ? Icons.keyboard_arrow_up_rounded
-                    : Icons.keyboard_arrow_down_rounded,
+                    ? LucideIcons.chevronUp
+                    : LucideIcons.chevronDown,
                 size: 18,
                 color: isDark ? Colors.white54 : const Color(0xFF5F6368),
               ),
@@ -1847,7 +1854,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               child: Row(
                 children: [
                   Icon(
-                    Icons.logout_rounded,
+                    LucideIcons.logOut,
                     size: 20,
                     color: isDark ? Colors.white60 : const Color(0xFF5F6368),
                   ),
@@ -1993,7 +2000,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 Center(
                   child: OutlinedButton.icon(
                     onPressed: _handleSignOut,
-                    icon: const Icon(Icons.logout_rounded, size: 18, color: Colors.redAccent),
+                    icon: const Icon(LucideIcons.logOut, size: 18, color: Colors.redAccent),
                     label: const Text(
                       'Sign out of account',
                       style: TextStyle(
@@ -2068,7 +2075,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     // Card 1: Emails & Identities -> Navigates to Screenshot 1 ("Your Email Identities")
     final card1 = _buildHomeCard(
       isDark: isDark,
-      icon: Icons.mail_outline_rounded,
+      icon: LucideIcons.mail,
       title: 'Emails & Identities',
       subtitle:
           'Manage your primary and secondary email addresses associated with this account',
@@ -2082,7 +2089,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
-              Icons.check_circle_outline_rounded,
+              LucideIcons.circleCheck,
               color: Color(0xFF1E8E3E),
               size: 16,
             ),
@@ -2109,7 +2116,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     // Card 2: Privacy & personalization -> Navigates to Screenshot 2 ("Data & privacy")
     final card2 = _buildHomeCard(
       isDark: isDark,
-      icon: Icons.shield_outlined,
+      icon: LucideIcons.shield,
       title: 'Privacy & personalization',
       subtitle:
           'See the data in your BNX Account and choose what activity is saved to personalize your BNX experience',
@@ -2121,7 +2128,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     // Card 3: Account & Security -> Navigates to Screenshot 3 ("Signing in to BNX")
     final card3 = _buildHomeCard(
       isDark: isDark,
-      icon: Icons.verified_user_outlined,
+      icon: LucideIcons.shieldCheck,
       title: 'Account & Security',
       subtitle:
           'Security checkup and recommendations for your ${(account.accountType.isNotEmpty ? account.accountType : "BUSINESS").toUpperCase()} account.',
@@ -2135,7 +2142,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
-              Icons.language_rounded,
+              LucideIcons.globe,
               color: Color(0xFF1A73E8),
               size: 16,
             ),
@@ -2172,7 +2179,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
 
     final card4 = _buildHomeCard(
       isDark: isDark,
-      icon: Icons.inventory_2_outlined,
+      icon: LucideIcons.package,
       title: 'Account storage',
       subtitle:
           'Your account storage is shared across BNX services, like BNX Mail and Drive',
@@ -2283,7 +2290,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.arrow_back_rounded,
+                            LucideIcons.arrowLeft,
                             size: 18,
                             color: isDark
                                 ? Colors.white70
@@ -2418,7 +2425,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: () => _openCreateMailboxDialog(isDark),
-                        icon: const Icon(Icons.add, size: 16),
+                        icon: const Icon(LucideIcons.plus, size: 16),
                         label: const Text(
                           'Add Mailbox',
                           style: TextStyle(
@@ -2476,7 +2483,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       const SizedBox(width: 12),
                       FilledButton.icon(
                         onPressed: () => _openCreateMailboxDialog(isDark),
-                        icon: const Icon(Icons.add, size: 16),
+                        icon: const Icon(LucideIcons.plus, size: 16),
                         label: const Text(
                           'Add Mailbox',
                           style: TextStyle(
@@ -2594,7 +2601,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                 ),
                               ),
                               child: Icon(
-                                Icons.mail_outline_rounded,
+                                LucideIcons.mail,
                                 size: 20,
                                 color: isDark
                                     ? Colors.white70
@@ -2778,7 +2785,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                             ),
                           ),
                           child: Icon(
-                            Icons.mail_outline_rounded,
+                            LucideIcons.mail,
                             size: 20,
                             color: isDark
                                 ? Colors.white70
@@ -2845,7 +2852,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.info_outline_rounded,
+                      LucideIcons.info,
                       size: 18,
                       color: isDark ? Colors.white60 : const Color(0xFF5F6368),
                     ),
@@ -2951,7 +2958,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.language_rounded,
+                                LucideIcons.globe,
                                 size: 22,
                                 color: isDark
                                     ? Colors.white70
@@ -2999,7 +3006,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   Icon(
-                                    Icons.chevron_right_rounded,
+                                    LucideIcons.chevronRight,
                                     size: 20,
                                     color: isDark
                                         ? Colors.white54
@@ -3034,7 +3041,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.delete_outline_rounded,
+                                LucideIcons.trash2,
                                 size: 22,
                                 color: isDark
                                     ? Colors.white70
@@ -3070,7 +3077,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               ),
                               const SizedBox(width: 12),
                               Icon(
-                                Icons.chevron_right_rounded,
+                                LucideIcons.chevronRight,
                                 size: 20,
                                 color: isDark
                                     ? Colors.white54
@@ -3178,7 +3185,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.phone_android_rounded,
+                                LucideIcons.smartphone,
                                 size: 22,
                                 color: isDark
                                     ? Colors.white70
@@ -3342,7 +3349,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.vpn_key_outlined,
+                                LucideIcons.keyRound,
                                 size: 22,
                                 color: isDark
                                     ? Colors.white70
@@ -3378,7 +3385,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               ),
                               const SizedBox(width: 12),
                               Icon(
-                                Icons.chevron_right_rounded,
+                                LucideIcons.chevronRight,
                                 size: 20,
                                 color: isDark
                                     ? Colors.white54
@@ -3569,7 +3576,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // NAME ROW
             _SettingRow(
               isDark: isDark,
-              icon: Icons.person_outline_rounded,
+              icon: LucideIcons.user,
               label: 'NAME',
               value: displayName,
               onTap: () => _editFullName(account),
@@ -3578,7 +3585,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // NICKNAME ROW
             _SettingRow(
               isDark: isDark,
-              icon: Icons.person_outline_rounded,
+              icon: LucideIcons.user,
               label: 'NICKNAME',
               value: _nickname,
               onTap: () => _editNickname(account),
@@ -3587,7 +3594,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // DISPLAY NAME ROW
             _SettingRow(
               isDark: isDark,
-              icon: Icons.person_outline_rounded,
+              icon: LucideIcons.user,
               label: 'DISPLAY NAME',
               value: _displayName,
               onTap: () => _editDisplayName(account),
@@ -3596,7 +3603,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // BIRTHDAY ROW
             _SettingRow(
               isDark: isDark,
-              icon: Icons.calendar_today_outlined,
+              icon: LucideIcons.calendar,
               label: 'BIRTHDAY',
               value: dobText,
               onTap: () => _selectBirthday(account),
@@ -3605,7 +3612,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // GENDER ROW
             _SettingRow(
               isDark: isDark,
-              icon: Icons.sentiment_satisfied_outlined,
+              icon: LucideIcons.userCheck,
               label: 'GENDER',
               value: _gender,
               onTap: () => _selectGender(account),
@@ -3625,7 +3632,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // PRIMARY EMAIL (Screenshot 4: No chevron)
             _SettingRow(
               isDark: isDark,
-              icon: Icons.mail_outline_rounded,
+              icon: LucideIcons.mail,
               label: 'PRIMARY EMAIL',
               showChevron: false,
               valueWidget: Wrap(
@@ -3669,7 +3676,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // RECOVERY EMAIL
             _SettingRow(
               isDark: isDark,
-              icon: Icons.mail_outline_rounded,
+              icon: LucideIcons.mail,
               label: 'RECOVERY EMAIL',
               value: recoveryEmail,
               onTap: () => _editRecoveryEmail(account),
@@ -3678,7 +3685,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // PHONE NUMBER
             _SettingRow(
               isDark: isDark,
-              icon: Icons.phone_outlined,
+              icon: LucideIcons.phone,
               label: 'PHONE NUMBER',
               value: phone,
               onTap: () => _editPhone(account),
@@ -3698,7 +3705,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // HOME ADDRESS (Screenshot 5: Hover turns circle solid blue & chevron blue)
             _SettingRow(
               isDark: isDark,
-              icon: Icons.location_on_outlined,
+              icon: LucideIcons.mapPin,
               label: 'HOME ADDRESS',
               value: _homeAddress,
               onTap: () => _editAddress(true, account),
@@ -3707,7 +3714,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // WORK ADDRESS
             _SettingRow(
               isDark: isDark,
-              icon: Icons.location_on_outlined,
+              icon: LucideIcons.mapPin,
               label: 'WORK ADDRESS',
               value: _workAddress,
               onTap: () => _editAddress(false, account),
@@ -3726,7 +3733,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // OCCUPATION
             _SettingRow(
               isDark: isDark,
-              icon: Icons.work_outline_rounded,
+              icon: LucideIcons.briefcase,
               label: 'OCCUPATION',
               value: _occupation,
               onTap: () => _editOccupation(account),
@@ -3735,7 +3742,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             // BIO
             _SettingRow(
               isDark: isDark,
-              icon: Icons.notes_rounded,
+              icon: LucideIcons.stickyNote,
               label: 'BIO',
               value: _bio,
               onTap: () => _editBio(account),
@@ -3771,7 +3778,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.camera_alt_outlined,
+                  LucideIcons.camera,
                   color: Color(0xFF1A73E8),
                   size: 20,
                 ),
@@ -4140,8 +4147,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               children: [
                                 Icon(
                                   isActive
-                                      ? Icons.check_circle_outline_rounded
-                                      : Icons.info_outline_rounded,
+                                      ? LucideIcons.circleCheck
+                                      : LucideIcons.info,
                                   color: isActive
                                       ? const Color(0xFF1E8E3E)
                                       : (isDark
@@ -4188,14 +4195,14 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 _buildSubDetailItem(
-                                  icon: Icons.calendar_today_outlined,
+                                  icon: LucideIcons.calendar,
                                   label: 'SUBSCRIBED ON',
                                   value: subscribedDate,
                                   isDark: isDark,
                                 ),
                                 const SizedBox(height: 16),
                                 _buildSubDetailItem(
-                                  icon: Icons.access_time_rounded,
+                                  icon: LucideIcons.clock,
                                   label: 'NEXT DUE DATE',
                                   value: nextDueDate,
                                   extra: daysRemainingText,
@@ -4213,7 +4220,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               children: [
                                 Expanded(
                                   child: _buildSubDetailItem(
-                                    icon: Icons.calendar_today_outlined,
+                                    icon: LucideIcons.calendar,
                                     label: 'SUBSCRIBED ON',
                                     value: subscribedDate,
                                     isDark: isDark,
@@ -4221,7 +4228,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                 ),
                                 Expanded(
                                   child: _buildSubDetailItem(
-                                    icon: Icons.access_time_rounded,
+                                    icon: LucideIcons.clock,
                                     label: 'NEXT DUE DATE',
                                     value: nextDueDate,
                                     extra: daysRemainingText,
@@ -4261,7 +4268,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   child: Row(
                     children: [
                       const Icon(
-                        Icons.star_rounded,
+                        LucideIcons.star,
                         color: Color(0xFFE37400),
                         size: 28,
                       ),
@@ -4460,7 +4467,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () => _openCreateSubIdDialog(account, isDark),
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(LucideIcons.plus, size: 18),
                 label: const Text(
                   'Create Sub-ID',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -4507,7 +4514,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               ),
               FilledButton.icon(
                 onPressed: () => _openCreateSubIdDialog(account, isDark),
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(LucideIcons.plus, size: 18),
                 label: const Text(
                   'Create Sub-ID',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -4815,7 +4822,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               width: 50,
                               child: IconButton(
                                 icon: const Icon(
-                                  Icons.delete_outline_rounded,
+                                  LucideIcons.trash2,
                                   size: 19,
                                   color: Color(0xFF5F6368),
                                 ),
@@ -4976,7 +4983,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           children: [
             _SettingRow(
               isDark: isDark,
-              icon: Icons.security_rounded,
+              icon: LucideIcons.shield,
               label: '2-STEP VERIFICATION',
               valueWidget: Row(
                 children: [
@@ -5012,7 +5019,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             ),
             _SettingRow(
               isDark: isDark,
-              icon: Icons.key_rounded,
+              icon: LucideIcons.keyRound,
               label: 'PASSKEYS & SECURITY KEYS',
               value: '1 passkey registered',
               onTap: () {
@@ -5028,7 +5035,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             ),
             _SettingRow(
               isDark: isDark,
-              icon: Icons.password_rounded,
+              icon: LucideIcons.keyRound,
               label: 'PASSWORD',
               value: 'Change password',
               onTap: () => _openChangePasswordDialog(isDark),
@@ -5612,7 +5619,7 @@ class _SettingRowState extends State<_SettingRow> {
                   // Trailing Chevron
                   if (widget.showChevron && hasClick)
                     Icon(
-                      Icons.chevron_right_rounded,
+                      LucideIcons.chevronRight,
                       color: chevronColor,
                       size: 20,
                     ),
@@ -5675,7 +5682,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
   final List<_CategoryData> _categories = [
     _CategoryData(
       title: 'Finance',
-      icon: Icons.attach_money_rounded,
+      icon: LucideIcons.dollarSign,
       subItems: const [
         _SubItemData(title: 'Accounting', id: 201),
         _SubItemData(title: 'Expenses', id: 202),
@@ -5685,7 +5692,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     ),
     _CategoryData(
       title: 'Sales',
-      icon: Icons.shopping_cart_outlined,
+      icon: LucideIcons.shoppingCart,
       subItems: const [
         _SubItemData(title: 'Sales Invoice', id: 210),
         _SubItemData(title: 'Customers', id: 211),
@@ -5694,7 +5701,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     ),
     _CategoryData(
       title: 'Purchases',
-      icon: Icons.shopping_cart_outlined,
+      icon: LucideIcons.shoppingCart,
       subItems: const [
         _SubItemData(title: 'Purchase Invoice', id: 212),
         _SubItemData(title: 'Suppliers', id: 213),
@@ -5703,7 +5710,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     ),
     _CategoryData(
       title: 'Inventory',
-      icon: Icons.inventory_2_outlined,
+      icon: LucideIcons.package,
       subItems: const [
         _SubItemData(title: 'Products', id: 214),
         _SubItemData(title: 'Stock', id: 215),
@@ -5713,7 +5720,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     ),
     _CategoryData(
       title: 'HR',
-      icon: Icons.people_outline_rounded,
+      icon: LucideIcons.users,
       subItems: const [
         _SubItemData(title: 'Staff', id: 220),
         _SubItemData(title: 'Attendance', id: 221),
@@ -5723,25 +5730,25 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     ),
     _CategoryData(
       title: 'POS Billing',
-      icon: Icons.desktop_windows_outlined,
+      icon: LucideIcons.monitor,
       subItems: const [_SubItemData(title: 'POS Billing', id: 223)],
       isExpanded: true,
     ),
     _CategoryData(
       title: 'Reports',
-      icon: Icons.description_outlined,
+      icon: LucideIcons.fileText,
       subItems: const [_SubItemData(title: 'Reports', id: 224)],
       isExpanded: true,
     ),
     _CategoryData(
       title: 'Barcode Gen',
-      icon: Icons.local_offer_outlined,
+      icon: LucideIcons.tag,
       subItems: const [_SubItemData(title: 'Barcode Gen', id: 225)],
       isExpanded: true,
     ),
     _CategoryData(
       title: 'Marketing',
-      icon: Icons.local_offer_outlined,
+      icon: LucideIcons.tag,
       subItems: const [_SubItemData(title: 'Marketing', id: 226)],
       isExpanded: true,
     ),
@@ -5853,7 +5860,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
                     const SizedBox(width: 8),
                     IconButton(
                       icon: Icon(
-                        Icons.close_rounded,
+                        LucideIcons.x,
                         size: 20,
                         color: isDark
                             ? Colors.white60
@@ -6047,7 +6054,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
                   ),
                 ),
                 Icon(
-                  Icons.keyboard_arrow_down_rounded,
+                  LucideIcons.chevronDown,
                   size: 19,
                   color: isDark ? Colors.white60 : const Color(0xFF5F6368),
                 ),
@@ -6085,6 +6092,12 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
                       color: isDark ? Colors.white38 : const Color(0xFF9AA0A6),
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -6244,8 +6257,8 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                      ? LucideIcons.eyeOff
+                      : LucideIcons.eye,
                   size: 18,
                   color: isDark ? Colors.white54 : const Color(0xFF757575),
                 ),
@@ -6290,7 +6303,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
             width: 20,
             child: isSelected
                 ? Icon(
-                    Icons.check,
+                    LucideIcons.check,
                     size: 16,
                     color: isDark ? Colors.white : const Color(0xFF1A73E8),
                   )
@@ -6429,8 +6442,8 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
                             ),
                             Icon(
                               cat.isExpanded
-                                  ? Icons.keyboard_arrow_down_rounded
-                                  : Icons.keyboard_arrow_right_rounded,
+                                  ? LucideIcons.chevronDown
+                                  : LucideIcons.chevronRight,
                               size: 19,
                               color: isDark
                                   ? Colors.white54
@@ -6512,7 +6525,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
                                     ),
                                   ),
                                   Icon(
-                                    Icons.chevron_right_rounded,
+                                    LucideIcons.chevronRight,
                                     size: 16,
                                     color: isDark
                                         ? Colors.white38

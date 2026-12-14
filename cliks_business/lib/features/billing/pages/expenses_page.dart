@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/safe_currency_text.dart';
 import '../expenses/models/expenses_models.dart';
 import '../expenses/providers/expenses_state_provider.dart';
 
@@ -124,23 +127,7 @@ class _TabConfig {
 // ─── HELPER: INDIAN CURRENCY FORMATTER ────────────────────────
 
 String _formatIndianCurrency(double amount) {
-  if (amount == 0) return '₹0';
-  final isNeg = amount < 0;
-  final absAmt = amount.abs();
-  final integerPart = absAmt.toInt().toString();
-  if (integerPart.length <= 3) {
-    return '${isNeg ? '-' : ''}₹$integerPart';
-  }
-  final last3 = integerPart.substring(integerPart.length - 3);
-  final remaining = integerPart.substring(0, integerPart.length - 3);
-  final buffer = StringBuffer();
-  for (int i = 0; i < remaining.length; i++) {
-    if (i > 0 && (remaining.length - i) % 2 == 0) {
-      buffer.write(',');
-    }
-    buffer.write(remaining[i]);
-  }
-  return '${isNeg ? '-' : ''}₹${buffer.toString()},$last3';
+  return SafeCurrencyFormatter.formatIndian(amount);
 }
 
 // ─── MAIN EXPENSES PAGE ───────────────────────────────────────
@@ -1418,20 +1405,9 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     required Color iconColor,
     required Color iconBgColor,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+    return AppCard(
+      topAccentColor: iconColor,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1445,25 +1421,22 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF64748B),
-                    letterSpacing: 0.3,
+                  style: GoogleFonts.inter(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.4,
                   ),
                 ),
                 const SizedBox(height: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
-                      letterSpacing: -0.5,
-                    ),
+                SafeCurrencyText(
+                  formattedText: value,
+                  style: GoogleFonts.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.6,
+                    fontFeatures: AppTextStyles.tabularFigures,
                   ),
                 ),
               ],
@@ -1478,7 +1451,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Center(
-              child: Icon(icon, size: 18, color: iconColor),
+              child: Icon(icon, size: 17, color: iconColor),
             ),
           ),
         ],
@@ -1622,6 +1595,12 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                         : null,
                     contentPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 11),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                   ),
                 ),
@@ -4430,72 +4409,71 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
     final rightColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Flexible(
-              child: Text(
-                'Expense Amount (₹) *',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF334155),
-                ),
+            const Text(
+              'Expense Amount (₹) *',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF334155),
               ),
             ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      InkWell(
-                        onTap: () => setState(() => _gstExclusive = true),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '+ GST (Exclusive)',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: _gstExclusive ? Colors.white : const Color(0xFF64748B),
-                            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: () => setState(() => _gstExclusive = true),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '+ GST (Exclusive)',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: _gstExclusive ? Colors.white : const Color(0xFF64748B),
                           ),
                         ),
                       ),
-                      InkWell(
-                        onTap: () => setState(() => _gstExclusive = false),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: !_gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'Incl. GST (Total)',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: !_gstExclusive ? Colors.white : const Color(0xFF64748B),
-                            ),
+                    ),
+                    InkWell(
+                      onTap: () => setState(() => _gstExclusive = false),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: !_gstExclusive ? const Color(0xFF6D28D9) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Incl. GST (Total)',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: !_gstExclusive ? Colors.white : const Color(0xFF64748B),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -4947,6 +4925,12 @@ class _RecordExpenseDialogState extends State<_RecordExpenseDialog> {
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),
@@ -5337,6 +5321,12 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
                             hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                             contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             isDense: true,
                           ),
                         ),
@@ -5441,6 +5431,12 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),
@@ -5464,6 +5460,12 @@ class _LodgeStaffClaimDialogState extends ConsumerState<_LodgeStaffClaimDialog> 
           suffixIcon: Icon(icon, size: 15, color: const Color(0xFF64748B)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),
@@ -5720,6 +5722,12 @@ class _AddRecurringSubscriptionDialogState
                                 suffixIcon: Icon(LucideIcons.calendar, size: 15, color: Color(0xFF64748B)),
                                 contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                                filled: false,
                                 isDense: true,
                               ),
                             ),
@@ -5835,6 +5843,12 @@ class _AddRecurringSubscriptionDialogState
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),
@@ -6122,6 +6136,12 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
         ),
       ),

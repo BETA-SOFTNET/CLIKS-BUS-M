@@ -104,6 +104,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     filled: false,
@@ -431,6 +434,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   setState(() => _isSearchExpanded = false),
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(
                               vertical: 10,
                             ),
@@ -753,6 +762,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -853,10 +868,13 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
-                              Icons.circle,
-                              size: 8,
-                              color: Color(0xFF34D399),
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF34D399),
+                                shape: BoxShape.circle,
+                              ),
                             ),
                             SizedBox(width: isCompact ? 4 : 6),
                             Flexible(
@@ -1126,6 +1144,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               },
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(
                               vertical: 10,
                             ),
