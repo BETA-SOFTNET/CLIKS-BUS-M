@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/cliks_auth_service.dart';
 import '../../../../core/network/token_service.dart';
 
 typedef SimpleBillingTokenResolver = Future<String?> Function(String? accountEmail);
@@ -44,6 +45,7 @@ class SimpleBillingApiService {
 
   final String baseUrl;
   final http.Client _client;
+  final bool _hasCustomClient;
   final SimpleBillingTokenResolver? _customTokenResolver;
   final SimpleBillingTokenRefresher? _customTokenRefresher;
   final SimpleBillingTokenResolver? _customBnxTokenResolver;
@@ -62,10 +64,17 @@ class SimpleBillingApiService {
     SimpleBillingTokenResolver? bnxTokenResolver,
     this.timeout = const Duration(seconds: 25),
   })  : baseUrl = _normalizeBaseUrl(baseUrl ?? defaultBaseUrl),
+        _hasCustomClient = client != null,
         _client = client ?? http.Client(),
         _customTokenResolver = tokenResolver,
         _customTokenRefresher = tokenRefresher,
         _customBnxTokenResolver = bnxTokenResolver;
+
+  bool get _useCentralAuth =>
+      _customTokenResolver == null &&
+      _customTokenRefresher == null &&
+      _customBnxTokenResolver == null &&
+      !_hasCustomClient;
 
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim();
@@ -115,13 +124,13 @@ class SimpleBillingApiService {
       _inFlightRefresh.remove(clean);
       _memoryCliksTokens.remove(clean);
       ApiClient.invalidateCliksToken(clean);
-      await TokenService.clearCliksAccessToken(clean);
+      await CliksAuthService.instance.clearCliksSession(clean);
     } else {
       _inFlightSso.clear();
       _inFlightRefresh.clear();
       _memoryCliksTokens.clear();
       ApiClient.invalidateCliksToken();
-      await TokenService.clearCliksAccessToken();
+      await CliksAuthService.instance.clearCliksSession();
     }
   }
 
@@ -160,7 +169,6 @@ class SimpleBillingApiService {
     final endpoints = <String>[
       '$baseUrl/auth/sso',
       if (baseUrl != defaultBaseUrl) '$defaultBaseUrl/auth/sso',
-      'https://cliks.beta-softnet.com/api/v1/auth/sso',
     ];
     for (final url in endpoints) {
       try {
@@ -172,7 +180,10 @@ class SimpleBillingApiService {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
               },
-              body: jsonEncode({'bnxToken': bnxToken}),
+              body: jsonEncode({
+                'bnxToken': bnxToken,
+                'appType': CliksAuthService.appType,
+              }),
             )
             .timeout(timeout);
         if (res.statusCode >= 200 && res.statusCode < 300 && res.body.isNotEmpty) {
@@ -187,16 +198,24 @@ class SimpleBillingApiService {
                         decoded['access_token'] ??
                         decoded['token']))
                 ?.toString();
+            final rawRefresh = (data is Map
+                    ? (data['refreshToken'] ?? data['refresh_token'])
+                    : (decoded['refreshToken'] ?? decoded['refresh_token']))
+                ?.toString();
+            final rawUser = data is Map && data['user'] is Map
+                ? Map<String, dynamic>.from(data['user'] as Map)
+                : null;
             final clean = normalizeBearerToken(rawToken);
             if (clean.isNotEmpty) {
               if (_authGeneration == capturedGen) {
                 _memoryCliksTokens[lockKey] = clean;
                 if (TokenService.isValidJwt(clean)) {
-                  if (lockKey != '__default__') {
-                    await TokenService.saveCliksAccessToken(clean, lockKey);
-                  } else {
-                    await TokenService.saveCliksAccessToken(clean);
-                  }
+                  await TokenService.saveCliksSession(
+                    accessToken: clean,
+                    refreshToken: rawRefresh,
+                    user: rawUser,
+                    email: lockKey == '__default__' ? null : lockKey,
+                  );
                 }
               }
               return clean;
@@ -264,6 +283,11 @@ class SimpleBillingApiService {
       final clean = normalizeBearerToken(raw);
       return clean.isEmpty ? null : clean;
     }
+    if (_useCentralAuth) {
+      return CliksAuthService.instance.ensureValidCliksToken(
+        accountEmail: accountEmail,
+      );
+    }
     final lockKey = await _resolveLockKey(accountEmail);
     final ssoToken = await _ensureSsoToken(lockKey);
     if (ssoToken != null && ssoToken.isNotEmpty) return ssoToken;
@@ -271,6 +295,11 @@ class SimpleBillingApiService {
   }
 
   Future<String?> _refreshToken(String? accountEmail) async {
+    if (_useCentralAuth && _customTokenRefresher == null) {
+      return CliksAuthService.instance.refreshCliksSession(
+        accountEmail: accountEmail,
+      );
+    }
     final lockKey = await _resolveLockKey(accountEmail);
     final existing = _inFlightRefresh[lockKey];
     if (existing != null) {

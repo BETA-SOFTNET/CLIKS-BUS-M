@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import '../../../../core/network/token_service.dart';
+import '../../../../core/network/cliks_auth_service.dart';
 
 class SupplierApiException implements Exception {
   final int statusCode;
@@ -34,6 +34,7 @@ class SupplierApiService {
   final String baseUrl;
   final http.Client _client;
   final SupplierTokenResolver _tokenResolver;
+  final bool _usesDefaultAuth;
   final Duration timeout;
 
   SupplierApiService({
@@ -43,86 +44,13 @@ class SupplierApiService {
     this.timeout = const Duration(seconds: 20),
   })  : baseUrl = (baseUrl ?? defaultBaseUrl).replaceAll(RegExp(r'/+$'), ''),
         _client = client ?? http.Client(),
+        _usesDefaultAuth = tokenResolver == null,
         _tokenResolver = tokenResolver ?? _defaultTokenResolver;
 
-  static final Map<String, Future<String?>> _inFlightSso = {};
-
-  static Future<String?> _exchangeBnxForCliksToken(
-    String emailKey,
-    String bnxToken,
-  ) async {
-    final endpoints = <String>[
-      '$defaultBaseUrl/auth/sso',
-      'https://cliks.beta-softnet.com/api/v1/auth/sso',
-    ];
-    for (final url in endpoints) {
-      try {
-        final res = await http
-            .post(
-              Uri.parse(url),
-              headers: const {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: json.encode({'bnxToken': bnxToken}),
-            )
-            .timeout(const Duration(seconds: 10));
-        if (res.statusCode == 200) {
-          final decoded = json.decode(res.body);
-          if (decoded is Map) {
-            final data = decoded['data'];
-            final token =
-                (data is Map ? data['accessToken'] : decoded['accessToken'])?.toString();
-            if (token != null && TokenService.isValidJwt(token)) {
-              if (emailKey.isNotEmpty) {
-                await TokenService.saveCliksAccessToken(token, emailKey);
-              }
-              return token;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  static Future<String?> _defaultTokenResolver(String? accountEmail) async {
-    var normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
-    if (normalizedEmail.isEmpty) {
-      normalizedEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    }
-
-    if (normalizedEmail.isNotEmpty) {
-      final cliksToken = await TokenService.getCliksAccessToken(normalizedEmail);
-      if (cliksToken != null && TokenService.isValidJwt(cliksToken)) {
-        return cliksToken;
-      }
-      final bnxToken = await TokenService.getTokenForAccount(normalizedEmail);
-      if (bnxToken != null && TokenService.isValidJwt(bnxToken)) {
-        final existing = _inFlightSso[normalizedEmail];
-        final future = existing ?? _exchangeBnxForCliksToken(normalizedEmail, bnxToken);
-        _inFlightSso[normalizedEmail] = future;
-        try {
-          final ssoToken = await future;
-          if (ssoToken != null && ssoToken.isNotEmpty) {
-            return ssoToken;
-          }
-        } finally {
-          _inFlightSso.remove(normalizedEmail);
-        }
-      }
-    }
-
-    final globalCliks = await TokenService.getCliksAccessToken();
-    if (globalCliks != null && TokenService.isValidJwt(globalCliks)) {
-      return globalCliks;
-    }
-
-    final legacyToken = await TokenService.getAccessToken();
-    if (legacyToken != null && TokenService.isValidJwt(legacyToken)) {
-      return legacyToken;
-    }
-    return null;
+  static Future<String?> _defaultTokenResolver(String? accountEmail) {
+    return CliksAuthService.instance.ensureValidCliksToken(
+      accountEmail: accountEmail,
+    );
   }
 
   Uri _buildUri(String path, [Map<String, String>? queryParameters]) {
@@ -232,7 +160,7 @@ class SupplierApiService {
     bool allowRawText = false,
   }) async {
     final uri = _buildUri(path, queryParameters);
-    final headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
+    var headers = await _buildHeaders(accountEmail: accountEmail, branchId: branchId);
     final encodedBody = body != null ? json.encode(body) : null;
     final sw = Stopwatch()..start();
 
@@ -242,25 +170,34 @@ class SupplierApiService {
       debugPrint('[SUPPLIER API REQUEST] $method $uri (auth: true$branchTag)');
     }
 
-    try {
-      late http.Response response;
+    Future<http.Response> dispatch(Map<String, String> h) {
       switch (method) {
         case 'GET':
-          response = await _client.get(uri, headers: headers).timeout(timeout);
-          break;
+          return _client.get(uri, headers: h).timeout(timeout);
         case 'POST':
-          response =
-              await _client.post(uri, headers: headers, body: encodedBody).timeout(timeout);
-          break;
+          return _client.post(uri, headers: h, body: encodedBody).timeout(timeout);
         case 'PUT':
-          response =
-              await _client.put(uri, headers: headers, body: encodedBody).timeout(timeout);
-          break;
+          return _client.put(uri, headers: h, body: encodedBody).timeout(timeout);
         case 'DELETE':
-          response = await _client.delete(uri, headers: headers).timeout(timeout);
-          break;
+          return _client.delete(uri, headers: h).timeout(timeout);
         default:
           throw UnsupportedError('Unsupported HTTP method: $method');
+      }
+    }
+
+    try {
+      var response = await dispatch(headers);
+      if (response.statusCode == 401 && _usesDefaultAuth) {
+        final refreshed = await CliksAuthService.instance.refreshCliksSession(
+          accountEmail: accountEmail,
+        );
+        if (refreshed != null && refreshed.isNotEmpty) {
+          headers = {
+            ...headers,
+            'Authorization': 'Bearer $refreshed',
+          };
+          response = await dispatch(headers);
+        }
       }
       sw.stop();
 

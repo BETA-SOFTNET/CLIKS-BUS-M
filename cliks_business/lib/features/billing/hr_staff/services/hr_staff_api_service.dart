@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/cliks_auth_service.dart';
 import '../../../../core/network/token_service.dart';
 
 typedef HrStaffTokenResolver = Future<String?> Function(String? accountEmail);
@@ -49,12 +50,13 @@ class HrStaffApiService {
 
   final String baseUrl;
   final http.Client _client;
+  final bool _hasCustomClient;
   final HrStaffTokenResolver? _customTokenResolver;
   final HrStaffTokenRefresher? _customTokenRefresher;
   final HrStaffTokenResolver? _customBnxTokenResolver;
   final Duration timeout;
 
-  // Single-flight SSO and refresh gates shared across all concurrent HR calls.
+  // Single-flight SSO and refresh gates shared across test/custom instances.
   static final Map<String, Future<String?>> _inFlightSso = {};
   static final Map<String, Future<String?>> _inFlightRefresh = {};
   static final Map<String, String> _memoryCliksTokens = {};
@@ -68,10 +70,17 @@ class HrStaffApiService {
     HrStaffTokenResolver? bnxTokenResolver,
     this.timeout = const Duration(seconds: 25),
   })  : baseUrl = _normalizeBaseUrl(baseUrl ?? defaultBaseUrl),
+        _hasCustomClient = client != null,
         _client = client ?? http.Client(),
         _customTokenResolver = tokenResolver,
         _customTokenRefresher = tokenRefresher,
         _customBnxTokenResolver = bnxTokenResolver;
+
+  bool get _useCentralAuth =>
+      _customTokenResolver == null &&
+      _customTokenRefresher == null &&
+      _customBnxTokenResolver == null &&
+      !_hasCustomClient;
 
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim();
@@ -126,13 +135,13 @@ class HrStaffApiService {
       _inFlightRefresh.remove(clean);
       _memoryCliksTokens.remove(clean);
       ApiClient.invalidateCliksToken(clean);
-      await TokenService.clearCliksAccessToken(clean);
+      await CliksAuthService.instance.clearCliksSession(clean);
     } else {
       _inFlightSso.clear();
       _inFlightRefresh.clear();
       _memoryCliksTokens.clear();
       ApiClient.invalidateCliksToken();
-      await TokenService.clearCliksAccessToken();
+      await CliksAuthService.instance.clearCliksSession();
     }
   }
 
@@ -171,7 +180,6 @@ class HrStaffApiService {
     final endpoints = <String>[
       '$baseUrl/auth/sso',
       if (baseUrl != defaultBaseUrl) '$defaultBaseUrl/auth/sso',
-      'https://cliks.beta-softnet.com/api/v1/auth/sso',
     ];
     for (final url in endpoints) {
       try {
@@ -183,7 +191,10 @@ class HrStaffApiService {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
               },
-              body: json.encode({'bnxToken': bnxToken}),
+              body: json.encode({
+                'bnxToken': bnxToken,
+                'appType': CliksAuthService.appType,
+              }),
             )
             .timeout(const Duration(seconds: 10));
         debugPrint('[HR API SSO] POST $url | Status: ${res.statusCode}');
@@ -199,16 +210,24 @@ class HrStaffApiService {
                         decoded['access_token'] ??
                         decoded['token']))
                 ?.toString();
+            final rawRefresh = (data is Map
+                    ? (data['refreshToken'] ?? data['refresh_token'])
+                    : (decoded['refreshToken'] ?? decoded['refresh_token']))
+                ?.toString();
+            final rawUser = data is Map && data['user'] is Map
+                ? Map<String, dynamic>.from(data['user'] as Map)
+                : null;
             final clean = normalizeBearerToken(rawToken);
             if (clean.isNotEmpty) {
               if (capturedGen == _authGeneration) {
                 _memoryCliksTokens[lockKey] = clean;
                 if (TokenService.isValidJwt(clean)) {
-                  if (lockKey != '__default__') {
-                    await TokenService.saveCliksAccessToken(clean, lockKey);
-                  } else {
-                    await TokenService.saveCliksAccessToken(clean);
-                  }
+                  await TokenService.saveCliksSession(
+                    accessToken: clean,
+                    refreshToken: rawRefresh,
+                    user: rawUser,
+                    email: lockKey == '__default__' ? null : lockKey,
+                  );
                 }
               }
               return clean;
@@ -283,6 +302,12 @@ class HrStaffApiService {
       return resolved.isEmpty ? null : resolved;
     }
 
+    if (_useCentralAuth) {
+      return CliksAuthService.instance.ensureValidCliksToken(
+        accountEmail: accountEmail,
+      );
+    }
+
     final lockKey = await _resolveLockKey(accountEmail);
 
     // 1. If an SSO exchange is already in progress, await the same Future.
@@ -351,6 +376,12 @@ class HrStaffApiService {
   /// Single-flight 401 recovery: clears stale Cliks token, re-runs SSO (or
   /// refreshes BNX token then re-runs SSO), and returns fresh JWT or `null`.
   Future<String?> _refreshAndReAuth(String? accountEmail) async {
+    if (_useCentralAuth && _customTokenRefresher == null) {
+      return CliksAuthService.instance.refreshCliksSession(
+        accountEmail: accountEmail,
+      );
+    }
+
     final lockKey = await _resolveLockKey(accountEmail);
 
     final inFlight = _inFlightRefresh[lockKey];

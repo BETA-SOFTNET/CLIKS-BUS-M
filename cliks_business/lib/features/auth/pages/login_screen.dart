@@ -84,8 +84,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     if (success && mounted) {
       final newEmail = _emailController.text.trim().toLowerCase();
-      // Instantly set logged in state
-      ref.read(authProvider.notifier).login();
+      // Pass authenticated CliksUser from SSO exchange to AuthNotifier
+      ref.read(authProvider.notifier).login(
+            cliksUser: _loginNotifier.value.cliksUser,
+          );
 
       // Load mailboxes in parallel
       ref.read(accountsProvider.notifier).loadMailboxes();
@@ -135,6 +137,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final sessionExpiredMsg = ref.watch(
+      authProvider.select((s) => s.sessionExpiredMessage),
+    );
+    if (sessionExpiredMsg != null && sessionExpiredMsg.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(authProvider.notifier).clearSessionExpiredMessage();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sessionExpiredMsg),
+            backgroundColor: Colors.redAccent,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      });
+    }
+
     final platform = Theme.of(context).platform;
     final bool isDesktopOS = !kIsWeb &&
         (platform == TargetPlatform.macOS ||

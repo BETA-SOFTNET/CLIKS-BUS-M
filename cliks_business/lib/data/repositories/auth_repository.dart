@@ -38,9 +38,10 @@ class AuthRepository {
     final refreshToken = data['refreshToken']?.toString() ?? '';
 
     if (accessToken.isNotEmpty && TokenService.isValidJwt(accessToken)) {
-      await TokenService.saveTokens(
-        accessToken: accessToken,
+      await TokenService.saveBnxToken(
+        accessToken,
         refreshToken: refreshToken,
+        email: fullEmail,
       );
     } else {
       throw ApiException(
@@ -136,7 +137,7 @@ class AuthRepository {
   // ── Token Refresh ─────────────────────────────────────────────────────────
 
   static Future<void> refreshToken() async {
-    final refresh = await TokenService.getRefreshToken();
+    final refresh = await TokenService.getBnxRefreshToken();
     if (refresh == null) {
       throw const ApiException(statusCode: 401, message: 'No refresh token');
     }
@@ -146,8 +147,8 @@ class AuthRepository {
       auth: false,
     );
     final data = res['data'] as Map<String, dynamic>? ?? res;
-    await TokenService.saveTokens(
-      accessToken: data['accessToken']?.toString() ?? '',
+    await TokenService.saveBnxToken(
+      data['accessToken']?.toString() ?? '',
       refreshToken: data['refreshToken']?.toString() ?? refresh,
     );
   }

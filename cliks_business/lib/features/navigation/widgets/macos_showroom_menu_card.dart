@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../core/network/cliks_auth_service.dart';
 
 /// Provider controlling the visibility of the Showroom / Branch Scope menu card on macOS and desktop.
 final macosShowroomMenuVisibleProvider = StateProvider<bool>((ref) => false);
@@ -121,6 +122,7 @@ class MacOSShowroomMenuCard extends ConsumerWidget {
                 onTap: () {
                   ref.read(selectedShowroomScopeProvider.notifier).state =
                       'All Showrooms';
+                  CliksAuthService.instance.setCurrentBranchId(null);
                   ref.read(macosShowroomMenuVisibleProvider.notifier).state =
                       false;
                 },
@@ -212,6 +214,7 @@ class MacOSShowroomMenuCard extends ConsumerWidget {
                 onTap: () {
                   ref.read(selectedShowroomScopeProvider.notifier).state =
                       'Main Showroom';
+                  CliksAuthService.instance.setCurrentBranchId('Main Showroom');
                   ref.read(macosShowroomMenuVisibleProvider.notifier).state =
                       false;
                 },

@@ -6,6 +6,7 @@ import 'repositories/user_repository.dart';
 import 'repositories/auth_repository.dart';
 import '../core/network/token_service.dart';
 import '../core/network/api_client.dart';
+import '../core/network/cliks_auth_service.dart';
 import '../features/auth/notifiers/auth_notifier.dart';
 import '../features/auth/pages/login_screen.dart';
 import 'app_state_provider.dart';
@@ -15,6 +16,7 @@ import '../features/navigation/providers/bit_tool_provider.dart';
 
 class AccountsNotifier extends StateNotifier<List<AccountModel>> {
   final Ref? ref;
+  int _accountGeneration = 0;
 
   AccountsNotifier([this.ref])
     : super([
@@ -30,6 +32,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
   }
 
   Future<void> loadMailboxes() async {
+    final capturedGen = _accountGeneration;
     final loggedInEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
@@ -158,7 +161,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       );
     }
 
-    if (!mounted) return;
+    if (!mounted || capturedGen != _accountGeneration) return;
     if (mergedList.isNotEmpty) {
       bool hasActive = mergedList.any((a) => a.isActive);
       if (!hasActive) {
@@ -187,12 +190,14 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       state.firstWhere((a) => a.isActive, orElse: () => state.first);
 
   Future<void> switchAccount(String id, [WidgetRef? ref]) async {
+    _accountGeneration++;
     final cleanId = id.trim().toLowerCase();
     print('[ACCOUNT SWITCH FAST] Switching active account to: $cleanId');
 
-    // 1. Instantly update tokens locally
+    // 1. Instantly update tokens locally & invalidate stale Cliks SSO caches
     await TokenService.switchActiveAccountSession(cleanId);
     ApiClient.clearCliksToken();
+    await CliksAuthService.instance.invalidateCache();
 
     final cached = await TokenService.getUserSettings(cleanId);
     final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
@@ -234,7 +239,10 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       ref.invalidate(bitToolConnectionProvider);
     }
 
-    // 4. Non-blocking background call to update primary mailbox on backend
+    // 4. Refresh Cliks Business session for the switched account & sync primary mailbox
+    CliksAuthService.instance
+        .ensureValidCliksToken(accountEmail: cleanId)
+        .catchError((_) => null);
     UserRepository.setPrimaryMailbox(id).catchError((_) {});
   }
 

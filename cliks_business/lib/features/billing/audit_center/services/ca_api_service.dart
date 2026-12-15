@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import '../../../../core/network/token_service.dart';
+import '../../../../core/network/cliks_auth_service.dart';
 
 class CaApiException implements Exception {
   final int statusCode;
@@ -34,6 +34,7 @@ class CaApiService {
   final String baseUrl;
   final http.Client _client;
   final CaTokenResolver _tokenResolver;
+  final bool _usesDefaultAuth;
   final Duration timeout;
 
   CaApiService({
@@ -43,91 +44,13 @@ class CaApiService {
     this.timeout = const Duration(seconds: 20),
   })  : baseUrl = (baseUrl ?? defaultBaseUrl).replaceAll(RegExp(r'/+$'), ''),
         _client = client ?? http.Client(),
+        _usesDefaultAuth = tokenResolver == null,
         _tokenResolver = tokenResolver ?? _defaultTokenResolver;
 
-  static final Map<String, Future<String?>> _inFlightSso = {};
-
-  static Future<String?> _exchangeBnxForCliksToken(
-    String emailKey,
-    String bnxToken,
-  ) async {
-    final endpoints = <String>[
-      '$defaultBaseUrl/auth/sso',
-      'https://cliks.beta-softnet.com/api/v1/auth/sso',
-    ];
-    for (final url in endpoints) {
-      try {
-        final res = await http
-            .post(
-              Uri.parse(url),
-              headers: const {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: json.encode({'bnxToken': bnxToken}),
-            )
-            .timeout(const Duration(seconds: 10));
-        if (res.statusCode == 200) {
-          final decoded = json.decode(res.body);
-          if (decoded is Map) {
-            final data = decoded['data'];
-            final token =
-                (data is Map ? data['accessToken'] : decoded['accessToken'])
-                    ?.toString();
-            if (token != null && TokenService.isValidJwt(token)) {
-              if (emailKey.isNotEmpty) {
-                await TokenService.saveCliksAccessToken(token, emailKey);
-              }
-              return token;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  static Future<String?> _defaultTokenResolver(String? accountEmail) async {
-    var normalizedEmail = (accountEmail ?? '').trim().toLowerCase();
-    if (normalizedEmail.isEmpty) {
-      normalizedEmail =
-          (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    }
-
-    if (normalizedEmail.isNotEmpty) {
-      final cliksToken =
-          await TokenService.getCliksAccessToken(normalizedEmail);
-      if (cliksToken != null && TokenService.isValidJwt(cliksToken)) {
-        return cliksToken;
-      }
-      final bnxToken = await TokenService.getTokenForAccount(normalizedEmail);
-      if (bnxToken != null && TokenService.isValidJwt(bnxToken)) {
-        final existing = _inFlightSso[normalizedEmail];
-        final future =
-            existing ?? _exchangeBnxForCliksToken(normalizedEmail, bnxToken);
-        _inFlightSso[normalizedEmail] = future;
-        try {
-          final ssoToken = await future;
-          if (ssoToken != null && ssoToken.isNotEmpty) {
-            return ssoToken;
-          }
-        } finally {
-          if (identical(_inFlightSso[normalizedEmail], future)) {
-            _inFlightSso.remove(normalizedEmail);
-          }
-        }
-      }
-      final fallback = await TokenService.getTokenForAccount(normalizedEmail);
-      if (fallback != null && fallback.isNotEmpty) {
-        return fallback;
-      }
-    }
-
-    final activeCliks = await TokenService.getCliksAccessToken();
-    if (activeCliks != null && TokenService.isValidJwt(activeCliks)) {
-      return activeCliks;
-    }
-    return TokenService.getAccessToken();
+  static Future<String?> _defaultTokenResolver(String? accountEmail) {
+    return CliksAuthService.instance.ensureValidCliksToken(
+      accountEmail: accountEmail,
+    );
   }
 
   Uri _buildUri(String endpoint, [Map<String, String>? queryParameters]) {
@@ -256,9 +179,14 @@ class CaApiService {
   Future<dynamic> _execute(
     String method,
     Uri uri,
-    Map<String, String> headers,
-    Future<http.Response> Function() requestFn,
+    String? accountEmail,
+    String? branchId,
+    Future<http.Response> Function(Map<String, String> headers) requestFn,
   ) async {
+    final headers = await _buildHeaders(
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
     final sw = Stopwatch()..start();
     final hasAuth = headers.containsKey('Authorization');
     final branch = headers['x-branch-id'];
@@ -266,7 +194,20 @@ class CaApiService {
       '[AUDIT CENTER API REQUEST] $method $uri (auth: $hasAuth${branch != null ? ', branch: $branch' : ''})',
     );
     try {
-      final response = await requestFn().timeout(timeout);
+      var response = await requestFn(headers).timeout(timeout);
+      if (response.statusCode == 401 && _usesDefaultAuth) {
+        final refreshed = await CliksAuthService.instance.refreshCliksSession(
+          accountEmail: accountEmail,
+        );
+        if (refreshed != null && refreshed.isNotEmpty) {
+          final retryHeaders = {
+            ...headers,
+            'Authorization': 'Bearer $refreshed',
+          };
+          debugPrint('[AUDIT CENTER API RETRY] $method $uri (retry_count=1)');
+          response = await requestFn(retryHeaders).timeout(timeout);
+        }
+      }
       sw.stop();
       debugPrint(
         '[AUDIT CENTER API RESPONSE] $method $uri | Status: ${response.statusCode} | ${sw.elapsedMilliseconds}ms',
@@ -311,12 +252,14 @@ class CaApiService {
     String? branchId,
     Map<String, String>? queryParameters,
   }) async {
-    final headers = await _buildHeaders(
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
     final uri = _buildUri(endpoint, queryParameters);
-    return _execute('GET', uri, headers, () => _client.get(uri, headers: headers));
+    return _execute(
+      'GET',
+      uri,
+      accountEmail,
+      branchId,
+      (h) => _client.get(uri, headers: h),
+    );
   }
 
   Future<dynamic> post(
@@ -325,18 +268,15 @@ class CaApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final headers = await _buildHeaders(
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
     final uri = _buildUri(endpoint);
     return _execute(
       'POST',
       uri,
-      headers,
-      () => _client.post(
+      accountEmail,
+      branchId,
+      (h) => _client.post(
         uri,
-        headers: headers,
+        headers: h,
         body: json.encode(body ?? const <String, dynamic>{}),
       ),
     );
@@ -348,18 +288,15 @@ class CaApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final headers = await _buildHeaders(
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
     final uri = _buildUri(endpoint);
     return _execute(
       'PUT',
       uri,
-      headers,
-      () => _client.put(
+      accountEmail,
+      branchId,
+      (h) => _client.put(
         uri,
-        headers: headers,
+        headers: h,
         body: json.encode(body ?? const <String, dynamic>{}),
       ),
     );
@@ -370,11 +307,13 @@ class CaApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final headers = await _buildHeaders(
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
     final uri = _buildUri(endpoint);
-    return _execute('DELETE', uri, headers, () => _client.delete(uri, headers: headers));
+    return _execute(
+      'DELETE',
+      uri,
+      accountEmail,
+      branchId,
+      (h) => _client.delete(uri, headers: h),
+    );
   }
 }
