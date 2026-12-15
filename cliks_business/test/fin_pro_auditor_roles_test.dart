@@ -92,9 +92,12 @@ void main() {
         await tester.tap(statutoryFinder);
         await tester.pumpAndSettle();
 
-        // Verify the suite switches to Statutory Financial Audit
-        expect(find.text('Statutory Financial Audit Suite'), findsOneWidget);
-        expect(find.text('ICAI CA STANDARD'), findsOneWidget);
+        // Verify the suite switches to Statutory Financial Audit & Rule Book
+        expect(find.text('Immutable Rule 11(g) Audit-Log Vault & Certificate'), findsOneWidget);
+        await tester.ensureVisible(find.text('Rule Book'));
+        await tester.tap(find.text('Rule Book'));
+        await tester.pumpAndSettle();
+        expect(find.text('Module 1: Corporate Governance, Appointment & Pre-Audit Controls'), findsWidgets);
       });
     }
   });

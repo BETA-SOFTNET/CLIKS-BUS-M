@@ -9,6 +9,8 @@ import '../widgets/assign_task_dialog.dart';
 import '../widgets/register_client_dialog.dart';
 import '../widgets/invite_team_dialog.dart';
 import '../widgets/verify_icai_dialog.dart';
+import '../widgets/fin_pro_tds_dialogs.dart';
+import '../widgets/fin_pro_audit_engines.dart';
 import '../../../widgets/bento/bento.dart';
 import '../models/archived_auditor_roles.dart';
 
@@ -105,17 +107,100 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   final int _activeWorkplace = 1; // 1: FIN-PRO Firm
-  int _activeAdvisoryTab = 1; // 0: Home, 1: Clients, 2: Tasks, 3: Teams, 4: Time Tracking, 5: Workpaper, 6: Auditor Suite, 7: consult, 8: Reports, 9: Senior CA
+  int _activeAdvisoryTab = 0; // 0: Home, 1: Clients, 2: Tasks, 3: Teams, 4: Time Tracking, 5: Workpaper, 6: Auditor Suite, 7: consult, 8: Reports, 9: Senior CA
   int _selectedAuditorIndex = 0; // 0: Statutory, 1: Tax, 2: Internal, 3: Cost, 4: Secretarial, 5: Forensic
   int _activeSubTab = 0; // Sub-tab index
   bool _showTeamRequests = false;
   bool _showClientRequests = false;
   Map<String, dynamic>? _selectedLedgerRequest;
   String _clientSearchQuery = '';
+  String _selectedAuditTaxpayerFilter = 'All Taxpayers';
+  final int _timesheetCount = 0;
 
   final List<Map<String, dynamic>> _outboundDocumentRequests = [];
 
-  final List<Map<String, dynamic>> _taxpayerClients = [];
+  final List<Map<String, dynamic>> _taxpayerClients = [
+    {
+      'name': 'rohan',
+      'email': 'connectwithravi2004@gmail.com',
+      'regime': 'Old Regime',
+      'estIncome': '₹70,000',
+      'pendingFilings': '✓ Up to date',
+      'status': 'Active',
+    },
+    {
+      'name': 'adithya birla',
+      'email': 'ravinew2004@bnxmail.com',
+      'regime': 'Old Regime',
+      'estIncome': '₹8,000',
+      'pendingFilings': '✓ Up to date',
+      'status': 'Active',
+    },
+  ];
+
+  final List<Map<String, dynamic>> _practiceTasks = [
+    {
+      'title': 'draft return',
+      'client': 'adithya birla',
+      'dueDate': '2026-11-18',
+      'priority': 'Medium',
+      'status': 'In Progress',
+    },
+  ];
+
+  String? _selectedWorkpaperClient;
+  final TextEditingController _workpaperItemController = TextEditingController();
+  final Map<String, List<Map<String, dynamic>>> _workpaperChecklists = {};
+
+  List<Map<String, dynamic>> _getChecklistForClient(String clientName) {
+    return _workpaperChecklists.putIfAbsent(
+      clientName,
+      () => [
+        {
+          'title':
+              '1. Reconciliation of Form 26AS & AIS/TIS TDS matching with client ledgers',
+          'done': false,
+        },
+        {
+          'title':
+              '2. GST Input Tax Credit (ITC) matching and inward invoice sync',
+          'done': false,
+        },
+        {
+          'title':
+              '3. Verification of Section 80C, 80D receipts & insurance tax exclusions',
+          'done': false,
+        },
+        {
+          'title':
+              '4. Capital Gains Statement valuation matching (Mutual funds & equity logs)',
+          'done': false,
+        },
+        {
+          'title':
+              '5. Presumptive Business verification under Sec 44AD turnover checks',
+          'done': false,
+        },
+      ],
+    );
+  }
+
+  final List<Map<String, String>> _practiceActivities = [
+    {
+      'title': 'adithya birla uploaded document: form 18',
+      'subtitle': 'Due by 2026-11-20',
+    },
+    {
+      'title': 'Working on: "draft return" for adithya birla',
+      'subtitle': 'Due 2026-11-18',
+    },
+  ];
+
+  final List<Map<String, String>> _rule11gAuditLogs = [];
+  final List<Map<String, dynamic>> _tdsCalculationHistory = [];
+  final TextEditingController _seniorCaSubjectCtrl = TextEditingController();
+  final TextEditingController _seniorCaQueryCtrl = TextEditingController();
+  String _seniorCaClientContext = 'General Advisory';
 
   bool _aruntestRemoved = false;
   final TextEditingController _emailController = TextEditingController();
@@ -177,6 +262,9 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   @override
   void dispose() {
     _emailController.dispose();
+    _workpaperItemController.dispose();
+    _seniorCaSubjectCtrl.dispose();
+    _seniorCaQueryCtrl.dispose();
     super.dispose();
   }
 
@@ -192,25 +280,19 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          if (isDesktop) ...[
-            SliverToBoxAdapter(
-              child: _buildMacOsBentoHero(isMobile),
-            ),
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 12),
-            ),
-          ],
-
-          // ─── CARD 1: TOP AUDITOR ROLE CARDS & ICAI VERIFICATION ───
+          // ─── TOP AUDITOR ROLE PILL BAR (Matches Screenshot) ───
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 isMobile ? 14 : 24,
-                (isDesktop ? 0 : (isMobile ? 12 : 16)),
+                isMobile ? 12 : 16,
                 isMobile ? 14 : 24,
                 0,
               ),
-              child: _buildTopAuditorCard(isMobile),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _buildTopAuditorCard(isMobile),
+              ),
             ),
           ),
 
@@ -492,9 +574,87 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // TOP AUDITOR ROLE CARDS & ICAI VERIFICATION (macOS)
+  // TOP AUDITOR ROLE PILL BAR (Matches Reference Image)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTopAuditorCard(bool isMobile) {
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(_auditorRoles.length, (index) {
+            final isSelected = _selectedAuditorIndex == index;
+            return Padding(
+              padding: EdgeInsets.only(
+                right: index < _auditorRoles.length - 1 ? 6 : 0,
+              ),
+              child: InkWell(
+                onTap: () => _selectAuditorRole(index),
+                borderRadius: BorderRadius.circular(10),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 12 : 16,
+                    vertical: isMobile ? 8 : 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? const Color(0xFF14532D)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF94A3B8),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _auditorRoles[index],
+                        style: TextStyle(
+                          fontSize: isMobile ? 11.5 : 12.5,
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w600,
+                          color: isSelected
+                              ? Colors.white
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  // ignore: unused_element
+  Widget _buildLegacyTopAuditorCard(bool isMobile) {
     return Container(
       padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
@@ -930,6 +1090,17 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     final subTabs = _getSuiteSubTabs();
     final isTaxAudit = _selectedAuditorIndex == 1;
 
+    if (!isTaxAudit && _selectedAuditorIndex == 0) {
+      final activeSub = _activeSubTab >= subTabs.length ? 0 : _activeSubTab;
+      if (activeSub == 1) return _buildSmartVouching(isMobile);
+      if (activeSub == 2) return _buildFixedAssetDepreciation(isMobile);
+      if (activeSub == 3) return _buildDirectBankBRS(isMobile);
+      if (activeSub >= 4 && activeSub < 4 + _statutoryAuditModules.length) {
+        return _buildRuleBookSection(isMobile);
+      }
+      return _buildRule11gVault(isMobile);
+    }
+
     return Container(
       padding: EdgeInsets.all(isMobile ? 16 : 24),
       decoration: BoxDecoration(
@@ -1153,6 +1324,64 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     );
   }
 
+  Widget _buildRuleBookSection(bool isMobile) {
+    final activeModule = (_activeSubTab - 4).clamp(0, _statutoryAuditModules.length - 1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: List.generate(_statutoryAuditModules.length, (idx) {
+              final isSelected = activeModule == idx;
+              return Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: InkWell(
+                  onTap: () => setState(() => _activeSubTab = 4 + idx),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isMobile ? 12 : 16,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected
+                            ? const Color(0xFF2563EB)
+                            : const Color(0xFFE2E8F0),
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Text(
+                      _statutoryAuditModules[idx].title,
+                      style: TextStyle(
+                        fontSize: isMobile ? 11.5 : 12.5,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w600,
+                        color: isSelected
+                            ? const Color(0xFF2563EB)
+                            : const Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _buildStatutoryAuditModuleView(
+          _statutoryAuditModules[activeModule],
+          isMobile,
+          activeModule,
+        ),
+      ],
+    );
+  }
+
   // ─── SUB-TAB 0: RULE 11(g) VAULT & CERTIFICATE (IMAGE 1 & 5) ───
   Widget _buildRule11gVault(bool isMobile) {
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
@@ -1291,6 +1520,27 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── SUB-TAB 1: SMART VOUCHING & SAMPLER (IMAGE 2) ───
   Widget _buildSmartVouching(bool isMobile) {
+    return SmartVouchingEngineCard(isMobile: isMobile);
+  }
+
+  // ─── SUB-TAB 2: FIXED ASSET & DEPRECIATION (IMAGE 3) ───
+  Widget _buildFixedAssetDepreciation(bool isMobile) {
+    return FixedAssetDepreciationCard(
+      isMobile: isMobile,
+      clientNames: _taxpayerClients.map((c) => c['name'].toString()).toList(),
+    );
+  }
+
+  // ─── SUB-TAB 3: DIRECT BANK BRS ENGINE (IMAGE 4) ───
+  Widget _buildDirectBankBRS(bool isMobile) {
+    return DirectBankBrsEngineCard(
+      isMobile: isMobile,
+      clientNames: _taxpayerClients.map((c) => c['name'].toString()).toList(),
+    );
+  }
+
+  // ignore: unused_element
+  Widget _buildLegacySmartVouching(bool isMobile) {
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
 
     const titleColumn = Column(
@@ -1490,8 +1740,8 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     );
   }
 
-  // ─── SUB-TAB 2: FIXED ASSET & DEPRECIATION (IMAGE 3) ───
-  Widget _buildFixedAssetDepreciation(bool isMobile) {
+  // ignore: unused_element
+  Widget _buildLegacyFixedAssetDepreciation(bool isMobile) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1609,8 +1859,8 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     );
   }
 
-  // ─── SUB-TAB 3: DIRECT BANK BRS ENGINE (IMAGE 4) ───
-  Widget _buildDirectBankBRS(bool isMobile) {
+  // ignore: unused_element
+  Widget _buildLegacyDirectBankBRS(bool isMobile) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -5793,19 +6043,184 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // ADVISORY CHOICE TABS (Accounting Style)
+  // ADVISORY TOP TABS BAR (Matches Reference Image)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildAdvisoryTabsBar(bool isMobile) {
+    final items = <({String label, IconData icon, bool selected, VoidCallback onTap})>[
+      (
+        label: 'Home',
+        icon: LucideIcons.home,
+        selected: _activeAdvisoryTab == 0,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 0;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Clients',
+        icon: LucideIcons.users,
+        selected: _activeAdvisoryTab == 1 && !_showClientRequests,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 1;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Client Requests',
+        icon: LucideIcons.mail,
+        selected: _activeAdvisoryTab == 1 && _showClientRequests,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 1;
+          _showTeamRequests = false;
+          _showClientRequests = true;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Tasks',
+        icon: LucideIcons.checkSquare,
+        selected: _activeAdvisoryTab == 2,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 2;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Teams',
+        icon: LucideIcons.users,
+        selected: _activeAdvisoryTab == 3,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 3;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Time Tracking',
+        icon: LucideIcons.clock,
+        selected: _activeAdvisoryTab == 4,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 4;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Workpaper',
+        icon: LucideIcons.fileText,
+        selected: _activeAdvisoryTab == 5,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 5;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Smart Vouching & Sampler',
+        icon: LucideIcons.search,
+        selected: _activeAdvisoryTab == 6 && _activeSubTab == 1,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 6;
+          _selectedAuditorIndex = 0;
+          _activeSubTab = 1;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Fixed Asset & Depreciation',
+        icon: LucideIcons.building,
+        selected: _activeAdvisoryTab == 6 && _activeSubTab == 2,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 6;
+          _selectedAuditorIndex = 0;
+          _activeSubTab = 2;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Direct Bank BRS Engine',
+        icon: LucideIcons.landmark,
+        selected: _activeAdvisoryTab == 6 && _activeSubTab == 3,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 6;
+          _selectedAuditorIndex = 0;
+          _activeSubTab = 3;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Rule Book',
+        icon: LucideIcons.bookOpen,
+        selected: _activeAdvisoryTab == 6 && _activeSubTab >= 4,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 6;
+          _selectedAuditorIndex = 0;
+          _activeSubTab = 4;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Consult',
+        icon: LucideIcons.messageSquare,
+        selected: _activeAdvisoryTab == 7,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 7;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Reports',
+        icon: LucideIcons.barChart2,
+        selected: _activeAdvisoryTab == 8,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 8;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+      (
+        label: 'Senior CA',
+        icon: LucideIcons.userCheck,
+        selected: _activeAdvisoryTab == 9,
+        onTap: () => setState(() {
+          _activeAdvisoryTab = 9;
+          _showTeamRequests = false;
+          _showClientRequests = false;
+          _selectedLedgerRequest = null;
+        }),
+      ),
+    ];
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 10,
+            color: Colors.black.withValues(alpha: 0.015),
+            blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],
@@ -5814,43 +6229,43 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         child: Row(
-          children: List.generate(_advisoryTabs.length, (index) {
-            final isSelected = _activeAdvisoryTab == index;
-
+          children: items.map((item) {
             return Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.only(right: 4),
               child: InkWell(
-                onTap: () => setState(() {
-                  _activeAdvisoryTab = index;
-                  _showTeamRequests = false;
-                  _showClientRequests = false;
-                  _selectedLedgerRequest = null;
-                }),
+                onTap: item.onTap,
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   padding: EdgeInsets.symmetric(
-                    horizontal: isMobile ? 12 : 16,
-                    vertical: 8,
+                    horizontal: isMobile ? 10 : 12,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF166534) : Colors.transparent,
+                    color: item.selected
+                        ? const Color(0xFFF1F5F9)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _advisoryTabs[index].icon,
-                        size: isMobile ? 13 : 15,
-                        color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                        item.icon,
+                        size: isMobile ? 13 : 14,
+                        color: item.selected
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFF64748B),
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        _advisoryTabs[index].label,
+                        item.label,
                         style: TextStyle(
                           fontSize: isMobile ? 11.5 : 12.5,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          color: isSelected ? Colors.white : const Color(0xFF4B5563),
+                          fontWeight:
+                              item.selected ? FontWeight.w700 : FontWeight.w500,
+                          color: item.selected
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFF475569),
                         ),
                       ),
                     ],
@@ -5858,7 +6273,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                 ),
               ),
             );
-          }),
+          }).toList(),
         ),
       ),
     );
@@ -6403,6 +6818,14 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryHomeTab(bool isMobile) {
+    final totalClients = _taxpayerClients.length;
+    final awaitingUploads = _outboundDocumentRequests
+        .where((r) => (r['status'] ?? 'Pending').toString() == 'Pending')
+        .length;
+    final openTasks = _practiceTasks
+        .where((t) => (t['status'] ?? 'Open').toString() != 'Completed')
+        .length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -6412,17 +6835,47 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
             children: [
               Row(
                 children: [
-                  _buildPracticeStatCard('Total Practice Clients', '0', 'Active Taxpayers Portal', const Color(0xFF15803D)),
+                  _buildPracticeStatCard(
+                    'Total Practice Clients',
+                    '$totalClients',
+                    'Active Taxpayers Portal',
+                    const Color(0xFF15803D),
+                    onTap: () => setState(() {
+                      _activeAdvisoryTab = 1;
+                      _showClientRequests = false;
+                    }),
+                  ),
                   const SizedBox(width: 10),
-                  _buildPracticeStatCard('Awaiting Client Uploads', '0', 'Outbound requests pending', const Color(0xFFD97706)),
+                  _buildPracticeStatCard(
+                    'Awaiting Client Uploads',
+                    '$awaitingUploads',
+                    'View in Client Requests →',
+                    const Color(0xFFD97706),
+                    onTap: () => setState(() {
+                      _activeAdvisoryTab = 1;
+                      _showClientRequests = true;
+                    }),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  _buildPracticeStatCard('Open Compliance Tasks', '0', 'Filing checklist items', const Color(0xFFDC2626)),
+                  _buildPracticeStatCard(
+                    'Open Compliance Tasks',
+                    '$openTasks',
+                    'Filing checklist items',
+                    const Color(0xFFDC2626),
+                    onTap: () => setState(() => _activeAdvisoryTab = 2),
+                  ),
                   const SizedBox(width: 10),
-                  _buildPracticeStatCard('Timesheet Records', '0', 'Logged consulting blocks', const Color(0xFF2563EB)),
+                  _buildPracticeStatCard(
+                    'Timesheet Records',
+                    '$_timesheetCount',
+                    'Logged consulting blocks',
+                    const Color(0xFF2563EB),
+                    onTap: () => setState(() => _activeAdvisoryTab = 4),
+                  ),
                 ],
               ),
             ],
@@ -6430,13 +6883,43 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         else
           Row(
             children: [
-              _buildPracticeStatCard('Total Practice Clients', '0', 'Active Taxpayers Portal', const Color(0xFF15803D)),
+              _buildPracticeStatCard(
+                'Total Practice Clients',
+                '$totalClients',
+                'Active Taxpayers Portal',
+                const Color(0xFF15803D),
+                onTap: () => setState(() {
+                  _activeAdvisoryTab = 1;
+                  _showClientRequests = false;
+                }),
+              ),
               const SizedBox(width: 12),
-              _buildPracticeStatCard('Awaiting Client Uploads', '0', 'Outbound requests pending', const Color(0xFFD97706)),
+              _buildPracticeStatCard(
+                'Awaiting Client Uploads',
+                '$awaitingUploads',
+                'View in Client Requests →',
+                const Color(0xFFD97706),
+                onTap: () => setState(() {
+                  _activeAdvisoryTab = 1;
+                  _showClientRequests = true;
+                }),
+              ),
               const SizedBox(width: 12),
-              _buildPracticeStatCard('Open Compliance Tasks', '0', 'Filing checklist items', const Color(0xFFDC2626)),
+              _buildPracticeStatCard(
+                'Open Compliance Tasks',
+                '$openTasks',
+                'Filing checklist items',
+                const Color(0xFFDC2626),
+                onTap: () => setState(() => _activeAdvisoryTab = 2),
+              ),
               const SizedBox(width: 12),
-              _buildPracticeStatCard('Timesheet Records', '0', 'Logged consulting blocks', const Color(0xFF2563EB)),
+              _buildPracticeStatCard(
+                'Timesheet Records',
+                '$_timesheetCount',
+                'Logged consulting blocks',
+                const Color(0xFF2563EB),
+                onTap: () => setState(() => _activeAdvisoryTab = 4),
+              ),
             ],
           ),
 
@@ -6460,6 +6943,11 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
               Expanded(flex: 2, child: _buildQuickPracticeActionsCard()),
             ],
           ),
+
+        const SizedBox(height: 20),
+
+        // Rule 11(g) Audit Trail Card
+        _buildRule11gAuditTrailCard(isMobile),
       ],
     );
   }
@@ -6679,99 +7167,120 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                       final isVerified = status == 'Active';
                       final isPending = status == 'Pending Audit';
 
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFDCFCE7),
-                                      borderRadius: BorderRadius.circular(6),
+                      return InkWell(
+                        onTap: () => _editTaxpayerClient(c),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 13,
+                                      backgroundColor: const Color(0xFFECFDF5),
+                                      child: Text(
+                                        (c['name'] as String).isNotEmpty
+                                            ? (c['name'] as String)
+                                                .split(' ')
+                                                .where((w) => w.isNotEmpty)
+                                                .take(2)
+                                                .map((w) => w[0].toLowerCase())
+                                                .join()
+                                            : 'c',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF15803D),
+                                        ),
+                                      ),
                                     ),
-                                    child: const Icon(LucideIcons.building, color: Color(0xFF15803D), size: 14),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      c['name'] as String,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                      overflow: TextOverflow.ellipsis,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        c['name'] as String,
+                                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                c['email'] as String,
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                c['regime'] as String,
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                c['estIncome'] as String,
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                c['pendingFilings'] as String,
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFFD97706)),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: isVerified
-                                      ? const Color(0xFFDCFCE7)
-                                      : isPending
-                                          ? const Color(0xFFFEF3C7)
-                                          : const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(6),
+                                  ],
                                 ),
+                              ),
+                              Expanded(
+                                flex: 3,
                                 child: Text(
-                                  status,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: isVerified
-                                        ? const Color(0xFF15803D)
-                                        : isPending
-                                            ? const Color(0xFFB45309)
-                                            : const Color(0xFF475569),
-                                  ),
-                                  textAlign: TextAlign.center,
+                                  c['email'] as String,
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                          ],
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  c['regime'] as String,
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  c['estIncome'] as String,
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  c['pendingFilings'] as String,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: (c['pendingFilings'] as String).contains('Up to date')
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFFD97706),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: isVerified
+                                        ? const Color(0xFFDCFCE7)
+                                        : isPending
+                                            ? const Color(0xFFFEF3C7)
+                                            : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    status,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: isVerified
+                                          ? const Color(0xFF15803D)
+                                          : isPending
+                                              ? const Color(0xFFB45309)
+                                              : const Color(0xFF475569),
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     }).toList(),
@@ -7350,37 +7859,151 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     );
   }
 
-  Widget _buildPracticeStatCard(String label, String value, String subtitle, Color subColor) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondaryText),
+  Future<void> _editTaxpayerClient(Map<String, dynamic> client) async {
+    final incomeCtrl = TextEditingController(
+      text: (client['estIncome'] as String).replaceAll('₹', ''),
+    );
+    String regime = client['regime'] as String;
+    String status = client['status'] as String;
+    String filings = client['pendingFilings'] as String;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: Text(
+            'Edit Client: ${client['name']}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: ['Old Regime', 'New Regime'].contains(regime)
+                      ? regime
+                      : 'Old Regime',
+                  decoration: const InputDecoration(labelText: 'Tax Regime'),
+                  items: const ['Old Regime', 'New Regime']
+                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                      .toList(),
+                  onChanged: (v) => setLocal(() => regime = v ?? 'Old Regime'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: incomeCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Est. Gross Income (₹)'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: [
+                    '✓ Up to date',
+                    '1 Pending',
+                    '2 Pending',
+                  ].contains(filings)
+                      ? filings
+                      : '✓ Up to date',
+                  decoration:
+                      const InputDecoration(labelText: 'Pending Filings'),
+                  items: const ['✓ Up to date', '1 Pending', '2 Pending']
+                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                      .toList(),
+                  onChanged: (v) =>
+                      setLocal(() => filings = v ?? '✓ Up to date'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue:
+                      ['Active', 'Pending Audit', 'Inactive'].contains(status)
+                          ? status
+                          : 'Active',
+                  decoration: const InputDecoration(labelText: 'Status'),
+                  items: const ['Active', 'Pending Audit', 'Inactive']
+                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                      .toList(),
+                  onChanged: (v) => setLocal(() => status = v ?? 'Active'),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.darkText),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: subColor),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF166534),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Save Changes'),
             ),
           ],
+        ),
+      ),
+    );
+
+    if (saved == true && mounted) {
+      setState(() {
+        client['regime'] = regime;
+        client['estIncome'] = '₹${incomeCtrl.text.trim()}';
+        client['pendingFilings'] = filings;
+        client['status'] = status;
+        _rule11gAuditLogs.insert(0, {
+          'time': 'Just now',
+          'action': 'Updated taxpayer profile ($regime, $status)',
+          'actor': _caFullName,
+          'client': client['name'] as String,
+        });
+      });
+    }
+    incomeCtrl.dispose();
+  }
+
+  Widget _buildPracticeStatCard(
+    String label,
+    String value,
+    String subtitle,
+    Color subColor, {
+    VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondaryText),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.darkText),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: subColor),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -7411,22 +8034,69 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: const Center(
-              child: Text(
-                'No practice activities recorded yet. Add clients or create tasks to see live updates.',
-                style: TextStyle(fontSize: 11, color: AppColors.secondaryText, fontStyle: FontStyle.italic),
-                textAlign: TextAlign.center,
+          const SizedBox(height: 16),
+          if (_practiceActivities.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
+              child: const Center(
+                child: Text(
+                  'No practice activities recorded yet. Add clients or create tasks to see live updates.',
+                  style: TextStyle(fontSize: 11, color: AppColors.secondaryText, fontStyle: FontStyle.italic),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else
+            Column(
+              children: _practiceActivities.take(6).map((act) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(top: 5),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF2563EB),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              act['title'] ?? '',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              act['subtitle'] ?? '',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
             ),
-          ),
         ],
       ),
     );
@@ -7461,20 +8131,387 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
           _buildActionButton(
             label: 'Add New Practice Client',
             icon: LucideIcons.userPlus,
-            onPressed: () => showDialog(context: context, builder: (_) => const RegisterClientDialog()),
+            onPressed: () async {
+              final res = await showDialog<Map<String, dynamic>>(
+                context: context,
+                builder: (_) => const RegisterClientDialog(),
+              );
+              if (res != null && mounted) {
+                setState(() {
+                  _taxpayerClients.add(res);
+                  _practiceActivities.insert(0, {
+                    'title': 'Added taxpayer client: ${res['name']}',
+                    'subtitle': 'Regime: ${res['regime']} • ${res['estIncome']}',
+                  });
+                  _rule11gAuditLogs.insert(0, {
+                    'time': 'Just now',
+                    'action': 'Onboarded taxpayer client',
+                    'actor': _caFullName,
+                    'client': (res['name'] ?? 'Client').toString(),
+                  });
+                });
+              }
+            },
           ),
           const SizedBox(height: 10),
           _buildActionButton(
             label: 'Request Client Document',
             icon: LucideIcons.helpCircle,
-            onPressed: () => showDialog(context: context, builder: (_) => const RequestDocumentDialog()),
+            onPressed: () async {
+              final res = await showDialog<Map<String, dynamic>>(
+                context: context,
+                builder: (_) => const RequestDocumentDialog(),
+              );
+              if (res != null && mounted) {
+                setState(() {
+                  _outboundDocumentRequests.insert(0, {
+                    ...res,
+                    'status': 'Pending',
+                  });
+                  _practiceActivities.insert(0, {
+                    'title':
+                        'Requested document: ${res['docName'] ?? res['document'] ?? 'Compliance Doc'}',
+                    'subtitle': 'Due by ${res['dueDate'] ?? '2026-12-30'}',
+                  });
+                  _rule11gAuditLogs.insert(0, {
+                    'time': 'Just now',
+                    'action': 'Issued client document request',
+                    'actor': _caFullName,
+                    'client': (res['client'] ?? 'Taxpayer').toString(),
+                  });
+                });
+              }
+            },
           ),
           const SizedBox(height: 10),
           _buildActionButton(
             label: 'Create Operations Task',
             icon: LucideIcons.checkSquare,
-            onPressed: () => showDialog(context: context, builder: (_) => const AssignTaskDialog()),
+            onPressed: () async {
+              final res = await showDialog<Map<String, dynamic>>(
+                context: context,
+                builder: (_) => const AssignTaskDialog(),
+              );
+              if (res != null && mounted) {
+                setState(() {
+                  _practiceTasks.insert(0, res);
+                  _practiceActivities.insert(0, {
+                    'title':
+                        'Working on: "${res['title']}" for ${res['client']}',
+                    'subtitle': 'Due ${res['dueDate']}',
+                  });
+                  _rule11gAuditLogs.insert(0, {
+                    'time': 'Just now',
+                    'action': 'Created compliance task: ${res['title']}',
+                    'actor': _caFullName,
+                    'client': (res['client'] ?? 'Taxpayer').toString(),
+                  });
+                });
+              }
+            },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRule11gAuditTrailCard(bool isMobile) {
+    final taxpayerOptions = [
+      'All Taxpayers',
+      ..._taxpayerClients.map((c) => c['name'].toString()),
+    ];
+    final selectedFilter = taxpayerOptions.contains(_selectedAuditTaxpayerFilter)
+        ? _selectedAuditTaxpayerFilter
+        : 'All Taxpayers';
+    final filteredLogs = _rule11gAuditLogs.where((log) {
+      if (selectedFilter == 'All Taxpayers') return true;
+      return log['client'] == selectedFilter;
+    }).toList();
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isMobile) ...[
+            const Row(
+              children: [
+                Icon(
+                  LucideIcons.shieldCheck,
+                  size: 16,
+                  color: Color(0xFF166534),
+                ),
+                SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'Rule 11(g) Audit Trail',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            const Text(
+              'Compliance logs of Chartered Accountant actions and file modifications.',
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 38,
+              child: DropdownButtonFormField<String>(
+                initialValue: selectedFilter,
+                isExpanded: true,
+                onChanged: (v) => setState(
+                  () => _selectedAuditTaxpayerFilter = v ?? 'All Taxpayers',
+                ),
+                decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 0,
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+                items: taxpayerOptions
+                    .map(
+                      (name) => DropdownMenuItem<String>(
+                        value: name,
+                        child: Text(
+                          name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            LucideIcons.shieldCheck,
+                            size: 16,
+                            color: Color(0xFF166534),
+                          ),
+                          SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              'Rule 11(g) Audit Trail',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Compliance logs of Chartered Accountant actions and file modifications.',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 220,
+                  height: 38,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: selectedFilter,
+                    isExpanded: true,
+                    onChanged: (v) => setState(
+                      () => _selectedAuditTaxpayerFilter = v ?? 'All Taxpayers',
+                    ),
+                    decoration: InputDecoration(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 0,
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    items: taxpayerOptions
+                        .map(
+                          (name) => DropdownMenuItem<String>(
+                            value: name,
+                            child: Text(
+                              name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Date & Time',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 4,
+                  child: Text(
+                    'Action / Event',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Actor',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Client Context',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (filteredLogs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  'No Rule 11(g) audit trail logs found.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                ),
+              ),
+            )
+          else
+            Column(
+              children: filteredLogs.map((log) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          log['time'] ?? '',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 4,
+                        child: Text(
+                          log['action'] ?? '',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          log['actor'] ?? '',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          log['client'] ?? '',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
         ],
       ),
     );
@@ -7501,39 +8538,325 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryTasksTab(bool isMobile) {
+    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isCompact = !isMacOS && isMobile;
+
+    final tableHeader = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF8FAFC),
+        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: const Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(
+              'TASK DESCRIPTION',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              'TAXPAYER CLIENT',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              'DUE DATE',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              'PRIORITY',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              'FILING LIFECYCLE STATUS',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final tableBody = Column(
+      children: _practiceTasks.map((task) {
+        final priority = (task['priority'] ?? 'Medium').toString();
+        final status = (task['status'] ?? 'In Progress').toString();
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  (task['title'] ?? '').toString(),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  (task['client'] ?? '').toString(),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.calendar,
+                      size: 13,
+                      color: Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        (task['dueDate'] ?? '').toString(),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      priority,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: status == 'Completed'
+                          ? const Color(0xFFDCFCE7)
+                          : const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: status == 'Completed'
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFBFDBFE),
+                      ),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        isExpanded: true,
+                        value: ['Open', 'In Progress', 'Completed'].contains(status)
+                            ? status
+                            : 'In Progress',
+                        isDense: true,
+                        icon: const Icon(
+                          LucideIcons.chevronDown,
+                          size: 13,
+                          color: Color(0xFF2563EB),
+                        ),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: status == 'Completed'
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFF2563EB),
+                        ),
+                        items: const ['Open', 'In Progress', 'Completed']
+                            .map(
+                              (s) => DropdownMenuItem(
+                                value: s,
+                                child: Text(
+                                  s,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val == null) return;
+                          setState(() {
+                            task['status'] = val;
+                            _rule11gAuditLogs.insert(0, {
+                              'time': 'Just now',
+                              'action':
+                                  'Updated task "${task['title']}" to $val',
+                              'actor': _caFullName,
+                              'client': (task['client'] ?? '').toString(),
+                            });
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 10,
           children: [
-            const Expanded(
-              child: Text(
-                'Audit & Tax Tasks',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF111827)),
-              ),
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  LucideIcons.checkSquare,
+                  size: 17,
+                  color: Color(0xFF16A34A),
+                ),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Operational Compliance checklist',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
             ElevatedButton.icon(
-              onPressed: () => showDialog(context: context, builder: (_) => const AssignTaskDialog()),
+              onPressed: () async {
+                final res = await showDialog<Map<String, dynamic>>(
+                  context: context,
+                  builder: (_) => const AssignTaskDialog(),
+                );
+                if (res != null && mounted) {
+                  setState(() {
+                    _practiceTasks.insert(0, {
+                      ...res,
+                      'priority': res['priority'] ?? 'Medium',
+                    });
+                    _practiceActivities.insert(0, {
+                      'title':
+                          'Working on: "${res['title']}" for ${res['client']}',
+                      'subtitle': 'Due ${res['dueDate']}',
+                    });
+                    _rule11gAuditLogs.insert(0, {
+                      'time': 'Just now',
+                      'action': 'Created compliance task: ${res['title']}',
+                      'actor': _caFullName,
+                      'client': (res['client'] ?? 'Taxpayer').toString(),
+                    });
+                  });
+                }
+              },
               icon: const Icon(LucideIcons.plus, size: 14),
-              label: const Text('Assign Task', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              label: const Text(
+                'New Operations Task',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF166534),
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        _buildTaskCard('Verify GSTR-3B Input Tax Credit', 'Due: 15-08-2026', 'In Progress'),
-        const SizedBox(height: 10),
-        _buildTaskCard('Perform Stock Count Reconciliation', 'Due: 20-08-2026', 'Pending'),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: isCompact
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: 780,
+                    child: Column(
+                      children: [tableHeader, tableBody],
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [tableHeader, tableBody],
+                ),
+        ),
       ],
     );
   }
@@ -8245,10 +9568,10 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
           const SizedBox(height: 14),
 
-          _buildDetailRow(LucideIcons.building, 'Business Name', 'uhgk'),
+          _buildDetailRow(LucideIcons.building, 'Business Name', 'rohan'),
           _buildDetailRow(LucideIcons.fileText, 'GSTIN', '07ABCDE1234F1Z5'),
           _buildDetailRow(LucideIcons.briefcase, 'Business Type', 'Proprietorship'),
-          _buildDetailRow(LucideIcons.mail, 'Email', 'uhgk@gmail.com'),
+          _buildDetailRow(LucideIcons.mail, 'Email', 'connectwithravi2004@gmail.com'),
           _buildDetailRow(LucideIcons.phone, 'Mobile', '9876543210'),
           _buildDetailRow(LucideIcons.mapPin, 'Address', '123 Business Street, New Delhi, Delhi - 110001, India'),
           _buildDetailRow(LucideIcons.creditCard, 'PAN', 'ABCDE1234F'),
@@ -8438,58 +9761,841 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryWorkpaperTab(bool isMobile) {
+    if (_selectedWorkpaperClient != null) {
+      return _buildWorkpaperChecklistView(_selectedWorkpaperClient!, isMobile);
+    }
+
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
     final isCompact = !isMacOS && isMobile;
 
     final headerRow = Row(
       children: [
-        Expanded(flex: 3, child: Text('Client Name', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade700))),
-        Expanded(flex: 3, child: Text('Email', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade700))),
-        Expanded(flex: 2, child: Text('Status', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade700))),
-        Expanded(flex: 3, child: Text('Checklist Progress', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade700))),
-        Expanded(flex: 2, child: Text('Action', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade700))),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'Client Name',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'Email',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: Text(
+            'Status',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'Checklist Progress',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: Text(
+            'Action',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final bodyRows = _taxpayerClients.isEmpty
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: Text(
+                'No clients found. Add clients first in the Clients tab.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.secondaryText,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+          )
+        : Column(
+            children: _taxpayerClients.map((c) {
+              final name = c['name'].toString();
+              final email = c['email'].toString();
+              final status = c['status'].toString();
+              final items = _getChecklistForClient(name);
+              final doneCount = items.where((i) => i['done'] == true).length;
+              final pct = items.isEmpty ? 0.0 : doneCount / items.length;
+              final pctInt = (pct * 100).round();
+
+              return Container(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: Color(0xFFF1F5F9)),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        email,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            status,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: pct,
+                                minHeight: 6,
+                                backgroundColor: const Color(0xFFE2E8F0),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  Color(0xFF166534),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$pctInt%',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              setState(() => _selectedWorkpaperClient = name),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF166534),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: const Text(
+                            'Open Checklist →',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          );
+
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '📝 Workpaper — Select a Client',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.darkText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Click on a client to view and manage their audit checklist.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+          ),
+          const SizedBox(height: 16),
+          if (isCompact)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: 680,
+                child: Column(children: [headerRow, const SizedBox(height: 8), bodyRows]),
+              ),
+            )
+          else
+            Column(children: [headerRow, const SizedBox(height: 8), bodyRows]),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkpaperChecklistView(String clientName, bool isMobile) {
+    final items = _getChecklistForClient(clientName);
+    final doneCount = items.where((i) => i['done'] == true).length;
+    final total = items.length;
+    final pct = total == 0 ? 0.0 : doneCount / total;
+    final pctInt = (pct * 100).round();
+    final allSelected = total > 0 && doneCount == total;
+
+    final leftChecklist = Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: allSelected,
+                  activeColor: const Color(0xFF166534),
+                  onChanged: (val) {
+                    setState(() {
+                      for (final item in items) {
+                        item['done'] = val ?? false;
+                      }
+                    });
+                  },
+                ),
+                const Expanded(
+                  child: Text(
+                    'Select All Procedures',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+                Text(
+                  '$doneCount / $total Selected',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...List.generate(items.length, (idx) {
+            final item = items[idx];
+            final done = item['done'] == true;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: done,
+                    activeColor: const Color(0xFF166534),
+                    onChanged: (val) {
+                      setState(() => item['done'] = val ?? false);
+                    },
+                  ),
+                  Expanded(
+                    child: Text(
+                      item['title'].toString(),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        decoration: done ? TextDecoration.lineThrough : null,
+                        color: done
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () async {
+                      final ctrl = TextEditingController(
+                        text: item['title'].toString(),
+                      );
+                      final updated = await showDialog<String>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          backgroundColor: Colors.white,
+                          title: const Text('Edit Procedure'),
+                          content: TextField(controller: ctrl, maxLines: 2),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () =>
+                                  Navigator.pop(ctx, ctrl.text.trim()),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF166534),
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ),
+                      );
+                      ctrl.dispose();
+                      if (updated != null && updated.isNotEmpty && mounted) {
+                        setState(() => item['title'] = updated);
+                      }
+                    },
+                    icon: const Icon(
+                      LucideIcons.pencil,
+                      size: 14,
+                      color: Color(0xFF64748B),
+                    ),
+                    tooltip: 'Edit',
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => items.removeAt(idx)),
+                    icon: const Icon(
+                      LucideIcons.trash2,
+                      size: 14,
+                      color: Color(0xFFEF4444),
+                    ),
+                    tooltip: 'Delete',
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _workpaperItemController,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    hintText: 'Add dynamic custom checklist procedure...',
+                    hintStyle: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(9),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(9),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton.icon(
+                onPressed: () {
+                  final text = _workpaperItemController.text.trim();
+                  if (text.isEmpty) return;
+                  setState(() {
+                    items.add({'title': '${items.length + 1}. $text', 'done': false});
+                    _workpaperItemController.clear();
+                  });
+                },
+                icon: const Icon(LucideIcons.plus, size: 14),
+                label: const Text(
+                  'Add Item',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF166534),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final rightPanel = Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    LucideIcons.barChart2,
+                    size: 16,
+                    color: Color(0xFF166534),
+                  ),
+                  SizedBox(width: 7),
+                  Text(
+                    'Audit Completion Progress',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: 86,
+                height: 86,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 86,
+                      height: 86,
+                      child: CircularProgressIndicator(
+                        value: pct,
+                        strokeWidth: 7,
+                        backgroundColor: const Color(0xFFDCFCE7),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF166534),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$pctInt%',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF166534),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                '$doneCount of $total Procedures Complete',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'All steps must be checked before generating reports.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: pct,
+                  minHeight: 5,
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFF166534),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(LucideIcons.lock, size: 15, color: Color(0xFFD97706)),
+                  const SizedBox(width: 7),
+                  const Expanded(
+                    child: Text(
+                      'Government & Compliance Portal Credentials',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      '• Waiting for Business Owner',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB45309),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Waiting for Business Owner...',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    AppSnackbar.show(
+                      context,
+                      'Reminder sent to $clientName for portal credentials.',
+                      type: SnackType.info,
+                    );
+                  },
+                  icon: const Icon(LucideIcons.keyRound, size: 13),
+                  label: const Text(
+                    'Send Reminder',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '📑 Workpaper — Select a Client',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.darkText),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Click on a client to view and manage their audit checklist.',
-          style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 10,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      setState(() => _selectedWorkpaperClient = null),
+                  icon: const Icon(LucideIcons.arrowLeft, size: 14),
+                  label: const Text('Back'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF334155),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    backgroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '📝 Workpaper: $clientName',
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const Text(
+                      'Statutory Audit & Verification Checklist',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => showDialog(
+                    context: context,
+                    builder: (_) => TdsHistoryDialog(
+                      entries: _tdsCalculationHistory,
+                      onChanged: () => setState(() {}),
+                    ),
+                  ),
+                  icon: const Icon(LucideIcons.history, size: 14),
+                  label: const Text('History'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF334155),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final entry = await showDialog<Map<String, dynamic>>(
+                      context: context,
+                      builder: (_) => TdsCalculatorDialog(clientName: clientName),
+                    );
+                    if (entry != null && mounted) {
+                      setState(() => _tdsCalculationHistory.insert(0, entry));
+                      AppSnackbar.show(
+                        context,
+                        'Saved TDS entry (₹${entry['tds']}) for $clientName.',
+                        type: SnackType.success,
+                      );
+                    }
+                  },
+                  icon: const Icon(LucideIcons.calculator, size: 14),
+                  label: const Text('TDS Calculator'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF334155),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
         const SizedBox(height: 16),
+        if (isMobile) ...[
+          leftChecklist,
+          const SizedBox(height: 14),
+          rightPanel,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: leftChecklist),
+              const SizedBox(width: 16),
+              Expanded(flex: 2, child: rightPanel),
+            ],
+          ),
+        const SizedBox(height: 18),
         Container(
-          padding: const EdgeInsets.all(14),
+          width: double.infinity,
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(12),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (isCompact)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: 650,
-                    child: headerRow,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '📁 Client Uploaded Documents',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Verify the documents uploaded by the Business Owner for auditing.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
                   ),
-                )
-              else
-                headerRow,
-              const Divider(height: 24, color: Color(0xFFE2E8F0)),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
-                child: Center(
-                  child: Text(
-                    'No clients found. Add clients first in the Clients tab.',
-                    style: TextStyle(fontSize: 11, color: AppColors.secondaryText, fontStyle: FontStyle.italic),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF166534),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      '2 Phases Open',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: 820,
+                  child: Column(
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(flex: 2, child: Text('Document Name', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('File Type', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('Uploaded By', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('Phase', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(flex: 2, child: Text('Upload Date & Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(flex: 2, child: Text('Task / Checklist Item', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('Review Status', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('Version', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            Expanded(child: Text('Actions', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 26),
+                        child: Center(
+                          child: Text(
+                            'No documents uploaded by the business owner yet.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -8764,84 +10870,242 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryReportsTab(bool isMobile) {
+    final totalClients = _taxpayerClients.length;
+    final completedTasks = _practiceTasks
+        .where((t) => (t['status'] ?? '').toString() == 'Completed')
+        .length;
+    final totalTasks = _practiceTasks.length;
+    final pendingDocs = _outboundDocumentRequests
+        .where((r) => (r['status'] ?? 'Pending').toString() == 'Pending')
+        .length;
+
+    final kpis = [
+      _buildPracticeStatCard(
+        'TOTAL CLIENTS AUDITED',
+        '$totalClients',
+        '',
+        const Color(0xFF0F172A),
+      ),
+      _buildPracticeStatCard(
+        'TASKS COMPLETED',
+        '$completedTasks / $totalTasks',
+        '',
+        const Color(0xFF15803D),
+      ),
+      _buildPracticeStatCard(
+        'PENDING DOC REQUESTS',
+        '$pendingDocs',
+        '',
+        const Color(0xFFD97706),
+      ),
+      _buildPracticeStatCard(
+        'BILLED CONSULTING REVENUE',
+        '₹0',
+        '',
+        const Color(0xFF2563EB),
+      ),
+    ];
+
+    final tableHeader = Row(
+      children: const [
+        Expanded(flex: 3, child: Text('CLIENT TAXPAYER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+        Expanded(flex: 2, child: Text('FILING FORM TYPE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+        Expanded(flex: 2, child: Text('ASSESSMENT YEAR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+        Expanded(flex: 3, child: Text('FILING SEASON STATUS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+        Expanded(flex: 2, child: Text('EXEMPTION STATUS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+      ],
+    );
+
+    final tableRows = _taxpayerClients.asMap().entries.map((entry) {
+      final idx = entry.key;
+      final c = entry.value;
+      final formType = idx == 0 ? 'ITR-1' : 'ITR-2';
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text(
+                c['name'].toString(),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                formType,
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
+              ),
+            ),
+            const Expanded(
+              flex: 2,
+              child: Text(
+                'AY 2026-27',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Verified & Signed',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Expanded(
+              flex: 2,
+              child: Text(
+                'Verified Exemption',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF15803D),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header Row
         if (isMobile)
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('📊 Filing Compliance & Master Sheets', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.darkText)),
+              Row(children: [kpis[0], const SizedBox(width: 10), kpis[1]]),
               const SizedBox(height: 10),
-              ElevatedButton.icon(
-                onPressed: () {},
-                icon: const Icon(LucideIcons.fileSpreadsheet, size: 14),
-                label: const Text('Compile Master Audit Sheet', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF166534),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
+              Row(children: [kpis[2], const SizedBox(width: 10), kpis[3]]),
             ],
           )
         else
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
-                child: Text('📊 Filing Compliance & Master Sheets', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.darkText)),
-              ),
-              ElevatedButton.icon(
-                onPressed: () {},
-                icon: const Icon(LucideIcons.fileSpreadsheet, size: 14),
-                label: const Text('Compile Master Audit Sheet', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF166534),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
+              kpis[0],
+              const SizedBox(width: 12),
+              kpis[1],
+              const SizedBox(width: 12),
+              kpis[2],
+              const SizedBox(width: 12),
+              kpis[3],
             ],
           ),
-
-        const SizedBox(height: 16),
-
-        // Table Container
+        const SizedBox(height: 18),
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(isMobile ? 14 : 20),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  const Text(
+                    '📊 Filing Compliance & Master Sheets',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.darkText,
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      AppSnackbar.show(
+                        context,
+                        'Compiled Master Audit Sheet for $totalClients clients.',
+                        type: SnackType.success,
+                      );
+                    },
+                    icon: const Icon(LucideIcons.fileSpreadsheet, size: 14),
+                    label: const Text(
+                      'Compile Master Audit Sheet',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF166534),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isMobile)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: 680,
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: tableHeader,
+                        ),
+                        ...tableRows,
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Column(
                   children: [
-                    _buildTH('CLIENT TAXPAYER ⚙'),
-                    _buildTH('FILING FORM TYPE ⚙'),
-                    _buildTH('ASSESSMENT YEAR ⚙'),
-                    _buildTH('FILING SEASON STATUS ⚙'),
-                    _buildTH('EXEMPTION STATUS ⚙'),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: tableHeader,
+                    ),
+                    ...tableRows,
                   ],
                 ),
-              ),
-              const Divider(height: 24, color: Color(0xFFE2E8F0)),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
-                child: Center(
-                  child: Text(
-                    'No practice clients registered in workspace database.',
-                    style: TextStyle(fontSize: 11, color: AppColors.secondaryText, fontStyle: FontStyle.italic),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -8850,176 +11114,670 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisorySeniorCATab(bool isMobile) {
-    return Builder(
-      builder: (context) {
-        final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Senior CA Executive Desk Header Card
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+    final completedTasks = _practiceTasks
+        .where((t) => (t['status'] ?? '').toString() == 'Completed')
+        .length;
+    final totalTasks = _practiceTasks.length;
+    final signOffPct =
+        totalTasks == 0 ? 0 : ((completedTasks / totalTasks) * 100).round();
+
+    final clientContextOptions = [
+      'General Advisory',
+      ..._taxpayerClients.map((c) => c['name'].toString()),
+    ];
+    if (!clientContextOptions.contains(_seniorCaClientContext)) {
+      _seniorCaClientContext = 'General Advisory';
+    }
+
+    final leftAdvisorsCard = Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Expanded(
+                child: Text(
+                  '👨‍💼 Added Senior CAs & Practice Consultants',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!isMacOS && isMobile)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(LucideIcons.userCheck, color: Color(0xFF15803D), size: 18),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '🛡️ Senior CA Executive Advisory Desk',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Senior Audit Leadership, Quality Review & Executive Compliance Sign-off',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+              Text(
+                '1 member(s)',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4).withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF16A34A), width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 17,
+                      backgroundColor: Color(0xFFDCFCE7),
+                      child: Text(
+                        'R',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF15803D),
                         ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFDCFCE7)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Icon(LucideIcons.checkCircle2, size: 12, color: Color(0xFF15803D)),
-                              SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  'Senior CA Active Clearance',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: Color(0xFF15803D), fontSize: 9.5, fontWeight: FontWeight.bold),
+                              const Text(
+                                'ramaniteam123',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
                               Container(
-                                padding: const EdgeInsets.all(8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Senior Tax Consultant',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFDCFCE7),
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: const Icon(LucideIcons.userCheck, color: Color(0xFF15803D), size: 18),
-                              ),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '🛡️ Senior CA Executive Advisory Desk',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                                    ),
-                                    SizedBox(height: 2),
-                                    Text(
-                                      'Senior Audit Leadership, Quality Review & Executive Compliance Sign-off',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-                                    ),
-                                  ],
+                                child: const Text(
+                                  'Active',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF15803D),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFDCFCE7)),
+                          const SizedBox(height: 3),
+                          const Text(
+                            'ramaniteam123@bnxmail.com',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.checkCircle2, size: 12, color: Color(0xFF15803D)),
-                              SizedBox(width: 4),
-                              Text(
-                                'Senior CA Active Clearance',
-                                style: TextStyle(color: Color(0xFF15803D), fontSize: 9.5, fontWeight: FontWeight.bold),
-                              ),
-                            ],
+                        ],
+                      ),
+                    ),
+                    if (!isMobile) ...[
+                      const SizedBox(width: 10),
+                      ElevatedButton(
+                        onPressed: () {},
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF166534),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                      ],
+                        child: const Text(
+                          'Selected ✓',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (isMobile) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {},
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF166534),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Selected ✓',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-
-                  const SizedBox(height: 20),
-
-                  // 3 Stat Cards Row
-                  if (isMobile)
-                    Column(
-                      children: [
-                        _buildSeniorCACard('HIGH RISK AUDITS', '0 Active', 'All clear & verified', const Color(0xFF15803D), isMobile: true),
-                        const SizedBox(height: 10),
-                        _buildSeniorCACard('QUALITY SIGN-OFFS', '100% Passed', 'Compliance standard met', const Color(0xFF15803D), isMobile: true),
-                        const SizedBox(height: 10),
-                        _buildSeniorCACard('SENIOR CONSULTANT DESK', 'Ready', 'Live advisory session active', const Color(0xFF2563EB), isMobile: true),
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        _buildSeniorCACard('HIGH RISK AUDITS', '0 Active', 'All clear & verified', const Color(0xFF15803D)),
-                        const SizedBox(width: 12),
-                        _buildSeniorCACard('QUALITY SIGN-OFFS', '100% Passed', 'Compliance standard met', const Color(0xFF15803D)),
-                        const SizedBox(width: 12),
-                        _buildSeniorCACard('SENIOR CONSULTANT DESK', 'Ready', 'Live advisory session active', const Color(0xFF2563EB)),
-                      ],
-                    ),
+                  ),
                 ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final rightConsultForm = Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(LucideIcons.messageSquare, size: 15, color: Color(0xFF166534)),
+              SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'Escalate / Consult Senior CA',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'SENIOR CA / CONSULTANT',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            initialValue: 'ramaniteam123 (Senior Tax Consultant)',
+            isExpanded: true,
+            onChanged: (_) {},
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
             ),
-          ],
-        );
-      },
+            items: const [
+              DropdownMenuItem(
+                value: 'ramaniteam123 (Senior Tax Consultant)',
+                child: Text(
+                  'ramaniteam123 (Senior Tax Consultant)',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'CLIENT CONTEXT',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            initialValue: _seniorCaClientContext,
+            isExpanded: true,
+            onChanged: (v) =>
+                setState(() => _seniorCaClientContext = v ?? 'General Advisory'),
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+            ),
+            items: clientContextOptions
+                .map(
+                  (c) => DropdownMenuItem(
+                    value: c,
+                    child: Text(c, style: const TextStyle(fontSize: 12.5)),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'REVIEW SUBJECT *',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _seniorCaSubjectCtrl,
+            style: const TextStyle(fontSize: 12.5),
+            decoration: InputDecoration(
+              hintText: 'e.g. Sign-off on Form 3CD Clause 44...',
+              hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'ADVISORY QUERY / OBSERVATION',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _seniorCaQueryCtrl,
+            maxLines: 3,
+            style: const TextStyle(fontSize: 12.5),
+            decoration: InputDecoration(
+              hintText: 'Describe audit query or variance requiring Senior CA sign-off...',
+              hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                final subj = _seniorCaSubjectCtrl.text.trim();
+                if (subj.isEmpty) {
+                  AppSnackbar.show(
+                    context,
+                    'Please enter a review subject.',
+                    type: SnackType.warning,
+                  );
+                  return;
+                }
+                setState(() {
+                  _rule11gAuditLogs.insert(0, {
+                    'time': 'Just now',
+                    'action': 'Escalated to Senior CA: $subj',
+                    'actor': _caFullName,
+                    'client': _seniorCaClientContext,
+                  });
+                  _seniorCaSubjectCtrl.clear();
+                  _seniorCaQueryCtrl.clear();
+                });
+                AppSnackbar.show(
+                  context,
+                  'Consultation request sent to ramaniteam123.',
+                  type: SnackType.success,
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF166534),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              child: const Text(
+                'Send Consultation Request',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isMobile) ...[
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        LucideIcons.userCheck,
+                        color: Color(0xFF15803D),
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '🛡️ Senior CA Executive Advisory Desk',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.darkText,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Senior Audit Leadership, Quality Review & Executive Compliance Sign-off',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Text(
+                        '• 1 Senior Advisors Listed',
+                        style: TextStyle(
+                          color: Color(0xFF15803D),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => setState(() => _activeAdvisoryTab = 3),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1D4ED8),
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        backgroundColor: const Color(0xFFEFF6FF),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Manage in Teams →',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCFCE7),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              LucideIcons.userCheck,
+                              color: Color(0xFF15803D),
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '🛡️ Senior CA Executive Advisory Desk',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.darkText,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Senior Audit Leadership, Quality Review & Executive Compliance Sign-off',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Text(
+                        '• 1 Senior Advisors Listed',
+                        style: TextStyle(
+                          color: Color(0xFF15803D),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () => setState(() => _activeAdvisoryTab = 3),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1D4ED8),
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        backgroundColor: const Color(0xFFEFF6FF),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Manage in Teams →',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 18),
+              if (isMobile)
+                Column(
+                  children: [
+                    _buildSeniorCACard(
+                      'HIGH RISK / PRIORITY TASKS',
+                      '0 Active',
+                      'All clear & verified',
+                      const Color(0xFF15803D),
+                      isMobile: true,
+                    ),
+                    const SizedBox(height: 10),
+                    _buildSeniorCACard(
+                      'QUALITY SIGN-OFFS',
+                      '$signOffPct% Completed',
+                      '$completedTasks of $totalTasks compliance items signed',
+                      const Color(0xFF15803D),
+                      isMobile: true,
+                    ),
+                    const SizedBox(height: 10),
+                    _buildSeniorCACard(
+                      'SENIOR CONSULTANT DESK',
+                      '1 Available',
+                      'Synced directly from Teams roster',
+                      const Color(0xFF2563EB),
+                      isMobile: true,
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    _buildSeniorCACard(
+                      'HIGH RISK / PRIORITY TASKS',
+                      '0 Active',
+                      'All clear & verified',
+                      const Color(0xFF15803D),
+                    ),
+                    const SizedBox(width: 12),
+                    _buildSeniorCACard(
+                      'QUALITY SIGN-OFFS',
+                      '$signOffPct% Completed',
+                      '$completedTasks of $totalTasks compliance items signed',
+                      const Color(0xFF15803D),
+                    ),
+                    const SizedBox(width: 12),
+                    _buildSeniorCACard(
+                      'SENIOR CONSULTANT DESK',
+                      '1 Available',
+                      'Synced directly from Teams roster',
+                      const Color(0xFF2563EB),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (isMobile) ...[
+          leftAdvisorsCard,
+          const SizedBox(height: 14),
+          rightConsultForm,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: leftAdvisorsCard),
+              const SizedBox(width: 16),
+              Expanded(flex: 2, child: rightConsultForm),
+            ],
+          ),
+      ],
     );
   }
 
