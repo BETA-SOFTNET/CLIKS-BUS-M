@@ -985,14 +985,14 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               color: Colors.white,
                               size: 15,
                             ),
-                            SizedBox(width: 5),
+                            SizedBox(width: 6),
                             Text(
-                              'FIN PRO',
+                              'FIN-PRO',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.3,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.2,
                               ),
                             ),
                           ],
@@ -1031,10 +1031,28 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          LucideIcons.circleUser,
-                          color: Colors.white,
-                          size: 16,
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF0F291A),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                              width: 1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            userDisplayName.isNotEmpty
+                                ? userDisplayName[0].toUpperCase()
+                                : 'U',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                         if (!isTiny) ...[
                           const SizedBox(width: 6),
@@ -1072,7 +1090,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   if (isFullDesktop) ...[
                     SizedBox(width: actionSpacing),
                     _buildMacOSCircleButton(
-                      icon: LucideIcons.slidersHorizontal,
+                      icon: LucideIcons.slidersVertical,
                       tooltip: ref.watch(macosBetaAppsVisibleProvider)
                           ? 'Close Toolbar'
                           : 'Open Toolbar',
@@ -1234,11 +1252,11 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             shape: BoxShape.circle,
             color: isActive
                 ? Colors.white
-                : Colors.black.withValues(alpha: 0.2),
+                : Colors.white.withValues(alpha: 0.12),
             border: Border.all(
               color: isActive
                   ? Colors.white
-                  : Colors.white.withValues(alpha: 0.22),
+                  : Colors.white.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
@@ -1275,9 +1293,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
           padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            color: Colors.black.withValues(alpha: 0.2),
+            color: Colors.white.withValues(alpha: 0.12),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
+              color: Colors.white.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
