@@ -23,7 +23,7 @@ void main() {
           tokenResolver: (_) async => 'jwt-token-account-a',
           client: MockClient((req) async {
             capturedRequests.add(req);
-            if (req.url.path.endsWith('/crm/customers')) {
+            if (req.url.path == '/api/v1/customers' || req.url.path.endsWith('/crm/customers')) {
               final page = int.tryParse(req.url.queryParameters['page'] ?? '1') ?? 1;
               if (page == 1) {
                 return http.Response(
@@ -276,7 +276,7 @@ void main() {
             seenTokens.add(req.headers['Authorization']);
             seenBranches.add(req.headers['x-branch-id']);
             final isB = req.headers['Authorization'] == 'Bearer token-for-b@test.com';
-            if (req.url.path.endsWith('/crm/customers')) {
+            if (req.url.path == '/api/v1/customers' || req.url.path.endsWith('/crm/customers')) {
               return http.Response(
                 jsonEncode({
                   'success': true,
@@ -353,7 +353,7 @@ void main() {
         api: CustomerApiService(
           tokenResolver: (_) async => 'test.jwt.token',
           client: MockClient((req) async {
-            if (req.url.path.endsWith('/crm/customers')) {
+            if (req.url.path == '/api/v1/customers' || req.url.path.endsWith('/crm/customers')) {
               return http.Response(
                 jsonEncode({
                   'success': true,
@@ -545,6 +545,80 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Kaveri Wholesale'), findsOneWidget);
       expect(find.text('Add Customer'), findsOneWidget);
+    });
+
+    test('GET /customers parses production response envelope and customer fields', () async {
+      final repo = CustomerRepository(
+        api: CustomerApiService(
+          tokenResolver: (_) async => 'prod-jwt',
+          client: MockClient((req) async {
+            expect(req.method, 'GET');
+            expect(req.url.path, '/api/v1/customers');
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'customers': [
+                    {
+                      'id': 132,
+                      'user_id': 73,
+                      'name': 'sdkhjcb',
+                      'email': 'kdhjfsb123@bnxmail.com',
+                      'phone': '9283923847',
+                      'company': 'sdcvbnds',
+                      'status': 'active',
+                      'total_spent': 1180017503,
+                      'outstanding_balance': 0,
+                      'customer_code': 'CUST-6299',
+                      'business_name': 'sdcvbnds',
+                      'phone_number': '9283923847',
+                      'alternate_phone': '9284329382',
+                      'customer_type': 'wholesale',
+                      'gstin': null,
+                      'tax_type': 'registered',
+                      'place_of_supply': 'Delhi',
+                      'credit_limit': 50000,
+                      'due_days': 30,
+                      'loyalty_points': 11800296,
+                      'total_sales': 1180017503,
+                    },
+                    {
+                      'id': 131,
+                      'user_id': 73,
+                      'name': 'ramani',
+                      'email': 'ramaniteam123@bnxmail.com',
+                      'phone': '9952542226',
+                      'company': 'ramani mobile ',
+                      'status': 'Connected',
+                      'outstanding_balance': 6074,
+                      'customer_code': 'CUST-1136',
+                      'business_name': 'ramani mobile ',
+                      'customer_type': 'ACCEPTED',
+                      'credit_limit': 50000,
+                      'loyalty_points': 104,
+                      'total_sales': 115641227824,
+                      'connection_type': 'Supplier Connection Request',
+                    },
+                  ],
+                },
+                'message': 'Customers fetched successfully',
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      final page = await repo.fetchCustomersPage();
+      expect(page.customers, hasLength(2));
+      expect(page.customers[0].id, '132');
+      expect(page.customers[0].code, 'CUST-6299');
+      expect(page.customers[0].name, 'sdkhjcb');
+      expect(page.customers[0].businessName, 'sdcvbnds');
+      expect(page.customers[0].loyaltyPoints, 11800296);
+      expect(page.customers[1].id, '131');
+      expect(page.customers[1].outstanding, 6074);
+      expect(page.customers[1].connectionRequest, 'Supplier Connection Request');
     });
   });
 }

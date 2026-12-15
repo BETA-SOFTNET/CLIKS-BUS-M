@@ -176,12 +176,18 @@ class CustomerModel {
     );
     final businessName = _toStr(
       json['business_name'] ??
+          json['company'] ??
           json['shop_name'] ??
           json['company_name'] ??
           json['business'] ??
           json['customer_type'],
     );
-    final phone = _toStr(json['phone'] ?? json['mobile'] ?? json['contact_number']);
+    final phone = _toStr(
+      json['phone'] ??
+          json['phone_number'] ??
+          json['mobile'] ??
+          json['contact_number'],
+    );
     final altPhone = _toStr(json['alternate_phone'] ?? json['alt_phone']);
     final email = _toStr(json['email']);
     final gstin = _toStr(json['gstin'] ?? json['gst_number']);
@@ -191,16 +197,26 @@ class CustomerModel {
     );
     final rawOutstanding = json.containsKey('outstanding_balance')
         ? _toDouble(json['outstanding_balance'])
-        : json.containsKey('outstanding')
-            ? _toDouble(json['outstanding'])
-            : json.containsKey('balance')
-                ? _toDouble(json['balance'])
-                : _toDouble(json['due_amount']);
+        : json.containsKey('due_balance')
+            ? _toDouble(json['due_balance'])
+            : json.containsKey('credit_held')
+                ? _toDouble(json['credit_held'])
+                : json.containsKey('current_credit')
+                    ? _toDouble(json['current_credit'])
+                    : json.containsKey('credit_balance')
+                        ? _toDouble(json['credit_balance'])
+                        : json.containsKey('outstanding')
+                            ? _toDouble(json['outstanding'])
+                            : json.containsKey('balance')
+                                ? _toDouble(json['balance'])
+                                : _toDouble(json['due_amount']);
     final rawAdvance = json.containsKey('advance_balance')
         ? _toDouble(json['advance_balance'])
-        : json.containsKey('advance')
-            ? _toDouble(json['advance'])
-            : (rawOutstanding < 0 ? rawOutstanding.abs() : 0.0);
+        : json.containsKey('store_credit')
+            ? _toDouble(json['store_credit'])
+            : json.containsKey('advance')
+                ? _toDouble(json['advance'])
+                : (rawOutstanding < 0 ? rawOutstanding.abs() : 0.0);
     final normalizedOutstanding = rawOutstanding > 0 ? rawOutstanding : 0.0;
 
     final rawStatus = _toStr(
@@ -232,18 +248,28 @@ class CustomerModel {
       openingBalance: _toDouble(json['opening_balance']),
       creditLimit: _toDouble(json['credit_limit']),
       dueDays: _toInt(json['due_days'] ?? json['credit_days'], 30),
-      preferredReminder: _toStr(json['preferred_reminder'], 'WhatsApp'),
+      preferredReminder: _toStr(
+        json['preferred_reminder'] ?? json['preferred_contact'],
+        'WhatsApp',
+      ),
       status: rawStatus,
-      connectionRequest: _toStr(json['connection_request']).isEmpty
+      connectionRequest: _toStr(
+        json['connection_request'] ?? json['connection_type'],
+      ).isEmpty
           ? null
-          : _toStr(json['connection_request']),
+          : _toStr(json['connection_request'] ?? json['connection_type']),
       outstanding: normalizedOutstanding,
       advance: rawAdvance,
       totalInvoiced: _toDouble(
-        json['total_invoiced'] ?? json['total_sales'] ?? json['lifetime_spend'],
+        json['total_invoiced'] ??
+            json['total_sales'] ??
+            json['total_spent'] ??
+            json['lifetime_spend'],
       ),
       totalPaid: _toDouble(json['total_paid'] ?? json['paid_amount']),
-      loyaltyPoints: _toInt(json['loyalty_points'] ?? json['points_balance']),
+      loyaltyPoints: _toInt(
+        json['loyalty_points'] ?? json['points'] ?? json['points_balance'],
+      ),
       createdAt: _toDate(json['created_at']),
       updatedAt: _toDate(json['updated_at']),
     );

@@ -26,12 +26,23 @@ class CustomerRepository {
       qp['search'] = search.trim();
     }
 
-    final data = await api.get(
-      '/crm/customers',
-      queryParams: qp,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    dynamic data;
+    try {
+      data = await api.get(
+        '/customers',
+        queryParams: qp,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CustomerApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      data = await api.get(
+        '/crm/customers',
+        queryParams: qp,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
 
     if (data is List) {
       final list = data
