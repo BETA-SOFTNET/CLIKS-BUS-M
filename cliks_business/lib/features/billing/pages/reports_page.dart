@@ -209,34 +209,106 @@ class _ReportsPageState extends State<ReportsPage> {
 
   final List<_ReportCardData> _financeReports = const [
     _ReportCardData(
-      title: 'GSTR-1 (Outward)',
-      subtitle: 'Taxable outward supplies and B2B/B2C summary.',
+      title: 'Daily Book',
+      subtitle: 'Chronological summary of all inward and outward cash flow.',
       category: 'Finance & Tax',
-      icon: LucideIcons.fileCheck,
+      icon: LucideIcons.calendar,
     ),
     _ReportCardData(
-      title: 'GSTR-3B Summary',
-      subtitle: 'Monthly output liability vs eligible ITC offset.',
+      title: 'All Transactions',
+      subtitle: 'Detailed audit listing for every financial system event.',
       category: 'Finance & Tax',
-      icon: LucideIcons.calculator,
+      icon: LucideIcons.refreshCw,
     ),
     _ReportCardData(
-      title: 'Daybook',
-      subtitle: 'Chronological daily journal of all financial entries.',
+      title: 'Trial Balance Report',
+      subtitle: 'Double-entry compliance layout mapping debit and credit balances.',
       category: 'Finance & Tax',
-      icon: LucideIcons.bookOpen,
+      icon: LucideIcons.fileText,
     ),
     _ReportCardData(
-      title: 'Profit and Loss',
-      subtitle: 'Revenue, COGS, operating expenses, and net profit.',
+      title: 'Profit & Loss',
+      subtitle: 'Net income vs expenses analysis.',
       category: 'Finance & Tax',
-      icon: LucideIcons.lineChart,
+      icon: LucideIcons.pieChart,
     ),
     _ReportCardData(
       title: 'Balance Sheet',
-      subtitle: 'Assets, liabilities, and owner equity snapshot.',
+      subtitle: 'Business assets and liabilities snapshot.',
       category: 'Finance & Tax',
-      icon: LucideIcons.scale,
+      icon: LucideIcons.briefcase,
+    ),
+    _ReportCardData(
+      title: 'Sales Summary by HSN',
+      subtitle: 'HSN/SAC tax group breakdowns for compliance archiving.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.shieldCheck,
+    ),
+    _ReportCardData(
+      title: 'GST Rate Report',
+      subtitle: 'Detailed tax breakdowns mapped per individual GST slabs.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.shieldCheck,
+    ),
+    _ReportCardData(
+      title: 'Form No 27EQ Report',
+      subtitle: 'Quarterly statement for TCS collection compliance.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.award,
+    ),
+    _ReportCardData(
+      title: 'TCS Receivable Audit',
+      subtitle: 'Dynamic log of tax collected at source from sales.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.building,
+    ),
+    _ReportCardData(
+      title: 'TDS Receivable Matrix',
+      subtitle: 'Statement of tax withheld by clients on invoice payouts.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.arrowDownRight,
+    ),
+    _ReportCardData(
+      title: 'TDS Payable Ledger',
+      subtitle: 'Statement of tax deducted on supplier procurement dues.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.arrowUpRight,
+    ),
+    _ReportCardData(
+      title: 'GSTR-1 Report (Sales)',
+      subtitle: 'Outward supplies dynamic tax summaries.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.shieldCheck,
+    ),
+    _ReportCardData(
+      title: 'GSTR-2 Report (Purchase)',
+      subtitle: 'Inward supplies and purchase ITC reconciliation.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.refreshCw,
+    ),
+    _ReportCardData(
+      title: 'GSTR-3B Report (Liability)',
+      subtitle: 'Monthly tax summary computation & cash dues.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.fileText,
+    ),
+    _ReportCardData(
+      title: 'GSTR-9 Report (Annual)',
+      subtitle: 'Consolidated yearly settlement performance return.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.award,
+    ),
+    _ReportCardData(
+      title: 'Expense Category Audit',
+      subtitle: 'Category-wise breakdown of overhead costs.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.indianRupee,
+    ),
+    _ReportCardData(
+      title: 'Cash Flow Statement',
+      subtitle: 'Tracking inward & outward liquidity flow.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.trendingUp,
     ),
   ];
 
@@ -548,29 +620,31 @@ class _ReportsPageState extends State<ReportsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: _magentaSoft,
-                    borderRadius: BorderRadius.circular(7),
+            if (_activeTab == 0) ...[
+              Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: _magentaSoft,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Icon(sec.icon, size: 13, color: _magenta),
                   ),
-                  child: Icon(sec.icon, size: 13, color: _magenta),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  sec.title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                  const SizedBox(width: 8),
+                  Text(
+                    sec.title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -579,7 +653,7 @@ class _ReportsPageState extends State<ReportsPage> {
                 crossAxisCount: crossAxisCount,
                 mainAxisSpacing: 14,
                 crossAxisSpacing: 14,
-                mainAxisExtent: 152,
+                mainAxisExtent: 164,
               ),
               itemBuilder: (_, idx) {
                 final card = sec.cards[idx];
