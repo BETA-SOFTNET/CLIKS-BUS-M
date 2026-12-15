@@ -1208,6 +1208,25 @@ class Sidebar extends ConsumerWidget {
                     icon: LucideIcons.userCheck,
                     label: 'Partner Launch Desk',
                     isSelected: navigation.currentRoute == AppRoute.betaClub,
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: const Text(
+                        'Coming Soon',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.betaClub),

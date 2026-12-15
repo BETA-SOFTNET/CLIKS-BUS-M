@@ -352,6 +352,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     return 'Human Resources';
                                   case AppRoute.betaClub:
                                     return 'Partner Launch Desk';
+                                  case AppRoute.tradingDocs:
+                                    return 'Trading Docs';
                                   case AppRoute.storage:
                                     return 'Storage';
                                   default:

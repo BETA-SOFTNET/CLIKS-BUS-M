@@ -1,1628 +1,439 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../widgets/app_ui_kit.dart';
-import '../../../widgets/bento/bento.dart';
 
-class BetaClubPage extends StatefulWidget {
+class BetaClubPage extends StatelessWidget {
   const BetaClubPage({super.key});
 
   @override
-  State<BetaClubPage> createState() => _BetaClubPageState();
-}
-
-class _BetaClubPageState extends State<BetaClubPage> {
-  int _activeTab =
-      0; // 0 for Active Deals Marketplace, 1 for My Studio (Founder View)
-  String _selectedSectorFilter = 'All Sectors';
-
-  final List<Map<String, String>> _deals = [
-    {
-      'title': 'Ravi Kumar',
-      'sector': 'Technology',
-      'location': 'India',
-      'desc':
-          'Scaling AI-driven predictive supply chain & retail SaaS for emerging market merchants.',
-      'goal': '₹50,00,000',
-      'equity': '8%',
-      'quota': '1 Quota',
-    },
-    {
-      'title': 'usemeta',
-      'sector': 'Technology',
-      'location': 'India',
-      'desc':
-          'Unified enterprise omnichannel automation infrastructure for next-gen commerce.',
-      'goal': '₹25,00,000',
-      'equity': '6%',
-      'quota': '1 Quota',
-    },
-  ];
-
-  final List<Map<String, String>> _studioPitches = [
-    {
-      'status': 'admin accepted your idea',
-      'statusType': 'accepted',
-      'sector': 'Technology',
-      'body': 'wesdrcftvygbuhnijdcfvgbhnj',
-    },
-    {
-      'status': 'Needs Revision',
-      'statusType': 'revision',
-      'sector': 'Manufacturing',
-      'body': 'description of its in short',
-    },
-  ];
-
-  late final ScrollController _scrollController;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController = ScrollController();
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 950;
-    final paddingVal = isMobile ? 16.0 : 32.0;
-    final bottomInset = isMobile ? 120.0 : 50.0;
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: RefreshIndicator(
-        color: AppColors.primaryGreen,
-        backgroundColor: Colors.white,
-        displacement: 25,
-        onRefresh: () async {
-          await Future.delayed(const Duration(milliseconds: 500));
-          if (mounted) setState(() {});
-        },
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            paddingVal,
-            paddingVal,
-            paddingVal,
-            bottomInset,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header Banner (Reference 3: Distinct Royal Blue Theme)
-              _buildHeaderBanner(
-                context,
-                isMobile,
-              ),
-              const SizedBox(height: 24),
-
-              // Segmented Tabs Row
-              Theme.of(context).platform == TargetPlatform.macOS
-                  ? _buildSegmentTabs(isMobile)
-                  : _buildSegmentTabs(
-                      isMobile,
-                    ).animate().fadeIn(duration: 350.ms, delay: 50.ms),
-              const SizedBox(height: 20),
-
-              // Search Bar & Filter Row
-              Theme.of(context).platform == TargetPlatform.macOS
-                  ? _buildSearchAndFilterRow(isMobile)
-                  : _buildSearchAndFilterRow(
-                      isMobile,
-                    ).animate().fadeIn(duration: 350.ms, delay: 100.ms),
-              const SizedBox(height: 24),
-
-              // Tab View Body (instant without animation on macOS)
-              Theme.of(context).platform == TargetPlatform.macOS
-                  ? (_activeTab == 0
-                      ? _buildActiveDealsView(isMobile)
-                      : _buildMyStudioView(isMobile))
-                  : AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.03),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: _activeTab == 0
-                          ? KeyedSubtree(
-                              key: const ValueKey('active_deals'),
-                              child: _buildActiveDealsView(isMobile),
-                            )
-                          : KeyedSubtree(
-                              key: const ValueKey('my_studio'),
-                              child: _buildMyStudioView(isMobile),
-                            ),
-                    ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMacOsBentoHero(bool isMobile) {
-    return MacOsSoftUiBentoHero(
-      margin: EdgeInsets.zero,
-      title: 'SME Deal & Venture Marketplace',
-      mainValue: '${_deals.length} Active Deals',
-      subtitle: 'Connect directly with verified founders, review pitch decks, and unlock investment deals',
-      badgeText: 'VENTURE CONNECT LIVE',
-      badgeIcon: LucideIcons.trendingUp,
-      isMobile: isMobile,
-      chips: [
-        MacOsBentoHeroChip(
-          label: 'Marketplace Deals',
-          value: '${_deals.length} Open',
-          icon: LucideIcons.briefcase,
-          accentColor: const Color(0xFF166534),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Studio Pitches',
-          value: '${_studioPitches.length} Submitted',
-          icon: LucideIcons.fileSpreadsheet,
-          accentColor: const Color(0xFF2563EB),
-        ),
-        const MacOsBentoHeroChip(
-          label: 'Region Filter',
-          value: 'India (GPS)',
-          icon: LucideIcons.mapPin,
-          accentColor: Color(0xFFD97706),
-        ),
-      ],
-      trailingAction: ElevatedButton.icon(
-        onPressed: () => _showListVentureDialog(context),
-        icon: const Icon(LucideIcons.rocket, size: 14),
-        label: const Text('List Your Venture', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF166534),
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeaderBanner(BuildContext context, bool isMobile) {
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(isMobile ? 20 : 32),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E3A8A), // Royal dark blue
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: isMobile
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeaderLeftSection(),
-                const SizedBox(height: 20),
-                _buildHeaderRightSection(),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _buildHeaderLeftSection()),
-                const SizedBox(width: 24),
-                _buildHeaderRightSection(),
-              ],
-            ),
-    );
-  }
+      color: Colors.white,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 480;
+          final horizontalPadding = isCompact ? 16.0 : 32.0;
+          final cardPaddingH = isCompact ? 20.0 : 40.0;
+          final cardPaddingV = isCompact ? 32.0 : 44.0;
 
-  Widget _buildHeaderLeftSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Capital Matrix Tag Pill
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.trendingUp, color: Color(0xFF60A5FA), size: 12),
-              SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  'CAPITAL MATRIX & VENTURE CONNECT',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
+          return SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(
+                  0.0,
+                  double.infinity,
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'SME Deal Marketplace',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 26,
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Connect directly with verified founders, review pitch decks, and unlock investment deals.',
-          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
-        ),
-        const SizedBox(height: 16),
-        // Select Region / Lock GPS button
-        InkWell(
-          onTap: () {
-            AppSnackbar.show(
-              context,
-              'Region locked to India (GPS Auto-Detected)',
-              type: SnackType.info,
-            );
-          },
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.mapPin, color: Color(0xFF34D399), size: 13),
-                SizedBox(width: 8),
-                Text(
-                  'Select Region / Lock GPS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(width: 6),
-                Icon(LucideIcons.chevronDown, color: Colors.white70, size: 12),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHeaderRightSection() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF00A86B), Color(0xFF059669)],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF00A86B).withValues(alpha: 0.35),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _showListVentureDialog(context),
-          borderRadius: BorderRadius.circular(12),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.rocket, size: 16, color: Colors.white),
-                SizedBox(width: 8),
-                Text(
-                  'List Your Venture',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13.5,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSegmentTabs(bool isMobile) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9), // Soft slate pill background
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.tableBorder),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildTabButton(
-              title: isMobile ? 'Active Deals' : 'Active Deals Marketplace',
-              badge: _deals.length.toString(),
-              icon: LucideIcons.store,
-              index: 0,
-              isMobile: isMobile,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: _buildTabButton(
-              title: isMobile ? 'My Studio' : 'My Studio (Founder View)',
-              badge: _studioPitches.length.toString(),
-              icon: LucideIcons.sparkles,
-              index: 1,
-              isMobile: isMobile,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabButton({
-    required String title,
-    required String badge,
-    required IconData icon,
-    required int index,
-    required bool isMobile,
-  }) {
-    final isActive = _activeTab == index;
-    return GestureDetector(
-      onTap: () {
-        if (_activeTab != index) {
-          setState(() => _activeTab = index);
-        }
-      },
-      child: AnimatedContainer(
-        duration: Theme.of(context).platform == TargetPlatform.macOS ? Duration.zero : const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 8 : 16,
-          vertical: 11,
-        ),
-        decoration: BoxDecoration(
-          color: isActive ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: isActive
-              ? Border.all(color: const Color(0xFFE2E8F0), width: 1)
-              : Border.all(color: Colors.transparent, width: 1),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: isActive
-                  ? const Color(0xFF00A86B)
-                  : const Color(0xFF64748B),
-            ),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isActive
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFF64748B),
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
-                  fontSize: isMobile ? 12.5 : 13.5,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: isActive
-                    ? const Color(0xFF00A86B).withValues(alpha: 0.12)
-                    : const Color(0xFFE2E8F0),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                badge,
-                style: TextStyle(
-                  color: isActive
-                      ? const Color(0xFF00A86B)
-                      : const Color(0xFF64748B),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchAndFilterRow(bool isMobile) {
-    final searchBox = Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: const Row(
-        children: [
-          Icon(LucideIcons.search, color: Color(0xFF9CA3AF), size: 16),
-          SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              decoration: InputDecoration(
-                hintText:
-                    'Search deals by title, sector, problem, or keywords...',
-                hintStyle: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
-                border: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                filled: false,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                isDense: true,
-              ),
-              style: TextStyle(fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final sectorFilter = Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: PopupMenuButton<String>(
-        onSelected: (sector) {
-          setState(() => _selectedSectorFilter = sector);
-        },
-        itemBuilder: (context) =>
-            [
-                  'All Sectors',
-                  'Technology',
-                  'Manufacturing',
-                  'Retail & Commerce',
-                  'Finance',
-                  'Healthcare',
-                ]
-                .map(
-                  (s) => PopupMenuItem(
-                    value: s,
-                    child: Text(s, style: const TextStyle(fontSize: 13)),
-                  ),
-                )
-                .toList(),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _selectedSectorFilter,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.darkText,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              LucideIcons.chevronDown,
-              size: 14,
-              color: Color(0xFF6B7280),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (isMobile) {
-      return Column(
-        children: [
-          searchBox,
-          const SizedBox(height: 12),
-          Align(alignment: Alignment.centerLeft, child: sectorFilter),
-        ],
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(child: searchBox),
-        const SizedBox(width: 14),
-        sectorFilter,
-      ],
-    );
-  }
-
-  Widget _buildActiveDealsView(bool isMobile) {
-    return Wrap(
-      spacing: 24,
-      runSpacing: 24,
-      children: _deals.map((deal) {
-        return SizedBox(
-          width: isMobile ? double.infinity : 350,
-          child: _buildActiveDealCard(deal),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildActiveDealCard(Map<String, String> deal) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.tableBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top Row: Sector Pill + Location
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF), // Soft light blue
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFDBEAFE)),
-                  ),
-                  child: Text(
-                    deal['sector']!,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF2563EB),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.tableBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.mapPin,
-                        size: 11,
-                        color: Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          deal['location']!,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 540),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFFF1F5F9)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                          blurRadius: 32,
+                          offset: const Offset(0, 12),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Title
-          Text(
-            deal['title']!,
-            style: const TextStyle(
-              color: Color(0xFF0F172A),
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.3,
-            ),
-          ),
-          if (deal['desc'] != null && deal['desc']!.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              deal['desc']!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 12.5,
-                height: 1.45,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-
-          // Professional "Connect / View Pitch" Button
-          _buildConnectPitchButton(deal),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConnectPitchButton(Map<String, String> deal) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: () => _showConnectDialog(context, deal),
-        borderRadius: BorderRadius.circular(12),
-        splashColor: Colors.white.withValues(alpha: 0.15),
-        highlightColor: Colors.white.withValues(alpha: 0.08),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF0F172A), // Midnight Slate Navy
-                Color(0xFF1E293B), // Charcoal Blue
-              ],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.22),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  LucideIcons.lockKeyhole,
-                  size: 14,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Connect / View Pitch',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    SizedBox(height: 1),
-                    Text(
-                      'Direct Founder Access',
-                      style: TextStyle(color: Colors.white60, fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00A86B).withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: const Color(0xFF00A86B).withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      LucideIcons.sparkles,
-                      size: 10,
-                      color: Color(0xFF34D399),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      deal['quota'] ?? '1 Quota',
-                      style: const TextStyle(
-                        color: Color(0xFF34D399),
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                LucideIcons.chevronRight,
-                size: 15,
-                color: Colors.white60,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMyStudioView(bool isMobile) {
-    return Wrap(
-      spacing: 24,
-      runSpacing: 24,
-      children: _studioPitches.map((pitch) {
-        return SizedBox(
-          width: isMobile ? double.infinity : 350,
-          child: _buildStudioCard(pitch),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildStudioCard(Map<String, String> pitch) {
-    final isAccepted = pitch['statusType'] == 'accepted';
-
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top Row: Status badge on left, Sector on right
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isAccepted
-                        ? const Color(0xFFF0FDF4)
-                        : const Color(0xFFFFF1F2),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isAccepted
-                          ? const Color(0xFFBBF7D0)
-                          : const Color(0xFFFECDD3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isAccepted
-                            ? LucideIcons.check
-                            : LucideIcons.triangleAlert,
-                        size: 11,
-                        color: isAccepted
-                            ? const Color(0xFF16A34A)
-                            : const Color(0xFFE11D48),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          pitch['status']!,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isAccepted
-                                ? const Color(0xFF16A34A)
-                                : const Color(0xFFE11D48),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        BoxShadow(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  pitch['sector']!,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF6B7280),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          // Content body
-          Text(
-            pitch['body']!,
-            style: const TextStyle(
-              color: AppColors.darkText,
-              fontSize: 13,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showListVentureDialog(BuildContext context) {
-    final businessNameController = TextEditingController();
-    final headlineController = TextEditingController();
-    final descriptionController = TextEditingController();
-    final pitchDeckUrlController = TextEditingController();
-    String selectedSector = 'Technology';
-    int wordCount = 0;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 24,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: 560,
-                  maxHeight: MediaQuery.of(context).size.height * 0.9,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 24,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header Row
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Stack(
                         children: [
-                          const Expanded(
+                          // Top-left & bottom-right soft mint corner accents
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _CornerWavePainter(),
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: cardPaddingH,
+                              vertical: cardPaddingV,
+                            ),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  'List Your Venture',
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.darkText,
+                                SizedBox(
+                                  width: isCompact ? 180 : 220,
+                                  height: isCompact ? 130 : 150,
+                                  child: CustomPaint(
+                                    painter: _RocketLaunchPainter(),
                                   ),
                                 ),
-                                SizedBox(height: 4),
+                                const SizedBox(height: 20),
                                 Text(
-                                  'Submit your roadmap for Admin Review & Investor Connect',
+                                  'Partner Launch Desk (PLD)',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF6B7280),
+                                    fontSize: isCompact ? 22 : 25,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5,
+                                    color: const Color(0xFF1E293B),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    CustomPaint(
+                                      size: const Size(16, 20),
+                                      painter: _SunburstPainter(isLeft: true),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: const Color(0xFFFDE68A),
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            LucideIcons.calendar,
+                                            size: 14,
+                                            color: Color(0xFFB45309),
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Coming Soon',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    CustomPaint(
+                                      size: const Size(16, 20),
+                                      painter: _SunburstPainter(isLeft: false),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 22),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFD1FAE5),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        LucideIcons.sparkles,
+                                        size: 16,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Stay tuned! Something exciting is on the way.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF166534),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(
-                              LucideIcons.x,
-                              size: 18,
-                              color: Color(0xFF6B7280),
-                            ),
-                            onPressed: () => Navigator.pop(ctx),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 22),
-
-                      // Business / Venture Name *
-                      _buildModalLabel('Business / Venture Name *'),
-                      _buildModalTextField(
-                        controller: businessNameController,
-                        hint: '',
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Sector *
-                      _buildModalLabel('Sector *'),
-                      DropdownButtonFormField<String>(
-                        initialValue: selectedSector,
-                        isExpanded: true,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.darkText,
-                        ),
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFD1D5DB),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFD1D5DB),
-                            ),
-                          ),
-                        ),
-                        items:
-                            [
-                                  'Technology',
-                                  'Manufacturing',
-                                  'Retail & Commerce',
-                                  'Healthcare',
-                                  'Finance',
-                                  'Education',
-                                  'Logistics & Mobility',
-                                ]
-                                .map(
-                                  (sector) => DropdownMenuItem(
-                                    value: sector,
-                                    child: Text(sector),
-                                  ),
-                                )
-                                .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setModalState(() => selectedSector = val);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Headline Pitch *
-                      _buildModalLabel('Headline Pitch *'),
-                      _buildModalTextField(
-                        controller: headlineController,
-                        hint:
-                            'e.g. Next-gen AI inventory platform for retail SMEs',
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Description * + Word count
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(child: _buildModalLabel('Description *')),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$wordCount / 300 words',
-                            style: const TextStyle(
-                              color: Color(0xFF6B7280),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                      TextField(
-                        controller: descriptionController,
-                        maxLines: 4,
-                        style: const TextStyle(fontSize: 13),
-                        onChanged: (text) {
-                          final words = text.trim().isEmpty
-                              ? 0
-                              : text.trim().split(RegExp(r'\s+')).length;
-                          setModalState(() => wordCount = words);
-                        },
-                        decoration: InputDecoration(
-                          hintText:
-                              'Enter venture description (maximum 300 words)...',
-                          hintStyle: const TextStyle(
-                            color: Color(0xFF9CA3AF),
-                            fontSize: 13,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFD1D5DB),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFD1D5DB),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFF00A86B),
-                              width: 1.5,
-                            ),
-                          ),
-                          contentPadding: const EdgeInsets.all(14),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Pitch Deck URL
-                      _buildModalLabel('Pitch Deck URL'),
-                      _buildModalTextField(
-                        controller: pitchDeckUrlController,
-                        hint: 'https://drive.google.com/...',
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Submit Pitch for Admin Review Button
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            AppSnackbar.show(
-                              context,
-                              'Venture pitch submitted successfully for Admin Review & Investor Connect!',
-                              type: SnackType.success,
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(
-                              0xFF00A86B,
-                            ), // Vibrant Emerald
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: const Text(
-                            'Submit Pitch for Admin Review',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildModalLabel(String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: AppColors.darkText,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModalTextField({
-    required TextEditingController controller,
-    required String hint,
-    int maxLines = 1,
-  }) {
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      style: const TextStyle(fontSize: 13),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF00A86B), width: 1.5),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        isDense: true,
-      ),
-    );
-  }
-
-  void _showConnectDialog(BuildContext context, Map<String, String> deal) {
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Connect',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (context, anim1, anim2) {
-        return Align(
-          alignment: Alignment.center,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              constraints: BoxConstraints(
-                maxWidth: 500,
-                maxHeight: MediaQuery.of(context).size.height * 0.9,
-              ),
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Dark Header (Midnight navy slate)
-                  Container(
-                    width: double.infinity,
-                    color: const Color(0xFF0F172A),
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF022C22),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: AppColors.primaryGreen.withValues(
-                                      alpha: 0.3,
-                                    ),
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.shieldCheck,
-                                      color: AppColors.primaryGreen,
-                                      size: 12,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        'VERIFIED REGISTRANT INFO',
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: AppColors.primaryGreen,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              icon: const Icon(
-                                LucideIcons.x,
-                                color: Colors.white70,
-                                size: 20,
-                              ),
-                              onPressed: () => Navigator.pop(context),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          deal['title']!,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          deal['desc'] ?? '',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Scrollable Body
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'VENTURE DETAILS',
-                            style: TextStyle(
-                              color: AppColors.secondaryText,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-
-                          // Target & Equity Row
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.hoverBackground,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Target & Equity',
-                                        style: TextStyle(
-                                          color: AppColors.secondaryText,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        '${deal['goal'] ?? '₹25,00,000'} for ${deal['equity'] ?? '8%'}',
-                                        style: const TextStyle(
-                                          color: AppColors.primaryGreen,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.hoverBackground,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Industry',
-                                        style: TextStyle(
-                                          color: AppColors.secondaryText,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        deal['sector']!,
-                                        style: const TextStyle(
-                                          color: AppColors.darkText,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-
-                          // Location Row
-                          Row(
-                            children: [
-                              const Icon(
-                                LucideIcons.mapPin,
-                                color: AppColors.secondaryText,
-                                size: 14,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                deal['location']!,
-                                style: const TextStyle(
-                                  color: AppColors.secondaryText,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-
-                          const Text(
-                            'DIRECT FOUNDERS CONNECT',
-                            style: TextStyle(
-                              color: AppColors.secondaryText,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-
-                          _buildConnectInfoRow(
-                            icon: LucideIcons.building,
-                            label: 'Corporate Holder',
-                            value: deal['title']!,
-                          ),
-                          const SizedBox(height: 8),
-                          _buildConnectInfoRow(
-                            icon: LucideIcons.mail,
-                            label: 'Email Address',
-                            value:
-                                '${deal['title']!.toLowerCase().replaceAll(' ', '')}@bnxmail.com',
-                            showLinkIcon: true,
-                          ),
-                          const SizedBox(height: 8),
-                          _buildConnectInfoRow(
-                            icon: LucideIcons.phone,
-                            label: 'Registered Contact',
-                            value: '+91 95663 93028',
-                            showLinkIcon: true,
-                          ),
-                          const SizedBox(height: 24),
-
-                          // Submit Connect Request Button
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.pop(context);
-                                AppSnackbar.show(
-                                  context,
-                                  'Connection request sent successfully! Deal coordinator will contact you shortly.',
-                                  type: SnackType.success,
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primaryGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Text(
-                                'Submit Connect Request (1 Quota)',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        );
-      },
-      transitionBuilder: (context, anim1, anim2, child) {
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.0, 0.4),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: anim1, curve: Curves.easeOutCubic)),
-          child: FadeTransition(opacity: anim1, child: child),
-        );
-      },
+          );
+        },
+      ),
     );
   }
+}
 
-  Widget _buildConnectInfoRow({
-    required IconData icon,
-    required String label,
-    required String value,
-    bool showLinkIcon = false,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.hoverBackground,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.tableBorder),
-            ),
-            child: Icon(icon, size: 16, color: AppColors.secondaryText),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 10,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        value,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: showLinkIcon
-                              ? AppColors.primaryGreen
-                              : AppColors.darkText,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (showLinkIcon) ...[
-                      const SizedBox(width: 4),
-                      const Icon(
-                        LucideIcons.arrowUpRight,
-                        size: 12,
-                        color: AppColors.primaryGreen,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
+class _CornerWavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final topLeftPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFFD1FAE5),
+          Color(0xFFECFDF5),
         ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width * 0.45, size.height * 0.45));
+
+    final topLeftPath = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width * 0.36, 0)
+      ..quadraticBezierTo(
+        size.width * 0.28,
+        size.height * 0.24,
+        0,
+        size.height * 0.34,
+      )
+      ..close();
+    canvas.drawPath(topLeftPath, topLeftPaint);
+
+    final bottomRightPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.bottomRight,
+        end: Alignment.topLeft,
+        colors: [
+          Color(0xFFD1FAE5),
+          Color(0xFFECFDF5),
+        ],
+      ).createShader(
+        Rect.fromLTWH(
+          size.width * 0.55,
+          size.height * 0.55,
+          size.width * 0.45,
+          size.height * 0.45,
+        ),
+      );
+
+    final bottomRightPath = Path()
+      ..moveTo(size.width, size.height)
+      ..lineTo(size.width * 0.62, size.height)
+      ..quadraticBezierTo(
+        size.width * 0.72,
+        size.height * 0.74,
+        size.width,
+        size.height * 0.64,
+      )
+      ..close();
+    canvas.drawPath(bottomRightPath, bottomRightPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SunburstPainter extends CustomPainter {
+  final bool isLeft;
+
+  const _SunburstPainter({required this.isLeft});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFD97706)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    final h = size.height;
+    final w = size.width;
+    if (isLeft) {
+      canvas.drawLine(Offset(2, h * 0.25), Offset(w - 3, h * 0.38), paint);
+      canvas.drawLine(Offset(0, h * 0.52), Offset(w - 2, h * 0.52), paint);
+      canvas.drawLine(Offset(2, h * 0.78), Offset(w - 3, h * 0.65), paint);
+    } else {
+      canvas.drawLine(Offset(3, h * 0.38), Offset(w - 2, h * 0.25), paint);
+      canvas.drawLine(Offset(2, h * 0.52), Offset(w, h * 0.52), paint);
+      canvas.drawLine(Offset(3, h * 0.65), Offset(w - 2, h * 0.78), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SunburstPainter oldDelegate) =>
+      oldDelegate.isLeft != isLeft;
+}
+
+class _RocketLaunchPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final baseY = size.height * 0.84;
+
+    // Subtle mint halo behind rocket
+    final haloPaint = Paint()
+      ..color = const Color(0xFFECFDF5)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(cx, size.height * 0.44), size.height * 0.34, haloPaint);
+
+    // Exhaust flames
+    final outerFlamePaint = Paint()..color = const Color(0xFFF59E0B);
+    final innerFlamePaint = Paint()..color = const Color(0xFFFDE047);
+
+    final flameLeft = Path()
+      ..moveTo(cx - 10, baseY - 18)
+      ..quadraticBezierTo(cx - 12, baseY - 2, cx - 5, baseY + 6)
+      ..quadraticBezierTo(cx - 1, baseY - 4, cx - 2, baseY - 18)
+      ..close();
+    final flameRight = Path()
+      ..moveTo(cx + 2, baseY - 18)
+      ..quadraticBezierTo(cx + 1, baseY - 4, cx + 5, baseY + 6)
+      ..quadraticBezierTo(cx + 12, baseY - 2, cx + 10, baseY - 18)
+      ..close();
+    final flameCenter = Path()
+      ..moveTo(cx - 5, baseY - 18)
+      ..quadraticBezierTo(cx, baseY + 12, cx + 5, baseY - 18)
+      ..close();
+
+    canvas.drawPath(flameLeft, outerFlamePaint);
+    canvas.drawPath(flameRight, outerFlamePaint);
+    canvas.drawPath(flameCenter, innerFlamePaint);
+
+    // Rocket fins
+    final finPaint = Paint()..color = const Color(0xFF15803D);
+    final leftFin = Path()
+      ..moveTo(cx - 18, baseY - 44)
+      ..quadraticBezierTo(cx - 34, baseY - 30, cx - 30, baseY - 12)
+      ..quadraticBezierTo(cx - 21, baseY - 18, cx - 15, baseY - 22)
+      ..close();
+    final rightFin = Path()
+      ..moveTo(cx + 18, baseY - 44)
+      ..quadraticBezierTo(cx + 34, baseY - 30, cx + 30, baseY - 12)
+      ..quadraticBezierTo(cx + 21, baseY - 18, cx + 15, baseY - 22)
+      ..close();
+    canvas.drawPath(leftFin, finPaint);
+    canvas.drawPath(rightFin, finPaint);
+
+    // Rocket nozzle
+    final nozzlePaint = Paint()..color = const Color(0xFF0F172A);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, baseY - 19), width: 22, height: 7),
+        const Radius.circular(3),
       ),
+      nozzlePaint,
+    );
+
+    // Rocket body
+    final bodyPath = Path()
+      ..moveTo(cx, size.height * 0.08)
+      ..quadraticBezierTo(cx + 24, size.height * 0.30, cx + 17, baseY - 20)
+      ..lineTo(cx - 17, baseY - 20)
+      ..quadraticBezierTo(cx - 24, size.height * 0.30, cx, size.height * 0.08)
+      ..close();
+
+    final bodyPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0xFFD1FAE5),
+          Color(0xFFA7F3D0),
+        ],
+      ).createShader(Rect.fromLTWH(cx - 24, size.height * 0.08, 48, baseY - 20));
+    canvas.drawPath(bodyPath, bodyPaint);
+
+    // Rocket nose cone (clipped to body)
+    canvas.save();
+    canvas.clipPath(bodyPath);
+    final nosePaint = Paint()..color = const Color(0xFF16A34A);
+    canvas.drawRect(
+      Rect.fromLTWH(cx - 30, size.height * 0.06, 60, size.height * 0.19),
+      nosePaint,
+    );
+    canvas.restore();
+
+    // Window frame & glass
+    final windowOuterPaint = Paint()..color = const Color(0xFF15803D);
+    final windowInnerPaint = Paint()..color = const Color(0xFF064E3B);
+    final windowHighlightPaint = Paint()
+      ..color = const Color(0xFF6EE7B7).withValues(alpha: 0.7);
+    final windowCenter = Offset(cx, size.height * 0.43);
+    canvas.drawCircle(windowCenter, 12.5, windowOuterPaint);
+    canvas.drawCircle(windowCenter, 9.0, windowInnerPaint);
+    canvas.drawCircle(
+      Offset(cx - 3, size.height * 0.43 - 3),
+      2.6,
+      windowHighlightPaint,
+    );
+
+    // Soft clouds at base
+    final cloudBackPaint = Paint()..color = const Color(0xFFD1FAE5);
+    final cloudFrontPaint = Paint()..color = const Color(0xFFECFDF5);
+
+    canvas.drawCircle(Offset(cx - 56, baseY + 6), 16, cloudBackPaint);
+    canvas.drawCircle(Offset(cx - 36, baseY + 1), 21, cloudBackPaint);
+    canvas.drawCircle(Offset(cx + 36, baseY + 1), 21, cloudBackPaint);
+    canvas.drawCircle(Offset(cx + 56, baseY + 6), 16, cloudBackPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(cx - 78, baseY + 4, cx + 78, baseY + 20),
+        const Radius.circular(10),
+      ),
+      cloudBackPaint,
+    );
+
+    canvas.drawCircle(Offset(cx - 44, baseY + 8), 14, cloudFrontPaint);
+    canvas.drawCircle(Offset(cx - 18, baseY + 5), 18, cloudFrontPaint);
+    canvas.drawCircle(Offset(cx + 18, baseY + 5), 18, cloudFrontPaint);
+    canvas.drawCircle(Offset(cx + 44, baseY + 8), 14, cloudFrontPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(cx - 64, baseY + 8, cx + 64, baseY + 20),
+        const Radius.circular(8),
+      ),
+      cloudFrontPaint,
+    );
+
+    // 4-point sparkles & dots
+    _drawSparkle(canvas, Offset(cx - 46, size.height * 0.34), 6.5, const Color(0xFF16A34A));
+    _drawSparkle(canvas, Offset(cx + 34, size.height * 0.25), 6.0, const Color(0xFFF59E0B));
+    _drawSparkle(canvas, Offset(cx + 50, size.height * 0.50), 7.0, const Color(0xFF15803D));
+    _drawSparkle(canvas, Offset(cx - 36, size.height * 0.54), 4.5, const Color(0xFFF59E0B));
+    canvas.drawCircle(
+      Offset(cx - 52, size.height * 0.45),
+      2.2,
+      Paint()..color = const Color(0xFF16A34A).withValues(alpha: 0.45),
+    );
+    canvas.drawCircle(
+      Offset(cx + 44, size.height * 0.36),
+      2.0,
+      Paint()..color = const Color(0xFFF59E0B).withValues(alpha: 0.55),
     );
   }
+
+  void _drawSparkle(Canvas canvas, Offset center, double r, Color color) {
+    final path = Path()
+      ..moveTo(center.dx, center.dy - r)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx + r, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy + r)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx - r, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy - r)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

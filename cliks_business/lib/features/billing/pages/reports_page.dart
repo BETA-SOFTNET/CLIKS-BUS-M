@@ -1,28 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_shadows.dart';
-import '../../../widgets/app_ui_kit.dart';
-import '../../../widgets/bento/bento.dart';
+import '../widgets/report_viewer_dialog.dart';
 
 class _TabItem {
   final String label;
   final IconData icon;
-  _TabItem(this.label, this.icon);
+  const _TabItem(this.label, this.icon);
 }
 
 class _ReportCardData {
   final String title;
+  final String subtitle;
+  final String category;
   final IconData icon;
-  final Color iconColor;
-  final Color bgColor;
 
-  _ReportCardData({
+  const _ReportCardData({
     required this.title,
+    required this.subtitle,
+    required this.category,
     required this.icon,
-    required this.iconColor,
-    required this.bgColor,
   });
 }
 
@@ -33,422 +30,435 @@ class ReportsPage extends StatefulWidget {
   State<ReportsPage> createState() => _ReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> with SingleTickerProviderStateMixin {
-  int _activeTab = 0; // 0: All Reports, 1: Sales & Revenue, 2: Purchases, 3: Stock & Inventory, 4: CRM & Parties, 5: Finance & Tax
+class _ReportsPageState extends State<ReportsPage> {
+  static const Color _magenta = Color(0xFFD61F69);
+  static const Color _magentaSoft = Color(0xFFFDF2F8);
 
-  final List<_TabItem> _tabs = [
+  int _activeTab = 0;
+
+  final List<_TabItem> _tabs = const [
     _TabItem('All Reports', LucideIcons.barChart2),
     _TabItem('Sales & Revenue', LucideIcons.trendingUp),
     _TabItem('Purchases', LucideIcons.shoppingBag),
-    _TabItem('Stock & Inventory', LucideIcons.package),
+    _TabItem('Stock & Inventory', LucideIcons.box),
     _TabItem('CRM & Parties', LucideIcons.users),
     _TabItem('Finance & Tax', LucideIcons.fileText),
   ];
 
-  // ═══════════════════════════════════════════════════════════════
-  // EXACT REPORT CONTENTS & WORDINGS
-  // ═══════════════════════════════════════════════════════════════
-
-  final List<_ReportCardData> _salesReports = [
-    _ReportCardData(title: 'Sales Summary', icon: LucideIcons.trendingUp, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Item-wise Sales', icon: LucideIcons.box, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Party-wise Sales', icon: LucideIcons.users, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Bill-wise Profit', icon: LucideIcons.arrowUpRight, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Discount Report', icon: LucideIcons.indianRupee, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Item-wise Discount', icon: LucideIcons.clock, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Sales Agent Commissions', icon: LucideIcons.arrowUpRight, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Sales Returns Analysis', icon: LucideIcons.arrowDownRight, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
+  final List<_ReportCardData> _salesReports = const [
+    _ReportCardData(
+      title: 'Sales Summary',
+      subtitle: 'Daily, monthly and yearly sales performance.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.trendingUp,
+    ),
+    _ReportCardData(
+      title: 'Item-wise Sales',
+      subtitle: 'Breakdown of sales by individual products.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.box,
+    ),
+    _ReportCardData(
+      title: 'Party-wise Sales',
+      subtitle: 'Total sales attributed to each customer.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.users,
+    ),
+    _ReportCardData(
+      title: 'Bill-wise Profit',
+      subtitle: 'Margin calculation and profitability breakdown per invoice.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.arrowUpRight,
+    ),
+    _ReportCardData(
+      title: 'Discount Report',
+      subtitle: 'Overall audit of bill-level discounts disbursed.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.indianRupee,
+    ),
+    _ReportCardData(
+      title: 'Item-wise Discount',
+      subtitle: 'Audit of discounts assigned per inventory line item.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.pieChart,
+    ),
+    _ReportCardData(
+      title: 'Sales Agent Commissions',
+      subtitle: 'Commission breakdown earned by field sales representatives.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.award,
+    ),
+    _ReportCardData(
+      title: 'Sales Returns Analysis',
+      subtitle: 'Credit notes issued and return rate tracking.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.arrowDownRight,
+    ),
   ];
 
-  final List<_ReportCardData> _purchasesReports = [
-    _ReportCardData(title: 'Purchases Register', icon: LucideIcons.shoppingBag, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Vendor-wise Procurement', icon: LucideIcons.store, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Sales/Purchase Orders', icon: LucideIcons.fileText, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Sales/Purchases by Category', icon: LucideIcons.pieChart, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Procurement Payout Registry', icon: LucideIcons.creditCard, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Pending Vendor Dues', icon: LucideIcons.calendar, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
+  final List<_ReportCardData> _purchasesReports = const [
+    _ReportCardData(
+      title: 'Purchases Register',
+      subtitle: 'Complete log of inward bills and purchase invoices.',
+      category: 'Purchases',
+      icon: LucideIcons.shoppingBag,
+    ),
+    _ReportCardData(
+      title: 'Vendor-wise Procurement',
+      subtitle: 'Supplier procurement volume and spend distribution.',
+      category: 'Purchases',
+      icon: LucideIcons.store,
+    ),
+    _ReportCardData(
+      title: 'Sales/Purchase Orders',
+      subtitle: 'Order fulfillment status and pending deliveries.',
+      category: 'Purchases',
+      icon: LucideIcons.fileText,
+    ),
+    _ReportCardData(
+      title: 'Sales/Purchases by Category',
+      subtitle: 'Category-wise turnover vs procurement cost.',
+      category: 'Purchases',
+      icon: LucideIcons.pieChart,
+    ),
+    _ReportCardData(
+      title: 'Procurement Payout Registry',
+      subtitle: 'Vendor payments settled across cash and bank.',
+      category: 'Purchases',
+      icon: LucideIcons.creditCard,
+    ),
+    _ReportCardData(
+      title: 'Pending Vendor Dues',
+      subtitle: 'Outstanding payables and overdue supplier bills.',
+      category: 'Purchases',
+      icon: LucideIcons.calendar,
+    ),
   ];
 
-  final List<_ReportCardData> _stockReports = [
-    _ReportCardData(title: 'Stock Summary', icon: LucideIcons.box, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Low Stock Report', icon: LucideIcons.arrowDownRight, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Stock by Item Category', icon: LucideIcons.pieChart, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Stock Movement', icon: LucideIcons.history, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Warehouse Capacity', icon: LucideIcons.store, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Dead Stock Register', icon: LucideIcons.xCircle, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
+  final List<_ReportCardData> _stockReports = const [
+    _ReportCardData(
+      title: 'Stock Summary',
+      subtitle: 'Live closing stock quantities and valuation.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.box,
+    ),
+    _ReportCardData(
+      title: 'Low Stock Report',
+      subtitle: 'Items below minimum stock and reorder thresholds.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.arrowDownRight,
+    ),
+    _ReportCardData(
+      title: 'Stock by Item Category',
+      subtitle: 'Inventory valuation grouped by product category.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.pieChart,
+    ),
+    _ReportCardData(
+      title: 'Stock Movement',
+      subtitle: 'Inward, outward, and adjustment audit trail.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.history,
+    ),
+    _ReportCardData(
+      title: 'Warehouse Capacity',
+      subtitle: 'Godown utilization and branch stock distribution.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.store,
+    ),
+    _ReportCardData(
+      title: 'Dead Stock Register',
+      subtitle: 'Slow-moving and zero-turnover items audit.',
+      category: 'Stock & Inventory',
+      icon: LucideIcons.xCircle,
+    ),
   ];
 
-  final List<_ReportCardData> _crmReports = [
-    _ReportCardData(title: 'Customer Statements', icon: LucideIcons.users, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Supplier Statements', icon: LucideIcons.store, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Aging Report', icon: LucideIcons.calendar, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Top Supplier Scorecard', icon: LucideIcons.barChart2, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Party Ledgers (All)', icon: LucideIcons.fileText, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
+  final List<_ReportCardData> _crmReports = const [
+    _ReportCardData(
+      title: 'Customer Statements',
+      subtitle: 'Account-wise customer receivables and ledger history.',
+      category: 'CRM & Parties',
+      icon: LucideIcons.users,
+    ),
+    _ReportCardData(
+      title: 'Supplier Statements',
+      subtitle: 'Detailed vendor ledgers and settlement status.',
+      category: 'CRM & Parties',
+      icon: LucideIcons.store,
+    ),
+    _ReportCardData(
+      title: 'Aging Report',
+      subtitle: '30/60/90-day receivables and payables aging buckets.',
+      category: 'CRM & Parties',
+      icon: LucideIcons.calendar,
+    ),
+    _ReportCardData(
+      title: 'Top Supplier Scorecard',
+      subtitle: 'Supplier fulfillment reliability and spend ranking.',
+      category: 'CRM & Parties',
+      icon: LucideIcons.barChart2,
+    ),
+    _ReportCardData(
+      title: 'Party Ledgers (All)',
+      subtitle: 'Consolidated party balances across customers and vendors.',
+      category: 'CRM & Parties',
+      icon: LucideIcons.fileText,
+    ),
   ];
 
-  final List<_ReportCardData> _financeReports = [
-    _ReportCardData(title: 'GSTR-1 (Outward)', icon: LucideIcons.fileCheck, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'GSTR-3B Summary', icon: LucideIcons.calculator, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Daybook', icon: LucideIcons.bookOpen, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Profit and Loss', icon: LucideIcons.lineChart, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
-    _ReportCardData(title: 'Balance Sheet', icon: LucideIcons.scale, iconColor: const Color(0xFFD63384), bgColor: const Color(0xFFFDE8E8)),
+  final List<_ReportCardData> _financeReports = const [
+    _ReportCardData(
+      title: 'GSTR-1 (Outward)',
+      subtitle: 'Taxable outward supplies and B2B/B2C summary.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.fileCheck,
+    ),
+    _ReportCardData(
+      title: 'GSTR-3B Summary',
+      subtitle: 'Monthly output liability vs eligible ITC offset.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.calculator,
+    ),
+    _ReportCardData(
+      title: 'Daybook',
+      subtitle: 'Chronological daily journal of all financial entries.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.bookOpen,
+    ),
+    _ReportCardData(
+      title: 'Profit and Loss',
+      subtitle: 'Revenue, COGS, operating expenses, and net profit.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.lineChart,
+    ),
+    _ReportCardData(
+      title: 'Balance Sheet',
+      subtitle: 'Assets, liabilities, and owner equity snapshot.',
+      category: 'Finance & Tax',
+      icon: LucideIcons.scale,
+    ),
   ];
+
+  double _sumCategory(String category) {
+    final def = buildDynamicReportDefinition(
+      title: category,
+      subtitle: '',
+      category: category,
+      icon: LucideIcons.barChart2,
+    );
+    return def.rows.fold<double>(0.0, (s, r) => s + r.amount);
+  }
+
+  void _openReport(_ReportCardData card) {
+    final def = buildDynamicReportDefinition(
+      title: card.title,
+      subtitle: card.subtitle,
+      category: card.category,
+      icon: card.icon,
+    );
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => ReportViewerDialog(report: def),
+    );
+  }
+
+  void _downloadCsv(_ReportCardData card) {
+    final def = buildDynamicReportDefinition(
+      title: card.title,
+      subtitle: card.subtitle,
+      category: card.category,
+      icon: card.icon,
+    );
+    final buf = StringBuffer()..writeln(def.columns.join(','));
+    for (final r in def.rows) {
+      buf.writeln('${r.col1},${r.col2},${r.date.toIso8601String()},${r.amount.toStringAsFixed(2)}');
+    }
+    Clipboard.setData(ClipboardData(text: buf.toString()));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${card.title} CSV (${def.rows.length} rows) copied to clipboard.'),
+        backgroundColor: _magenta,
+        behavior: SnackBarBehavior.floating,
+        width: 360,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 950;
-
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
+    final salesRev = _sumCategory('Sales & Revenue');
+    final purchaseCost = _sumCategory('Purchases');
+    final opExpenses = 0.0;
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          // ─── HERO SUMMARY CARD (Accounting Style Header) ───
-          SliverToBoxAdapter(
-            child: isDesktop
-                ? _buildMacOsBentoHero(isMobile)
-                : _buildHeroSummary(isMobile)
-                    .animate()
-                    .fadeIn(duration: 400.ms)
-                    .slideY(begin: -0.05, end: 0),
-          ),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final isNarrow = w < 640;
 
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 6),
-          ),
-
-          // ─── STICKY TAB NAVIGATION BAR ───
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _StickyTabNavDelegate(
-              height: isMobile ? 50 : 56,
-              child: Container(
-                color: const Color(0xFFF8F9FB),
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: _buildTabNav(isMobile),
-              ),
-            ),
-          ),
-
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 8),
-          ),
-
-          // ─── MAIN CONTENT AREA ───
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              isMobile ? 14 : 24,
-              0,
-              isMobile ? 14 : 24,
-              isMobile ? 140 : 40,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildDesktopActions(isMobile),
-                  if (!isMobile) const SizedBox(height: 12),
-                  isDesktop
-                      ? _buildMainContent(isMobile)
-                      : _buildMainContent(isMobile)
-                          .animate()
-                          .fadeIn(duration: 500.ms, delay: 150.ms),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMacOsBentoHero(bool isMobile) {
-    return MacOsSoftUiBentoHero(
-      title: 'Business Reports',
-      mainValue: 'Analytics & Compliance',
-      subtitle: 'Tax audits, inventory valuations, sales performance & party ledgers',
-      badgeText: 'LIVE',
-      badgeIcon: LucideIcons.lineChart,
-      isMobile: isMobile,
-      chips: const [
-        MacOsBentoHeroChip(
-          label: 'Total Sales Revenue',
-          value: '₹0',
-          icon: LucideIcons.trendingUp,
-          accentColor: Color(0xFF166534),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Purchasing Cost',
-          value: '₹0',
-          icon: LucideIcons.shoppingBag,
-          accentColor: Color(0xFF2563EB),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Operating Expenses',
-          value: '₹0',
-          icon: LucideIcons.banknote,
-          accentColor: Color(0xFFDC2626),
-        ),
-      ],
-      trailingAction: OutlinedButton.icon(
-        onPressed: () {
-          AppSnackbar.show(context, "Exporting audit-ready ledger summary...", type: SnackType.info);
-        },
-        icon: const Icon(LucideIcons.downloadCloud, size: 13),
-        label: const Text('Export Ledgers', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF166534),
-          side: const BorderSide(color: Color(0xFF166534)),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // DESKTOP ACTIONS (Top-Right Action Buttons like Accounting)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildDesktopActions(bool isMobile) {
-    if (isMobile) return const SizedBox.shrink();
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          OutlinedButton.icon(
-            onPressed: () {
-              AppSnackbar.show(context, "Automated email alert scheduled.", type: SnackType.info);
-            },
-            icon: const Icon(LucideIcons.mail, size: 14),
-            label: const Text('Schedule Email Alert', style: TextStyle(fontSize: 12)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFD63384),
-              side: const BorderSide(color: Color(0xFFF8D7DA)),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              AppSnackbar.show(context, "Exporting all reports...", type: SnackType.success);
-            },
-            icon: const Icon(LucideIcons.download, size: 14),
-            label: const Text('Export All Reports', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF166534),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // HERO SUMMARY CARD (Accounting Style Header Card)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildHeroSummary(bool isMobile) {
-    return Container(
-      margin: EdgeInsets.fromLTRB(isMobile ? 14 : 24, isMobile ? 12 : 16, isMobile ? 14 : 24, 0),
-      padding: EdgeInsets.all(isMobile ? 16 : 22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppColors.heroGradientColors,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.heroShadowColor,
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Title Header & Status Badge Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(isNarrow ? 14 : 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Header
+                Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(5),
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                        color: _magenta,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(LucideIcons.lineChart, color: Colors.white, size: 14),
+                      child: const Icon(LucideIcons.barChart2, color: Colors.white, size: 19),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
+                    const SizedBox(width: 12),
+                    const Expanded(
                       child: Text(
-                        'BUSINESS REPORTS',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        'Business Reports',
                         style: TextStyle(
-                          fontSize: isMobile ? 10 : 11,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white.withValues(alpha: 0.85),
-                          letterSpacing: 1.2,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                          letterSpacing: -0.4,
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
+                const SizedBox(height: 6),
+                const Text(
+                  'Comprehensive analytical insights into every aspect of your enterprise operations.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.trendingUp, size: 13, color: Colors.greenAccent.shade100),
-                    const SizedBox(width: 4),
-                    Text(
-                      'LIVE',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.greenAccent.shade100,
+                const SizedBox(height: 18),
+
+                // 2. 3 Summary KPI Cards
+                if (isNarrow)
+                  Column(
+                    children: [
+                      _kpiCard(
+                        label: 'TOTAL SALES REVENUE',
+                        value: formatReportInr(salesRev),
+                        icon: LucideIcons.trendingUp,
+                        iconBg: _magentaSoft,
+                        iconColor: _magenta,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // 3 Stat Chips (Accounting Style)
-          Row(
-            children: [
-              _buildHeroChip('TOTAL SALES REVENUE', '₹0', isMobile),
-              const SizedBox(width: 8),
-              _buildHeroChip('TOTAL PURCHASING COST', '₹0', isMobile),
-              const SizedBox(width: 8),
-              _buildHeroChip('TOTAL OPERATING EXPENSES', '₹0', isMobile),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroChip(String label, String value, bool isMobile) {
-    return Expanded(
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12, vertical: isMobile ? 8 : 10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: isMobile ? 8.5 : 9.5,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withValues(alpha: 0.7),
-                letterSpacing: 0.2,
-              ),
-            ),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: isMobile ? 14 : 17,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // TAB NAVIGATION (Accounting Style Choice Chips)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildTabNav(bool isMobile) {
-    return Container(
-      height: isMobile ? 46 : 52,
-      margin: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 16),
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 20, vertical: 6),
-        itemCount: _tabs.length,
-        itemBuilder: (context, index) {
-          final isSelected = _activeTab == index;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: GestureDetector(
-              onTap: () => setState(() => _activeTab = index),
-              child: AnimatedContainer(
-                duration: Theme.of(context).platform == TargetPlatform.macOS ? Duration.zero : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 12 : 18,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF166534) : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+                      const SizedBox(height: 10),
+                      _kpiCard(
+                        label: 'TOTAL PURCHASING COST',
+                        value: formatReportInr(purchaseCost),
+                        icon: LucideIcons.box,
+                        iconBg: const Color(0xFFEFF6FF),
+                        iconColor: const Color(0xFF2563EB),
+                      ),
+                      const SizedBox(height: 10),
+                      _kpiCard(
+                        label: 'TOTAL OPERATING EXPENSES',
+                        value: formatReportInr(opExpenses),
+                        icon: LucideIcons.fileText,
+                        iconBg: const Color(0xFFFEF2F2),
+                        iconColor: const Color(0xFFDC2626),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _kpiCard(
+                          label: 'TOTAL SALES REVENUE',
+                          value: formatReportInr(salesRev),
+                          icon: LucideIcons.trendingUp,
+                          iconBg: _magentaSoft,
+                          iconColor: _magenta,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _kpiCard(
+                          label: 'TOTAL PURCHASING COST',
+                          value: formatReportInr(purchaseCost),
+                          icon: LucideIcons.box,
+                          iconBg: const Color(0xFFEFF6FF),
+                          iconColor: const Color(0xFF2563EB),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _kpiCard(
+                          label: 'TOTAL OPERATING EXPENSES',
+                          value: formatReportInr(opExpenses),
+                          icon: LucideIcons.fileText,
+                          iconBg: const Color(0xFFFEF2F2),
+                          iconColor: const Color(0xFFDC2626),
+                        ),
+                      ),
+                    ],
                   ),
-                  boxShadow: isSelected
-                      ? [BoxShadow(color: const Color(0xFF166534).withValues(alpha: 0.2), blurRadius: 8, offset: const Offset(0, 2))]
-                      : [],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _tabs[index].icon,
-                      size: isMobile ? 13 : 15,
-                      color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                const SizedBox(height: 18),
+
+                // 3. Category Filter Pills Bar
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: List.generate(_tabs.length, (idx) {
+                        final t = _tabs[idx];
+                        final active = _activeTab == idx;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: InkWell(
+                            onTap: () => setState(() => _activeTab = idx),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: active ? _magenta : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    t.icon,
+                                    size: 14,
+                                    color: active ? Colors.white : const Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    t.label,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: active ? Colors.white : const Color(0xFF475569),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _tabs[index].label,
-                      style: TextStyle(
-                        fontSize: isMobile ? 11.5 : 13,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected ? Colors.white : const Color(0xFF374151),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 22),
+
+                // 4. Categorized Report Grids
+                ..._buildSections(w),
+              ],
             ),
           );
         },
@@ -456,228 +466,247 @@ class _ReportsPageState extends State<ReportsPage> with SingleTickerProviderStat
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // MAIN CONTENT ROUTER WITH ACCOUNTING STYLE CARD CONTAINER
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildMainContent(bool isMobile) {
-    String sectionTitle = "";
-    List<_ReportCardData> currentReports = [];
-
-    switch (_activeTab) {
-      case 0:
-        sectionTitle = "All Business Reports";
-        currentReports = [
-          ..._salesReports,
-          ..._purchasesReports,
-          ..._stockReports,
-          ..._crmReports,
-          ..._financeReports,
-        ];
-        break;
-      case 1:
-        sectionTitle = "Sales & Revenue";
-        currentReports = _salesReports;
-        break;
-      case 2:
-        sectionTitle = "Purchases";
-        currentReports = _purchasesReports;
-        break;
-      case 3:
-        sectionTitle = "Stock & Inventory";
-        currentReports = _stockReports;
-        break;
-      case 4:
-        sectionTitle = "CRM & Parties";
-        currentReports = _crmReports;
-        break;
-      case 5:
-        sectionTitle = "Finance & Tax";
-        currentReports = _financeReports;
-        break;
-    }
-
+  Widget _kpiCard({
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+  }) {
     return Container(
-      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.tableBorder),
-        boxShadow: const [],
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  sectionTitle,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.stylishDarkGreen),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 20),
-          _buildReportsGrid(currentReports, isMobile),
+          const SizedBox(width: 10),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: iconColor),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildReportsGrid(List<_ReportCardData> reportCards, bool isMobile) {
-    if (isMobile) {
-      return Column(
-        children: reportCards.map((c) => Padding(
-          padding: const EdgeInsets.only(bottom: 14.0),
-          child: _ReportGridCardWidget(card: c),
-        )).toList(),
-      );
-    }
+  List<Widget> _buildSections(double width) {
+    final sections = <({int tabIdx, String title, IconData icon, List<_ReportCardData> cards})>[
+      (tabIdx: 1, title: 'Sales & Revenue', icon: LucideIcons.trendingUp, cards: _salesReports),
+      (tabIdx: 2, title: 'Purchases', icon: LucideIcons.shoppingBag, cards: _purchasesReports),
+      (tabIdx: 3, title: 'Stock & Inventory', icon: LucideIcons.box, cards: _stockReports),
+      (tabIdx: 4, title: 'CRM & Parties', icon: LucideIcons.users, cards: _crmReports),
+      (tabIdx: 5, title: 'Finance & Tax', icon: LucideIcons.fileText, cards: _financeReports),
+    ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: reportCards.map((c) => SizedBox(
-            width: (constraints.maxWidth - 32) / 3,
-            child: _ReportGridCardWidget(card: c),
-          )).toList(),
-        );
-      },
-    );
+    final visible = _activeTab == 0
+        ? sections
+        : sections.where((s) => s.tabIdx == _activeTab).toList();
+
+    final crossAxisCount = width >= 980 ? 3 : (width >= 600 ? 2 : 1);
+
+    return visible.map((sec) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: _magentaSoft,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(sec.icon, size: 13, color: _magenta),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  sec.title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: sec.cards.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                mainAxisExtent: 152,
+              ),
+              itemBuilder: (_, idx) {
+                final card = sec.cards[idx];
+                return _ReportHubCard(
+                  card: card,
+                  onOpen: () => _openReport(card),
+                  onDownload: () => _downloadCsv(card),
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    }).toList();
   }
 }
 
-class _ReportGridCardWidget extends StatefulWidget {
+class _ReportHubCard extends StatefulWidget {
   final _ReportCardData card;
-  const _ReportGridCardWidget({required this.card});
+  final VoidCallback onOpen;
+  final VoidCallback onDownload;
+
+  const _ReportHubCard({
+    required this.card,
+    required this.onOpen,
+    required this.onDownload,
+  });
 
   @override
-  State<_ReportGridCardWidget> createState() => _ReportGridCardWidgetState();
+  State<_ReportHubCard> createState() => _ReportHubCardState();
 }
 
-class _ReportGridCardWidgetState extends State<_ReportGridCardWidget> {
-  bool _isHovered = false;
+class _ReportHubCardState extends State<_ReportHubCard> {
+  static const Color _magenta = Color(0xFFD61F69);
+  static const Color _magentaSoft = Color(0xFFFDF2F8);
+
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    final card = widget.card;
+    final c = widget.card;
     return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.identity()..translate(0.0, _isHovered ? -2.0 : 0.0),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: _isHovered ? AppColors.primaryGreen.withValues(alpha: 0.45) : AppColors.border,
-            width: 1.0,
+      child: InkWell(
+        onTap: widget.onOpen,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _hovered ? _magenta.withValues(alpha: 0.45) : const Color(0xFFE2E8F0),
+            ),
+            boxShadow: _hovered
+                ? [BoxShadow(color: _magenta.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))]
+                : [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4, offset: const Offset(0, 1))],
           ),
-          boxShadow: _isHovered ? AppShadows.hover : AppShadows.saasCard,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            onTap: () {
-              AppSnackbar.show(context, "Opening ${card.title}...", type: SnackType.info);
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: _magentaSoft,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(c.icon, size: 16, color: _magenta),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                c.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Expanded(
+                child: Text(
+                  c.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), height: 1.3),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: card.bgColor,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(card.icon, color: card.iconColor, size: 18),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          AppSnackbar.show(context, "Downloading ${card.title}...", type: SnackType.info);
-                        },
-                        icon: const Icon(LucideIcons.download, size: 16, color: AppColors.secondaryText),
-                        tooltip: 'Download Report',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    card.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
+                  const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         'VIEW REPORT',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: _isHovered ? AppColors.primaryGreen : card.iconColor,
-                        ),
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _magenta, letterSpacing: 0.3),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        LucideIcons.chevronRight,
-                        size: 12,
-                        color: _isHovered ? AppColors.primaryGreen : card.iconColor,
-                      ),
+                      SizedBox(width: 4),
+                      Icon(LucideIcons.chevronRight, size: 12, color: _magenta),
                     ],
+                  ),
+                  InkWell(
+                    onTap: widget.onDownload,
+                    borderRadius: BorderRadius.circular(7),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Icon(LucideIcons.download, size: 13, color: Color(0xFF64748B)),
+                    ),
                   ),
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
-  }
-}
-
-
-
-// ═══════════════════════════════════════════════════════════════
-// STICKY TAB NAV DELEGATE
-// ═══════════════════════════════════════════════════════════════
-class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
-  final double height;
-  final Widget child;
-
-  _StickyTabNavDelegate({required this.height, required this.child});
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return child;
-  }
-
-  @override
-  bool shouldRebuild(_StickyTabNavDelegate oldDelegate) {
-    return oldDelegate.height != height || oldDelegate.child != child;
   }
 }
