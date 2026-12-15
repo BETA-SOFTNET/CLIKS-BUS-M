@@ -1,71 +1,219 @@
 class MarketingCampaignModel {
   final String id;
-  final String name;
-  final String channel;
-  final String status;
-  final int sentCount;
-  final String subject;
-  final String body;
+  final int? userId;
+  final String campaignName;
+  final String campaignType;
+  final String campaignStatus;
+  final String? messageTitle;
+  final String? messageContent;
   final String targetAudience;
+  final int totalRecipients;
+  final int sentCount;
+  final int deliveredCount;
+  final int openedCount;
+  final int clickedCount;
+  final int conversionCount;
+  final double roiPercentage;
+  final double leadConversionRate;
+  final double campaignCost;
+  final double campaignBudget;
+  final double attributedRevenue;
+  final String? scheduledDate;
+  final String? scheduledTime;
   final String? scheduledAt;
-  final double? budget;
-  final double? revenue;
-  final int? conversions;
-  final int? openedCount;
-  final int? clickedCount;
-  final String? couponCode;
-  final bool recurring;
   final String? createdAt;
+  final String? updatedAt;
+  final String? executedAt;
+  final String? executionError;
+  final bool recurringCampaign;
+  final String? recurrenceFrequency;
   final Map<String, dynamic> raw;
 
   const MarketingCampaignModel({
     required this.id,
-    required this.name,
-    this.channel = 'email',
-    this.status = 'draft',
+    this.userId,
+    required this.campaignName,
+    this.campaignType = 'Email',
+    this.campaignStatus = 'Draft',
+    this.messageTitle,
+    this.messageContent,
+    this.targetAudience = 'All Customers',
+    this.totalRecipients = 0,
     this.sentCount = 0,
-    this.subject = '',
-    this.body = '',
-    this.targetAudience = 'all_customers',
+    this.deliveredCount = 0,
+    this.openedCount = 0,
+    this.clickedCount = 0,
+    this.conversionCount = 0,
+    this.roiPercentage = 0.0,
+    this.leadConversionRate = 0.0,
+    this.campaignCost = 0.0,
+    this.campaignBudget = 0.0,
+    this.attributedRevenue = 0.0,
+    this.scheduledDate,
+    this.scheduledTime,
     this.scheduledAt,
-    this.budget,
-    this.revenue,
-    this.conversions,
-    this.openedCount,
-    this.clickedCount,
-    this.couponCode,
-    this.recurring = false,
     this.createdAt,
+    this.updatedAt,
+    this.executedAt,
+    this.executionError,
+    this.recurringCampaign = false,
+    this.recurrenceFrequency,
     this.raw = const {},
   });
 
+  // Backwards-compatible aliases
+  String get name => campaignName;
+  String get channel => campaignType;
+  String get status => campaignStatus;
+  String get subject => messageTitle ?? '';
+  String get body => messageContent ?? '';
+  double get budget => campaignBudget > 0 ? campaignBudget : campaignCost;
+  double get revenue => attributedRevenue;
+  int get conversions => conversionCount;
+  bool get recurring => recurringCampaign;
+
   factory MarketingCampaignModel.fromJson(Map<String, dynamic> json) {
+    final schedDate = _nullableStr(json['scheduled_date'] ?? json['scheduledDate']);
+    final schedTime = _nullableStr(json['scheduled_time'] ?? json['scheduledTime']);
+    final schedAt = _nullableStr(json['scheduled_at'] ?? json['scheduledAt']) ??
+        (schedDate != null && schedTime != null
+            ? '${schedDate}T$schedTime'
+            : schedDate);
+
+    final rawRecurring =
+        json['recurring_campaign'] ?? json['recurring'] ?? json['is_recurring'];
+    final isRecurring = rawRecurring == true ||
+        rawRecurring == 1 ||
+        rawRecurring?.toString().toLowerCase() == 'true' ||
+        rawRecurring?.toString() == '1';
+
     return MarketingCampaignModel(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
-      name: (json['name'] ?? json['title'] ?? '').toString(),
-      channel: (json['channel'] ?? 'email').toString().toLowerCase(),
-      status: (json['status'] ?? 'draft').toString().toLowerCase(),
+      userId: _toInt(json['user_id'] ?? json['userId']),
+      campaignName: (json['campaign_name'] ??
+              json['campaignName'] ??
+              json['name'] ??
+              json['title'] ??
+              '')
+          .toString(),
+      campaignType: (json['campaign_type'] ??
+              json['campaignType'] ??
+              json['channel'] ??
+              'Email')
+          .toString(),
+      campaignStatus: (json['campaign_status'] ??
+              json['campaignStatus'] ??
+              json['status'] ??
+              'Draft')
+          .toString(),
+      messageTitle: _nullableStr(
+        json['message_title'] ?? json['messageTitle'] ?? json['subject'],
+      ),
+      messageContent: _nullableStr(
+        json['message_content'] ??
+            json['messageContent'] ??
+            json['body'] ??
+            json['message'],
+      ),
+      targetAudience: (json['target_audience'] ??
+              json['targetAudience'] ??
+              'All Customers')
+          .toString(),
+      totalRecipients:
+          _toInt(json['total_recipients'] ?? json['totalRecipients']) ?? 0,
       sentCount: _toInt(json['sent_count'] ?? json['sentCount']) ?? 0,
-      subject: (json['subject'] ?? '').toString(),
-      body: (json['body'] ?? json['message'] ?? '').toString(),
-      targetAudience:
-          (json['target_audience'] ?? json['targetAudience'] ?? 'all_customers')
-              .toString(),
-      scheduledAt: _nullableStr(json['scheduled_at'] ?? json['scheduledAt']),
-      budget: _toDouble(json['budget'] ?? json['cost'] ?? json['total_spent']),
-      revenue: _toDouble(json['revenue'] ?? json['revenue_generated']),
-      conversions: _toInt(json['conversions'] ?? json['conversion_count']),
-      openedCount: _toInt(json['opened_count'] ?? json['openedCount']),
-      clickedCount: _toInt(json['clicked_count'] ?? json['clickedCount']),
-      couponCode: _nullableStr(json['coupon_code'] ?? json['coupon']),
-      recurring: json['recurring'] == true || json['is_recurring'] == true,
+      deliveredCount:
+          _toInt(json['delivered_count'] ?? json['deliveredCount']) ?? 0,
+      openedCount: _toInt(json['opened_count'] ?? json['openedCount']) ?? 0,
+      clickedCount: _toInt(json['clicked_count'] ?? json['clickedCount']) ?? 0,
+      conversionCount: _toInt(
+            json['conversion_count'] ??
+                json['conversionCount'] ??
+                json['conversions'],
+          ) ??
+          0,
+      roiPercentage: _toDouble(
+            json['roi_percentage'] ??
+                json['roiPercentage'] ??
+                json['roi_percent'],
+          ) ??
+          0.0,
+      leadConversionRate: _toDouble(
+            json['lead_conversion_rate'] ?? json['leadConversionRate'],
+          ) ??
+          0.0,
+      campaignCost: _toDouble(
+            json['campaign_cost'] ??
+                json['campaignCost'] ??
+                json['cost'] ??
+                json['total_spent'],
+          ) ??
+          0.0,
+      campaignBudget: _toDouble(
+            json['campaign_budget'] ?? json['campaignBudget'] ?? json['budget'],
+          ) ??
+          0.0,
+      attributedRevenue: _toDouble(
+            json['attributed_revenue'] ??
+                json['attributedRevenue'] ??
+                json['revenue'] ??
+                json['revenue_generated'],
+          ) ??
+          0.0,
+      scheduledDate: schedDate,
+      scheduledTime: schedTime,
+      scheduledAt: schedAt,
       createdAt: _nullableStr(json['created_at'] ?? json['createdAt']),
+      updatedAt: _nullableStr(json['updated_at'] ?? json['updatedAt']),
+      executedAt: _nullableStr(json['executed_at'] ?? json['executedAt']),
+      executionError:
+          _nullableStr(json['execution_error'] ?? json['executionError']),
+      recurringCampaign: isRecurring,
+      recurrenceFrequency: _nullableStr(
+        json['recurrence_frequency'] ?? json['recurrenceFrequency'],
+      ),
       raw: Map<String, dynamic>.from(json),
     );
   }
 
-  bool get isEligibleForLaunch =>
-      status == 'draft' || status == 'scheduled' || status == 'failed';
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      if (userId != null) 'user_id': userId,
+      'campaign_name': campaignName,
+      'campaign_type': campaignType,
+      'campaign_status': campaignStatus,
+      'target_audience': targetAudience,
+      'total_recipients': totalRecipients,
+      'message_title': messageTitle,
+      'message_content': messageContent,
+      if (scheduledDate != null) 'scheduled_date': scheduledDate,
+      if (scheduledTime != null) 'scheduled_time': scheduledTime,
+      if (scheduledAt != null) 'scheduled_at': scheduledAt,
+      'sent_count': sentCount,
+      'delivered_count': deliveredCount,
+      'opened_count': openedCount,
+      'clicked_count': clickedCount,
+      'conversion_count': conversionCount,
+      'roi_percentage': roiPercentage,
+      'lead_conversion_rate': leadConversionRate,
+      'campaign_cost': campaignCost,
+      'campaign_budget': campaignBudget,
+      'attributed_revenue': attributedRevenue,
+      'recurring_campaign': recurringCampaign ? 1 : 0,
+      if (recurrenceFrequency != null)
+        'recurrence_frequency': recurrenceFrequency,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (executedAt != null) 'executed_at': executedAt,
+      if (executionError != null) 'execution_error': executionError,
+    };
+  }
+
+  bool get isEligibleForLaunch {
+    final s = campaignStatus.trim().toLowerCase();
+    return s == 'draft' || s == 'scheduled' || s == 'failed';
+  }
 }
 
 class MarketingTemplateModel {
@@ -161,6 +309,50 @@ class MarketingAutomationModel {
   }
 }
 
+class MarketingRoiCategoryModel {
+  final String openRate;
+  final double revenue;
+  final String revenueFormatted;
+  final double cost;
+  final String costFormatted;
+  final String roi;
+  final int sentCount;
+  final int? conversions;
+  final String? formula;
+
+  const MarketingRoiCategoryModel({
+    this.openRate = '0%',
+    this.revenue = 0,
+    this.revenueFormatted = '₹0',
+    this.cost = 0,
+    this.costFormatted = '₹0',
+    this.roi = '0%',
+    this.sentCount = 0,
+    this.conversions,
+    this.formula,
+  });
+
+  factory MarketingRoiCategoryModel.fromJson(Map<String, dynamic> json) {
+    final rev = _toDouble(json['revenue']) ?? 0.0;
+    final cst = _toDouble(json['cost']) ?? 0.0;
+    return MarketingRoiCategoryModel(
+      openRate: (json['openRate'] ?? json['open_rate'] ?? '0%').toString(),
+      revenue: rev,
+      revenueFormatted:
+          (json['revenueFormatted'] ?? json['revenue_formatted'] ?? '₹${rev.toStringAsFixed(0)}')
+              .toString(),
+      cost: cst,
+      costFormatted:
+          (json['costFormatted'] ?? json['cost_formatted'] ?? '₹${cst.toStringAsFixed(0)}')
+              .toString(),
+      roi: (json['roi'] ?? '0%').toString(),
+      sentCount: _toInt(json['sentCount'] ?? json['sent_count']) ?? 0,
+      conversions: _toInt(json['conversions']),
+      formula: _nullableStr(json['formula']),
+    );
+  }
+}
+
 class MarketingRoiAnalyticsModel {
   final double totalSpent;
   final double revenueGenerated;
@@ -168,6 +360,9 @@ class MarketingRoiAnalyticsModel {
   final int? totalDelivered;
   final int? totalConversions;
   final double? conversionRate;
+  final MarketingRoiCategoryModel? bulkMarketing;
+  final MarketingRoiCategoryModel? transactional;
+  final MarketingRoiCategoryModel? autoFlows;
   final List<Map<String, dynamic>> campaignBreakdown;
   final bool hasData;
 
@@ -178,24 +373,59 @@ class MarketingRoiAnalyticsModel {
     this.totalDelivered,
     this.totalConversions,
     this.conversionRate,
+    this.bulkMarketing,
+    this.transactional,
+    this.autoFlows,
     this.campaignBreakdown = const [],
     this.hasData = false,
   });
 
+  bool get hasCategoryBreakdown =>
+      bulkMarketing != null || transactional != null || autoFlows != null;
+
   factory MarketingRoiAnalyticsModel.fromJson(Map<String, dynamic> json) {
+    final bulkJson = json['bulkMarketing'] ?? json['bulk_marketing'];
+    final transJson = json['transactional'];
+    final autoJson = json['autoFlows'] ?? json['auto_flows'];
+
+    final bulk = bulkJson is Map
+        ? MarketingRoiCategoryModel.fromJson(Map<String, dynamic>.from(bulkJson))
+        : null;
+    final trans = transJson is Map
+        ? MarketingRoiCategoryModel.fromJson(Map<String, dynamic>.from(transJson))
+        : null;
+    final auto = autoJson is Map
+        ? MarketingRoiCategoryModel.fromJson(Map<String, dynamic>.from(autoJson))
+        : null;
+
+    final categoryCostSum =
+        (bulk?.cost ?? 0) + (trans?.cost ?? 0) + (auto?.cost ?? 0);
+    final categoryRevSum =
+        (bulk?.revenue ?? 0) + (trans?.revenue ?? 0) + (auto?.revenue ?? 0);
+    final categorySentSum =
+        (bulk?.sentCount ?? 0) + (trans?.sentCount ?? 0) + (auto?.sentCount ?? 0);
+    final categoryConvSum =
+        (bulk?.conversions ?? 0) + (auto?.conversions ?? 0);
+
     final spent =
         _toDouble(json['total_spent'] ?? json['totalSpent'] ?? json['cost']) ??
-            0.0;
+            categoryCostSum;
     final revenue = _toDouble(
           json['revenue_generated'] ??
               json['revenueGenerated'] ??
               json['revenue'],
         ) ??
-        0.0;
+        categoryRevSum;
     final backendRoi = _toDouble(json['roi_percent'] ?? json['roiPercent']);
-    final delivered = _toInt(json['total_delivered'] ?? json['delivered']);
+    final delivered = _toInt(json['total_delivered'] ?? json['delivered']) ??
+        ((bulk != null || trans != null || auto != null)
+            ? categorySentSum
+            : null);
     final conversions =
-        _toInt(json['total_conversions'] ?? json['conversions']);
+        _toInt(json['total_conversions'] ?? json['conversions']) ??
+            ((bulk?.conversions != null || auto?.conversions != null)
+                ? categoryConvSum
+                : null);
     final backendConvRate =
         _toDouble(json['conversion_rate'] ?? json['conversionRate']);
 
@@ -214,6 +444,9 @@ class MarketingRoiAnalyticsModel {
       totalDelivered: delivered,
       totalConversions: conversions,
       conversionRate: backendConvRate,
+      bulkMarketing: bulk,
+      transactional: trans,
+      autoFlows: auto,
       campaignBreakdown: breakdown,
       hasData: json.isNotEmpty,
     );

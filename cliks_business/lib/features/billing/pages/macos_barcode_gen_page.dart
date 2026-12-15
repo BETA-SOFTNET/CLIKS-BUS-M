@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -7,19 +8,26 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../data/account_provider.dart';
+import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../barcode/models/barcode_models.dart';
+import '../barcode/providers/barcode_state_provider.dart';
+import '../barcode/services/barcode_api_service.dart';
 import '../widgets/barcode_canvas_widgets.dart';
 
-class MacOsBarcodeGenPage extends StatefulWidget {
+class MacOsBarcodeGenPage extends ConsumerStatefulWidget {
   const MacOsBarcodeGenPage({super.key});
 
   @override
-  State<MacOsBarcodeGenPage> createState() => _MacOsBarcodeGenPageState();
+  ConsumerState<MacOsBarcodeGenPage> createState() =>
+      _MacOsBarcodeGenPageState();
 }
 
-class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
+class _MacOsBarcodeGenPageState extends ConsumerState<MacOsBarcodeGenPage> {
   final GlobalKey _canvasBoundaryKey = GlobalKey();
   final GlobalKey _topSectionKey = GlobalKey();
   final GlobalKey _leftColumnKey = GlobalKey();
@@ -94,50 +102,9 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
   bool _showCodeValueText = true;
   bool _encodePayload = false;
 
-  // Label Print Info & Pricing
-  final List<Map<String, String>> _catalogProducts = [
-    {
-      'name': 'Premium Cotton Shirt',
-      'title': 'Premium Cotton Shirt',
-      'desc': 'Size: L | Color: Navy',
-      'offer': '999.00',
-      'mrp': '1299.00',
-      'sku': 'CLKS-1001-PROD',
-    },
-    {
-      'name': 'Denim Jeans Slim Fit',
-      'title': 'Denim Jeans Slim Fit',
-      'desc': 'Waist: 32 | Color: Indigo',
-      'offer': '1499.00',
-      'mrp': '1999.00',
-      'sku': 'CLKS-1002-DENIM',
-    },
-    {
-      'name': 'Wireless Earbuds Pro',
-      'title': 'Wireless Earbuds Pro',
-      'desc': 'ANC | Black Edition',
-      'offer': '2499.00',
-      'mrp': '3999.00',
-      'sku': 'CLKS-1003-AUDIO',
-    },
-    {
-      'name': 'Ergonomic Office Chair',
-      'title': 'Ergonomic Office Chair',
-      'desc': 'Mesh Back | Adjustable Armrest',
-      'offer': '7499.00',
-      'mrp': '9999.00',
-      'sku': 'CLKS-1004-FURN',
-    },
-    {
-      'name': 'Organic Green Tea 250g',
-      'title': 'Organic Green Tea 250g',
-      'desc': 'Pure Assam Blend | Fresh Harvest',
-      'offer': '349.00',
-      'mrp': '450.00',
-      'sku': 'CLKS-1005-BEV',
-    },
-  ];
-
+  // Label Print Info & Pricing (API-driven product selection)
+  bool _showProductDropdown = false;
+  bool _filterByTitleInput = false;
   final TextEditingController _productTitleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
@@ -207,10 +174,26 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
     ]) {
       c.addListener(_onInputChanged);
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(barcodeStateProvider.notifier).loadProducts();
+      }
+    });
   }
 
   void _onInputChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _clearProductInputs() {
+    _codeValueController.clear();
+    _productTitleController.clear();
+    _descriptionController.clear();
+    _priceController.clear();
+    _originalMrpController.clear();
+    _showProductDropdown = false;
+    _filterByTitleInput = false;
   }
 
   @override
@@ -309,42 +292,132 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
     return null;
   }
 
-  void _loadProductIntoCanvas(Map<String, String> p) {
+  void _loadProductIntoCanvas(BarcodeProductModel p) {
+    ref.read(barcodeStateProvider.notifier).selectProduct(p);
     setState(() {
-      _codeValueController.text = p['sku'] ?? '';
-      _productTitleController.text = p['title'] ?? p['name'] ?? '';
-      _descriptionController.text = p['desc'] ?? '';
-      _priceController.text = p['offer'] ?? '';
-      _originalMrpController.text = p['mrp'] ?? '';
+      _showProductDropdown = false;
+      _filterByTitleInput = false;
+      _codeValueController.text = p.barcode;
+      _productTitleController.text = p.name;
+      _descriptionController.clear();
+      _priceController.text = p.sellingPrice != null
+          ? (p.sellingPrice! % 1 == 0
+              ? p.sellingPrice!.toStringAsFixed(0)
+              : p.sellingPrice!.toStringAsFixed(2))
+          : '';
+      _originalMrpController.text = p.mrp != null
+          ? (p.mrp! % 1 == 0
+              ? p.mrp!.toStringAsFixed(0)
+              : p.mrp!.toStringAsFixed(2))
+          : '';
     });
   }
 
-  void _autoAssignAllBarcodes() {
-    final rng = DateTime.now().millisecondsSinceEpoch % 9000 + 1000;
-    setState(() {
-      for (var i = 0; i < _catalogProducts.length; i++) {
-        if ((_catalogProducts[i]['sku'] ?? '').trim().isEmpty) {
-          _catalogProducts[i]['sku'] = 'CLKS-${rng + i}-SKU';
+  String? _validateCodeForFormat(String rawCode, String format) {
+    final code = rawCode.trim();
+    if (code.isEmpty) return null;
+    switch (format) {
+      case 'EAN-13':
+        if (!RegExp(r'^\d{12,13}$').hasMatch(code)) {
+          return 'EAN-13 requires 12 or 13 numeric digits.';
         }
-      }
-      for (var i = 0; i < _csvBatchRows.length; i++) {
-        if ((_csvBatchRows[i]['sku'] ?? '').trim().isEmpty) {
-          _csvBatchRows[i]['sku'] = 'CLKS-${rng + 100 + i}-CSV';
+        return null;
+      case 'EAN-8':
+        if (!RegExp(r'^\d{7,8}$').hasMatch(code)) {
+          return 'EAN-8 requires 7 or 8 numeric digits.';
         }
-      }
-      if (_codeValueController.text.trim().isEmpty) {
-        if (_productTitleController.text.trim().isEmpty) {
-          _loadProductIntoCanvas(_catalogProducts.first);
-        } else {
-          _codeValueController.text = 'CLKS-$rng-PROD';
+        return null;
+      case 'UPC-A':
+        if (!RegExp(r'^\d{11,12}$').hasMatch(code)) {
+          return 'UPC-A requires 11 or 12 numeric digits.';
         }
-      }
-    });
-    AppSnackbar.show(
-      context,
-      'Assigned unique barcodes across catalog & active label.',
-      type: SnackType.success,
+        return null;
+      case 'Code 39':
+        if (!RegExp(r'^[A-Z0-9\-\.\ \$\/\+\%]+$').hasMatch(code.toUpperCase())) {
+          return 'Code 39 supports A-Z, 0-9, space, and - . \$ / + %.';
+        }
+        return null;
+      case 'QR Code':
+        return null;
+      default: // Code 128 (Standard)
+        if (_encodePayload && code.length > 40) {
+          return 'Linear Code 128 cannot encode long JSON metadata; switch to QR Code for full payload.';
+        }
+        return null;
+    }
+  }
+
+  Future<void> _autoAssignAllBarcodes() async {
+    final state = ref.read(barcodeStateProvider);
+    if (state.isBackfilling) return;
+
+    final missingCount = state.missingBarcodeCount;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(LucideIcons.sparkles, size: 18, color: Color(0xFF15803D)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Auto-Assign Missing Barcodes',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Assign missing barcodes to products in "${state.branchScope}" for the current account?\n\n'
+          'Detected products without a barcode in loaded catalog: $missingCount.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF166534),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Assign Barcodes'),
+          ),
+        ],
+      ),
     );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await ref
+          .read(barcodeStateProvider.notifier)
+          .backfillMissingBarcodes();
+      if (!mounted) return;
+      final refreshedSelected = ref.read(barcodeStateProvider).selectedProduct;
+      if (refreshedSelected != null && refreshedSelected.hasAssignedBarcode) {
+        _codeValueController.text = refreshedSelected.barcode;
+      }
+      AppSnackbar.show(
+        context,
+        'Barcode backfill completed successfully. ${result.updatedCount} products updated.',
+        type: SnackType.success,
+      );
+    } on BarcodeApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Failed to assign barcodes: $e',
+        type: SnackType.error,
+      );
+    }
   }
 
   void _addCustomField([String initialKey = '', String initialValue = '']) {
@@ -450,10 +523,18 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
       if (byteData == null) return;
       final pngBytes = byteData.buffer.asUint8List();
 
+      final safeTitle = _productTitleController.text
+          .trim()
+          .replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
       final safeCode = _codeValueController.text
           .trim()
-          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final fileName = '${safeCode.isEmpty ? 'barcode_label' : safeCode}.png';
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '-');
+      final parts = [
+        if (safeTitle.isNotEmpty) safeTitle,
+        if (safeCode.isNotEmpty) safeCode else 'Barcode',
+      ].join('-');
+      final fileName = '$parts.png';
 
       String? savedPath;
       try {
@@ -663,15 +744,36 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: const Text(
+                          'Client-side batch preview/print only — CSV rows are not imported into server inventory.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Flexible(
                         child: _csvBatchRows.isEmpty
-                            ? Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 34,
-                                ),
+                            ? SingleChildScrollView(
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 22,
+                                  ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFF8FAFC),
                                   borderRadius: BorderRadius.circular(14),
@@ -707,7 +809,8 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                                     ),
                                   ],
                                 ),
-                              )
+                              ),
+                            )
                             : ListView.separated(
                                 shrinkWrap: true,
                                 itemCount: _csvBatchRows.length,
@@ -730,7 +833,21 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                                     ),
                                     trailing: TextButton(
                                       onPressed: () {
-                                        _loadProductIntoCanvas(row);
+                                        ref
+                                            .read(barcodeStateProvider.notifier)
+                                            .selectProduct(null);
+                                        setState(() {
+                                          _codeValueController.text =
+                                              row['sku'] ?? '';
+                                          _productTitleController.text =
+                                              row['title'] ?? '';
+                                          _descriptionController.text =
+                                              row['desc'] ?? '';
+                                          _priceController.text =
+                                              row['offer'] ?? '';
+                                          _originalMrpController.text =
+                                              row['mrp'] ?? '';
+                                        });
                                         Navigator.pop(ctx);
                                       },
                                       child: const Text('Load'),
@@ -763,15 +880,27 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                 lines.first.toLowerCase().contains('sku')
             ? 1
             : 0;
+    final seenCodes = <String>{};
     for (var i = startIdx; i < lines.length; i++) {
       final cols = lines[i].split(',').map((c) => c.trim()).toList();
       if (cols.isEmpty) continue;
+      final title = cols.isNotEmpty ? cols[0] : '';
+      final code = cols.length > 1 ? cols[1] : '';
+      final isDuplicate = code.isNotEmpty && !seenCodes.add(code.toLowerCase());
+      final formatErr = _validateCodeForFormat(code, _generationFormat);
+      final warnings = [
+        if (title.isEmpty) 'Missing title',
+        if (code.isEmpty) 'Missing code',
+        if (isDuplicate) 'Duplicate code',
+        ?formatErr,
+      ];
       rows.add({
-        'title': cols.isNotEmpty ? cols[0] : '',
-        'sku': cols.length > 1 ? cols[1] : 'CSV-${100 + i}',
+        'title': title,
+        'sku': code,
         'offer': cols.length > 2 ? cols[2] : '',
         'mrp': cols.length > 3 ? cols[3] : '',
         'desc': cols.length > 4 ? cols[4] : '',
+        if (warnings.isNotEmpty) 'warning': warnings.join(' • '),
       });
     }
     return rows;
@@ -1040,6 +1169,35 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String>(
+      activeAccountProvider.select((a) => a.email.trim().toLowerCase()),
+      (prev, next) {
+        if (prev != next) {
+          final branch = ref.read(selectedShowroomScopeProvider);
+          ref.read(barcodeStateProvider.notifier).resetForContext(
+                accountKey: next,
+                branchScope: branch,
+              );
+          _clearProductInputs();
+          ref.read(barcodeStateProvider.notifier).loadProducts();
+        }
+      },
+    );
+
+    ref.listen<String>(selectedShowroomScopeProvider, (prev, next) {
+      if (prev != next) {
+        final email =
+            ref.read(activeAccountProvider).email.trim().toLowerCase();
+        ref.read(barcodeStateProvider.notifier).resetForContext(
+              accountKey: email,
+              branchScope: next,
+            );
+        _clearProductInputs();
+        ref.read(barcodeStateProvider.notifier).loadProducts();
+      }
+    });
+
+    final barcodeState = ref.watch(barcodeStateProvider);
     final visiblePresets = _visiblePresets;
     if (_selectedPresetIndex >= visiblePresets.length) {
       _selectedPresetIndex = 0;
@@ -1063,7 +1221,7 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                   key: _topSectionKey,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildTopHeader(isCompact),
+                    _buildTopHeader(isCompact, barcodeState),
                     const SizedBox(height: 18),
                     _buildPresetLayoutCard(visiblePresets),
                   ],
@@ -1077,7 +1235,7 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                         flex: 63,
                         child: KeyedSubtree(
                           key: _leftColumnKey,
-                          child: _buildLeftConfigurationColumn(),
+                          child: _buildLeftConfigurationColumn(barcodeState),
                         ),
                       ),
                       const SizedBox(width: 20),
@@ -1131,7 +1289,7 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                     children: [
                       _buildRightLiveCanvasColumn(visiblePresets),
                       const SizedBox(height: 18),
-                      _buildLeftConfigurationColumn(),
+                      _buildLeftConfigurationColumn(barcodeState),
                     ],
                   ),
               ],
@@ -1144,7 +1302,7 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
 
   // ── 1. Top Header & Action Buttons ─────────────────────────────────────────
 
-  Widget _buildTopHeader(bool isCompact) {
+  Widget _buildTopHeader(bool isCompact, BarcodeState barcodeState) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1171,15 +1329,26 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
           runSpacing: 10,
           children: [
             OutlinedButton.icon(
-              onPressed: _autoAssignAllBarcodes,
-              icon: const Icon(
-                LucideIcons.sparkles,
-                size: 14,
-                color: Color(0xFF15803D),
-              ),
-              label: const Text(
-                'Auto-Assign All Barcodes',
-                style: TextStyle(
+              onPressed: barcodeState.isBackfilling ? null : _autoAssignAllBarcodes,
+              icon: barcodeState.isBackfilling
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF15803D),
+                      ),
+                    )
+                  : const Icon(
+                      LucideIcons.sparkles,
+                      size: 14,
+                      color: Color(0xFF15803D),
+                    ),
+              label: Text(
+                barcodeState.isBackfilling
+                    ? 'Assigning Barcodes...'
+                    : 'Auto-Assign All Barcodes',
+                style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF15803D),
@@ -1546,21 +1715,24 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
 
   // ── 3. Left Configuration Column ───────────────────────────────────────────
 
-  Widget _buildLeftConfigurationColumn() {
+  Widget _buildLeftConfigurationColumn(BarcodeState barcodeState) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildDataInputCard(),
+        _buildDataInputCard(barcodeState),
         const SizedBox(height: 16),
-        _buildLabelPrintInfoCard(),
+        _buildLabelPrintInfoCard(barcodeState),
         const SizedBox(height: 16),
         _buildDimensionsStylingCard(),
       ],
     );
   }
 
-  Widget _buildDataInputCard() {
+  Widget _buildDataInputCard(BarcodeState barcodeState) {
     final codeLen = _codeValueController.text.length;
+    final selectedProduct = barcodeState.selectedProduct;
+    final formatError =
+        _validateCodeForFormat(_codeValueController.text, _generationFormat);
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1620,14 +1792,18 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Code Value (SKU / ID)',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
+                      const Flexible(
+                        child: Text(
+                          'Code Value (SKU / ID)',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '$codeLen/40',
                         style: const TextStyle(
@@ -1643,9 +1819,76 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
                     controller: _codeValueController,
                     maxLength: 40,
                     decoration: _inputDecoration(
-                      hintText: 'Enter Product SKU/ID...',
+                      hintText: 'Enter Product Barcode / SKU / ID...',
                     ).copyWith(counterText: ''),
                   ),
+                  if (selectedProduct != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (selectedProduct.hasAssignedBarcode)
+                          ActionChip(
+                            label: Text(
+                              'Barcode: ${selectedProduct.barcode}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            onPressed: () => _codeValueController.text =
+                                selectedProduct.barcode,
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(6),
+                              border:
+                                  Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: const Text(
+                              'No assigned barcode (use Auto-Assign or enter temporary code)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                          ),
+                        if (selectedProduct.sku.isNotEmpty)
+                          ActionChip(
+                            label: Text(
+                              'Use SKU: ${selectedProduct.sku}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            onPressed: () =>
+                                _codeValueController.text = selectedProduct.sku,
+                          ),
+                        ActionChip(
+                          label: Text(
+                            'Use ID: ${selectedProduct.id}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () =>
+                              _codeValueController.text = selectedProduct.id,
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (formatError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      formatError,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   InkWell(
                     onTap: () =>
@@ -1783,23 +2026,118 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
     );
   }
 
-  Widget _buildLabelPrintInfoCard() {
+  Widget _buildLabelPrintInfoCard(BarcodeState barcodeState) {
     final titleLen = _productTitleController.text.length;
     final descLen = _descriptionController.text.length;
+    final allProducts = barcodeState.products;
+    final query = _filterByTitleInput
+        ? _productTitleController.text.trim().toLowerCase()
+        : '';
+    final filteredProducts = allProducts.where((p) {
+      if (query.isEmpty) return true;
+      return p.name.toLowerCase().contains(query) ||
+          p.sku.toLowerCase().contains(query) ||
+          p.barcode.toLowerCase().contains(query) ||
+          p.id.toLowerCase().contains(query);
+    }).toList();
 
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _cardTitleRow(
-            icon: LucideIcons.type,
-            title: 'Label Print Information & Pricing',
-            iconBg: const Color(0xFFECFDF5),
-            iconColor: const Color(0xFF15803D),
+          Row(
+            children: [
+              Expanded(
+                child: _cardTitleRow(
+                  icon: LucideIcons.type,
+                  title: 'Label Print Information & Pricing',
+                  iconBg: const Color(0xFFECFDF5),
+                  iconColor: const Color(0xFF15803D),
+                ),
+              ),
+              if (barcodeState.isLoading)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF15803D),
+                  ),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: Text(
+                    '${allProducts.length} products loaded',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 16),
+          if (barcodeState.hasMoreThanLimit) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Text(
+                barcodeState.totalCatalogCount != null
+                    ? 'Showing ${allProducts.length} of ${barcodeState.totalCatalogCount} products (API limit: 500).'
+                    : 'Loaded 500 products (API limit reached; additional catalog items may exist).',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF92400E),
+                ),
+              ),
+            ),
+          ],
+          if (barcodeState.errorMessage != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      barcodeState.errorMessage!,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFFB91C1C),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.read(barcodeStateProvider.notifier).loadProducts(),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
 
-          // Product Title / Name + catalog picker
+          // Product Title / Name + inline searchable product dropdown
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1829,30 +2167,176 @@ class _MacOsBarcodeGenPageState extends State<MacOsBarcodeGenPage> {
           TextField(
             controller: _productTitleController,
             maxLength: 50,
+            onChanged: (val) {
+              setState(() {
+                _filterByTitleInput = val.trim().isNotEmpty;
+                _showProductDropdown = val.trim().isNotEmpty;
+              });
+            },
             decoration: _inputDecoration(
               hintText: 'Enter or select product title (max 50 chars)...',
-              suffixIcon: PopupMenuButton<Map<String, String>>(
-                tooltip: 'Select from catalog',
-                icon: const Icon(
-                  LucideIcons.chevronDown,
+              suffixIcon: IconButton(
+                tooltip: 'Select inventory product',
+                icon: Icon(
+                  _showProductDropdown
+                      ? LucideIcons.chevronUp
+                      : LucideIcons.chevronDown,
                   size: 16,
-                  color: Color(0xFF64748B),
+                  color: const Color(0xFF64748B),
                 ),
-                onSelected: _loadProductIntoCanvas,
-                itemBuilder: (_) => _catalogProducts
-                    .map(
-                      (p) => PopupMenuItem(
-                        value: p,
-                        child: Text(
-                          '${p['name']} (${p['sku']})',
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                      ),
-                    )
-                    .toList(),
+                onPressed: () {
+                  setState(() {
+                    _filterByTitleInput = false;
+                    _showProductDropdown = !_showProductDropdown;
+                  });
+                },
               ),
             ).copyWith(counterText: ''),
           ),
+          if (_showProductDropdown) ...[
+            const SizedBox(height: 6),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 240),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: filteredProducts.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text(
+                        'No matching products found',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: filteredProducts.length,
+                      separatorBuilder: (_, _) => const Divider(
+                        height: 1,
+                        color: Color(0xFFF1F5F9),
+                      ),
+                      itemBuilder: (_, idx) {
+                        final p = filteredProducts[idx];
+                        final priceText = p.sellingPrice != null
+                            ? (p.sellingPrice! % 1 == 0
+                                ? '₹${p.sellingPrice!.toStringAsFixed(0)}'
+                                : '₹${p.sellingPrice!.toStringAsFixed(2)}')
+                            : '₹0';
+                        final isSelected =
+                            barcodeState.selectedProduct?.id == p.id;
+                        return InkWell(
+                          onTap: () => _loadProductIntoCanvas(p),
+                          child: Container(
+                            color: isSelected
+                                ? const Color(0xFFF0FDF4)
+                                : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      priceText,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: p.hasAssignedBarcode
+                                            ? const Color(0xFFDCFCE7)
+                                            : const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            LucideIcons.scanBarcode,
+                                            size: 11,
+                                            color: p.hasAssignedBarcode
+                                                ? const Color(0xFF15803D)
+                                                : const Color(0xFF92400E),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            p.hasAssignedBarcode
+                                                ? p.barcode
+                                                : 'No Barcode',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: p.hasAssignedBarcode
+                                                  ? const Color(0xFF15803D)
+                                                  : const Color(0xFF92400E),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      'SKU: ${p.sku.isEmpty ? 'N/A' : p.sku}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: Color(0xFF64748B),
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // Description / Variation

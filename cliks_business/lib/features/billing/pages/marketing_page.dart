@@ -64,6 +64,72 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     });
   }
 
+  static const List<MarketingTemplateModel> _builtInVerifiedTemplates = [
+    MarketingTemplateModel(
+      id: 'verified-1',
+      name: 'Festival Discount Newsletter',
+      subject: 'Celebrate Diwali/New Year with 20% OFF!',
+      body:
+          'Hi {name}, celebrate Diwali/New Year with 20% OFF using code FEST20. Valid till Monday!',
+      channel: 'email',
+      category: 'Festival Offer',
+      isVerified: true,
+    ),
+    MarketingTemplateModel(
+      id: 'verified-2',
+      name: 'Abandoned Cart Recovery',
+      subject: 'You left something behind! Get 5% OFF',
+      body:
+          'Hey {name}, you left something behind! Complete your order now and get 5% additional discount. Code: CART5',
+      channel: 'email',
+      category: 'Automation',
+      isVerified: true,
+    ),
+    MarketingTemplateModel(
+      id: 'verified-3',
+      name: 'Product Launch Newsletter',
+      subject: 'Introducing Our New Laptop Line Up',
+      body:
+          'Dear {name}, we are thrilled to introduce our new laptop line up. Enjoy exclusive wholesale pre-booking pricing inside.',
+      channel: 'email',
+      category: 'Promotional',
+      isVerified: true,
+    ),
+    MarketingTemplateModel(
+      id: 'verified-4',
+      name: 'Birthday Gift Email',
+      subject: 'Happy Birthday {name}! Grab 15% OFF',
+      body:
+          'Happy Birthday {name}! Grab 15% OFF on your special day using code BDAY15.',
+      channel: 'email',
+      category: 'Birthday',
+      isVerified: true,
+    ),
+    MarketingTemplateModel(
+      id: 'verified-5',
+      name: 'Quick Feedback Survey',
+      subject: 'How was your shopping experience?',
+      body:
+          'Hi {name}, how was your shopping experience? Rate us to earn 50 reward points instantly!',
+      channel: 'email',
+      category: 'Engagement',
+      isVerified: true,
+    ),
+  ];
+
+  List<MarketingTemplateModel> _mergedTemplates(
+    List<MarketingTemplateModel> backendTemplates,
+  ) {
+    final existingNames =
+        backendTemplates.map((t) => t.name.trim().toLowerCase()).toSet();
+    return [
+      ..._builtInVerifiedTemplates.where(
+        (t) => !existingNames.contains(t.name.trim().toLowerCase()),
+      ),
+      ...backendTemplates,
+    ];
+  }
+
   // ── API-BACKED ACTIONS ──
   Future<void> _openComposeDialog({
     MarketingCampaignModel? initialCampaign,
@@ -71,7 +137,8 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     String? initialBody,
     String? initialCampaignName,
   }) async {
-    final templates = ref.read(marketingStateProvider).templates.data;
+    final templates =
+        _mergedTemplates(ref.read(marketingStateProvider).templates.data);
     final payload = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => ComposeEmailCampaignDialog(
@@ -257,7 +324,8 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
   }
 
   Future<void> _openTriggerDialog({MarketingAutomationModel? existing}) async {
-    final templates = ref.read(marketingStateProvider).templates.data;
+    final templates =
+        _mergedTemplates(ref.read(marketingStateProvider).templates.data);
     final payload = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => TriggerAutomationDialog(
@@ -543,8 +611,22 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
   }
 
   Widget _buildKpiRow(double screenWidth, MarketingState state) {
-    final roi = state.roiAnalytics.data.effectiveRoiPercent;
-    final convRate = state.roiAnalytics.data.effectiveConversionRate;
+    final sentCampaigns = state.campaigns.data
+        .where((c) =>
+            c.campaignStatus.trim().toLowerCase() == 'sent' || c.sentCount > 0)
+        .toList();
+    final double? campaignAvgRoi = sentCampaigns.isNotEmpty
+        ? sentCampaigns.fold<double>(0, (s, c) => s + c.roiPercentage) /
+            sentCampaigns.length
+        : null;
+    final roi = campaignAvgRoi ?? state.roiAnalytics.data.effectiveRoiPercent;
+
+    final double? campaignConvRate = sentCampaigns.isNotEmpty
+        ? sentCampaigns.fold<double>(0, (s, c) => s + c.leadConversionRate) /
+            sentCampaigns.length
+        : null;
+    final convRate =
+        campaignConvRate ?? state.roiAnalytics.data.effectiveConversionRate;
 
     final cards = [
       _KpiData(
@@ -702,7 +784,12 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     final isSelected = _activeTab == index;
     final tab = _tabs[index];
     return InkWell(
-      onTap: () => setState(() => _activeTab = index),
+      onTap: () {
+        setState(() => _activeTab = index);
+        if (index == 3) {
+          ref.read(marketingStateProvider.notifier).loadRoiAnalytics();
+        }
+      },
       borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -775,7 +862,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
       'scheduled',
       'sent',
       'failed',
-      ...allCampaigns.map((c) => c.status),
+      ...allCampaigns.map((c) => c.campaignStatus.trim().toLowerCase()),
     }.toList();
 
     if (!availableStatuses.contains(_campaignFilter)) {
@@ -783,11 +870,11 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     }
 
     final filtered = allCampaigns.where((c) {
-      final matchesStatus =
-          _campaignFilter == 'All' || c.status == _campaignFilter;
+      final matchesStatus = _campaignFilter == 'All' ||
+          c.campaignStatus.trim().toLowerCase() == _campaignFilter;
       final matchesQuery = _searchQuery.isEmpty ||
-          c.name.toLowerCase().contains(_searchQuery) ||
-          c.subject.toLowerCase().contains(_searchQuery) ||
+          c.campaignName.toLowerCase().contains(_searchQuery) ||
+          (c.messageTitle ?? '').toLowerCase().contains(_searchQuery) ||
           c.targetAudience.toLowerCase().contains(_searchQuery);
       return matchesStatus && matchesQuery;
     }).toList();
@@ -953,8 +1040,9 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     MarketingState state,
   ) {
     final isBusy = state.busyIds.contains(cmp.id);
-    final isSent = cmp.status == 'sent';
-    final isFailed = cmp.status == 'failed';
+    final normalizedStatus = cmp.campaignStatus.trim().toLowerCase();
+    final isSent = normalizedStatus == 'sent';
+    final isFailed = normalizedStatus == 'failed';
 
     final badgeBg = isSent
         ? const Color(0xFFDCFCE7)
@@ -993,7 +1081,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    cmp.name,
+                    cmp.campaignName,
                     style: const TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
@@ -1010,7 +1098,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      _capitalize(cmp.status),
+                      _capitalize(cmp.campaignStatus),
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -1022,7 +1110,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
               ),
               const SizedBox(height: 3),
               Text(
-                'ID: #${cmp.id} • Channel: ${cmp.channel.toUpperCase()} • Sent: ${cmp.sentCount}',
+                'ID: #${cmp.id} • ${cmp.campaignType} • Target: ${cmp.targetAudience} (${cmp.totalRecipients} users) • Sent: ${cmp.sentCount}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -1036,11 +1124,36 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
       ],
     );
 
+    final roiText = cmp.roiPercentage % 1 == 0
+        ? '${cmp.roiPercentage.toStringAsFixed(0)}% ROI'
+        : '${cmp.roiPercentage.toStringAsFixed(1)}% ROI';
+
     final rightPart = Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              roiText,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF15803D),
+              ),
+            ),
+            Text(
+              '${cmp.conversionCount} Conv.',
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
         if (cmp.isEligibleForLaunch)
           ElevatedButton(
             onPressed: isBusy ? null : () => _launchCampaign(cmp),
@@ -1132,18 +1245,13 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMessageTemplatesTab(bool isMobile, MarketingState state) {
     final res = state.templates;
-    final allTemplates = res.data;
-    final hasVerifiedMetadata = allTemplates.any((t) => t.isVerified != null);
+    final allTemplates = _mergedTemplates(res.data);
 
     final totalCount = allTemplates.length;
     final customCount =
         allTemplates.where((t) => t.isVerified != true).length;
     final verifiedCount =
         allTemplates.where((t) => t.isVerified == true).length;
-
-    if (!hasVerifiedMetadata && _templateFilter == 'Verified') {
-      _templateFilter = 'All';
-    }
 
     final filtered = allTemplates.where((t) {
       if (_templateFilter == 'Custom') return t.isVerified != true;
@@ -1180,7 +1288,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'Create and reuse campaign templates from your account.',
+                    'Choose from verified templates or create and reuse your own custom campaign templates.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],
@@ -1205,18 +1313,17 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                           onTap: () => setState(() => _templateFilter = 'All'),
                         ),
                         _templateFilterChip(
-                          label: 'Custom ($customCount)',
+                          label: '⭐ Custom ($customCount)',
                           selected: _templateFilter == 'Custom',
                           onTap: () =>
                               setState(() => _templateFilter = 'Custom'),
                         ),
-                        if (hasVerifiedMetadata)
-                          _templateFilterChip(
-                            label: 'Verified ($verifiedCount)',
-                            selected: _templateFilter == 'Verified',
-                            onTap: () =>
-                                setState(() => _templateFilter = 'Verified'),
-                          ),
+                        _templateFilterChip(
+                          label: 'Verified ($verifiedCount)',
+                          selected: _templateFilter == 'Verified',
+                          onTap: () =>
+                              setState(() => _templateFilter = 'Verified'),
+                        ),
                       ],
                     ),
                   ),
@@ -1248,14 +1355,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
             ],
           ),
           const SizedBox(height: 18),
-          if (res.isLoading && allTemplates.isEmpty)
-            _buildLoadingState('Loading message templates...')
-          else if (res.hasError && allTemplates.isEmpty)
-            _buildErrorState(
-              res.error ?? 'Failed to load templates.',
-              () => ref.read(marketingStateProvider.notifier).loadTemplates(),
-            )
-          else if (filtered.isEmpty)
+          if (filtered.isEmpty)
             _buildEmptyState(
               LucideIcons.fileText,
               'No Templates Found',
@@ -1354,19 +1454,21 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                 ),
               ),
               const Spacer(),
-              _squareIconButton(
-                icon: LucideIcons.pencil,
-                tooltip: 'Edit Template',
-                onTap: () => _openTemplateDialog(existing: tpl),
-              ),
-              const SizedBox(width: 6),
-              _squareIconButton(
-                icon: LucideIcons.trash2,
-                tooltip: 'Delete Template',
-                color: const Color(0xFFDC2626),
-                borderColor: const Color(0xFFFECACA),
-                onTap: isBusy ? () {} : () => _deleteTemplate(tpl),
-              ),
+              if (!tpl.id.startsWith('verified-')) ...[
+                _squareIconButton(
+                  icon: LucideIcons.pencil,
+                  tooltip: 'Edit Template',
+                  onTap: () => _openTemplateDialog(existing: tpl),
+                ),
+                const SizedBox(width: 6),
+                _squareIconButton(
+                  icon: LucideIcons.trash2,
+                  tooltip: 'Delete Template',
+                  color: const Color(0xFFDC2626),
+                  borderColor: const Color(0xFFFECACA),
+                  onTap: isBusy ? () {} : () => _deleteTemplate(tpl),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -1378,15 +1480,6 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
               color: Color(0xFF0F172A),
             ),
           ),
-          if (tpl.subject.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              'Subject: ${tpl.subject}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-            ),
-          ],
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
@@ -1397,11 +1490,12 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: Text(
-              tpl.body,
+              '"${tpl.body}"',
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
+                fontStyle: FontStyle.italic,
                 color: Color(0xFF475569),
                 height: 1.45,
               ),
@@ -1741,6 +1835,10 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     final res = state.roiAnalytics;
     final roi = res.data;
     final effectiveRoi = roi.effectiveRoiPercent;
+    final sentCampaigns = state.campaigns.data
+        .where((c) =>
+            c.campaignStatus.trim().toLowerCase() == 'sent' || c.sentCount > 0)
+        .toList();
 
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 22),
@@ -1771,7 +1869,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Aggregate Marketing ROI Analysis',
+                        'Email Category Campaign ROI Analysis',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -1781,32 +1879,85 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'ROI = ((Revenue Generated - Total Spend) / Total Spend) × 100',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF334155),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'Mathematical Formula:',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
-                    ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'ROI = ((Total Revenue Generated - Campaign Cost) / Campaign Cost) × 100',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    ref.read(marketingStateProvider.notifier).loadRoiAnalytics(),
-                icon: const Icon(LucideIcons.refreshCw, size: 13),
-                label: const Text('Refresh ROI', style: TextStyle(fontSize: 12)),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.check,
+                          size: 12,
+                          color: Color(0xFF15803D),
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Dynamic Sales Attribution Active',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(marketingStateProvider.notifier)
+                        .loadRoiAnalytics(),
+                    icon: const Icon(LucideIcons.refreshCw, size: 13),
+                    label:
+                        const Text('Refresh ROI', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1826,54 +1977,128 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
               'Aggregate marketing spend and revenue metrics will appear here once recorded.',
             )
           else ...[
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cards = [
-                  _roiMetricCard(
-                    title: 'Total Marketing Spend',
-                    value: '₹${roi.totalSpent.toStringAsFixed(0)}',
-                    bgColor: const Color(0xFFEFF6FF).withValues(alpha: 0.75),
-                    borderColor: const Color(0xFFBFDBFE),
-                    accentColor: const Color(0xFF2563EB),
-                  ),
-                  _roiMetricCard(
-                    title: 'Revenue Generated',
-                    value: '₹${roi.revenueGenerated.toStringAsFixed(0)}',
-                    bgColor: const Color(0xFFF0FDF4).withValues(alpha: 0.65),
-                    borderColor: const Color(0xFFBBF7D0),
-                    accentColor: const Color(0xFF166534),
-                  ),
-                  _roiMetricCard(
-                    title: 'ROI Percentage',
-                    value: effectiveRoi != null
-                        ? '${effectiveRoi.toStringAsFixed(effectiveRoi % 1 == 0 ? 0 : 1)}%'
-                        : '0%',
-                    bgColor: const Color(0xFFFFF7ED).withValues(alpha: 0.8),
-                    borderColor: const Color(0xFFFED7AA),
-                    accentColor: const Color(0xFFEA580C),
-                  ),
-                ];
+            if (roi.hasCategoryBreakdown)
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final bulk = roi.bulkMarketing ?? const MarketingRoiCategoryModel();
+                  final trans = roi.transactional ?? const MarketingRoiCategoryModel();
+                  final auto = roi.autoFlows ?? const MarketingRoiCategoryModel();
 
-                if (constraints.maxWidth >= 740) {
-                  return Row(
+                  final cards = [
+                    _roiCategoryCard(
+                      title: 'Bulk Marketing Emails',
+                      openRate: bulk.openRate,
+                      revenueFormatted: bulk.revenueFormatted,
+                      costLabel: 'Campaign Cost: ${bulk.costFormatted}',
+                      roiText: 'Estimated ROI: ${bulk.roi}',
+                      footerRight: bulk.conversions != null
+                          ? 'Delivered: ${bulk.sentCount} • Conv: ${bulk.conversions}'
+                          : 'Delivered: ${bulk.sentCount}',
+                      bgColor: const Color(0xFFF0FDF4).withValues(alpha: 0.65),
+                      borderColor: const Color(0xFFBBF7D0),
+                      accentColor: const Color(0xFF166534),
+                      badgeColor: const Color(0xFF15803D),
+                    ),
+                    _roiCategoryCard(
+                      title: 'Transactional Emails',
+                      openRate: trans.openRate,
+                      revenueFormatted: trans.revenueFormatted,
+                      costLabel: 'Dispatch Overhead: ${trans.costFormatted}',
+                      roiText: 'Estimated ROI: ${trans.roi}',
+                      footerRight: 'Sent: ${trans.sentCount}',
+                      bgColor: const Color(0xFFEFF6FF).withValues(alpha: 0.75),
+                      borderColor: const Color(0xFFBFDBFE),
+                      accentColor: const Color(0xFF1D4ED8),
+                      badgeColor: const Color(0xFF2563EB),
+                    ),
+                    _roiCategoryCard(
+                      title: 'Trigger & Auto-Flows',
+                      openRate: auto.openRate,
+                      revenueFormatted: auto.revenueFormatted,
+                      costLabel: 'Trigger Overhead: ${auto.costFormatted}',
+                      roiText: 'Estimated ROI: ${auto.roi}',
+                      footerRight: auto.conversions != null
+                          ? 'Trigger Sent: ${auto.sentCount} • Conv: ${auto.conversions}'
+                          : 'Trigger Sent: ${auto.sentCount}',
+                      bgColor: const Color(0xFFFFF7ED).withValues(alpha: 0.8),
+                      borderColor: const Color(0xFFFED7AA),
+                      accentColor: const Color(0xFFC2410C),
+                      badgeColor: const Color(0xFFEA580C),
+                    ),
+                  ];
+
+                  if (constraints.maxWidth >= 860) {
+                    return IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (int i = 0; i < cards.length; i++) ...[
+                            Expanded(child: cards[i]),
+                            if (i < cards.length - 1) const SizedBox(width: 14),
+                          ],
+                        ],
+                      ),
+                    );
+                  }
+                  return Column(
                     children: [
                       for (int i = 0; i < cards.length; i++) ...[
-                        Expanded(child: cards[i]),
-                        if (i < cards.length - 1) const SizedBox(width: 14),
+                        cards[i],
+                        if (i < cards.length - 1) const SizedBox(height: 12),
                       ],
                     ],
                   );
-                }
-                return Column(
-                  children: [
-                    for (int i = 0; i < cards.length; i++) ...[
-                      cards[i],
-                      if (i < cards.length - 1) const SizedBox(height: 12),
+                },
+              )
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cards = [
+                    _roiMetricCard(
+                      title: 'Total Marketing Spend',
+                      value: '₹${roi.totalSpent.toStringAsFixed(0)}',
+                      bgColor: const Color(0xFFEFF6FF).withValues(alpha: 0.75),
+                      borderColor: const Color(0xFFBFDBFE),
+                      accentColor: const Color(0xFF2563EB),
+                    ),
+                    _roiMetricCard(
+                      title: 'Revenue Generated',
+                      value: '₹${roi.revenueGenerated.toStringAsFixed(0)}',
+                      bgColor: const Color(0xFFF0FDF4).withValues(alpha: 0.65),
+                      borderColor: const Color(0xFFBBF7D0),
+                      accentColor: const Color(0xFF166534),
+                    ),
+                    _roiMetricCard(
+                      title: 'ROI Percentage',
+                      value: effectiveRoi != null
+                          ? '${effectiveRoi.toStringAsFixed(effectiveRoi % 1 == 0 ? 0 : 1)}%'
+                          : '0%',
+                      bgColor: const Color(0xFFFFF7ED).withValues(alpha: 0.8),
+                      borderColor: const Color(0xFFFED7AA),
+                      accentColor: const Color(0xFFEA580C),
+                    ),
+                  ];
+
+                  if (constraints.maxWidth >= 740) {
+                    return Row(
+                      children: [
+                        for (int i = 0; i < cards.length; i++) ...[
+                          Expanded(child: cards[i]),
+                          if (i < cards.length - 1) const SizedBox(width: 14),
+                        ],
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (int i = 0; i < cards.length; i++) ...[
+                        cards[i],
+                        if (i < cards.length - 1) const SizedBox(height: 12),
+                      ],
                     ],
-                  ],
-                );
-              },
-            ),
+                  );
+                },
+              ),
             const SizedBox(height: 20),
             const Text(
               'Campaign Performance Comparison',
@@ -1884,22 +2109,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
               ),
             ),
             const SizedBox(height: 10),
-            if (roi.campaignBreakdown.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: const Text(
-                  'Per-campaign revenue and cost breakdown is not provided by the current backend ROI endpoint. Aggregate metrics above reflect authoritative backend totals.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-              )
-            else
+            if (roi.campaignBreakdown.isNotEmpty)
               ...roi.campaignBreakdown.map((item) {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -1928,8 +2138,218 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                     ],
                   ),
                 );
-              }),
+              })
+            else if (sentCampaigns.isNotEmpty)
+              ...sentCampaigns.map((cmp) {
+                final progress = (cmp.roiPercentage / 250).clamp(0.05, 1.0);
+                final roiStr = cmp.roiPercentage % 1 == 0
+                    ? cmp.roiPercentage.toStringAsFixed(0)
+                    : cmp.roiPercentage.toStringAsFixed(1);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              cmp.campaignName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'ROI: +$roiStr%',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 7,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            Color(0xFF166534),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            'Sent: ${cmp.sentCount} • Delivered: ${cmp.deliveredCount} • Cost: ₹${cmp.campaignCost.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          Text(
+                            'Attributed Rev: ₹${cmp.attributedRevenue.toStringAsFixed(0)} • Conversions: ${cmp.conversionCount} (${cmp.leadConversionRate}%)',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              })
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'No sent campaigns yet. Dispatch a campaign to view live ROI comparison.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _roiCategoryCard({
+    required String title,
+    required String openRate,
+    required String revenueFormatted,
+    required String costLabel,
+    required String roiText,
+    required String footerRight,
+    required Color bgColor,
+    required Color borderColor,
+    required Color accentColor,
+    required Color badgeColor,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: accentColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '$openRate Open',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Total Revenue Generated',
+            style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              revenueFormatted,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFF0F172A),
+                letterSpacing: -0.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            costLabel,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  roiText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: accentColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                footerRight,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

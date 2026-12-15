@@ -27,23 +27,45 @@ void main() {
         ));
 
         final path = request.url.path;
-        if (request.method == 'GET' && path.endsWith('/marketing/campaigns')) {
+        if (request.method == 'GET' && path.endsWith('/marketing')) {
           return http.Response(
             jsonEncode({
               'success': true,
               'data': [
                 {
-                  'id': 'camp-1',
-                  'name': 'Diwali Promo',
-                  'channel': 'EMAIL',
-                  'subject': 'Big Diwali Sale',
-                  'body': 'Save 20%',
-                  'target_audience': 'ALL_CUSTOMERS',
-                  'status': 'DRAFT',
-                  'sent_count': 0,
-                  'delivered_count': 0,
+                  'id': 58,
+                  'user_id': 73,
+                  'campaign_name': 'qwertyui',
+                  'campaign_type': 'Email',
+                  'campaign_status': 'Sent',
+                  'target_audience': 'All Customers',
+                  'total_recipients': 11,
+                  'message_title': 'qwertyuio',
+                  'message_content': 'qwertyuiop',
+                  'scheduled_date': '',
+                  'scheduled_time': '',
+                  'sent_count': 1,
+                  'delivered_count': 1,
+                  'opened_count': 1,
+                  'clicked_count': 0,
+                  'conversion_count': 1,
+                  'roi_percentage': 185,
+                  'created_at': '2026-11-04T12:24:25.430Z',
+                  'updated_at': '2026-11-04T12:24:28.221Z',
+                  'executed_at': '2026-11-04T12:24:28.221Z',
+                  'execution_error': null,
+                  'recipient_emails': null,
+                  'recurring_campaign': 0,
+                  'recurrence_frequency': 'none',
+                  'lead_conversion_rate': 12.5,
+                  'campaign_cost': 0,
+                  'campaign_budget': 0,
+                  'attributed_revenue': 0,
+                  'utm_campaign': null,
+                  'tracking_token': null,
                 }
               ],
+              'message': 'Campaigns fetched successfully',
             }),
             200,
           );
@@ -276,7 +298,22 @@ void main() {
         branchId: 'branch-99',
       );
       expect(campaigns, hasLength(1));
-      expect(campaigns.first.name, 'Diwali Promo');
+      expect(campaigns.first.id, '58');
+      expect(campaigns.first.campaignName, 'qwertyui');
+      expect(campaigns.first.campaignType, 'Email');
+      expect(campaigns.first.campaignStatus, 'Sent');
+      expect(campaigns.first.messageTitle, 'qwertyuio');
+      expect(campaigns.first.messageContent, 'qwertyuiop');
+      expect(campaigns.first.totalRecipients, 11);
+      expect(campaigns.first.sentCount, 1);
+      expect(campaigns.first.deliveredCount, 1);
+      expect(campaigns.first.openedCount, 1);
+      expect(campaigns.first.clickedCount, 0);
+      expect(campaigns.first.conversionCount, 1);
+      expect(campaigns.first.roiPercentage, 185.0);
+      expect(campaigns.first.leadConversionRate, 12.5);
+      expect(campaigns.first.recurringCampaign, isFalse);
+      expect(campaigns.first.toJson()['campaign_name'], 'qwertyui');
 
       final createdCamp = await api.createCampaign(
         {
@@ -425,6 +462,49 @@ void main() {
       expect(model.effectiveRoiPercent!.isFinite, isTrue);
       expect(model.effectiveConversionRate, isNull);
     });
+
+    test('parses category-based GET /marketing/roi-analytics response', () {
+      final model = MarketingRoiAnalyticsModel.fromJson({
+        'bulkMarketing': {
+          'openRate': '104%',
+          'revenue': 6.993006993007891e+31,
+          'revenueFormatted': '₹6,99,30,06,99,30,07,89,10,00,00,00,00,00,00,000',
+          'cost': 250,
+          'costFormatted': '₹250',
+          'roi': '2.7972027972031563e+31%',
+          'sentCount': 33,
+          'conversions': 10,
+        },
+        'transactional': {
+          'openRate': '85%',
+          'revenue': 1.0000000000001285e+33,
+          'revenueFormatted': '₹1,00,00,00,00,00,00,12,85,00,00,00,00,00,00,00,000',
+          'cost': 36,
+          'costFormatted': '₹36',
+          'roi': '2.7777777777781343e+33%',
+          'sentCount': '143',
+        },
+        'autoFlows': {
+          'openRate': '76%',
+          'revenue': 2.195804195804478e+33,
+          'revenueFormatted': '₹2,19,58,04,19,58,04,47,80,00,00,00,00,00,00,00,000',
+          'cost': 139,
+          'costFormatted': '₹139',
+          'roi': '1.5797152487802e+33%',
+          'sentCount': 397,
+          'conversions': 314,
+        },
+      });
+      expect(model.hasData, isTrue);
+      expect(model.hasCategoryBreakdown, isTrue);
+      expect(model.bulkMarketing!.openRate, '104%');
+      expect(model.bulkMarketing!.sentCount, 33);
+      expect(model.bulkMarketing!.conversions, 10);
+      expect(model.transactional!.sentCount, 143);
+      expect(model.autoFlows!.sentCount, 397);
+      expect(model.autoFlows!.conversions, 314);
+      expect(model.totalSpent, 250 + 36 + 139);
+    });
   });
 
   group('MarketingStateNotifier account & branch isolation', () {
@@ -439,12 +519,16 @@ void main() {
           return acctACompleter.future;
         }
         // Account B fast response
-        if (request.url.path.endsWith('/marketing/campaigns')) {
+        if (request.url.path.endsWith('/marketing')) {
           return http.Response(
             jsonEncode({
               'success': true,
               'data': [
-                {'id': 'b-1', 'name': 'Account B Campaign', 'status': 'SENT'}
+                {
+                  'id': 'b-1',
+                  'campaign_name': 'Account B Campaign',
+                  'campaign_status': 'Sent',
+                }
               ],
             }),
             200,

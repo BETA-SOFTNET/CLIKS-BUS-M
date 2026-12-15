@@ -12,44 +12,46 @@ import 'package:http/testing.dart';
 class _FakeMarketingBackend {
   final List<Map<String, dynamic>> campaigns = [
     {
-      'id': 'camp-1',
-      'name': 'Monsoon Offer',
-      'channel': 'EMAIL',
-      'subject': 'Monsoon Discounts Inside',
-      'body': 'Enjoy 20% off!',
-      'target_audience': 'ALL_CUSTOMERS',
-      'status': 'DRAFT',
+      'id': 58,
+      'campaign_name': 'Monsoon Offer',
+      'campaign_type': 'Email',
+      'campaign_status': 'Draft',
+      'target_audience': 'All Customers',
+      'total_recipients': 11,
+      'message_title': 'Monsoon Discounts Inside',
+      'message_content': 'Enjoy 20% off!',
       'sent_count': 0,
       'delivered_count': 0,
-      'cost': 100.0,
-      'revenue': 0.0,
+      'opened_count': 0,
+      'clicked_count': 0,
+      'conversion_count': 0,
+      'roi_percentage': 0,
+      'lead_conversion_rate': 0,
+      'campaign_cost': 100.0,
+      'attributed_revenue': 0.0,
     },
     {
-      'id': 'camp-2',
-      'name': 'Summer Clearance',
-      'channel': 'EMAIL',
-      'subject': 'Summer Clearance Sale',
-      'body': 'Up to 40% off!',
-      'target_audience': 'VIP_CUSTOMERS',
-      'status': 'SENT',
+      'id': 59,
+      'campaign_name': 'Summer Clearance',
+      'campaign_type': 'Email',
+      'campaign_status': 'Sent',
+      'target_audience': 'VIP Customers',
+      'total_recipients': 25,
+      'message_title': 'Summer Clearance Sale',
+      'message_content': 'Up to 40% off!',
       'sent_count': 25,
       'delivered_count': 24,
-      'cost': 200.0,
-      'revenue': 1200.0,
-      'roi_percent': 500.0,
+      'opened_count': 18,
+      'clicked_count': 6,
+      'conversion_count': 3,
+      'roi_percentage': 500,
+      'lead_conversion_rate': 12.5,
+      'campaign_cost': 200.0,
+      'attributed_revenue': 1200.0,
     },
   ];
 
-  final List<Map<String, dynamic>> templates = [
-    {
-      'id': 'tpl-1',
-      'name': 'Festival Discount Newsletter',
-      'channel': 'EMAIL',
-      'subject': 'Festival Offer!',
-      'body': 'Hi {name}, enjoy 20% OFF!',
-      'category': 'Promotional',
-    },
-  ];
+  final List<Map<String, dynamic>> templates = [];
 
   final List<Map<String, dynamic>> automations = [
     {
@@ -81,7 +83,7 @@ class _FakeMarketingBackend {
           ? jsonDecode(request.body) as Map<String, dynamic>
           : <String, dynamic>{};
 
-      if (method == 'GET' && path.endsWith('/marketing/campaigns')) {
+      if (method == 'GET' && path.endsWith('/marketing')) {
         return http.Response(
           jsonEncode({'success': true, 'data': campaigns}),
           200,
@@ -89,15 +91,18 @@ class _FakeMarketingBackend {
       }
       if (method == 'POST' && path.endsWith('/marketing/campaigns')) {
         final created = {
-          'id': 'camp-${++_seq}',
-          'name': body['name'] ?? 'Untitled',
-          'channel': body['channel'] ?? 'EMAIL',
-          'subject': body['subject'] ?? '',
-          'body': body['body'] ?? '',
-          'target_audience': body['target_audience'] ?? 'ALL_CUSTOMERS',
-          'status': 'DRAFT',
+          'id': ++_seq,
+          'campaign_name': body['name'] ?? 'Untitled',
+          'campaign_type': body['channel'] ?? 'Email',
+          'message_title': body['subject'] ?? '',
+          'message_content': body['body'] ?? '',
+          'target_audience': body['target_audience'] ?? 'All Customers',
+          'campaign_status': 'Draft',
+          'total_recipients': 0,
           'sent_count': 0,
           'delivered_count': 0,
+          'conversion_count': 0,
+          'roi_percentage': 0,
         };
         campaigns.insert(0, created);
         return http.Response(
@@ -108,8 +113,8 @@ class _FakeMarketingBackend {
       if (method == 'POST' && path.endsWith('/launch')) {
         final id = path.split('/')[path.split('/').length - 2];
         for (final c in campaigns) {
-          if (c['id'] == id) {
-            c['status'] = 'SENT';
+          if (c['id'].toString() == id) {
+            c['campaign_status'] = 'Sent';
             c['sent_count'] = 15;
             c['delivered_count'] = 15;
           }
@@ -201,26 +206,39 @@ class _FakeMarketingBackend {
           jsonEncode({
             'success': true,
             'data': {
-              'total_spent': 300,
-              'revenue_generated': 1200,
-              'roi_percent': 300,
-              'total_delivered': 24,
-              'total_conversions': 3,
-              'campaigns': [
-                {
-                  'id': 'camp-2',
-                  'name': 'Summer Clearance',
-                  'sent': 25,
-                  'delivered': 24,
-                  'cost': 200,
-                  'revenue': 1200,
-                  'roi_percent': 500,
-                  'conversions': 3,
-                }
-              ],
+              'bulkMarketing': {
+                'openRate': '104%',
+                'revenue': 6.993006993007891e+31,
+                'revenueFormatted': '₹6,99,30,06,99,30,07,89,10,00,00,00,00,00,00,000',
+                'cost': 250,
+                'costFormatted': '₹250',
+                'roi': '2.7972027972031563e+31%',
+                'sentCount': 33,
+                'conversions': 10,
+              },
+              'transactional': {
+                'openRate': '85%',
+                'revenue': 1.0000000000001285e+33,
+                'revenueFormatted': '₹1,00,00,00,00,00,00,12,85,00,00,00,00,00,00,00,000',
+                'cost': 36,
+                'costFormatted': '₹36',
+                'roi': '2.7777777777781343e+33%',
+                'sentCount': '143',
+              },
+              'autoFlows': {
+                'openRate': '76%',
+                'revenue': 2.195804195804478e+33,
+                'revenueFormatted': '₹2,19,58,04,19,58,04,47,80,00,00,00,00,00,00,00,000',
+                'cost': 139,
+                'costFormatted': '₹139',
+                'roi': '1.5797152487802e+33%',
+                'sentCount': 397,
+                'conversions': 314,
+              },
             },
           }),
           200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -386,10 +404,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Diwali Mega Blast'), findsOneWidget);
 
-    // 2. Message Templates tab + Create Custom Template
+    // 2. Message Templates tab + Verified templates + Create Custom Template
     await tester.tap(find.text('Message Templates'));
     await tester.pumpAndSettle();
     expect(find.text('Festival Discount Newsletter'), findsOneWidget);
+    expect(find.text('Abandoned Cart Recovery'), findsOneWidget);
+    expect(find.text('Product Launch Newsletter'), findsOneWidget);
+    expect(find.text('Birthday Gift Email'), findsOneWidget);
+    expect(find.text('Quick Feedback Survey'), findsOneWidget);
+    expect(find.text('All (5)'), findsOneWidget);
+    expect(find.text('⭐ Custom (0)'), findsOneWidget);
+    expect(find.text('Verified (5)'), findsOneWidget);
+
+    await tester.tap(find.text('Use This Template').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Compose Email Campaign'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Create Custom Template'));
     await tester.pumpAndSettle();
@@ -427,12 +458,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('VIP Welcome Bonus'), findsOneWidget);
 
-    // 4. Advanced ROI Reports tab
+    // 4. Advanced ROI Reports tab (triggers GET /marketing/roi-analytics)
     await tester.tap(find.text('Advanced ROI Reports'));
     await tester.pumpAndSettle();
-    expect(find.text('Total Marketing Spend'), findsOneWidget);
-    expect(find.text('Revenue Generated'), findsOneWidget);
-    expect(find.text('ROI Percentage'), findsOneWidget);
+    expect(find.text('Email Category Campaign ROI Analysis'), findsOneWidget);
+    expect(find.text('Bulk Marketing Emails'), findsOneWidget);
+    expect(find.text('Transactional Emails'), findsOneWidget);
+    expect(find.text('Trigger & Auto-Flows'), findsOneWidget);
+    expect(find.text('104% Open'), findsOneWidget);
+    expect(find.text('85% Open'), findsOneWidget);
+    expect(find.text('76% Open'), findsOneWidget);
     expect(find.text('Campaign Performance Comparison'), findsOneWidget);
     expect(find.text('Summer Clearance'), findsOneWidget);
 

@@ -788,22 +788,22 @@ class CampaignDetailsDialog extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _metricBox(
-                            'Campaign ID',
-                            '#${campaign.id}',
+                            'Recipients',
+                            '${campaign.totalRecipients}',
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _metricBox(
-                            'Sent Count',
-                            '${campaign.sentCount}',
+                            'Sent / Delivered',
+                            '${campaign.sentCount} / ${campaign.deliveredCount}',
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _metricBox(
-                            'Audience',
-                            campaign.targetAudience,
+                            'ROI / Conv.',
+                            '${campaign.roiPercentage.toStringAsFixed(campaign.roiPercentage % 1 == 0 ? 0 : 1)}% (${campaign.conversionCount})',
                           ),
                         ),
                       ],

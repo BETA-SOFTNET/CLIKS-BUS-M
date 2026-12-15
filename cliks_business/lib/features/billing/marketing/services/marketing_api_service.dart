@@ -306,7 +306,7 @@ class MarketingApiService {
     String? branchId,
   }) async {
     final data = await _get(
-      '/marketing/campaigns',
+      '/marketing',
       accountEmail: accountEmail,
       branchId: branchId,
     );
@@ -318,13 +318,24 @@ class MarketingApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _post(
-      '/marketing/campaigns',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return MarketingCampaignModel.fromJson(_extractMap(data));
+    try {
+      final data = await _post(
+        '/marketing/campaigns',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return MarketingCampaignModel.fromJson(_extractMap(data));
+    } on MarketingApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      final data = await _post(
+        '/marketing',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return MarketingCampaignModel.fromJson(_extractMap(data));
+    }
   }
 
   Future<MarketingCampaignModel> updateCampaign(
@@ -333,13 +344,24 @@ class MarketingApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _put(
-      '/marketing/campaigns/$id',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return MarketingCampaignModel.fromJson(_extractMap(data));
+    try {
+      final data = await _put(
+        '/marketing/campaigns/$id',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return MarketingCampaignModel.fromJson(_extractMap(data));
+    } on MarketingApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      final data = await _put(
+        '/marketing/$id',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return MarketingCampaignModel.fromJson(_extractMap(data));
+    }
   }
 
   Future<void> deleteCampaign(
@@ -347,11 +369,20 @@ class MarketingApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    await _delete(
-      '/marketing/campaigns/$id',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    try {
+      await _delete(
+        '/marketing/campaigns/$id',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on MarketingApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      await _delete(
+        '/marketing/$id',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   Future<Map<String, dynamic>> launchCampaign(
@@ -359,12 +390,22 @@ class MarketingApiService {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _post(
-      '/marketing/campaigns/$id/launch',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return _extractMap(data);
+    try {
+      final data = await _post(
+        '/marketing/campaigns/$id/launch',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return _extractMap(data);
+    } on MarketingApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      final data = await _post(
+        '/marketing/$id/launch',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return _extractMap(data);
+    }
   }
 
   // ── 2. TEMPLATES ──
