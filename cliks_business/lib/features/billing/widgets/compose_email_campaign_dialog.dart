@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../marketing/models/marketing_models.dart';
 
 class ComposeEmailCampaignDialog extends StatefulWidget {
-  final List<Map<String, dynamic>> templates;
-  final Map<String, dynamic>? initialCampaign;
+  final List<MarketingTemplateModel> templates;
+  final MarketingCampaignModel? initialCampaign;
   final String? initialSubject;
   final String? initialBody;
   final String? initialCampaignName;
@@ -28,58 +28,20 @@ class _ComposeEmailCampaignDialogState
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
-  late final TextEditingController _budgetController;
   late final TextEditingController _subjectController;
   late final TextEditingController _bodyController;
 
-  String _status = 'Draft';
-  String _audienceGroup = 'All Registered Customers';
-  bool _isRecurring = false;
+  String _channel = 'email';
+  String _targetAudience = 'all_customers';
+  DateTime? _scheduledAt;
   String? _selectedTemplateId;
 
-  static const Map<String, List<String>> _audienceEmailsMap = {
-    'All Registered Customers': [
-      'kdhjfsb123@bnxmail.com',
-      'ramaniteam123@bnxmail.com',
-      'vincent1182003@bnxmail.com',
-      'aruntest@bnxmail.com',
-      'sanjay123@bnxmail.com',
-      'chandran123@bnxmail.com',
-      'santhoshhhhhhh@bnxmail.com',
-      'ravikumarlaptop@bnxmail.com',
-      'priya.retail@bnxmail.com',
-      'karthik.biz@bnxmail.com',
-      'meena.traders@bnxmail.com',
-      'deepak.store@bnxmail.com',
-    ],
-    'VIP Customers': [
-      'ramaniteam123@bnxmail.com',
-      'chandran123@bnxmail.com',
-      'ravikumarlaptop@bnxmail.com',
-      'karthik.biz@bnxmail.com',
-      'meena.traders@bnxmail.com',
-    ],
-    'Active Retail Buyers': [
-      'kdhjfsb123@bnxmail.com',
-      'vincent1182003@bnxmail.com',
-      'aruntest@bnxmail.com',
-      'sanjay123@bnxmail.com',
-      'priya.retail@bnxmail.com',
-      'deepak.store@bnxmail.com',
-      'santhoshhhhhhh@bnxmail.com',
-      'ramaniteam123@bnxmail.com',
-    ],
-    'Inactive Lapsed Buyers': [
-      'aruntest@bnxmail.com',
-      'santhoshhhhhhh@bnxmail.com',
-      'deepak.store@bnxmail.com',
-      'sanjay123@bnxmail.com',
-    ],
-    'Wholesale Partners': [
-      'ramaniteam123@bnxmail.com',
-      'karthik.biz@bnxmail.com',
-      'meena.traders@bnxmail.com',
-    ],
+  static const Map<String, String> _audienceOptions = {
+    'all_customers': 'All Customers',
+    'vip_customers': 'VIP Customers',
+    'active_retail': 'Active Retail Buyers',
+    'inactive_lapsed': 'Inactive Lapsed Buyers',
+    'wholesale_partners': 'Wholesale Partners',
   };
 
   @override
@@ -87,103 +49,86 @@ class _ComposeEmailCampaignDialogState
     super.initState();
     final c = widget.initialCampaign;
     _nameController = TextEditingController(
-      text: c?['name']?.toString() ?? widget.initialCampaignName ?? '',
-    );
-    _budgetController = TextEditingController(
-      text: c != null && c['budget'] != null ? c['budget'].toString() : '',
+      text: c?.name ?? widget.initialCampaignName ?? '',
     );
     _subjectController = TextEditingController(
-      text: c?['subject']?.toString() ?? widget.initialSubject ?? '',
+      text: c?.subject ?? widget.initialSubject ?? '',
     );
     _bodyController = TextEditingController(
-      text: c?['body']?.toString() ?? widget.initialBody ?? '',
+      text: c?.body ?? widget.initialBody ?? '',
     );
 
     if (c != null) {
-      final s = c['status']?.toString() ?? 'Draft';
-      if (['Draft', 'Active', 'Scheduled', 'Sent'].contains(s)) {
-        _status = s == 'Sent' ? 'Active' : s;
+      if (['email', 'sms', 'whatsapp'].contains(c.channel)) {
+        _channel = c.channel;
       }
-      final aud = c['audienceGroup']?.toString();
-      if (aud != null && _audienceEmailsMap.containsKey(aud)) {
-        _audienceGroup = aud;
+      if (_audienceOptions.containsKey(c.targetAudience)) {
+        _targetAudience = c.targetAudience;
       }
-      _isRecurring = c['recurring'] == true;
+      if (c.scheduledAt != null && c.scheduledAt!.isNotEmpty) {
+        _scheduledAt = DateTime.tryParse(c.scheduledAt!)?.toLocal();
+      }
     }
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _budgetController.dispose();
     _subjectController.dispose();
     _bodyController.dispose();
     super.dispose();
   }
 
-  List<String> get _currentRecipients =>
-      _audienceEmailsMap[_audienceGroup] ?? const [];
-
-  String get _submitLabel {
-    final isEdit = widget.initialCampaign != null;
-    if (_status == 'Draft') {
-      return isEdit ? 'Update Campaign Draft' : 'Save Campaign as Draft';
-    }
-    if (_status == 'Scheduled') {
-      return isEdit ? 'Update Scheduled Campaign' : 'Schedule Email Campaign';
-    }
-    return isEdit ? 'Update & Launch Campaign' : 'Launch Email Campaign';
-  }
-
-  Color get _submitColor {
-    if (_status == 'Draft') return const Color(0xFF334155);
-    return const Color(0xFF166534);
-  }
-
   void _applyTemplate(String? templateId) {
     setState(() => _selectedTemplateId = templateId);
     if (templateId == null || templateId.isEmpty) return;
-    final match = widget.templates.firstWhere(
-      (t) => t['id'].toString() == templateId,
-      orElse: () => {},
-    );
-    if (match.isNotEmpty) {
+    final match = widget.templates.where((t) => t.id == templateId).firstOrNull;
+    if (match != null) {
       setState(() {
-        _subjectController.text =
-            (match['subject'] ?? match['title'] ?? '').toString();
-        _bodyController.text = (match['body'] ?? '').toString();
+        _subjectController.text = match.subject;
+        _bodyController.text = match.body;
       });
     }
   }
 
+  Future<void> _pickScheduleDateTime() async {
+    final now = DateTime.now();
+    final initial = _scheduledAt ?? now.add(const Duration(hours: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: now.subtract(const Duration(days: 1)),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final recipients = _currentRecipients;
-    final parsedBudget = double.tryParse(_budgetController.text.trim());
-    final budget = parsedBudget != null && parsedBudget > 0
-        ? parsedBudget
-        : (recipients.length * 0.5);
-
-    final isSent = _status == 'Active';
-    final existing = widget.initialCampaign;
-    final result = <String, dynamic>{
-      'id': existing?['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
+    final payload = <String, dynamic>{
       'name': _nameController.text.trim(),
-      'status': isSent ? 'Sent' : _status,
-      'budget': budget,
-      'recurring': _isRecurring,
-      'audienceGroup': _audienceGroup,
-      'recipients': recipients.length,
-      'recipientEmails': recipients,
+      'channel': _channel,
       'subject': _subjectController.text.trim(),
       'body': _bodyController.text.trim(),
-      'revenue': existing?['revenue'] ??
-          (isSent ? (budget * 2.85).roundToDouble() : 0.0),
-      'conversions': existing?['conversions'] ??
-          (isSent ? (recipients.length * 0.17).ceil() : 0),
-      'createdAt': existing?['createdAt'] ?? 'Just now',
+      'target_audience': _targetAudience,
+      if (_scheduledAt != null)
+        'scheduled_at': _scheduledAt!.toUtc().toIso8601String(),
     };
-    Navigator.pop(context, result);
+    Navigator.pop(context, payload);
   }
 
   @override
@@ -191,6 +136,7 @@ class _ComposeEmailCampaignDialogState
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final isMobile = screenWidth < 640;
+    final isEdit = widget.initialCampaign != null;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -224,7 +170,7 @@ class _ComposeEmailCampaignDialogState
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            _buildHeader(context),
+            _buildHeader(context, isEdit),
             const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
             Flexible(
               child: SingleChildScrollView(
@@ -246,52 +192,75 @@ class _ComposeEmailCampaignDialogState
                               label: 'Campaign Name *',
                               controller: _nameController,
                               hint: 'e.g. Summer Clearance Blast',
-                              maxLength: 50,
+                              maxLength: 80,
                               validator: (v) => v == null || v.trim().isEmpty
                                   ? 'Campaign name is required'
                                   : null,
                             ),
                             const SizedBox(height: 14),
-                            _buildStatusDropdown(),
-                            const SizedBox(height: 14),
-                            _buildBudgetField(),
-                            const SizedBox(height: 14),
-                            _buildRecurringToggle(),
+                            if (!isMobile)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: _buildChannelDropdown()),
+                                  const SizedBox(width: 14),
+                                  Expanded(child: _buildAudienceDropdown()),
+                                ],
+                              )
+                            else ...[
+                              _buildChannelDropdown(),
+                              const SizedBox(height: 12),
+                              _buildAudienceDropdown(),
+                            ],
                           ],
                         ),
                       ),
                       const SizedBox(height: 16),
 
-                      // ── 2. TARGET AUDIENCE ──
+                      // ── 2. DISPATCH SCHEDULE ──
                       _buildSectionCard(
-                        icon: LucideIcons.users,
+                        icon: LucideIcons.calendarClock,
                         iconColor: const Color(0xFF4F46E5),
-                        title: '2. TARGET AUDIENCE',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        title: '2. SCHEDULE (OPTIONAL)',
+                        child: Row(
                           children: [
-                            if (!isMobile)
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: _buildAudienceDropdown(),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _pickScheduleDateTime,
+                                icon: const Icon(LucideIcons.calendar, size: 15),
+                                label: Text(
+                                  _scheduledAt == null
+                                      ? 'Pick Schedule Date & Time (UTC ISO-8601)'
+                                      : 'Scheduled: ${_scheduledAt!.toLocal().toString().substring(0, 16)}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF334155),
+                                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
                                   ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _buildExpectedRecipientsBox(),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                ],
-                              )
-                            else ...[
-                              _buildAudienceDropdown(),
-                              const SizedBox(height: 12),
-                              _buildExpectedRecipientsBox(),
+                                ),
+                              ),
+                            ),
+                            if (_scheduledAt != null) ...[
+                              const SizedBox(width: 8),
+                              IconButton(
+                                onPressed: () =>
+                                    setState(() => _scheduledAt = null),
+                                tooltip: 'Clear schedule',
+                                icon: const Icon(
+                                  LucideIcons.x,
+                                  size: 16,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
                             ],
-                            const SizedBox(height: 14),
-                            _buildRecipientEmailsPreview(),
                           ],
                         ),
                       ),
@@ -313,7 +282,7 @@ class _ComposeEmailCampaignDialogState
                               label: 'Email Subject Line *',
                               controller: _subjectController,
                               hint: 'e.g. Exclusive Offer for You!',
-                              maxLength: 100,
+                              maxLength: 120,
                               validator: (v) => v == null || v.trim().isEmpty
                                   ? 'Email subject is required'
                                   : null,
@@ -339,14 +308,14 @@ class _ComposeEmailCampaignDialogState
               ),
             ),
             const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
-            _buildFooter(isMobile),
+            _buildFooter(isMobile, isEdit),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, bool isEdit) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       child: Row(
@@ -359,9 +328,7 @@ class _ComposeEmailCampaignDialogState
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              widget.initialCampaign != null
-                  ? 'Edit Email Campaign'
-                  : 'Compose Email Campaign',
+              isEdit ? 'Edit Email Campaign' : 'Compose Email Campaign',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -511,12 +478,12 @@ class _ComposeEmailCampaignDialogState
     );
   }
 
-  Widget _buildStatusDropdown() {
+  Widget _buildChannelDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Status',
+          'Channel',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
@@ -525,9 +492,9 @@ class _ComposeEmailCampaignDialogState
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: _status,
+          initialValue: _channel,
           isExpanded: true,
-          onChanged: (val) => setState(() => _status = val ?? 'Draft'),
+          onChanged: (val) => setState(() => _channel = val ?? 'email'),
           icon: const Icon(
             LucideIcons.chevronDown,
             size: 16,
@@ -536,161 +503,20 @@ class _ComposeEmailCampaignDialogState
           decoration: _dropdownDecoration(),
           items: const [
             DropdownMenuItem(
-              value: 'Draft',
-              child: Text(
-                'Draft (Save as Draft)',
-                style: TextStyle(fontSize: 13),
-              ),
+              value: 'email',
+              child: Text('Email', style: TextStyle(fontSize: 13)),
             ),
             DropdownMenuItem(
-              value: 'Active',
-              child: Text(
-                'Active (Send Now)',
-                style: TextStyle(fontSize: 13),
-              ),
+              value: 'sms',
+              child: Text('SMS', style: TextStyle(fontSize: 13)),
             ),
             DropdownMenuItem(
-              value: 'Scheduled',
-              child: Text(
-                'Scheduled (Queue Dispatch)',
-                style: TextStyle(fontSize: 13),
-              ),
+              value: 'whatsapp',
+              child: Text('WhatsApp', style: TextStyle(fontSize: 13)),
             ),
           ],
         ),
       ],
-    );
-  }
-
-  Widget _buildBudgetField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 6,
-          children: const [
-            Text(
-              'Campaign Budget / Cost (₹)',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
-              ),
-            ),
-            Text(
-              '(Optional - Defaults to ₹0.50/recipient)',
-              style: TextStyle(
-                fontSize: 11,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        TextFormField(
-          controller: _budgetController,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
-          ],
-          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-          decoration: InputDecoration(
-            hintText:
-                'e.g. 500 (Used for exact ROI calculation: ((Revenue - Cost) / Cost) * 100)',
-            hintStyle: const TextStyle(
-              color: Color(0xFF94A3B8),
-              fontSize: 12,
-            ),
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 11,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(
-                color: Color(0xFF166534),
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRecurringToggle() {
-    return InkWell(
-      onTap: () => setState(() => _isRecurring = !_isRecurring),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: _isRecurring ? const Color(0xFFF0FDF4) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: _isRecurring
-                ? const Color(0xFF86EFAC)
-                : const Color(0xFFE2E8F0),
-          ),
-        ),
-        child: Row(
-          children: [
-            Checkbox(
-              value: _isRecurring,
-              onChanged: (val) => setState(() => _isRecurring = val ?? false),
-              activeColor: const Color(0xFF166534),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.repeat,
-                        size: 13,
-                        color: Color(0xFF2563EB),
-                      ),
-                      SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          'Repeat Campaign (Recurring Mail)',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Automatically re-dispatch this campaign on an ongoing schedule',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -699,7 +525,7 @@ class _ComposeEmailCampaignDialogState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Audience Group',
+          'Target Audience',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
@@ -708,10 +534,10 @@ class _ComposeEmailCampaignDialogState
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: _audienceGroup,
+          initialValue: _targetAudience,
           isExpanded: true,
           onChanged: (val) {
-            if (val != null) setState(() => _audienceGroup = val);
+            if (val != null) setState(() => _targetAudience = val);
           },
           icon: const Icon(
             LucideIcons.chevronDown,
@@ -719,11 +545,11 @@ class _ComposeEmailCampaignDialogState
             color: Color(0xFF64748B),
           ),
           decoration: _dropdownDecoration(),
-          items: _audienceEmailsMap.entries.map((entry) {
+          items: _audienceOptions.entries.map((entry) {
             return DropdownMenuItem<String>(
               value: entry.key,
               child: Text(
-                '${entry.key} (${entry.value.length})',
+                entry.value,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12.5),
               ),
@@ -731,134 +557,6 @@ class _ComposeEmailCampaignDialogState
           }).toList(),
         ),
       ],
-    );
-  }
-
-  Widget _buildExpectedRecipientsBox() {
-    final count = _currentRecipients.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Expected Recipients',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Text(
-            '$count',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF166534),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRecipientEmailsPreview() {
-    final emails = _currentRecipients;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Flexible(
-                child: Text(
-                  'SELECTED RECIPIENT EMAILS',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF475569),
-                    letterSpacing: 0.4,
-                  ),
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '${emails.length} Recipients',
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF15803D),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 118),
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 7,
-                children: emails.map((email) {
-                  return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF16A34A),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          email,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF1E293B),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -881,9 +579,9 @@ class _ComposeEmailCampaignDialogState
         ),
         ...widget.templates.map((t) {
           return DropdownMenuItem<String>(
-            value: t['id'].toString(),
+            value: t.id,
             child: Text(
-              t['title'].toString(),
+              t.name,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12.5),
             ),
@@ -926,7 +624,7 @@ class _ComposeEmailCampaignDialogState
     );
   }
 
-  Widget _buildFooter(bool isMobile) {
+  Widget _buildFooter(bool isMobile, bool isEdit) {
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 16 : 22,
@@ -954,12 +652,9 @@ class _ComposeEmailCampaignDialogState
           Expanded(
             child: ElevatedButton.icon(
               onPressed: _submit,
-              icon: Icon(
-                _status == 'Draft' ? LucideIcons.fileText : LucideIcons.send,
-                size: 16,
-              ),
+              icon: const Icon(LucideIcons.fileText, size: 16),
               label: Text(
-                _submitLabel,
+                isEdit ? 'Update Campaign' : 'Save Campaign as Draft',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -968,7 +663,7 @@ class _ComposeEmailCampaignDialogState
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: _submitColor,
+                backgroundColor: const Color(0xFF166534),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: RoundedRectangleBorder(

@@ -1,6 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../data/account_provider.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../../navigation/widgets/macos_showroom_menu_card.dart';
+import '../marketing/models/marketing_models.dart';
+import '../marketing/providers/marketing_state_provider.dart';
+import '../marketing/services/marketing_api_service.dart';
 import '../widgets/compose_email_campaign_dialog.dart';
 import '../widgets/marketing_dialogs.dart';
 
@@ -10,17 +17,19 @@ class _MarketingTab {
   const _MarketingTab(this.label, this.icon);
 }
 
-class MarketingPage extends StatefulWidget {
+class MarketingPage extends ConsumerStatefulWidget {
   const MarketingPage({super.key});
 
   @override
-  State<MarketingPage> createState() => _MarketingPageState();
+  ConsumerState<MarketingPage> createState() => _MarketingPageState();
 }
 
-class _MarketingPageState extends State<MarketingPage> {
-  int _activeTab = 2; // Default to Trigger Automations
-  String _templateFilter = 'All'; // All | Custom | Verified
-  String _campaignFilter = 'All'; // All | Sent | Draft | Scheduled
+class _MarketingPageState extends ConsumerState<MarketingPage> {
+  int _activeTab = 0;
+  String _templateFilter = 'All';
+  String _campaignFilter = 'All';
+  String _searchQuery = '';
+  Timer? _searchDebounce;
   final TextEditingController _campaignSearchController =
       TextEditingController();
 
@@ -31,400 +40,351 @@ class _MarketingPageState extends State<MarketingPage> {
     _MarketingTab('Advanced ROI Reports', LucideIcons.barChart2),
   ];
 
-  final List<Map<String, dynamic>> _campaigns = [
-    {
-      'id': 'cmp_58',
-      'campaignNumber': 58,
-      'name': 'Festive Loyalty Kickoff',
-      'status': 'Sent',
-      'budget': 450.0,
-      'recurring': false,
-      'audienceGroup': 'VIP Customers',
-      'recipients': 11,
-      'coupon': 'FEST20',
-      'subject': 'Exclusive 20% Festive Savings Inside!',
-      'body':
-          'Hi {name}, thank you for being a valued VIP! Enjoy 20% OFF using code FEST20.',
-      'revenue': 1282.0,
-      'conversions': 1,
-      'createdAt': '2 days ago',
-    },
-    {
-      'id': 'cmp_57',
-      'campaignNumber': 57,
-      'name': 'New Arrivals Newsletter',
-      'status': 'Sent',
-      'budget': 600.0,
-      'recurring': true,
-      'audienceGroup': 'Active Retail Buyers',
-      'recipients': 12,
-      'coupon': 'NEW15',
-      'subject': 'Fresh Stock Just Landed — Early Access',
-      'body':
-          'Hi {name}, explore our newest collection with priority member pricing.',
-      'revenue': 1710.0,
-      'conversions': 2,
-      'createdAt': '5 days ago',
-    },
-    {
-      'id': 'cmp_34',
-      'campaignNumber': 34,
-      'name': 'Abandoned Cart Recovery Campaign',
-      'status': 'Sent',
-      'budget': 250.0,
-      'recurring': false,
-      'audienceGroup': 'All Registered Customers',
-      'recipients': 10,
-      'coupon': 'CART5',
-      'subject': 'You left items in your cart!',
-      'body':
-          'Hey {name}, complete your order today and save 5% with code CART5.',
-      'revenue': 700.0,
-      'conversions': 1,
-      'createdAt': '1 week ago',
-    },
-  ];
-
-  final List<Map<String, dynamic>> _templates = [
-    {
-      'id': 'tpl_1',
-      'title': 'Festival Discount Newsletter',
-      'channel': 'Email',
-      'category': 'Festival Offer',
-      'subject': 'Celebrate Diwali/New Year with 20% OFF!',
-      'body':
-          'Hi {name}, celebrate Diwali/New Year with 20% OFF using code FEST20. Valid till Monday!',
-      'verified': true,
-    },
-    {
-      'id': 'tpl_2',
-      'title': 'Abandoned Cart Recovery',
-      'channel': 'Email',
-      'category': 'Automation',
-      'subject': 'You left something behind in your cart!',
-      'body':
-          'Hey {name}, you left something behind! Complete your order now and get 5% additional discount. Code: CART5',
-      'verified': true,
-    },
-    {
-      'id': 'tpl_3',
-      'title': 'Product Launch Newsletter',
-      'channel': 'Email',
-      'category': 'Promotional',
-      'subject': 'Introducing Our New Laptop Line Up',
-      'body':
-          'Dear {name}, we are thrilled to introduce our new laptop line up. Enjoy exclusive wholesale pre-booking pricing inside.',
-      'verified': true,
-    },
-    {
-      'id': 'tpl_4',
-      'title': 'Birthday Gift Email',
-      'channel': 'Email',
-      'category': 'Birthday',
-      'subject': 'Happy Birthday! Here is 15% OFF Your Order',
-      'body':
-          'Happy Birthday {name}! Grab 15% OFF on your special day using code BDAY15.',
-      'verified': true,
-    },
-    {
-      'id': 'tpl_5',
-      'title': 'Quick Feedback Survey',
-      'channel': 'Email',
-      'category': 'Engagement',
-      'subject': 'How was your shopping experience?',
-      'body':
-          'Hi {name}, how was your shopping experience? Rate us to earn 50 reward points instantly!',
-      'verified': true,
-    },
-  ];
-
-  final List<Map<String, dynamic>> _automations = [
-    {
-      'id': 'trg_1',
-      'title': 'Birthday Wish',
-      'triggerKey': 'customer_birthday',
-      'channel': 'Email',
-      'timing': 'Instant (09:00 AM)',
-      'subject': 'Happy Birthday from Cliks Business!',
-      'body':
-          'Happy Birthday {name}! Enjoy a special gift from {company} with code {coupon}.',
-      'sent': 45,
-      'conv': 12,
-      'active': true,
-    },
-    {
-      'id': 'trg_2',
-      'title': 'Anniversary Wish',
-      'triggerKey': 'customer_anniversary',
-      'channel': 'Email',
-      'timing': 'Instant (10:00 AM)',
-      'subject': 'Celebrating Another Year With You!',
-      'body':
-          'Happy Anniversary {name}! Thank you for trusting {company}. Use {coupon} on your next order.',
-      'sent': 12,
-      'conv': 3,
-      'active': true,
-    },
-    {
-      'id': 'trg_3',
-      'title': 'Payment Follow-up',
-      'triggerKey': 'invoice_due',
-      'channel': 'Email',
-      'timing': '2 Days after due date',
-      'subject': 'Friendly Reminder: Invoice Due',
-      'body':
-          'Hi {name}, this is a quick reminder from {company} regarding your pending invoice.',
-      'sent': 340,
-      'conv': 298,
-      'active': true,
-    },
-    {
-      'id': 'trg_4',
-      'title': 'Abandoned Cart & Win-Back',
-      'triggerKey': 'cart_abandoned',
-      'channel': 'Email',
-      'timing': '4 Hours after abandonment',
-      'subject': 'Complete Your Order & Save Extra!',
-      'body':
-          'Hey {name}, your items are waiting! Complete checkout with {coupon}.',
-      'sent': 0,
-      'conv': 0,
-      'active': false,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(marketingStateProvider.notifier).loadAll();
+    });
+  }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _campaignSearchController.dispose();
     super.dispose();
   }
 
-  // ── DYNAMIC KPI COMPUTATIONS ──
-  int get _totalReach {
-    final sentCampaigns = _campaigns
-        .where((c) => c['status'] == 'Sent')
-        .fold<int>(0, (sum, c) => sum + ((c['recipients'] as num?)?.toInt() ?? 0));
-    return sentCampaigns;
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value.trim().toLowerCase());
+    });
   }
 
-  String get _avgRoiLabel {
-    final sentCampaigns =
-        _campaigns.where((c) => c['status'] == 'Sent').toList();
-    if (sentCampaigns.isEmpty) return '0%';
-    double totalSpend = 0;
-    double totalRev = 0;
-    for (final c in sentCampaigns) {
-      totalSpend += (c['budget'] as num?)?.toDouble() ?? 0;
-      totalRev += (c['revenue'] as num?)?.toDouble() ?? 0;
-    }
-    if (totalSpend <= 0) return '0%';
-    final roi = ((totalRev - totalSpend) / totalSpend) * 100;
-    return '${roi.round()}%';
-  }
-
-  int get _activeAutomationsCount =>
-      _automations.where((a) => a['active'] == true).length;
-
-  String get _convRateLabel {
-    final sent = _totalReach;
-    if (sent == 0) return '0.0%';
-    final conv = _campaigns
-        .where((c) => c['status'] == 'Sent')
-        .fold<int>(0, (s, c) => s + ((c['conversions'] as num?)?.toInt() ?? 0));
-    final rate = (conv / sent) * 100;
-    return '${rate.toStringAsFixed(1)}%';
-  }
-
-  // ── DIALOG ACTIONS ──
+  // ── API-BACKED ACTIONS ──
   Future<void> _openComposeDialog({
-    Map<String, dynamic>? initialCampaign,
+    MarketingCampaignModel? initialCampaign,
     String? initialSubject,
     String? initialBody,
     String? initialCampaignName,
   }) async {
-    final result = await showDialog<Map<String, dynamic>>(
+    final templates = ref.read(marketingStateProvider).templates.data;
+    final payload = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => ComposeEmailCampaignDialog(
-        templates: _templates,
+        templates: templates,
         initialCampaign: initialCampaign,
         initialSubject: initialSubject,
         initialBody: initialBody,
         initialCampaignName: initialCampaignName,
       ),
     );
-    if (result == null || !mounted) return;
-    setState(() {
-      final idx = _campaigns.indexWhere((c) => c['id'] == result['id']);
-      if (idx >= 0) {
-        _campaigns[idx] = result;
+    if (payload == null || !mounted) return;
+    final notifier = ref.read(marketingStateProvider.notifier);
+    try {
+      if (initialCampaign != null) {
+        await notifier.updateCampaign(initialCampaign.id, payload);
+        if (!mounted) return;
+        AppSnackbar.show(
+          context,
+          'Campaign "${payload['name']}" updated.',
+          type: SnackType.success,
+        );
       } else {
-        _campaigns.insert(0, result);
+        await notifier.createCampaign(payload);
+        if (!mounted) return;
+        setState(() => _activeTab = 0);
+        AppSnackbar.show(
+          context,
+          'Campaign "${payload['name']}" created.',
+          type: SnackType.success,
+        );
       }
-      if (initialCampaign == null) {
-        _activeTab = 0;
-      }
-    });
-    AppSnackbar.show(
-      context,
-      initialCampaign != null
-          ? 'Campaign "${result['name']}" updated.'
-          : result['status'] == 'Sent'
-              ? 'Campaign "${result['name']}" launched to ${result['recipients']} recipients!'
-              : 'Campaign "${result['name']}" saved as ${result['status']}.',
-      type: SnackType.success,
-    );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
   }
 
-  Future<void> _openTriggerDialog({Map<String, dynamic>? existing}) async {
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => TriggerAutomationDialog(initialTrigger: existing),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      final idx = _automations.indexWhere((a) => a['id'] == result['id']);
-      if (idx >= 0) {
-        _automations[idx] = result;
-      } else {
-        _automations.add(result);
-      }
-    });
-    AppSnackbar.show(
-      context,
-      existing != null
-          ? 'Trigger "${result['title']}" updated.'
-          : 'Trigger "${result['title']}" created & saved.',
-      type: SnackType.success,
-    );
-  }
-
-  Future<void> _runTrigger(Map<String, dynamic> automation) async {
+  Future<void> _launchCampaign(MarketingCampaignModel cmp) async {
+    if (!cmp.isEligibleForLaunch) {
+      AppSnackbar.show(
+        context,
+        'Campaign "${cmp.name}" (${cmp.status}) is not eligible for launch.',
+        type: SnackType.warning,
+      );
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => MarketingConfirmDialog(
-        title: 'Please Confirm',
+        title: 'Launch Campaign?',
         message:
-            'Execute trigger "${automation['title']}" now for eligible customers?',
-        confirmLabel: 'Confirm',
+            'Launch "${cmp.name}" now? This will dispatch real messages to the target audience (${cmp.targetAudience}).',
+        confirmLabel: 'Launch Campaign',
+        confirmColor: const Color(0xFF166534),
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() {
-      automation['sent'] = ((automation['sent'] as int?) ?? 0) + 5;
-      automation['conv'] = ((automation['conv'] as int?) ?? 0) + 1;
-    });
-    AppSnackbar.show(
-      context,
-      'Executed "${automation['title']}" for 5 eligible customers.',
-      type: SnackType.success,
-    );
+    try {
+      await ref.read(marketingStateProvider.notifier).launchCampaign(cmp.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Campaign "${cmp.name}" launched.',
+        type: SnackType.success,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
   }
 
-  Future<void> _deleteTrigger(Map<String, dynamic> automation) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => MarketingConfirmDialog(
-        title: 'Delete Trigger?',
-        message:
-            'Remove automation "${automation['title']}"? This action cannot be undone.',
-        confirmLabel: 'Delete',
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() {
-      _automations.removeWhere((a) => a['id'] == automation['id']);
-    });
-    AppSnackbar.show(
-      context,
-      'Deleted trigger "${automation['title']}".',
-      type: SnackType.info,
-    );
-  }
-
-  Future<void> _openCustomTemplateDialog({
-    Map<String, dynamic>? existing,
-  }) async {
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => CustomTemplateDialog(initialTemplate: existing),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      final idx = _templates.indexWhere((t) => t['id'] == result['id']);
-      if (idx >= 0) {
-        _templates[idx] = result;
-      } else {
-        _templates.insert(0, result);
-      }
-    });
-    AppSnackbar.show(
-      context,
-      existing != null
-          ? 'Template "${result['title']}" updated.'
-          : 'Custom template "${result['title']}" created.',
-      type: SnackType.success,
-    );
-  }
-
-  Future<void> _deleteTemplate(Map<String, dynamic> tpl) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => MarketingConfirmDialog(
-        title: 'Delete Template?',
-        message: 'Delete custom template "${tpl['title']}"?',
-        confirmLabel: 'Delete',
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() {
-      _templates.removeWhere((t) => t['id'] == tpl['id']);
-    });
-    AppSnackbar.show(
-      context,
-      'Deleted template "${tpl['title']}".',
-      type: SnackType.info,
-    );
-  }
-
-  Future<void> _deleteCampaign(Map<String, dynamic> cmp) async {
+  Future<void> _deleteCampaign(MarketingCampaignModel cmp) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => MarketingConfirmDialog(
         title: 'Delete Campaign?',
-        message: 'Delete campaign "${cmp['name']}" permanently?',
+        message: 'Delete campaign "${cmp.name}" (#${cmp.id}) permanently?',
         confirmLabel: 'Delete',
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() {
-      _campaigns.removeWhere((c) => c['id'] == cmp['id']);
-    });
-    AppSnackbar.show(
-      context,
-      'Deleted campaign "${cmp['name']}".',
-      type: SnackType.info,
-    );
+    try {
+      await ref.read(marketingStateProvider.notifier).deleteCampaign(cmp.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Deleted campaign "${cmp.name}".',
+        type: SnackType.info,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
   }
 
-  void _launchDraftCampaign(Map<String, dynamic> cmp) {
-    setState(() {
-      cmp['status'] = 'Sent';
-      final budget = (cmp['budget'] as num?)?.toDouble() ?? 100.0;
-      final rec = (cmp['recipients'] as num?)?.toInt() ?? 12;
-      if (((cmp['revenue'] as num?)?.toDouble() ?? 0) == 0) {
-        cmp['revenue'] = (budget * 2.8).roundToDouble();
-        cmp['conversions'] = (rec * 0.15).ceil();
-      }
-    });
-    AppSnackbar.show(
-      context,
-      'Campaign "${cmp['name']}" dispatched to ${cmp['recipients']} recipients!',
-      type: SnackType.success,
+  Future<void> _openBulkEmailDialog() async {
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const BulkEmailDialog(),
     );
+    if (payload == null || !mounted) return;
+    final recipients = payload['recipients'] as List<String>;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => MarketingConfirmDialog(
+        title: 'Confirm Bulk Email Dispatch',
+        message:
+            'Send email "${payload['subject']}" to ${recipients.length} verified recipient(s)?',
+        confirmLabel: 'Send Now',
+        confirmColor: const Color(0xFF166534),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final result =
+          await ref.read(marketingStateProvider.notifier).sendBulkEmail(payload);
+      if (!mounted) return;
+      final suffix = result.failed > 0 ? ' (${result.failed} failed)' : '';
+      AppSnackbar.show(
+        context,
+        'Bulk email dispatched: ${result.sent} sent$suffix.',
+        type: result.failed > 0 ? SnackType.warning : SnackType.success,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _openTemplateDialog({MarketingTemplateModel? existing}) async {
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => CustomTemplateDialog(initialTemplate: existing),
+    );
+    if (payload == null || !mounted) return;
+    final notifier = ref.read(marketingStateProvider.notifier);
+    try {
+      if (existing != null) {
+        await notifier.updateTemplate(existing.id, payload);
+        if (!mounted) return;
+        AppSnackbar.show(
+          context,
+          'Template "${payload['name']}" updated.',
+          type: SnackType.success,
+        );
+      } else {
+        await notifier.createTemplate(payload);
+        if (!mounted) return;
+        AppSnackbar.show(
+          context,
+          'Template "${payload['name']}" created.',
+          type: SnackType.success,
+        );
+      }
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _deleteTemplate(MarketingTemplateModel tpl) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => MarketingConfirmDialog(
+        title: 'Delete Template?',
+        message: 'Delete template "${tpl.name}" (#${tpl.id})?',
+        confirmLabel: 'Delete',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(marketingStateProvider.notifier).deleteTemplate(tpl.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Deleted template "${tpl.name}".',
+        type: SnackType.info,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _openTriggerDialog({MarketingAutomationModel? existing}) async {
+    final templates = ref.read(marketingStateProvider).templates.data;
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => TriggerAutomationDialog(
+        templates: templates,
+        initialTrigger: existing,
+      ),
+    );
+    if (payload == null || !mounted) return;
+    final notifier = ref.read(marketingStateProvider.notifier);
+    try {
+      if (existing != null) {
+        await notifier.updateAutomation(existing.id, payload);
+        if (!mounted) return;
+        AppSnackbar.show(
+          context,
+          'Automation "${payload['name']}" updated.',
+          type: SnackType.success,
+        );
+      } else {
+        await notifier.createAutomation(payload);
+        if (!mounted) return;
+        AppSnackbar.show(
+          context,
+          'Automation "${payload['name']}" created.',
+          type: SnackType.success,
+        );
+      }
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _toggleAutomation(MarketingAutomationModel aut) async {
+    try {
+      await ref.read(marketingStateProvider.notifier).toggleAutomation(aut.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Updated status for "${aut.name}".',
+        type: SnackType.info,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _runTrigger(MarketingAutomationModel aut) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => MarketingConfirmDialog(
+        title: 'Run Trigger "${aut.name}"?',
+        message:
+            'Running "${aut.name}" may dispatch actual messages to eligible customers for event "${aut.triggerEvent}". Continue?',
+        confirmLabel: 'Confirm',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(marketingStateProvider.notifier).triggerAutomation(aut.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Executed trigger "${aut.name}".',
+        type: SnackType.success,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
+  }
+
+  Future<void> _deleteAutomation(MarketingAutomationModel aut) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => MarketingConfirmDialog(
+        title: 'Delete Automation?',
+        message:
+            'Remove automation "${aut.name}"? This action cannot be undone.',
+        confirmLabel: 'Delete',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(marketingStateProvider.notifier).deleteAutomation(aut.id);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Deleted automation "${aut.name}".',
+        type: SnackType.info,
+      );
+    } on MarketingApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String>(
+      activeAccountProvider.select((a) => a.email.trim().toLowerCase()),
+      (prev, next) {
+        if (prev != next) {
+          final branch = ref.read(selectedShowroomScopeProvider);
+          ref.read(marketingStateProvider.notifier).resetForContext(
+                accountKey: next,
+                branchScope: branch,
+              );
+          ref.read(marketingStateProvider.notifier).loadAll();
+        }
+      },
+    );
+
+    ref.listen<String>(selectedShowroomScopeProvider, (prev, next) {
+      if (prev != next) {
+        final email =
+            ref.read(activeAccountProvider).email.trim().toLowerCase();
+        ref.read(marketingStateProvider.notifier).resetForContext(
+              accountKey: email,
+              branchScope: next,
+            );
+        ref.read(marketingStateProvider.notifier).loadAll();
+      }
+    });
+
+    final state = ref.watch(marketingStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final horizontalPad = isMobile ? 14.0 : 24.0;
@@ -466,7 +426,7 @@ class _MarketingPageState extends State<MarketingPage> {
                 children: [
                   _buildPageHeader(isMobile),
                   const SizedBox(height: 18),
-                  _buildKpiRow(screenWidth),
+                  _buildKpiRow(screenWidth, state),
                   const SizedBox(height: 18),
                 ],
               ),
@@ -491,7 +451,7 @@ class _MarketingPageState extends State<MarketingPage> {
               isMobile ? 140 : 40,
             ),
             sliver: SliverToBoxAdapter(
-              child: _buildActiveTabBody(screenWidth, isMobile),
+              child: _buildActiveTabBody(screenWidth, isMobile, state),
             ),
           ),
         ],
@@ -499,7 +459,6 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  // ── TOP PAGE HEADER ──
   Widget _buildPageHeader(bool isMobile) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,7 +492,7 @@ class _MarketingPageState extends State<MarketingPage> {
               ),
               const SizedBox(height: 3),
               const Text(
-                'Draft and automate high-conversion Email newsletters, promotional codes, and automated follow-ups.',
+                'Draft and automate high-conversion email newsletters, promotional codes, and automated follow-ups.',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: Color(0xFF64748B),
@@ -543,7 +502,24 @@ class _MarketingPageState extends State<MarketingPage> {
           ),
         ),
         if (!isMobile) ...[
-          const SizedBox(width: 16),
+          const SizedBox(width: 10),
+          OutlinedButton.icon(
+            onPressed: _openBulkEmailDialog,
+            icon: const Icon(LucideIcons.send, size: 14),
+            label: const Text(
+              'Bulk Email',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF166534),
+              side: const BorderSide(color: Color(0xFFBBF7D0)),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
           ElevatedButton.icon(
             onPressed: () => _openComposeDialog(),
             icon: const Icon(LucideIcons.plus, size: 15),
@@ -566,33 +542,45 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  // ── 4 KPI CARDS ──
-  Widget _buildKpiRow(double screenWidth) {
+  Widget _buildKpiRow(double screenWidth, MarketingState state) {
+    final roi = state.roiAnalytics.data.effectiveRoiPercent;
+    final convRate = state.roiAnalytics.data.effectiveConversionRate;
+
     final cards = [
       _KpiData(
-        label: 'TOTAL REACH',
-        value: '$_totalReach',
-        icon: LucideIcons.users,
+        label: 'TOTAL SENT',
+        value: state.campaigns.isLoading && state.campaigns.data.isEmpty
+            ? '—'
+            : '${state.totalSentCount}',
+        icon: LucideIcons.send,
         iconColor: const Color(0xFF16A34A),
         iconBg: const Color(0xFFDCFCE7),
       ),
       _KpiData(
-        label: 'AVG. ROI',
-        value: _avgRoiLabel,
+        label: 'ROI',
+        value: state.roiAnalytics.isLoading && !state.roiAnalytics.data.hasData
+            ? '—'
+            : roi != null
+                ? '${roi.round()}%'
+                : '—',
         icon: LucideIcons.trendingUp,
         iconColor: const Color(0xFF0D9488),
         iconBg: const Color(0xFFCCFBF1),
       ),
       _KpiData(
         label: 'ACTIVE AUTOMATIONS',
-        value: '$_activeAutomationsCount',
+        value: state.automations.isLoading && state.automations.data.isEmpty
+            ? '—'
+            : '${state.activeAutomationsCount}',
         icon: LucideIcons.clock,
         iconColor: const Color(0xFF4F46E5),
         iconBg: const Color(0xFFE0E7FF),
       ),
       _KpiData(
         label: 'CONV. RATE',
-        value: _convRateLabel,
+        value: convRate != null
+            ? '${convRate.toStringAsFixed(1)}%'
+            : 'Unavailable',
         icon: LucideIcons.target,
         iconColor: const Color(0xFF9333EA),
         iconBg: const Color(0xFFF3E8FF),
@@ -663,7 +651,7 @@ class _MarketingPageState extends State<MarketingPage> {
                   child: Text(
                     data.value,
                     style: const TextStyle(
-                      fontSize: 22,
+                      fontSize: 21,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF0F172A),
                       letterSpacing: -0.5,
@@ -688,7 +676,6 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  // ── 4 UNDERLINE TABS ──
   Widget _buildUnderlineTabs() {
     return Container(
       height: 48,
@@ -756,17 +743,20 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  // ── TAB ROUTER ──
-  Widget _buildActiveTabBody(double screenWidth, bool isMobile) {
+  Widget _buildActiveTabBody(
+    double screenWidth,
+    bool isMobile,
+    MarketingState state,
+  ) {
     switch (_activeTab) {
       case 0:
-        return _buildAllCampaignsTab(screenWidth, isMobile);
+        return _buildAllCampaignsTab(isMobile, state);
       case 1:
-        return _buildMessageTemplatesTab(screenWidth, isMobile);
+        return _buildMessageTemplatesTab(isMobile, state);
       case 2:
-        return _buildTriggerAutomationsTab(isMobile);
+        return _buildTriggerAutomationsTab(isMobile, state);
       case 3:
-        return _buildRoiReportsTab(screenWidth, isMobile);
+        return _buildRoiReportsTab(isMobile, state);
       default:
         return const SizedBox.shrink();
     }
@@ -775,27 +765,30 @@ class _MarketingPageState extends State<MarketingPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 0: ALL CAMPAIGNS
   // ═══════════════════════════════════════════════════════════════
-  void _openCampaignDetails(Map<String, dynamic> cmp) {
-    showDialog(
-      context: context,
-      builder: (_) => CampaignDetailsDialog(
-        campaign: cmp,
-        onEdit: () => _openComposeDialog(initialCampaign: cmp),
-        onDelete: () => _deleteCampaign(cmp),
-      ),
-    );
-  }
+  Widget _buildAllCampaignsTab(bool isMobile, MarketingState state) {
+    final campaignsRes = state.campaigns;
+    final allCampaigns = campaignsRes.data;
 
-  Widget _buildAllCampaignsTab(double screenWidth, bool isMobile) {
-    final query = _campaignSearchController.text.trim().toLowerCase();
-    final filtered = _campaigns.where((c) {
+    final availableStatuses = <String>{
+      'All',
+      'draft',
+      'scheduled',
+      'sent',
+      'failed',
+      ...allCampaigns.map((c) => c.status),
+    }.toList();
+
+    if (!availableStatuses.contains(_campaignFilter)) {
+      _campaignFilter = 'All';
+    }
+
+    final filtered = allCampaigns.where((c) {
       final matchesStatus =
-          _campaignFilter == 'All' || c['status'] == _campaignFilter;
-      final matchesQuery = query.isEmpty ||
-          c['name'].toString().toLowerCase().contains(query) ||
-          c['subject'].toString().toLowerCase().contains(query) ||
-          (c['coupon'] ?? '').toString().toLowerCase().contains(query) ||
-          c['audienceGroup'].toString().toLowerCase().contains(query);
+          _campaignFilter == 'All' || c.status == _campaignFilter;
+      final matchesQuery = _searchQuery.isEmpty ||
+          c.name.toLowerCase().contains(_searchQuery) ||
+          c.subject.toLowerCase().contains(_searchQuery) ||
+          c.targetAudience.toLowerCase().contains(_searchQuery);
       return matchesStatus && matchesQuery;
     }).toList();
 
@@ -817,11 +810,10 @@ class _MarketingPageState extends State<MarketingPage> {
                     height: 40,
                     child: TextField(
                       controller: _campaignSearchController,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _onSearchChanged,
                       style: const TextStyle(fontSize: 13),
                       decoration: InputDecoration(
-                        hintText:
-                            'Search campaigns by name, coupon code or target audience...',
+                        hintText: 'Search campaigns by name...',
                         hintStyle: const TextStyle(
                           fontSize: 12.5,
                           color: Color(0xFF94A3B8),
@@ -833,7 +825,6 @@ class _MarketingPageState extends State<MarketingPage> {
                         ),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 0,
                         ),
                         filled: true,
                         fillColor: const Color(0xFFFCFDFF),
@@ -862,25 +853,17 @@ class _MarketingPageState extends State<MarketingPage> {
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 135,
+                  width: 145,
                   height: 40,
                   child: DropdownButtonFormField<String>(
                     initialValue: _campaignFilter,
                     isExpanded: true,
                     onChanged: (val) =>
                         setState(() => _campaignFilter = val ?? 'All'),
-                    icon: const Icon(
-                      LucideIcons.chevronDown,
-                      size: 15,
-                      color: Color(0xFF64748B),
-                    ),
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 0,
-                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide:
@@ -892,24 +875,15 @@ class _MarketingPageState extends State<MarketingPage> {
                             const BorderSide(color: Color(0xFFE2E8F0)),
                       ),
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'All',
-                        child: Text('All Status', style: TextStyle(fontSize: 12.5)),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Sent',
-                        child: Text('Sent', style: TextStyle(fontSize: 12.5)),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Draft',
-                        child: Text('Draft', style: TextStyle(fontSize: 12.5)),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Scheduled',
-                        child: Text('Scheduled', style: TextStyle(fontSize: 12.5)),
-                      ),
-                    ],
+                    items: availableStatuses.map((st) {
+                      return DropdownMenuItem(
+                        value: st,
+                        child: Text(
+                          st == 'All' ? 'All Status' : _capitalize(st),
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      );
+                    }).toList(),
                   ),
                 ),
               ],
@@ -920,105 +894,78 @@ class _MarketingPageState extends State<MarketingPage> {
               children: [
                 TextField(
                   controller: _campaignSearchController,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: _onSearchChanged,
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
-                    hintText: 'Search campaigns...',
-                    hintStyle: const TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF94A3B8),
-                    ),
-                    prefixIcon: const Icon(
-                      LucideIcons.search,
-                      size: 16,
-                      color: Color(0xFF94A3B8),
-                    ),
+                    hintText: 'Search campaigns by name...',
+                    prefixIcon: const Icon(LucideIcons.search, size: 16),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 10,
                     ),
-                    filled: true,
-                    fillColor: const Color(0xFFFCFDFF),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
-                _buildFilterPillGroup(
-                  options: const ['All', 'Sent', 'Draft', 'Scheduled'],
-                  selected: _campaignFilter,
-                  onSelect: (val) => setState(() => _campaignFilter = val),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: _buildFilterPillGroup(
+                    options: availableStatuses,
+                    selected: _campaignFilter,
+                    onSelect: (val) => setState(() => _campaignFilter = val),
+                  ),
                 ),
               ],
             ),
           const SizedBox(height: 16),
-          if (filtered.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 36),
-                child: Column(
-                  children: [
-                    Icon(
-                      LucideIcons.megaphone,
-                      size: 42,
-                      color: const Color(0xFF94A3B8).withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'No matching campaigns found',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Create a new email campaign or adjust your filter.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
+          if (campaignsRes.isLoading && allCampaigns.isEmpty)
+            _buildLoadingState('Loading campaigns...')
+          else if (campaignsRes.hasError && allCampaigns.isEmpty)
+            _buildErrorState(
+              campaignsRes.error ?? 'Failed to load campaigns.',
+              () => ref.read(marketingStateProvider.notifier).loadCampaigns(),
+            )
+          else if (filtered.isEmpty)
+            _buildEmptyState(
+              LucideIcons.megaphone,
+              'No Campaigns Found',
+              allCampaigns.isEmpty
+                  ? 'Create a new Email campaign to get started.'
+                  : 'No campaigns match your current search or status filter.',
             )
           else
             Column(
-              children: filtered.map((cmp) {
-                return _buildCampaignCard(cmp, isMobile);
-              }).toList(),
+              children: filtered
+                  .map((cmp) => _buildCampaignCard(cmp, isMobile, state))
+                  .toList(),
             ),
         ],
       ),
     );
   }
 
-  Widget _buildCampaignCard(Map<String, dynamic> cmp, bool isMobile) {
-    final status = cmp['status'].toString();
-    final isSent = status == 'Sent';
-    final isDraft = status == 'Draft';
-    final budget = (cmp['budget'] as num?)?.toDouble() ?? 0;
-    final revenue = (cmp['revenue'] as num?)?.toDouble() ?? 0;
-    final roi = budget > 0 ? (((revenue - budget) / budget) * 100).round() : 0;
-    final numId = cmp['campaignNumber'] ?? cmp['id'].toString().hashCode.abs() % 99;
-    final recipients = cmp['recipients'] ?? 0;
-    final conv = cmp['conversions'] ?? 0;
+  Widget _buildCampaignCard(
+    MarketingCampaignModel cmp,
+    bool isMobile,
+    MarketingState state,
+  ) {
+    final isBusy = state.busyIds.contains(cmp.id);
+    final isSent = cmp.status == 'sent';
+    final isFailed = cmp.status == 'failed';
 
     final badgeBg = isSent
         ? const Color(0xFFDCFCE7)
-        : isDraft
-            ? const Color(0xFFF1F5F9)
-            : const Color(0xFFDBEAFE);
+        : isFailed
+            ? const Color(0xFFFEE2E2)
+            : const Color(0xFFF1F5F9);
     final badgeFg = isSent
         ? const Color(0xFF15803D)
-        : isDraft
-            ? const Color(0xFF475569)
-            : const Color(0xFF1D4ED8);
+        : isFailed
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF475569);
 
     final leftPart = Row(
       children: [
@@ -1046,7 +993,7 @@ class _MarketingPageState extends State<MarketingPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    cmp['name'].toString(),
+                    cmp.name,
                     style: const TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
@@ -1063,7 +1010,7 @@ class _MarketingPageState extends State<MarketingPage> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      status,
+                      _capitalize(cmp.status),
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -1075,7 +1022,7 @@ class _MarketingPageState extends State<MarketingPage> {
               ),
               const SizedBox(height: 3),
               Text(
-                'ID: #$numId • Target: ${cmp['audienceGroup']} ($recipients users)',
+                'ID: #${cmp.id} • Channel: ${cmp.channel.toUpperCase()} • Sent: ${cmp.sentCount}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -1090,36 +1037,13 @@ class _MarketingPageState extends State<MarketingPage> {
     );
 
     final rightPart = Wrap(
-      spacing: 12,
+      spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Column(
-          crossAxisAlignment:
-              isMobile ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          children: [
-            Text(
-              isSent ? '$roi% ROI' : status,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: isSent
-                    ? const Color(0xFF15803D)
-                    : const Color(0xFF64748B),
-              ),
-            ),
-            Text(
-              '$conv Conv.',
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-        if (!isSent)
+        if (cmp.isEligibleForLaunch)
           ElevatedButton(
-            onPressed: () => _launchDraftCampaign(cmp),
+            onPressed: isBusy ? null : () => _launchCampaign(cmp),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF166534),
               foregroundColor: Colors.white,
@@ -1129,13 +1053,20 @@ class _MarketingPageState extends State<MarketingPage> {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            child: const Text(
-              'Send',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            child: Text(
+              isBusy ? 'Launching...' : 'Launch',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         OutlinedButton(
-          onPressed: () => _openCampaignDetails(cmp),
+          onPressed: () => showDialog(
+            context: context,
+            builder: (_) => CampaignDetailsDialog(
+              campaign: cmp,
+              onEdit: () => _openComposeDialog(initialCampaign: cmp),
+              onDelete: () => _deleteCampaign(cmp),
+            ),
+          ),
           style: OutlinedButton.styleFrom(
             foregroundColor: const Color(0xFF334155),
             side: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -1150,11 +1081,16 @@ class _MarketingPageState extends State<MarketingPage> {
           ),
         ),
         _squareIconButton(
+          icon: LucideIcons.pencil,
+          tooltip: 'Edit Campaign',
+          onTap: () => _openComposeDialog(initialCampaign: cmp),
+        ),
+        _squareIconButton(
           icon: LucideIcons.trash2,
           tooltip: 'Delete Campaign',
           color: const Color(0xFFDC2626),
           borderColor: const Color(0xFFFECACA),
-          onTap: () => _deleteCampaign(cmp),
+          onTap: isBusy ? () {} : () => _deleteCampaign(cmp),
         ),
       ],
     );
@@ -1191,39 +1127,27 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  Widget _miniMetric(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
-        ),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
-          ),
-        ),
-      ],
-    );
-  }
-
   // ═══════════════════════════════════════════════════════════════
   // TAB 1: MESSAGE TEMPLATES
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildMessageTemplatesTab(double screenWidth, bool isMobile) {
-    final totalCount = _templates.length;
-    final customCount =
-        _templates.where((t) => t['verified'] != true).length;
-    final verifiedCount =
-        _templates.where((t) => t['verified'] == true).length;
+  Widget _buildMessageTemplatesTab(bool isMobile, MarketingState state) {
+    final res = state.templates;
+    final allTemplates = res.data;
+    final hasVerifiedMetadata = allTemplates.any((t) => t.isVerified != null);
 
-    final filtered = _templates.where((t) {
-      if (_templateFilter == 'Custom') return t['verified'] != true;
-      if (_templateFilter == 'Verified') return t['verified'] == true;
+    final totalCount = allTemplates.length;
+    final customCount =
+        allTemplates.where((t) => t.isVerified != true).length;
+    final verifiedCount =
+        allTemplates.where((t) => t.isVerified == true).length;
+
+    if (!hasVerifiedMetadata && _templateFilter == 'Verified') {
+      _templateFilter = 'All';
+    }
+
+    final filtered = allTemplates.where((t) {
+      if (_templateFilter == 'Custom') return t.isVerified != true;
+      if (_templateFilter == 'Verified') return t.isVerified == true;
       return true;
     }).toList();
 
@@ -1243,9 +1167,9 @@ class _MarketingPageState extends State<MarketingPage> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              Column(
+              const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'Message Templates',
                     style: TextStyle(
@@ -1256,7 +1180,7 @@ class _MarketingPageState extends State<MarketingPage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'Choose from verified templates or create and reuse your own custom campaign templates.',
+                    'Create and reuse campaign templates from your account.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],
@@ -1282,23 +1206,22 @@ class _MarketingPageState extends State<MarketingPage> {
                         ),
                         _templateFilterChip(
                           label: 'Custom ($customCount)',
-                          icon: LucideIcons.star,
-                          iconColor: const Color(0xFFEAB308),
                           selected: _templateFilter == 'Custom',
                           onTap: () =>
                               setState(() => _templateFilter = 'Custom'),
                         ),
-                        _templateFilterChip(
-                          label: 'Verified ($verifiedCount)',
-                          selected: _templateFilter == 'Verified',
-                          onTap: () =>
-                              setState(() => _templateFilter = 'Verified'),
-                        ),
+                        if (hasVerifiedMetadata)
+                          _templateFilterChip(
+                            label: 'Verified ($verifiedCount)',
+                            selected: _templateFilter == 'Verified',
+                            onTap: () =>
+                                setState(() => _templateFilter = 'Verified'),
+                          ),
                       ],
                     ),
                   ),
                   ElevatedButton.icon(
-                    onPressed: () => _openCustomTemplateDialog(),
+                    onPressed: () => _openTemplateDialog(),
                     icon: const Icon(LucideIcons.plus, size: 15),
                     label: const Text(
                       'Create Custom Template',
@@ -1325,34 +1248,18 @@ class _MarketingPageState extends State<MarketingPage> {
             ],
           ),
           const SizedBox(height: 18),
-          if (filtered.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 36),
-                child: Column(
-                  children: [
-                    Icon(
-                      LucideIcons.fileText,
-                      size: 40,
-                      color: const Color(0xFF94A3B8).withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'No templates in this filter',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Click "+ Create Custom Template" to add your own reusable template.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
+          if (res.isLoading && allTemplates.isEmpty)
+            _buildLoadingState('Loading message templates...')
+          else if (res.hasError && allTemplates.isEmpty)
+            _buildErrorState(
+              res.error ?? 'Failed to load templates.',
+              () => ref.read(marketingStateProvider.notifier).loadTemplates(),
+            )
+          else if (filtered.isEmpty)
+            _buildEmptyState(
+              LucideIcons.fileText,
+              'No Templates Found',
+              'Click "+ Create Custom Template" to create your first reusable template.',
             )
           else
             LayoutBuilder(
@@ -1362,13 +1269,12 @@ class _MarketingPageState extends State<MarketingPage> {
                   return Column(
                     children: [
                       for (int i = 0; i < filtered.length; i++) ...[
-                        _buildTemplateCard(filtered[i]),
+                        _buildTemplateCard(filtered[i], state),
                         if (i < filtered.length - 1) const SizedBox(height: 14),
                       ],
                     ],
                   );
                 }
-
                 final rows = <Widget>[];
                 for (int i = 0; i < filtered.length; i += 2) {
                   final first = filtered[i];
@@ -1378,20 +1284,18 @@ class _MarketingPageState extends State<MarketingPage> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(child: _buildTemplateCard(first)),
+                          Expanded(child: _buildTemplateCard(first, state)),
                           const SizedBox(width: 14),
                           Expanded(
                             child: second != null
-                                ? _buildTemplateCard(second)
+                                ? _buildTemplateCard(second, state)
                                 : const SizedBox.shrink(),
                           ),
                         ],
                       ),
                     ),
                   );
-                  if (i + 2 < filtered.length) {
-                    rows.add(const SizedBox(height: 14));
-                  }
+                  if (i + 2 < filtered.length) rows.add(const SizedBox(height: 14));
                 }
                 return Column(children: rows);
               },
@@ -1401,56 +1305,11 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  Widget _templateFilterChip({
-    required String label,
-    IconData? icon,
-    Color? iconColor,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 12, color: iconColor),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                color: selected
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTemplateCard(Map<String, dynamic> tpl) {
-    final isVerified = tpl['verified'] == true;
+  Widget _buildTemplateCard(
+    MarketingTemplateModel tpl,
+    MarketingState state,
+  ) {
+    final isBusy = state.busyIds.contains(tpl.id);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1470,7 +1329,7 @@ class _MarketingPageState extends State<MarketingPage> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  tpl['channel'].toString(),
+                  _capitalize(tpl.channel),
                   style: const TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
@@ -1486,7 +1345,7 @@ class _MarketingPageState extends State<MarketingPage> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  tpl['category'].toString(),
+                  tpl.category ?? 'ID #${tpl.id}',
                   style: const TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -1495,32 +1354,39 @@ class _MarketingPageState extends State<MarketingPage> {
                 ),
               ),
               const Spacer(),
-              if (!isVerified) ...[
-                _squareIconButton(
-                  icon: LucideIcons.pencil,
-                  tooltip: 'Edit Template',
-                  onTap: () => _openCustomTemplateDialog(existing: tpl),
-                ),
-                const SizedBox(width: 6),
-                _squareIconButton(
-                  icon: LucideIcons.trash2,
-                  tooltip: 'Delete Template',
-                  color: const Color(0xFFDC2626),
-                  borderColor: const Color(0xFFFECACA),
-                  onTap: () => _deleteTemplate(tpl),
-                ),
-              ],
+              _squareIconButton(
+                icon: LucideIcons.pencil,
+                tooltip: 'Edit Template',
+                onTap: () => _openTemplateDialog(existing: tpl),
+              ),
+              const SizedBox(width: 6),
+              _squareIconButton(
+                icon: LucideIcons.trash2,
+                tooltip: 'Delete Template',
+                color: const Color(0xFFDC2626),
+                borderColor: const Color(0xFFFECACA),
+                onTap: isBusy ? () {} : () => _deleteTemplate(tpl),
+              ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            tpl['title'].toString(),
+            tpl.name,
             style: const TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w800,
               color: Color(0xFF0F172A),
             ),
           ),
+          if (tpl.subject.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              'Subject: ${tpl.subject}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            ),
+          ],
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
@@ -1531,10 +1397,11 @@ class _MarketingPageState extends State<MarketingPage> {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: Text(
-              '"${tpl['body']}"',
+              tpl.body,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
-                fontStyle: FontStyle.italic,
                 color: Color(0xFF475569),
                 height: 1.45,
               ),
@@ -1546,9 +1413,9 @@ class _MarketingPageState extends State<MarketingPage> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => _openComposeDialog(
-                initialCampaignName: tpl['title'].toString(),
-                initialSubject: tpl['subject'].toString(),
-                initialBody: tpl['body'].toString(),
+                initialCampaignName: tpl.name,
+                initialSubject: tpl.subject,
+                initialBody: tpl.body,
               ),
               icon: const Icon(LucideIcons.sparkles, size: 14),
               label: const Text(
@@ -1573,7 +1440,10 @@ class _MarketingPageState extends State<MarketingPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 2: TRIGGER AUTOMATIONS
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildTriggerAutomationsTab(bool isMobile) {
+  Widget _buildTriggerAutomationsTab(bool isMobile, MarketingState state) {
+    final res = state.automations;
+    final automations = res.data;
+
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 22),
       decoration: BoxDecoration(
@@ -1590,9 +1460,9 @@ class _MarketingPageState extends State<MarketingPage> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              Column(
+              const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'Marketing & Engagement Automations',
                     style: TextStyle(
@@ -1603,7 +1473,7 @@ class _MarketingPageState extends State<MarketingPage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'Configure automated messages triggered by customer lifecycle events with live status and one-click dispatch.',
+                    'Configure automated messages triggered by customer lifecycle events.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],
@@ -1634,20 +1504,23 @@ class _MarketingPageState extends State<MarketingPage> {
             ],
           ),
           const SizedBox(height: 18),
-          if (_automations.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: Text(
-                  'No trigger automations configured yet.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                ),
-              ),
+          if (res.isLoading && automations.isEmpty)
+            _buildLoadingState('Loading trigger automations...')
+          else if (res.hasError && automations.isEmpty)
+            _buildErrorState(
+              res.error ?? 'Failed to load automations.',
+              () => ref.read(marketingStateProvider.notifier).loadAutomations(),
+            )
+          else if (automations.isEmpty)
+            _buildEmptyState(
+              LucideIcons.zap,
+              'No Trigger Automations Configured',
+              'Click "+ Configure New Trigger" to create a lifecycle automation.',
             )
           else
             Column(
-              children: _automations
-                  .map((aut) => _buildAutomationCard(aut, isMobile))
+              children: automations
+                  .map((aut) => _buildAutomationCard(aut, isMobile, state))
                   .toList(),
             ),
         ],
@@ -1655,10 +1528,13 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  Widget _buildAutomationCard(Map<String, dynamic> aut, bool isMobile) {
-    final isActive = aut['active'] == true;
-    final sent = aut['sent'] ?? 0;
-    final conv = aut['conv'] ?? 0;
+  Widget _buildAutomationCard(
+    MarketingAutomationModel aut,
+    bool isMobile,
+    MarketingState state,
+  ) {
+    final isBusy = state.busyIds.contains(aut.id);
+    final isActive = aut.isActive;
 
     final leftInfo = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1667,16 +1543,14 @@ class _MarketingPageState extends State<MarketingPage> {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: isActive
-                ? const Color(0xFFDCFCE7)
-                : const Color(0xFFF1F5F9),
+            color:
+                isActive ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
             borderRadius: BorderRadius.circular(11),
           ),
           child: Icon(
             LucideIcons.zap,
-            color: isActive
-                ? const Color(0xFF15803D)
-                : const Color(0xFF64748B),
+            color:
+                isActive ? const Color(0xFF15803D) : const Color(0xFF64748B),
             size: 18,
           ),
         ),
@@ -1691,7 +1565,7 @@ class _MarketingPageState extends State<MarketingPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    aut['title'].toString(),
+                    aut.name,
                     style: const TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
@@ -1708,7 +1582,7 @@ class _MarketingPageState extends State<MarketingPage> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      aut['channel'].toString(),
+                      _capitalize(aut.channel),
                       style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -1719,31 +1593,11 @@ class _MarketingPageState extends State<MarketingPage> {
                 ],
               ),
               const SizedBox(height: 4),
-              RichText(
-                text: TextSpan(
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                  ),
-                  children: [
-                    const TextSpan(text: 'Trigger: '),
-                    TextSpan(
-                      text: aut['triggerKey'].toString(),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                    const TextSpan(text: '  •  Timing: '),
-                    TextSpan(
-                      text: aut['timing'].toString(),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                'Trigger: ${aut.triggerEvent}'
+                '${aut.templateId != null ? ' • Template #${aut.templateId}' : ''}'
+                '${aut.timing != null ? ' • Timing: ${aut.timing}' : ''}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
             ],
           ),
@@ -1756,36 +1610,32 @@ class _MarketingPageState extends State<MarketingPage> {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Column(
-          crossAxisAlignment:
-              isMobile ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          children: [
-            Text(
-              'Sent: $sent',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF15803D),
-              ),
-            ),
-            Text(
-              'Conversions: $conv',
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
+        if (aut.sentCount != null || aut.conversionCount != null)
+          Column(
+            crossAxisAlignment:
+                isMobile ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+            children: [
+              if (aut.sentCount != null)
+                Text(
+                  'Sent: ${aut.sentCount}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF15803D),
+                  ),
+                ),
+              if (aut.conversionCount != null)
+                Text(
+                  'Conversions: ${aut.conversionCount}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+            ],
+          ),
         InkWell(
-          onTap: () {
-            setState(() => aut['active'] = !isActive);
-            AppSnackbar.show(
-              context,
-              '"${aut['title']}" is now ${!isActive ? 'Active' : 'Paused'}.',
-              type: SnackType.info,
-            );
-          },
+          onTap: isBusy ? null : () => _toggleAutomation(aut),
           borderRadius: BorderRadius.circular(20),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1824,7 +1674,7 @@ class _MarketingPageState extends State<MarketingPage> {
           ),
         ),
         ElevatedButton.icon(
-          onPressed: () => _runTrigger(aut),
+          onPressed: isBusy ? null : () => _runTrigger(aut),
           icon: const Icon(LucideIcons.zap, size: 13),
           label: const Text(
             'Run Trigger',
@@ -1850,7 +1700,7 @@ class _MarketingPageState extends State<MarketingPage> {
           tooltip: 'Delete Trigger',
           color: const Color(0xFFDC2626),
           borderColor: const Color(0xFFFECACA),
-          onTap: () => _deleteTrigger(aut),
+          onTap: isBusy ? () {} : () => _deleteAutomation(aut),
         ),
       ],
     );
@@ -1887,30 +1737,10 @@ class _MarketingPageState extends State<MarketingPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 3: ADVANCED ROI REPORTS
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildRoiReportsTab(double screenWidth, bool isMobile) {
-    final sentCampaigns =
-        _campaigns.where((c) => c['status'] == 'Sent').toList();
-    final totalSpend = sentCampaigns.fold<double>(
-      0,
-      (s, c) => s + ((c['budget'] as num?)?.toDouble() ?? 0),
-    );
-    final totalRevenue = sentCampaigns.fold<double>(
-      0,
-      (s, c) => s + ((c['revenue'] as num?)?.toDouble() ?? 0),
-    );
-    final bulkDelivered = sentCampaigns.fold<int>(
-      0,
-      (s, c) => s + ((c['recipients'] as num?)?.toInt() ?? 0),
-    );
-    final bulkRoi = totalSpend > 0
-        ? (((totalRevenue - totalSpend) / totalSpend) * 100).round()
-        : 0;
-    final bulkOpenPct = sentCampaigns.isEmpty ? 0 : 64;
-
-    final totalTrigSent = _automations.fold<int>(
-      0,
-      (s, a) => s + ((a['sent'] as num?)?.toInt() ?? 0),
-    );
+  Widget _buildRoiReportsTab(bool isMobile, MarketingState state) {
+    final res = state.roiAnalytics;
+    final roi = res.data;
+    final effectiveRoi = roi.effectiveRoiPercent;
 
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 22),
@@ -1941,7 +1771,7 @@ class _MarketingPageState extends State<MarketingPage> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Email Category Campaign ROI Analysis',
+                        'Aggregate Marketing ROI Analysis',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -1951,228 +1781,170 @@ class _MarketingPageState extends State<MarketingPage> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      const Text(
-                        'Mathematical Formula:',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF64748B),
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'ROI = ((Revenue Generated - Total Spend) / Total Spend) × 100',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'ROI = ((Total Revenue Generated - Campaign Cost) / Campaign Cost) × 100',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.check,
-                      size: 13,
-                      color: Color(0xFF15803D),
-                    ),
-                    SizedBox(width: 5),
-                    Text(
-                      'Dynamic Sales Attribution Active',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF15803D),
-                      ),
-                    ),
-                  ],
-                ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    ref.read(marketingStateProvider.notifier).loadRoiAnalytics(),
+                icon: const Icon(LucideIcons.refreshCw, size: 13),
+                label: const Text('Refresh ROI', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),
           const SizedBox(height: 18),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cards = [
-                _roiCategoryCard(
-                  title: 'Bulk Marketing Emails',
-                  openRate: '$bulkOpenPct% Open',
-                  revenue: '₹${totalRevenue.toStringAsFixed(0)}',
-                  costLine: 'Campaign Cost: ₹${totalSpend.toStringAsFixed(0)}',
-                  estimatedRoi: 'Estimated ROI: $bulkRoi%',
-                  rightCount: 'Delivered: $bulkDelivered',
-                  bgColor: const Color(0xFFF0FDF4).withValues(alpha: 0.65),
-                  borderColor: const Color(0xFFBBF7D0),
-                  accentColor: const Color(0xFF166534),
-                ),
-                _roiCategoryCard(
-                  title: 'Transactional Emails',
-                  openRate: '85% Open',
-                  revenue: '₹8,824',
-                  costLine: 'Dispatch Overhead: ₹15',
-                  estimatedRoi: 'Estimated ROI: 58727%',
-                  rightCount: 'Invoices: 9',
-                  bgColor: const Color(0xFFEFF6FF).withValues(alpha: 0.75),
-                  borderColor: const Color(0xFFBFDBFE),
-                  accentColor: const Color(0xFF2563EB),
-                ),
-                _roiCategoryCard(
-                  title: 'Trigger & Auto-Flows',
-                  openRate: '0% Open',
-                  revenue: '₹0',
-                  costLine: 'Trigger Overhead: ₹0',
-                  estimatedRoi: 'Estimated ROI: 0%',
-                  rightCount: 'Trigger Sent: $totalTrigSent',
-                  bgColor: const Color(0xFFFFF7ED).withValues(alpha: 0.8),
-                  borderColor: const Color(0xFFFED7AA),
-                  accentColor: const Color(0xFFEA580C),
-                ),
-              ];
+          if (res.isLoading && !roi.hasData)
+            _buildLoadingState('Loading ROI analytics...')
+          else if (res.hasError && !roi.hasData)
+            _buildErrorState(
+              res.error ?? 'Failed to load ROI analytics.',
+              () =>
+                  ref.read(marketingStateProvider.notifier).loadRoiAnalytics(),
+            )
+          else if (!roi.hasData)
+            _buildEmptyState(
+              LucideIcons.barChart2,
+              'No ROI Analytics Available',
+              'Aggregate marketing spend and revenue metrics will appear here once recorded.',
+            )
+          else ...[
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cards = [
+                  _roiMetricCard(
+                    title: 'Total Marketing Spend',
+                    value: '₹${roi.totalSpent.toStringAsFixed(0)}',
+                    bgColor: const Color(0xFFEFF6FF).withValues(alpha: 0.75),
+                    borderColor: const Color(0xFFBFDBFE),
+                    accentColor: const Color(0xFF2563EB),
+                  ),
+                  _roiMetricCard(
+                    title: 'Revenue Generated',
+                    value: '₹${roi.revenueGenerated.toStringAsFixed(0)}',
+                    bgColor: const Color(0xFFF0FDF4).withValues(alpha: 0.65),
+                    borderColor: const Color(0xFFBBF7D0),
+                    accentColor: const Color(0xFF166534),
+                  ),
+                  _roiMetricCard(
+                    title: 'ROI Percentage',
+                    value: effectiveRoi != null
+                        ? '${effectiveRoi.toStringAsFixed(effectiveRoi % 1 == 0 ? 0 : 1)}%'
+                        : '0%',
+                    bgColor: const Color(0xFFFFF7ED).withValues(alpha: 0.8),
+                    borderColor: const Color(0xFFFED7AA),
+                    accentColor: const Color(0xFFEA580C),
+                  ),
+                ];
 
-              if (constraints.maxWidth >= 780) {
-                return Row(
+                if (constraints.maxWidth >= 740) {
+                  return Row(
+                    children: [
+                      for (int i = 0; i < cards.length; i++) ...[
+                        Expanded(child: cards[i]),
+                        if (i < cards.length - 1) const SizedBox(width: 14),
+                      ],
+                    ],
+                  );
+                }
+                return Column(
                   children: [
                     for (int i = 0; i < cards.length; i++) ...[
-                      Expanded(child: cards[i]),
-                      if (i < cards.length - 1) const SizedBox(width: 14),
+                      cards[i],
+                      if (i < cards.length - 1) const SizedBox(height: 12),
                     ],
                   ],
                 );
-              }
-              return Column(
-                children: [
-                  for (int i = 0; i < cards.length; i++) ...[
-                    cards[i],
-                    if (i < cards.length - 1) const SizedBox(height: 12),
-                  ],
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 22),
-          const Text(
-            'Campaign Performance Comparison',
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
+              },
             ),
-          ),
-          const SizedBox(height: 10),
-          if (sentCampaigns.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+            const SizedBox(height: 20),
+            const Text(
+              'Campaign Performance Comparison',
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
               ),
-              child: const Center(
-                child: Text(
-                  'No sent campaigns yet. Dispatch a campaign to view live ROI comparison.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                ),
-              ),
-            )
-          else
-            ...sentCampaigns.map((c) {
-              final budget = (c['budget'] as num?)?.toDouble() ?? 0;
-              final rev = (c['revenue'] as num?)?.toDouble() ?? 0;
-              final roi =
-                  budget > 0 ? (((rev - budget) / budget) * 100).round() : 0;
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+            const SizedBox(height: 10),
+            if (roi.campaignBreakdown.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          c['name'].toString(),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        Text(
-                          '${c['audienceGroup']} • ${c['recipients']} recipients',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 16,
-                      children: [
-                        _miniMetric('Cost', '₹${budget.toStringAsFixed(0)}'),
-                        _miniMetric('Revenue', '₹${rev.toStringAsFixed(0)}'),
-                        _miniMetric('ROI', '$roi%'),
-                      ],
-                    ),
-                  ],
+                child: const Text(
+                  'Per-campaign revenue and cost breakdown is not provided by the current backend ROI endpoint. Aggregate metrics above reflect authoritative backend totals.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                 ),
-              );
-            }),
+              )
+            else
+              ...roi.campaignBreakdown.map((item) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (item['name'] ?? 'Campaign').toString(),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        'ROI: ${item['roi_percent'] ?? 0}%',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
         ],
       ),
     );
   }
 
-  Widget _roiCategoryCard({
+  Widget _roiMetricCard({
     required String title,
-    required String openRate,
-    required String revenue,
-    required String costLine,
-    required String estimatedRoi,
-    required String rightCount,
+    required String value,
     required Color bgColor,
     required Color borderColor,
     required Color accentColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(14),
@@ -2181,87 +1953,25 @@ class _MarketingPageState extends State<MarketingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: accentColor,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: accentColor,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  openRate,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Total Revenue Generated',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 2),
           Text(
-            revenue,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
-              letterSpacing: -0.5,
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: accentColor,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            costLine,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: borderColor),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Text(
-                  estimatedRoi,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: accentColor,
-                  ),
-                ),
-                Text(
-                  rightCount,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF475569),
-                  ),
-                ),
-              ],
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
             ),
           ),
         ],
@@ -2269,7 +1979,129 @@ class _MarketingPageState extends State<MarketingPage> {
     );
   }
 
-  // ── SHARED SMALL HELPERS ──
+  // ── SHARED STATE & UI HELPERS ──
+  Widget _buildLoadingState(String message) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36),
+      child: Center(
+        child: Column(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Color(0xFF166534),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(String message, VoidCallback onRetry) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            LucideIcons.triangleAlert,
+            color: Color(0xFFDC2626),
+            size: 28,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF991B1B),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(LucideIcons.refreshCw, size: 14),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(IconData icon, String title, String subtitle) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 40,
+              color: const Color(0xFF94A3B8).withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _templateFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(7),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected
+                ? const Color(0xFF0F172A)
+                : const Color(0xFF64748B),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildFilterPillGroup({
     required List<String> options,
     required String selected,
@@ -2295,7 +2127,7 @@ class _MarketingPageState extends State<MarketingPage> {
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Text(
-                opt,
+                opt == 'All' ? 'All' : _capitalize(opt),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
@@ -2335,6 +2167,11 @@ class _MarketingPageState extends State<MarketingPage> {
         ),
       ),
     );
+  }
+
+  String _capitalize(String s) {
+    if (s.isEmpty) return s;
+    return s[0].toUpperCase() + s.substring(1);
   }
 }
 

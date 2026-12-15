@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../marketing/models/marketing_models.dart';
 
 class TriggerAutomationDialog extends StatefulWidget {
-  final Map<String, dynamic>? initialTrigger;
+  final List<MarketingTemplateModel> templates;
+  final MarketingAutomationModel? initialTrigger;
 
-  const TriggerAutomationDialog({super.key, this.initialTrigger});
+  const TriggerAutomationDialog({
+    super.key,
+    this.templates = const [],
+    this.initialTrigger,
+  });
 
   @override
   State<TriggerAutomationDialog> createState() =>
@@ -14,119 +20,57 @@ class TriggerAutomationDialog extends StatefulWidget {
 class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
-  late final TextEditingController _subjectController;
-  late final TextEditingController _bodyController;
 
-  String _lifecycleEvent = 'customer_birthday';
-  String _channel = 'Email';
-  String _timing = 'Instant (09:00 AM)';
-  String _status = 'Active (Auto-Running)';
+  String _triggerEvent = 'customer_birthday';
+  String? _selectedTemplateId;
 
   static const Map<String, String> _lifecycleOptions = {
-    'customer_birthday': '🎂 Customer Birthday',
-    'customer_anniversary': '💍 Customer Anniversary',
-    'invoice_due': '🧾 Invoice Due / Payment Reminder',
-    'cart_abandoned': '🛒 Abandoned Cart',
-    'customer_signup': '👋 New Customer Welcome',
-    'loyalty_milestone': '⭐ Loyalty Milestone',
+    'customer_birthday': 'Customer Birthday (customer_birthday)',
+    'customer_anniversary': 'Customer Anniversary (customer_anniversary)',
+    'invoice_due': 'Invoice Due Reminder (invoice_due)',
+    'cart_abandoned': 'Abandoned Cart (cart_abandoned)',
+    'customer_signup': 'New Customer Welcome (customer_signup)',
+    'loyalty_milestone': 'Loyalty Milestone (loyalty_milestone)',
   };
-
-  static const List<String> _channelOptions = [
-    'Email',
-    'Email + SMS',
-    'WhatsApp',
-  ];
-
-  static const List<String> _timingOptions = [
-    'Instant (09:00 AM)',
-    'Instant (10:00 AM)',
-    '2 Days after due date',
-    '4 Hours after abandonment',
-    '24 Hours before event',
-    'Weekly Digest',
-  ];
-
-  static const List<String> _statusOptions = [
-    'Active (Auto-Running)',
-    'Paused',
-  ];
 
   @override
   void initState() {
     super.initState();
     final t = widget.initialTrigger;
-    _nameController = TextEditingController(
-      text: t?['title']?.toString() ?? '',
-    );
-    _subjectController = TextEditingController(
-      text: t?['subject']?.toString() ?? '',
-    );
-    _bodyController = TextEditingController(
-      text: t?['body']?.toString() ?? '',
-    );
-
+    _nameController = TextEditingController(text: t?.name ?? '');
     if (t != null) {
-      final ev = t['triggerKey']?.toString();
-      if (ev != null && _lifecycleOptions.containsKey(ev)) {
-        _lifecycleEvent = ev;
+      if (_lifecycleOptions.containsKey(t.triggerEvent)) {
+        _triggerEvent = t.triggerEvent;
       }
-      final ch = t['channel']?.toString();
-      if (ch != null && _channelOptions.contains(ch)) {
-        _channel = ch;
+      if (t.templateId != null &&
+          widget.templates.any((tpl) => tpl.id == t.templateId)) {
+        _selectedTemplateId = t.templateId;
       }
-      final tm = t['timing']?.toString();
-      if (tm != null && _timingOptions.contains(tm)) {
-        _timing = tm;
-      }
-      _status = (t['active'] == false) ? 'Paused' : 'Active (Auto-Running)';
     }
+    _selectedTemplateId ??=
+        widget.templates.isNotEmpty ? widget.templates.first.id : null;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _subjectController.dispose();
-    _bodyController.dispose();
     super.dispose();
-  }
-
-  void _insertTag(String tag) {
-    final text = _bodyController.text;
-    final selection = _bodyController.selection;
-    final start = selection.isValid && selection.start >= 0
-        ? selection.start
-        : text.length;
-    final end =
-        selection.isValid && selection.end >= 0 ? selection.end : text.length;
-    final updated = text.replaceRange(start, end, tag);
-    _bodyController.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start + tag.length),
-    );
   }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final existing = widget.initialTrigger;
-    final result = <String, dynamic>{
-      'id': existing?['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      'title': _nameController.text.trim(),
-      'triggerKey': _lifecycleEvent,
-      'channel': _channel,
-      'timing': _timing,
-      'active': _status == 'Active (Auto-Running)',
-      'subject': _subjectController.text.trim(),
-      'body': _bodyController.text.trim(),
-      'sent': existing?['sent'] ?? 0,
-      'conv': existing?['conv'] ?? 0,
-    };
-    Navigator.pop(context, result);
+    if (_selectedTemplateId == null || _selectedTemplateId!.isEmpty) return;
+    final parsedId = int.tryParse(_selectedTemplateId!);
+    Navigator.pop(context, <String, dynamic>{
+      'name': _nameController.text.trim(),
+      'trigger_event': _triggerEvent,
+      'template_id': parsedId ?? _selectedTemplateId,
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
     final isMobile = screenWidth < 620;
     final isEdit = widget.initialTrigger != null;
 
@@ -138,10 +82,7 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
         vertical: 20,
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 560,
-          maxHeight: screenHeight * 0.9,
-        ),
+        constraints: const BoxConstraints(maxWidth: 540),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -176,10 +117,6 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                       size: 18,
                       color: Color(0xFF475569),
                     ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      padding: const EdgeInsets.all(6),
-                    ),
                   ),
                 ],
               ),
@@ -194,7 +131,7 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Automation Event Name *',
+                        'Automation Name *',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -209,42 +146,12 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                             : null,
                         style: const TextStyle(fontSize: 13),
                         decoration: _inputDecoration(
-                          'e.g. Birthday Special Discount or Payment Follow-up',
+                          'e.g. Birthday Wish or Payment Follow-up',
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (!isMobile)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: _buildLifecycleDropdown()),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildChannelDropdown()),
-                          ],
-                        )
-                      else ...[
-                        _buildLifecycleDropdown(),
-                        const SizedBox(height: 12),
-                        _buildChannelDropdown(),
-                      ],
-                      const SizedBox(height: 14),
-                      if (!isMobile)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: _buildTimingDropdown()),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildStatusDropdown()),
-                          ],
-                        )
-                      else ...[
-                        _buildTimingDropdown(),
-                        const SizedBox(height: 12),
-                        _buildStatusDropdown(),
-                      ],
-                      const SizedBox(height: 14),
                       const Text(
-                        'Subject Line (for Email)',
+                        'Trigger Lifecycle Event *',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -252,82 +159,72 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _subjectController,
-                        style: const TextStyle(fontSize: 13),
-                        decoration: _inputDecoration(
-                          'e.g. A Special Gift on Your Birthday!',
+                      DropdownButtonFormField<String>(
+                        initialValue: _triggerEvent,
+                        isExpanded: true,
+                        onChanged: (val) => setState(
+                          () => _triggerEvent = val ?? 'customer_birthday',
                         ),
+                        decoration: _inputDecoration(''),
+                        items: _lifecycleOptions.entries.map((e) {
+                          return DropdownMenuItem<String>(
+                            value: e.key,
+                            child: Text(
+                              e.value,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                          );
+                        }).toList(),
                       ),
                       const SizedBox(height: 14),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        runSpacing: 6,
-                        spacing: 8,
-                        children: [
-                          const Text(
-                            'Message Template Body *',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              const Text(
-                                'Insert tag:',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              for (final tag in ['{name}', '{coupon}', '{company}'])
-                                InkWell(
-                                  onTap: () => _insertTag(tag),
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFECFDF5),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: const Color(0xFFBBF7D0),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '+$tag',
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF15803D),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _bodyController,
-                        maxLines: 4,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Message template body is required'
-                            : null,
-                        style: const TextStyle(fontSize: 13),
-                        decoration: _inputDecoration(
-                          'Write your automated message content here...',
+                      const Text(
+                        'Associated Message Template *',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF334155),
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      if (widget.templates.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: const Text(
+                            'No templates available. Create a template in Message Templates first.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        )
+                      else
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedTemplateId,
+                          isExpanded: true,
+                          onChanged: (val) =>
+                              setState(() => _selectedTemplateId = val),
+                          validator: (v) => v == null || v.isEmpty
+                              ? 'Select a template'
+                              : null,
+                          decoration: _inputDecoration(''),
+                          items: widget.templates.map((tpl) {
+                            return DropdownMenuItem<String>(
+                              value: tpl.id,
+                              child: Text(
+                                '${tpl.name} (#${tpl.id})',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                            );
+                          }).toList(),
+                        ),
                     ],
                   ),
                 ),
@@ -354,18 +251,12 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: _submit,
+                      onPressed: widget.templates.isEmpty ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF166534),
                         foregroundColor: Colors.white,
@@ -397,157 +288,6 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
     );
   }
 
-  Widget _buildLifecycleDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Trigger Lifecycle Event',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: _lifecycleEvent,
-          isExpanded: true,
-          onChanged: (val) =>
-              setState(() => _lifecycleEvent = val ?? 'customer_birthday'),
-          icon: const Icon(
-            LucideIcons.chevronDown,
-            size: 16,
-            color: Color(0xFF64748B),
-          ),
-          decoration: _inputDecoration(''),
-          items: _lifecycleOptions.entries.map((e) {
-            return DropdownMenuItem<String>(
-              value: e.key,
-              child: Text(
-                e.value,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildChannelDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Dispatch Channel',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: _channel,
-          isExpanded: true,
-          onChanged: (val) => setState(() => _channel = val ?? 'Email'),
-          icon: const Icon(
-            LucideIcons.chevronDown,
-            size: 16,
-            color: Color(0xFF64748B),
-          ),
-          decoration: _inputDecoration(''),
-          items: _channelOptions.map((c) {
-            return DropdownMenuItem<String>(
-              value: c,
-              child: Text(c, style: const TextStyle(fontSize: 12.5)),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTimingDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Timing & Trigger Delay',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: _timing,
-          isExpanded: true,
-          onChanged: (val) =>
-              setState(() => _timing = val ?? 'Instant (09:00 AM)'),
-          icon: const Icon(
-            LucideIcons.chevronDown,
-            size: 16,
-            color: Color(0xFF64748B),
-          ),
-          decoration: _inputDecoration(''),
-          items: _timingOptions.map((t) {
-            return DropdownMenuItem<String>(
-              value: t,
-              child: Text(
-                t,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatusDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Status',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: _status,
-          isExpanded: true,
-          onChanged: (val) =>
-              setState(() => _status = val ?? 'Active (Auto-Running)'),
-          icon: const Icon(
-            LucideIcons.chevronDown,
-            size: 16,
-            color: Color(0xFF64748B),
-          ),
-          decoration: _inputDecoration(''),
-          items: _statusOptions.map((s) {
-            return DropdownMenuItem<String>(
-              value: s,
-              child: Text(
-                s,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
@@ -567,16 +307,12 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Color(0xFF166534), width: 1.5),
       ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFDC2626)),
-      ),
     );
   }
 }
 
 class CustomTemplateDialog extends StatefulWidget {
-  final Map<String, dynamic>? initialTemplate;
+  final MarketingTemplateModel? initialTemplate;
 
   const CustomTemplateDialog({super.key, this.initialTemplate});
 
@@ -586,84 +322,40 @@ class CustomTemplateDialog extends StatefulWidget {
 
 class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _titleController;
+  late final TextEditingController _nameController;
   late final TextEditingController _subjectController;
   late final TextEditingController _bodyController;
-  String _category = 'Promotional';
-  String _channel = 'Email';
-
-  static const List<String> _categories = [
-    'Festival Offer',
-    'Automation',
-    'Promotional',
-    'Birthday',
-    'Engagement',
-    'Custom',
-  ];
 
   @override
   void initState() {
     super.initState();
     final t = widget.initialTemplate;
-    _titleController = TextEditingController(
-      text: t?['title']?.toString() ?? '',
-    );
-    _subjectController = TextEditingController(
-      text: t?['subject']?.toString() ?? '',
-    );
-    _bodyController = TextEditingController(
-      text: t?['body']?.toString() ?? '',
-    );
-    if (t != null && _categories.contains(t['category']?.toString())) {
-      _category = t['category'].toString();
-    }
-    if (t != null && t['channel'] != null) {
-      _channel = t['channel'].toString();
-    }
+    _nameController = TextEditingController(text: t?.name ?? '');
+    _subjectController = TextEditingController(text: t?.subject ?? '');
+    _bodyController = TextEditingController(text: t?.body ?? '');
   }
 
   @override
   void dispose() {
-    _titleController.dispose();
+    _nameController.dispose();
     _subjectController.dispose();
     _bodyController.dispose();
     super.dispose();
   }
 
-  void _insertTag(String tag) {
-    final text = _bodyController.text;
-    final selection = _bodyController.selection;
-    final start = selection.isValid && selection.start >= 0
-        ? selection.start
-        : text.length;
-    final end =
-        selection.isValid && selection.end >= 0 ? selection.end : text.length;
-    final updated = text.replaceRange(start, end, tag);
-    _bodyController.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start + tag.length),
-    );
-  }
-
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    final existing = widget.initialTemplate;
     Navigator.pop(context, <String, dynamic>{
-      'id': existing?['id'] ?? 'tpl_${DateTime.now().millisecondsSinceEpoch}',
-      'title': _titleController.text.trim(),
-      'category': _category,
-      'channel': _channel,
+      'name': _nameController.text.trim(),
       'subject': _subjectController.text.trim(),
       'body': _bodyController.text.trim(),
-      'verified': existing?['verified'] ?? false,
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialTemplate != null;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 600;
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -673,7 +365,7 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
         vertical: 20,
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: 540),
         child: SingleChildScrollView(
           padding: EdgeInsets.all(isMobile ? 16 : 22),
           child: Form(
@@ -692,9 +384,7 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        isEdit
-                            ? 'Edit Custom Template'
-                            : 'Create Custom Template',
+                        isEdit ? 'Edit Template' : 'Create Message Template',
                         style: const TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
@@ -723,85 +413,11 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
-                  controller: _titleController,
+                  controller: _nameController,
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Required' : null,
                   style: const TextStyle(fontSize: 13),
-                  decoration: _dec('e.g. Monsoon VIP Clearance'),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Category',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue: _category,
-                            isExpanded: true,
-                            onChanged: (v) =>
-                                setState(() => _category = v ?? 'Promotional'),
-                            decoration: _dec(''),
-                            items: _categories
-                                .map(
-                                  (c) => DropdownMenuItem(
-                                    value: c,
-                                    child: Text(
-                                      c,
-                                      style: const TextStyle(fontSize: 12.5),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Channel',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue: _channel,
-                            isExpanded: true,
-                            onChanged: (v) =>
-                                setState(() => _channel = v ?? 'Email'),
-                            decoration: _dec(''),
-                            items: const ['Email', 'Email + SMS']
-                                .map(
-                                  (c) => DropdownMenuItem(
-                                    value: c,
-                                    child: Text(
-                                      c,
-                                      style: const TextStyle(fontSize: 12.5),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  decoration: _dec('e.g. Welcome Onboarding'),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -818,54 +434,16 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Required' : null,
                   style: const TextStyle(fontSize: 13),
-                  decoration: _dec('e.g. Flat 20% OFF on New Arrivals!'),
+                  decoration: _dec('e.g. Welcome to Cliks Business!'),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    const Text(
-                      'Template Body *',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF334155),
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final tag in ['{name}', '{coupon}', '{company}'])
-                          InkWell(
-                            onTap: () => _insertTag(tag),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: const Color(0xFFBBF7D0),
-                                ),
-                              ),
-                              child: Text(
-                                '+$tag',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF15803D),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                const Text(
+                  'Template Body *',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
@@ -874,9 +452,44 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Required' : null,
                   style: const TextStyle(fontSize: 13),
-                  decoration: _dec(
-                    'Hi {name}, enjoy exclusive savings with code {coupon}...',
-                  ),
+                  decoration: _dec('Hi {name}, thank you for choosing us...'),
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _bodyController,
+                  builder: (_, val, _) {
+                    if (val.text.trim().isEmpty) return const SizedBox.shrink();
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'PREVIEW',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            val.text,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -910,7 +523,7 @@ class _CustomTemplateDialogState extends State<CustomTemplateDialog> {
                           ),
                         ),
                         child: Text(
-                          isEdit ? 'Save Template Changes' : 'Save Custom Template',
+                          isEdit ? 'Save Template Changes' : 'Save Template',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -952,12 +565,14 @@ class MarketingConfirmDialog extends StatelessWidget {
   final String title;
   final String message;
   final String confirmLabel;
+  final Color confirmColor;
 
   const MarketingConfirmDialog({
     super.key,
     this.title = 'Please Confirm',
     required this.message,
     this.confirmLabel = 'Confirm',
+    this.confirmColor = const Color(0xFFEF4444),
   });
 
   @override
@@ -980,12 +595,12 @@ class MarketingConfirmDialog extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: confirmColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       LucideIcons.triangleAlert,
-                      color: Color(0xFFEF4444),
+                      color: confirmColor,
                       size: 22,
                     ),
                   ),
@@ -995,10 +610,6 @@ class MarketingConfirmDialog extends StatelessWidget {
                       LucideIcons.x,
                       size: 16,
                       color: Color(0xFF64748B),
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      padding: const EdgeInsets.all(6),
                     ),
                   ),
                 ],
@@ -1035,10 +646,7 @@ class MarketingConfirmDialog extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                      child: const Text('Cancel'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1046,7 +654,7 @@ class MarketingConfirmDialog extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(context, true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFEF4444),
+                        backgroundColor: confirmColor,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1071,7 +679,7 @@ class MarketingConfirmDialog extends StatelessWidget {
 }
 
 class CampaignDetailsDialog extends StatelessWidget {
-  final Map<String, dynamic> campaign;
+  final MarketingCampaignModel campaign;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -1084,22 +692,8 @@ class CampaignDetailsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    final isMobile = screenWidth < 640;
-
-    final status = (campaign['status'] ?? 'Sent').toString().toUpperCase();
-    final recipients = (campaign['recipients'] as num?)?.toInt() ?? 0;
-    final delivered = (campaign['delivered'] as num?)?.toInt() ?? recipients;
-    final opened = (campaign['opened'] as num?)?.toInt() ??
-        (status == 'SENT' ? (recipients > 0 ? 1 : 0) : 0);
-    final clicked = (campaign['clicked'] as num?)?.toInt() ?? 0;
-    final conversions = (campaign['conversions'] as num?)?.toInt() ?? 0;
-    final budget = (campaign['budget'] as num?)?.toDouble() ?? 0;
-    final revenue = (campaign['revenue'] as num?)?.toDouble() ?? 0;
-    final roi = budget > 0 ? (((revenue - budget) / budget) * 100).round() : 0;
-    final convRate =
-        recipients > 0 ? ((conversions / recipients) * 100) : 0.0;
+    final isMobile = MediaQuery.of(context).size.width < 640;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -1110,20 +704,19 @@ class CampaignDetailsDialog extends StatelessWidget {
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 660,
-          maxHeight: screenHeight * 0.9,
+          maxWidth: 620,
+          maxHeight: screenHeight * 0.88,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 16, 14),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 42,
+                    height: 42,
                     decoration: BoxDecoration(
                       color: const Color(0xFF166534),
                       borderRadius: BorderRadius.circular(12),
@@ -1139,22 +732,28 @@ class CampaignDetailsDialog extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
                           children: [
-                            _pill('EMAIL', const Color(0xFFDCFCE7),
-                                const Color(0xFF15803D)),
-                            const SizedBox(width: 6),
-                            _pill(status, const Color(0xFFDCFCE7),
-                                const Color(0xFF15803D)),
+                            _pill(
+                              campaign.channel.toUpperCase(),
+                              const Color(0xFFDCFCE7),
+                              const Color(0xFF15803D),
+                            ),
+                            _pill(
+                              campaign.status.toUpperCase(),
+                              const Color(0xFFEFF6FF),
+                              const Color(0xFF1D4ED8),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          campaign['name'].toString(),
+                          campaign.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 18,
+                            fontSize: 17.5,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF0F172A),
                           ),
@@ -1168,300 +767,100 @@ class CampaignDetailsDialog extends StatelessWidget {
                       onEdit();
                     },
                     tooltip: 'Edit Campaign',
-                    icon: const Icon(
-                      LucideIcons.pencil,
-                      size: 16,
-                      color: Color(0xFF475569),
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      padding: const EdgeInsets.all(7),
-                    ),
+                    icon: const Icon(LucideIcons.pencil, size: 16),
                   ),
-                  const SizedBox(width: 6),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     tooltip: 'Close',
-                    icon: const Icon(
-                      LucideIcons.x,
-                      size: 17,
-                      color: Color(0xFF475569),
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      padding: const EdgeInsets.all(7),
-                    ),
+                    icon: const Icon(LucideIcons.x, size: 17),
                   ),
                 ],
               ),
             ),
             const Divider(height: 1, color: Color(0xFFE2E8F0)),
-
-            // Scrollable Body
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 16 : 22),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // REAL-TIME CAMPAIGN ANALYTICS
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4).withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFBBF7D0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(
-                                LucideIcons.barChart2,
-                                size: 15,
-                                color: Color(0xFF15803D),
-                              ),
-                              SizedBox(width: 7),
-                              Text(
-                                'REAL-TIME CAMPAIGN ANALYTICS',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF15803D),
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          if (!isMobile)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _analyticsMetricBox(
-                                    'Sent / Delivered',
-                                    '$recipients / $delivered',
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _analyticsMetricBox(
-                                    'Opened / Clicked',
-                                    '$opened / $clicked',
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _analyticsMetricBox(
-                                    'Conversions (ROI)',
-                                    '$conversions ($roi%)',
-                                    valueColor: const Color(0xFF15803D),
-                                  ),
-                                ),
-                              ],
-                            )
-                          else
-                            Column(
-                              children: [
-                                _analyticsMetricBox(
-                                  'Sent / Delivered',
-                                  '$recipients / $delivered',
-                                ),
-                                const SizedBox(height: 8),
-                                _analyticsMetricBox(
-                                  'Opened / Clicked',
-                                  '$opened / $clicked',
-                                ),
-                                const SizedBox(height: 8),
-                                _analyticsMetricBox(
-                                  'Conversions (ROI)',
-                                  '$conversions ($roi%)',
-                                  valueColor: const Color(0xFF15803D),
-                                ),
-                              ],
-                            ),
-                          const SizedBox(height: 14),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Target Conversion Rate Achieved',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              Text(
-                                '${convRate.toStringAsFixed(1)}%',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF15803D),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: (convRate / 100).clamp(0.05, 1.0),
-                              minHeight: 7,
-                              backgroundColor: const Color(0xFFE2E8F0),
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                Color(0xFF166534),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // CONTENT & COPYWRITING
-                    const Row(
+                    Row(
                       children: [
-                        Icon(
-                          LucideIcons.fileText,
-                          size: 14,
-                          color: Color(0xFF475569),
+                        Expanded(
+                          child: _metricBox(
+                            'Campaign ID',
+                            '#${campaign.id}',
+                          ),
                         ),
-                        SizedBox(width: 6),
-                        Text(
-                          'CONTENT & COPYWRITING',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF475569),
-                            letterSpacing: 0.5,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _metricBox(
+                            'Sent Count',
+                            '${campaign.sentCount}',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _metricBox(
+                            'Audience',
+                            campaign.targetAudience,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Subject: ${campaign['subject']}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '"${campaign['body']}"',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontStyle: FontStyle.italic,
-                              color: Color(0xFF475569),
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // 2x2 METADATA GRID
-                    if (!isMobile) ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _audienceSection()),
-                          const SizedBox(width: 20),
-                          Expanded(child: _promoSection()),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _scheduleSection()),
-                          const SizedBox(width: 20),
-                          Expanded(child: _loyaltySection()),
-                        ],
-                      ),
-                    ] else ...[
-                      _audienceSection(),
-                      const SizedBox(height: 14),
-                      _promoSection(),
-                      const SizedBox(height: 14),
-                      _scheduleSection(),
-                      const SizedBox(height: 14),
-                      _loyaltySection(),
-                    ],
                     const SizedBox(height: 16),
-
-                    // CAMPAIGN OWNERSHIP
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'CAMPAIGN OWNERSHIP',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF475569),
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 28,
-                            runSpacing: 6,
-                            children: [
+                    if (campaign.subject.isNotEmpty || campaign.body.isNotEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (campaign.subject.isNotEmpty)
                               Text(
-                                'Owner / Manager: ${campaign['owner'] ?? 'Store Admin'}',
+                                'Subject: ${campaign.subject}',
                                 style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF475569),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
                                 ),
                               ),
+                            if (campaign.body.isNotEmpty) ...[
+                              const SizedBox(height: 6),
                               Text(
-                                'Assigned Representative: ${campaign['representative'] ?? 'Marketing Desk'}',
+                                campaign.body,
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 12.5,
                                   color: Color(0xFF475569),
+                                  height: 1.4,
                                 ),
                               ),
                             ],
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    if (campaign.scheduledAt != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Scheduled At: ${campaign.scheduledAt}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
-
             const Divider(height: 1, color: Color(0xFFE2E8F0)),
-            // Footer
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 16 : 22,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   Expanded(
@@ -1471,10 +870,7 @@ class CampaignDetailsDialog extends StatelessWidget {
                         onDelete();
                       },
                       icon: const Icon(LucideIcons.trash2, size: 15),
-                      label: const Text(
-                        'Delete Campaign',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      label: const Text('Delete Campaign'),
                       style: OutlinedButton.styleFrom(
                         backgroundColor: const Color(0xFFFEF2F2),
                         foregroundColor: const Color(0xFFDC2626),
@@ -1498,10 +894,7 @@ class CampaignDetailsDialog extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      child: const Text(
-                        'Close Details Panel',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      child: const Text('Close Details Panel'),
                     ),
                   ),
                 ],
@@ -1513,138 +906,30 @@ class CampaignDetailsDialog extends StatelessWidget {
     );
   }
 
-  Widget _audienceSection() {
-    final recipients = (campaign['recipients'] as num?)?.toInt() ?? 0;
-    return _infoBlock(
-      title: 'AUDIENCE GROUP',
-      icon: LucideIcons.users,
-      rows: [
-        ('Audience Segment:', (campaign['audienceGroup'] ?? 'All').toString()),
-        ('Target Reach:', '$recipients recipients'),
-        ('Location Focus:', (campaign['location'] ?? 'All Locations').toString()),
-      ],
-    );
-  }
-
-  Widget _promoSection() {
-    final coupon = (campaign['coupon'] ?? 'N/A').toString();
-    return _infoBlock(
-      title: 'PROMO CODE DETAILS',
-      icon: LucideIcons.gift,
-      rows: [
-        ('Offer Type:', (campaign['offerType'] ?? 'Standard').toString()),
-        ('Coupon:', coupon),
-        ('Discount:', (campaign['discount'] ?? '% OFF').toString()),
-        ('Min Purchase:', '₹${campaign['minPurchase'] ?? '0'}'),
-      ],
-    );
-  }
-
-  Widget _scheduleSection() {
-    final recurring = campaign['recurring'] == true;
-    return _infoBlock(
-      title: 'DISPATCH & SCHEDULE',
-      icon: LucideIcons.calendarClock,
-      rows: [
-        ('Date:', (campaign['scheduleDate'] ?? 'N/A').toString()),
-        ('Time:', (campaign['scheduleTime'] ?? 'N/A').toString()),
-        ('Recurring:', recurring ? 'Yes (Recurring)' : 'No (One time)'),
-      ],
-    );
-  }
-
-  Widget _loyaltySection() {
-    return _infoBlock(
-      title: 'LOYALTY & AUTOMATION',
-      icon: LucideIcons.settings,
-      rows: [
-        ('Points Granted:', '${campaign['pointsGranted'] ?? 0}'),
-        ('Referral Bonus:', '₹${campaign['referralBonus'] ?? '(None)'}'),
-        ('Auto-Trigger Event:', (campaign['autoTrigger'] ?? 'Manual').toString()),
-      ],
-    );
-  }
-
-  Widget _infoBlock({
-    required String title,
-    required IconData icon,
-    required List<(String, String)> rows,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 13.5, color: const Color(0xFF475569)),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF475569),
-                letterSpacing: 0.4,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        const Divider(height: 1, color: Color(0xFFE2E8F0)),
-        const SizedBox(height: 8),
-        ...rows.map(
-          (r) => Padding(
-            padding: const EdgeInsets.only(bottom: 5),
-            child: RichText(
-              text: TextSpan(
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                children: [
-                  TextSpan(text: '${r.$1} '),
-                  TextSpan(
-                    text: r.$2,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _analyticsMetricBox(
-    String label,
-    String value, {
-    Color valueColor = const Color(0xFF0F172A),
-  }) {
+  Widget _metricBox(String label, String value) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Color(0xFF64748B),
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 4),
           Text(
             value,
-            style: TextStyle(
-              fontSize: 15.5,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13.5,
               fontWeight: FontWeight.w800,
-              color: valueColor,
+              color: Color(0xFF0F172A),
             ),
           ),
         ],
@@ -1661,10 +946,186 @@ class CampaignDetailsDialog extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          color: fg,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: fg),
+      ),
+    );
+  }
+}
+
+class BulkEmailDialog extends StatefulWidget {
+  const BulkEmailDialog({super.key});
+
+  @override
+  State<BulkEmailDialog> createState() => _BulkEmailDialogState();
+}
+
+class _BulkEmailDialogState extends State<BulkEmailDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _recipientsCtrl = TextEditingController();
+  final _subjectCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
+
+  static final RegExp _emailRegex = RegExp(
+    r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
+  );
+
+  @override
+  void dispose() {
+    _recipientsCtrl.dispose();
+    _subjectCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> _parseRecipients() {
+    final raw = _recipientsCtrl.text
+        .split(RegExp(r'[\s,;]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty);
+    final seen = <String>{};
+    final result = <String>[];
+    for (final email in raw) {
+      final lower = email.toLowerCase();
+      if (seen.add(lower)) result.add(email);
+    }
+    return result;
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final recipients = _parseRecipients();
+    Navigator.pop(context, <String, dynamic>{
+      'recipients': recipients,
+      'subject': _subjectCtrl.text.trim(),
+      'body': _bodyCtrl.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 24,
+        vertical: 20,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(isMobile ? 16 : 22),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.send,
+                      color: Color(0xFF166534),
+                      size: 19,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Direct Bulk Email Dispatch',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF14532D),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(LucideIcons.x, size: 17),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20, color: Color(0xFFE2E8F0)),
+                const Text(
+                  'Recipient Emails (comma or newline separated) *',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _recipientsCtrl,
+                  maxLines: 3,
+                  validator: (_) {
+                    final list = _parseRecipients();
+                    if (list.isEmpty) return 'Enter at least one email address';
+                    final invalid =
+                        list.where((e) => !_emailRegex.hasMatch(e)).toList();
+                    if (invalid.isNotEmpty) {
+                      return 'Invalid email(s): ${invalid.take(2).join(', ')}';
+                    }
+                    return null;
+                  },
+                  decoration: const InputDecoration(
+                    hintText: 'a@example.com, b@example.com',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Subject *',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _subjectCtrl,
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  decoration: const InputDecoration(
+                    hintText: 'Offer / Announcement',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Body *',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _bodyCtrl,
+                  maxLines: 4,
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  decoration: const InputDecoration(
+                    hintText: 'Write message body...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _submit,
+                        icon: const Icon(LucideIcons.send, size: 15),
+                        label: const Text('Send Bulk Email'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF166534),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
