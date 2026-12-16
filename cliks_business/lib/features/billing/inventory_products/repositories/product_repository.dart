@@ -220,17 +220,27 @@ class ProductRepository {
         .toList();
   }
 
-  /// Read-only dependency for Categories dropdown (gracefully returns empty if 404).
+  /// Read-only dependency for Categories dropdown (uses /products/categories with /categories fallback).
   Future<List<ProductCategoryOption>> fetchCategories({
     String? accountEmail,
     String? branchId,
   }) async {
     try {
-      final decoded = await api.get(
-        '/categories',
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
+      dynamic decoded;
+      try {
+        decoded = await api.get(
+          '/products/categories',
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+      } on ProductApiException catch (e) {
+        if (e.statusCode != 404) rethrow;
+        decoded = await api.get(
+          '/categories',
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+      }
       List<dynamic> rawList = const [];
       if (decoded is List) {
         rawList = decoded;

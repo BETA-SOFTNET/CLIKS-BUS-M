@@ -93,8 +93,10 @@ class ProductsState {
   }
 
   String warehouseNameFor(ProductModel product) {
-    if (product.warehouseName.trim().isNotEmpty) return product.warehouseName;
-    if (product.warehouseId != null) {
+    if (product.warehouseName.trim().isNotEmpty) {
+      return product.warehouseName.trim();
+    }
+    if (product.warehouseId != null && product.warehouseId! > 0) {
       for (final w in warehouses) {
         if (w.id == product.warehouseId) return w.name;
       }
@@ -141,10 +143,12 @@ class ProductsState {
       isLoadingSummary: isLoadingSummary ?? this.isLoadingSummary,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       busyProductIds: busyProductIds ?? this.busyProductIds,
-      productsError:
-          clearProductsError ? null : (productsError ?? this.productsError),
-      summaryError:
-          clearSummaryError ? null : (summaryError ?? this.summaryError),
+      productsError: clearProductsError
+          ? null
+          : (productsError ?? this.productsError),
+      summaryError: clearSummaryError
+          ? null
+          : (summaryError ?? this.summaryError),
       searchQuery: searchQuery ?? this.searchQuery,
       selectedStatusFilter: selectedStatusFilter ?? this.selectedStatusFilter,
       selectedCategoryFilter:
@@ -174,8 +178,8 @@ class ProductsStateNotifier extends StateNotifier<ProductsState> {
       _ref.read(activeAccountProvider).email.trim();
 
   String? _currentBranchId() => ProductApiService.sanitizeBranchId(
-        _ref.read(selectedShowroomScopeProvider),
-      );
+    _ref.read(selectedShowroomScopeProvider),
+  );
 
   void _listenToAccountAndBranch() {
     _ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
@@ -214,11 +218,7 @@ class ProductsStateNotifier extends StateNotifier<ProductsState> {
   }
 
   Future<void> refreshAll() async {
-    await Future.wait([
-      loadSummary(),
-      loadProducts(page: 1),
-      loadMetadata(),
-    ]);
+    await Future.wait([loadSummary(), loadProducts(page: 1), loadMetadata()]);
   }
 
   Future<void> loadSummary() async {
@@ -253,10 +253,7 @@ class ProductsStateNotifier extends StateNotifier<ProductsState> {
     final email = _currentAccountEmail();
     final branch = _currentBranchId();
 
-    state = state.copyWith(
-      isLoadingProducts: true,
-      clearProductsError: true,
-    );
+    state = state.copyWith(isLoadingProducts: true, clearProductsError: true);
 
     try {
       final res = await _repo.fetchProductsPage(
@@ -461,8 +458,5 @@ class ProductsStateNotifier extends StateNotifier<ProductsState> {
 
 final productsStateProvider =
     StateNotifierProvider<ProductsStateNotifier, ProductsState>((ref) {
-  return ProductsStateNotifier(
-    ref.watch(productsRepositoryProvider),
-    ref,
-  );
-});
+      return ProductsStateNotifier(ref.watch(productsRepositoryProvider), ref);
+    });

@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 double _toDouble(dynamic value, [double fallback = 0.0]) {
   if (value == null) return fallback;
   if (value is num) return value.toDouble();
-  return double.tryParse(value.toString().replaceAll(',', '').trim()) ?? fallback;
+  return double.tryParse(value.toString().replaceAll(',', '').trim()) ??
+      fallback;
 }
 
 int _toInt(dynamic value, [int fallback = 0]) {
@@ -69,6 +70,17 @@ String formatIndianInt(int number) {
   }
   if (rest.isNotEmpty) groups.insert(0, rest);
   return '${isNeg ? '-' : ''}${groups.join(',')},$lastThree';
+}
+
+String formatIndianQuantity(double number) {
+  final intPart = number.truncate();
+  final formattedInt = formatIndianInt(intPart);
+  final fixed = number.toStringAsFixed(2);
+  final dotIdx = fixed.indexOf('.');
+  if (dotIdx == -1) return formattedInt;
+  final dec = fixed.substring(dotIdx).replaceAll(RegExp(r'0+$'), '');
+  if (dec == '.' || dec.isEmpty) return formattedInt;
+  return '$formattedInt$dec';
 }
 
 @immutable
@@ -146,14 +158,34 @@ class ProductModel {
     return 'IN STOCK';
   }
 
-  int get sellableQuantity =>
-      isUnlimited ? stockQuantity : (stockQuantity - damagedQuantity - expiredQuantity).clamp(0, stockQuantity);
+  int get sellableQuantity => isUnlimited
+      ? stockQuantity
+      : (stockQuantity - damagedQuantity - expiredQuantity).clamp(
+          0,
+          stockQuantity,
+        );
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     final id = _toStr(json['id'] ?? json['_id']);
     final code = _toStr(json['product_code'] ?? json['code']);
     final catIdRaw = json['category_id'];
-    final whIdRaw = json['warehouse_id'];
+    final whIdRaw =
+        json['warehouse_id'] ??
+        json['godown_id'] ??
+        (json['warehouse'] is Map ? (json['warehouse'] as Map)['id'] : null);
+    final parsedWhId = whIdRaw != null
+        ? int.tryParse(whIdRaw.toString().replaceAll(',', '').trim())
+        : null;
+    final whIdText = parsedWhId == null ? _toStr(whIdRaw) : '';
+    final whNameRaw =
+        json['warehouse_name'] ??
+        json['godown_name'] ??
+        (json['warehouse'] is Map
+            ? (json['warehouse'] as Map)['name']
+            : json['warehouse']) ??
+        json['godown'];
+    final whNameFallback = _toStr(whNameRaw);
+    final resolvedWhName = whIdText.isNotEmpty ? whIdText : whNameFallback;
 
     return ProductModel(
       id: id,
@@ -163,31 +195,44 @@ class ProductModel {
       code: code.isNotEmpty ? code : (id.isNotEmpty ? 'PRO-$id' : ''),
       barcode: _toStr(json['barcode']),
       hsnCode: _toStr(json['hsn_code'] ?? json['hsn']),
-      category: _toStr(json['category'] ?? json['category_name'], 'Uncategorized'),
+      category: _toStr(
+        json['category'] ?? json['category_name'],
+        'Uncategorized',
+      ),
       categoryId: catIdRaw != null ? _toInt(catIdRaw) : null,
       subcategory: _toStr(json['subcategory'] ?? json['subcategory_name']),
       brand: _toStr(json['brand']),
       unit: _toStr(json['unit'], 'PCS'),
       productType: _toStr(
-        json['product_type'] ?? json['type'] ?? (json['is_service'] == true ? 'service' : 'physical'),
+        json['product_type'] ??
+            json['type'] ??
+            (json['is_service'] == true ? 'service' : 'physical'),
         'physical',
       ),
       purchasePrice: _toDouble(json['purchase_price'] ?? json['buy_price']),
-      sellingPrice: _toDouble(json['selling_price'] ?? json['sell_price'] ?? json['price']),
+      sellingPrice: _toDouble(
+        json['selling_price'] ?? json['sell_price'] ?? json['price'],
+      ),
       wholesalePrice: _toDouble(json['wholesale_price']),
       dealerPrice: _toDouble(json['dealer_price']),
       mrp: _toDouble(json['mrp']),
       discountPercent: _toDouble(json['discount_percent'] ?? json['discount']),
       gstRate: _toInt(json['gst_rate'] ?? json['tax_rate']),
       taxType: _toStr(json['tax_type'], 'Tax Inclusive'),
-      stockQuantity: _toInt(json['stock_quantity'] ?? json['stock'] ?? json['quantity']),
+      stockQuantity: _toInt(
+        json['stock_quantity'] ?? json['stock'] ?? json['quantity'],
+      ),
       minStockLevel: _toInt(json['min_stock_level'] ?? json['min_stock']),
       reorderLevel: _toInt(json['reorder_level'] ?? json['reorder_stock']),
-      damagedQuantity: _toInt(json['damaged_quantity'] ?? json['damaged_stock']),
-      expiredQuantity: _toInt(json['expired_quantity'] ?? json['expired_stock']),
+      damagedQuantity: _toInt(
+        json['damaged_quantity'] ?? json['damaged_stock'],
+      ),
+      expiredQuantity: _toInt(
+        json['expired_quantity'] ?? json['expired_stock'],
+      ),
       isUnlimited: _toBool(json['is_unlimited']),
-      warehouseId: whIdRaw != null ? _toInt(whIdRaw) : null,
-      warehouseName: _toStr(json['warehouse_name'] ?? json['warehouse']),
+      warehouseId: parsedWhId,
+      warehouseName: resolvedWhName,
       imageUrl: _toStr(json['image_url'] ?? json['image']),
     );
   }
@@ -285,22 +330,32 @@ class ProductModel {
 class ProductDashboardSummaryModel {
   final int totalProducts;
   final int lowStockCount;
-  final int totalPhysicalUnits;
+  final double totalPhysicalUnits;
   final double stockValuation;
 
   const ProductDashboardSummaryModel({
     this.totalProducts = 0,
     this.lowStockCount = 0,
-    this.totalPhysicalUnits = 0,
+    this.totalPhysicalUnits = 0.0,
     this.stockValuation = 0.0,
   });
 
   factory ProductDashboardSummaryModel.fromJson(Map<String, dynamic> json) {
     return ProductDashboardSummaryModel(
-      totalProducts: _toInt(json['total_products']),
-      lowStockCount: _toInt(json['low_stock_count']),
-      totalPhysicalUnits: _toInt(json['total_physical_units']),
-      stockValuation: _toDouble(json['stock_valuation']),
+      totalProducts: _toInt(
+        json['total_products'] ??
+            json['product_count'] ??
+            json['totalProducts'],
+      ),
+      lowStockCount: _toInt(json['low_stock_count'] ?? json['lowStockCount']),
+      totalPhysicalUnits: _toDouble(
+        json['total_physical_units'] ?? json['totalPhysicalUnits'],
+      ),
+      stockValuation: _toDouble(
+        json['stock_valuation'] ??
+            json['total_inventory_value'] ??
+            json['stockValuation'],
+      ),
     );
   }
 }

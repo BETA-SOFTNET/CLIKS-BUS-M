@@ -76,8 +76,9 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
   Future<void> _exportCsv() async {
     try {
-      final csv =
-          await ref.read(productsStateProvider.notifier).exportProductsCsv();
+      final csv = await ref
+          .read(productsStateProvider.notifier)
+          .exportProductsCsv();
       await Clipboard.setData(ClipboardData(text: csv));
       if (mounted) {
         AppSnackbar.show(
@@ -128,9 +129,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
     if (confirmed != true || !mounted) return;
     try {
-      await ref
-          .read(productsStateProvider.notifier)
-          .deleteProduct(product.id);
+      await ref.read(productsStateProvider.notifier).deleteProduct(product.id);
       if (mounted) {
         AppSnackbar.show(
           context,
@@ -184,10 +183,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         physics: const BouncingScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(
-            child: _buildHeroSummary(state, isMobile)
-                .animate()
-                .fadeIn(duration: 400.ms)
-                .slideY(begin: -0.04, end: 0),
+            child: _buildHeroSummary(
+              state,
+              isMobile,
+            ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.04, end: 0),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 6)),
           SliverPersistentHeader(
@@ -265,7 +264,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         ? formatIndianInt(summary.totalProducts)
         : formatIndianInt(state.totalItems);
     final totalUnits = summary != null
-        ? formatIndianInt(summary.totalPhysicalUnits)
+        ? formatIndianQuantity(summary.totalPhysicalUnits)
         : '0';
 
     return Container(
@@ -319,7 +318,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                     SizedBox(height: 1),
                     Text(
                       'Catalog SKUs, pricing, GST & warehouse stock',
-                      style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Color(0xFF64748B),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -510,7 +512,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       onPressed: state.isLoadingProducts
           ? null
           : () => ref.read(productsStateProvider.notifier).refreshAll(),
-      icon: const Icon(LucideIcons.refreshCw, size: 15, color: Color(0xFF334155)),
+      icon: const Icon(
+        LucideIcons.refreshCw,
+        size: 15,
+        color: Color(0xFF334155),
+      ),
       label: const Text(
         'Refresh',
         style: TextStyle(
@@ -529,7 +535,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
     final exportBtn = OutlinedButton.icon(
       onPressed: _exportCsv,
-      icon: const Icon(LucideIcons.download, size: 15, color: Color(0xFF334155)),
+      icon: const Icon(
+        LucideIcons.download,
+        size: 15,
+        color: Color(0xFF334155),
+      ),
       label: const Text(
         'Download Products (CSV)',
         style: TextStyle(
@@ -582,12 +592,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         ),
       ),
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFFE11D48),
+        backgroundColor: const Color(0xFF16A34A),
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        elevation: 2,
-        shadowColor: const Color(0xFFE11D48).withValues(alpha: 0.35),
+        elevation: 0,
       ),
     );
 
@@ -602,12 +611,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [
-                  refreshBtn,
-                  exportBtn,
-                  bulkImportBtn,
-                  addProductBtn,
-                ],
+                children: [refreshBtn, exportBtn, bulkImportBtn, addProductBtn],
               ),
             ],
           );
@@ -623,12 +627,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 runSpacing: 8,
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  refreshBtn,
-                  exportBtn,
-                  bulkImportBtn,
-                  addProductBtn,
-                ],
+                children: [refreshBtn, exportBtn, bulkImportBtn, addProductBtn],
               ),
             ),
           ],
@@ -650,17 +649,17 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         ? formatIndianInt(summary.totalProducts)
         : formatIndianInt(state.totalItems);
     final totalUnitsVal = summary != null
-        ? formatIndianInt(summary.totalPhysicalUnits)
+        ? formatIndianQuantity(summary.totalPhysicalUnits)
         : '0';
 
     final cards = [
       _buildSingleMetricCard(
         badgeIcon: LucideIcons.trendingUp,
-        badgeBg: const Color(0xFFFCE7F3),
-        badgeColor: const Color(0xFFEC4899),
+        badgeBg: const Color(0xFFECFDF5),
+        badgeColor: const Color(0xFF16A34A),
         value: valuationVal,
         label: 'STOCK VALUATION (COST)',
-        watermarkColor: const Color(0xFFFCE7F3).withValues(alpha: 0.4),
+        watermarkColor: const Color(0xFFECFDF5).withValues(alpha: 0.5),
       ),
       _buildSingleMetricCard(
         badgeIcon: LucideIcons.alertTriangle,
@@ -1092,8 +1091,8 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               ),
               const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: state.page < state.totalPages &&
-                        !state.isLoadingProducts
+                onPressed:
+                    state.page < state.totalPages && !state.isLoadingProducts
                     ? () => notifier.loadProducts(page: state.page + 1)
                     : null,
                 child: const Text('Next', style: TextStyle(fontSize: 12)),
@@ -1182,7 +1181,8 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
     return Column(
       children: items.map((product) {
-        final isLow = product.stockStatus == 'LOW STOCK' ||
+        final isLow =
+            product.stockStatus == 'LOW STOCK' ||
             product.stockStatus == 'OUT OF STOCK';
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -1435,11 +1435,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 color: Color(0xFF94A3B8),
               ),
             )
-          : const Icon(
-              LucideIcons.package,
-              size: 18,
-              color: Color(0xFF94A3B8),
-            ),
+          : const Icon(LucideIcons.package, size: 18, color: Color(0xFF94A3B8)),
     );
   }
 
@@ -1456,7 +1452,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       child: const Row(
         children: [
-          Expanded(flex: 24, child: Text('PRODUCT DETAILS', style: headerStyle)),
+          Expanded(
+            flex: 24,
+            child: Text('PRODUCT DETAILS', style: headerStyle),
+          ),
           Expanded(flex: 16, child: Text('CLASSIFICATION', style: headerStyle)),
           Expanded(flex: 14, child: Text('STOCK LEVEL', style: headerStyle)),
           Expanded(flex: 14, child: Text('PRICE', style: headerStyle)),
@@ -1515,17 +1514,21 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
+                              color: product.isService
+                                  ? const Color(0xFFEFF6FF)
+                                  : const Color(0xFFDCFCE7),
                               borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
                               product.isService
                                   ? 'Service Offering'
                                   : 'Physical Product',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF475569),
+                                color: product.isService
+                                    ? const Color(0xFF1D4ED8)
+                                    : const Color(0xFF15803D),
                               ),
                             ),
                           ),
@@ -1558,22 +1561,35 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  product.category,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Builder(
+                  builder: (_) {
+                    var catLabel = product.category;
+                    if ((catLabel.isEmpty || catLabel == 'Uncategorized') &&
+                        product.categoryId != null) {
+                      for (final c in state.categories) {
+                        if (c.id == product.categoryId && c.name.isNotEmpty) {
+                          catLabel = c.name;
+                          break;
+                        }
+                      }
+                    }
+                    return Text(
+                      catLabel.isNotEmpty ? catLabel : 'General',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1E293B),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  [
-                    if (product.brand.isNotEmpty) product.brand,
-                    if (warehouseText != '—') warehouseText,
-                  ].join(' • '),
+                  product.brand.isNotEmpty
+                      ? 'Brand: ${product.brand}'
+                      : 'No Brand',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Color(0xFF64748B),
@@ -1581,6 +1597,31 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (warehouseText != '—') ...[
+                  const SizedBox(height: 2),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        LucideIcons.mapPin,
+                        size: 11,
+                        color: Color(0xFFEF4444),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          warehouseText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1677,44 +1718,94 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                   )
                 : Wrap(
                     alignment: WrapAlignment.end,
-                    spacing: 4,
-                    runSpacing: 4,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      IconButton(
-                        tooltip: 'Induct Stock (Stock In)',
-                        icon: const Icon(
-                          LucideIcons.plusCircle,
-                          size: 16,
-                          color: Color(0xFF16A34A),
+                      Tooltip(
+                        message: 'Induct Stock (Stock In)',
+                        child: InkWell(
+                          onTap: () => _showInductStockDialog(product),
+                          borderRadius: BorderRadius.circular(7),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF16A34A),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: const Icon(
+                              LucideIcons.arrowUpRight,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                        onPressed: () => _showInductStockDialog(product),
                       ),
-                      IconButton(
-                        tooltip: 'Deplete Stock (Stock Out)',
-                        icon: const Icon(
-                          LucideIcons.minusCircle,
-                          size: 16,
-                          color: Color(0xFFEA580C),
+                      Tooltip(
+                        message: 'Deplete Stock (Stock Out)',
+                        child: InkWell(
+                          onTap: () => _showDepleteStockDialog(product),
+                          borderRadius: BorderRadius.circular(7),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: const Icon(
+                              LucideIcons.arrowDownRight,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                        onPressed: () => _showDepleteStockDialog(product),
                       ),
-                      IconButton(
-                        tooltip: 'Edit Product',
-                        icon: const Icon(
-                          LucideIcons.pencil,
-                          size: 16,
-                          color: Color(0xFF475569),
+                      Tooltip(
+                        message: 'Edit Product',
+                        child: InkWell(
+                          onTap: () => _showEditProductDialog(product),
+                          borderRadius: BorderRadius.circular(7),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                            child: const Icon(
+                              LucideIcons.pencil,
+                              size: 14,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
                         ),
-                        onPressed: () => _showEditProductDialog(product),
                       ),
-                      IconButton(
-                        tooltip: 'Delete Product',
-                        icon: const Icon(
-                          LucideIcons.trash2,
-                          size: 16,
-                          color: Color(0xFFDC2626),
+                      Tooltip(
+                        message: 'Delete Product',
+                        child: InkWell(
+                          onTap: () => _showDeleteDialog(product),
+                          borderRadius: BorderRadius.circular(7),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: const Color(0xFFFECACA),
+                              ),
+                            ),
+                            child: const Icon(
+                              LucideIcons.trash2,
+                              size: 14,
+                              color: Color(0xFFEF4444),
+                            ),
+                          ),
                         ),
-                        onPressed: () => _showDeleteDialog(product),
                       ),
                     ],
                   ),
@@ -1754,11 +1845,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       ),
       child: Text(
         status,
-        style: TextStyle(
-          fontSize: 9.5,
-          fontWeight: FontWeight.w800,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: fg),
       ),
     );
   }
