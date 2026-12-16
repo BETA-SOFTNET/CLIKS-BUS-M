@@ -11,6 +11,7 @@ import '../customers/widgets/customer_ledger_dialog.dart';
 import '../customers/widgets/customer_monthly_bill_dialog.dart';
 import '../customers/widgets/customer_record_payment_dialog.dart';
 import '../widgets/customer_registration_dialog.dart';
+import '../../../core/theme/app_colors.dart';
 
 class CustomersPage extends ConsumerStatefulWidget {
   const CustomersPage({super.key});
@@ -189,7 +190,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     final isMobile = screenWidth < 950;
     final isDesktop = !isMobile ||
         screenWidth >= 950 ||
-        Theme.of(context).platform == TargetPlatform.macOS;
+        AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(state, isMobile);

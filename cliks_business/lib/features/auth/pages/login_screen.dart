@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,6 +12,7 @@ import '../../../data/repositories/user_repository.dart';
 import '../../navigation/shell_layout.dart';
 import 'business_onboarding_screen.dart';
 import 'register_account_type_screen.dart';
+import '../../../core/theme/app_colors.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -155,9 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
 
     final platform = Theme.of(context).platform;
-    final bool isDesktopOS = !kIsWeb &&
-        (platform == TargetPlatform.macOS ||
-            platform == TargetPlatform.windows);
+    final bool isDesktopOS = AppColors.isDesktopPlatform(context);
 
     if (isDesktopOS) {
       return _buildDesktopLogin(context);

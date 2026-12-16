@@ -45,10 +45,10 @@ void main() {
                 200,
               );
             }
-            if (req.method == 'POST' && req.url.path.endsWith('/stock/10/adjust')) {
+            if (req.method == 'PATCH' &&
+                req.url.path.endsWith('/stock/10/adjust-quantity')) {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
-              expect(body['adjustment_type'], 'increase');
-              expect(body['quantity'], 25);
+              expect(body['delta'], 25);
               return http.Response(
                 jsonEncode({
                   'success': true,
@@ -468,7 +468,8 @@ void main() {
                 200,
               );
             }
-            if (req.method == 'POST' && req.url.path.endsWith('/stock/459/adjust')) {
+            if (req.method == 'PATCH' &&
+                req.url.path.endsWith('/stock/459/adjust-quantity')) {
               return http.Response(
                 jsonEncode({'success': true, 'data': {'new_quantity': 999974}}),
                 200,

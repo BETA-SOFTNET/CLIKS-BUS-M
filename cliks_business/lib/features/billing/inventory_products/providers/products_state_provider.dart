@@ -93,14 +93,17 @@ class ProductsState {
   }
 
   String warehouseNameFor(ProductModel product) {
-    if (product.warehouseName.trim().isNotEmpty) {
-      return product.warehouseName.trim();
+    final rawName = product.warehouseName.trim();
+    final numericFromName = int.tryParse(rawName);
+    if (rawName.isNotEmpty && numericFromName == null) {
+      return rawName;
     }
-    if (product.warehouseId != null && product.warehouseId! > 0) {
+    final lookupId = product.warehouseId ?? numericFromName;
+    if (lookupId != null && lookupId > 0) {
       for (final w in warehouses) {
-        if (w.id == product.warehouseId) return w.name;
+        if (w.id == lookupId) return w.name;
       }
-      return 'Warehouse #${product.warehouseId}';
+      return 'Warehouse #$lookupId';
     }
     return '—';
   }

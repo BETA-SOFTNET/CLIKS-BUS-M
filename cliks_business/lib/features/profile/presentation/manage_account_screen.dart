@@ -11,6 +11,7 @@ import '../../navigation/pages/macos_storage_page.dart';
 import '../../navigation/pages/mobile_storage_page.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/token_service.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
@@ -1309,13 +1310,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   // BUILD ENTRY POINT
   // ═══════════════════════════════════════════════════════════════════════════
   void _navigateToStoragePage() {
-    final isDesktopStorage =
-        Theme.of(context).platform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        Theme.of(context).platform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux ||
-        (kIsWeb && MediaQuery.of(context).size.width >= 1100);
+    final isDesktopStorage = AppColors.isDesktopPlatform(context);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => isDesktopStorage
@@ -1357,9 +1352,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             defaultTargetPlatform == TargetPlatform.iOS);
     final isMobile =
         isMobileDevice ||
-        (screenWidth < 800 &&
-            defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows);
+        (screenWidth < 800 && !AppColors.isDesktopPlatform(context));
 
     final bgColor = isDark ? const Color(0xFF1E2022) : Colors.white;
 

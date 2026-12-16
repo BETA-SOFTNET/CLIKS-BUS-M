@@ -420,7 +420,7 @@ class _GstPageState extends ConsumerState<GstPage> {
     ref.watch(gstStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 768;
-    final isDesktop = !isMobile || screenWidth >= 768 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 768 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return Scaffold(
@@ -1411,7 +1411,7 @@ class _GstPageState extends ConsumerState<GstPage> {
     required Color iconColor,
     required Color iconBgColor,
   }) {
-    final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = !AppColors.isDesktopPlatform(context);
     return AppCard(
       topAccentColor: iconColor,
       padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 10 : 16),
@@ -3166,7 +3166,7 @@ class _GstPageState extends ConsumerState<GstPage> {
     bool isBold = false,
     double valueFontSize = 13,
   }) {
-    final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = !AppColors.isDesktopPlatform(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -3579,7 +3579,7 @@ class _GstPageState extends ConsumerState<GstPage> {
   }
 
   Widget _buildSortableHeader(String text) {
-    final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = !AppColors.isDesktopPlatform(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3626,7 +3626,7 @@ class _TableHeaderText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = !AppColors.isDesktopPlatform(context);
     return Text(
       text,
       maxLines: 1,

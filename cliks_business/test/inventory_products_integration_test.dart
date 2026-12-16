@@ -453,6 +453,20 @@ void main() {
       expect(state.warehouseNameFor(p2), 'Chennai godown');
       expect(p3.warehouseId, 44);
       expect(state.warehouseNameFor(p3), 'Chennai godown');
+
+      final p4 = ProductModel.fromJson({
+        'id': 500,
+        'name': 'M4',
+        'warehouse_id': '45',
+        'warehouse': '45',
+      });
+      const stateWithWarehouses = ProductsState(
+        warehouses: [
+          ProductWarehouseOption(id: 45, name: 'Tiruvallur gowdown'),
+          ProductWarehouseOption(id: 46, name: 'Damaged products godown'),
+        ],
+      );
+      expect(stateWithWarehouses.warehouseNameFor(p4), 'Tiruvallur gowdown');
     });
   });
 }

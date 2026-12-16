@@ -13,7 +13,7 @@ class WalletPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 950 || AppColors.isDesktopPlatform(context);
     final paddingVal = isMobile ? 16.0 : 32.0;
 
     return Scaffold(

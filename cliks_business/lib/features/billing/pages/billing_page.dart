@@ -171,7 +171,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(salesInvoiceStateProvider);
-    final isMacPlatform = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacPlatform = AppColors.isDesktopPlatform(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1025,7 +1025,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 ? 'Generate your first sales invoice to start tracking revenue and payments.'
                 : 'Try adjusting your search query, date filter, or status selection.',
           )
-        else if (isMobile && Theme.of(context).platform != TargetPlatform.macOS)
+        else if (isMobile && !AppColors.isDesktopPlatform(context))
           Column(
             children: filtered
                 .map((inv) => _buildMobileInvoiceCard(inv, state))
@@ -1441,7 +1441,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   Widget _buildSalesReturnsTab(bool isMobile, SalesInvoiceState state) {
     final returns = state.filteredReturns;
     final useMobileCards =
-        isMobile && Theme.of(context).platform != TargetPlatform.macOS;
+        isMobile && !AppColors.isDesktopPlatform(context);
 
     final createReturnBtn = ElevatedButton.icon(
       onPressed: () => CreateSalesReturnDialog.show(context),
@@ -2022,7 +2022,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
               message:
                   'Click "Dispatch Shipment" to issue a challan via POST /compliance/delivery-challans. Historical challan/shipment GET listing endpoints are not provided by the backend.',
             )
-          else if (isMobile && Theme.of(context).platform != TargetPlatform.macOS)
+          else if (isMobile && !AppColors.isDesktopPlatform(context))
             ...challans.map(
               (ch) => Container(
                 margin: const EdgeInsets.only(bottom: 10),
@@ -2400,7 +2400,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   Widget _buildEWayBillTab(bool isMobile, SalesInvoiceState state) {
     final list = state.allEWayBills;
     final useMobileCards =
-        isMobile && Theme.of(context).platform != TargetPlatform.macOS;
+        isMobile && !AppColors.isDesktopPlatform(context);
 
     return Container(
       width: double.infinity,

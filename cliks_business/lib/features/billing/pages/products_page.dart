@@ -11,6 +11,7 @@ import '../inventory_products/providers/products_state_provider.dart';
 import '../inventory_products/widgets/product_bulk_import_dialog.dart';
 import '../inventory_products/widgets/product_form_dialog.dart';
 import '../inventory_products/widgets/product_stock_adjustment_dialog.dart';
+import '../../../core/theme/app_colors.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
   const ProductsPage({super.key});
@@ -154,7 +155,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
     final isDesktop =
-        !isMobile || Theme.of(context).platform == TargetPlatform.macOS;
+        !isMobile || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(context, state);

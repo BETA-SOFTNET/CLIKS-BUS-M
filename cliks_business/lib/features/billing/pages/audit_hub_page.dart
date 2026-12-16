@@ -272,7 +272,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 950 || AppColors.isDesktopPlatform(context);
     const isFirmWorkplace = true;
 
     return Scaffold(
@@ -1384,7 +1384,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── SUB-TAB 0: RULE 11(g) VAULT & CERTIFICATE (IMAGE 1 & 5) ───
   Widget _buildRule11gVault(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final downloadButton = InkWell(
       onTap: () {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1541,7 +1541,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ignore: unused_element
   Widget _buildLegacySmartVouching(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     const titleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1975,7 +1975,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX SUB-TAB 0: SEC 40A(3) CASH PAYMENT WATCHDOG (IMAGE 1) ───
   Widget _buildTaxCashPaymentWatchdog(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     const titleWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2532,7 +2532,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX SUB-TAB 1: TDS/TCS HUB (CLAUSE 34) (IMAGE 2) ───
   Widget _buildTaxTdsTcsHub(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     return Column(
@@ -3113,7 +3113,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX SUB-TAB 2: CLAUSE 44 EXPENSE BREAKDOWN (IMAGE 3) ───
   Widget _buildTaxClause44ExpenseBreakdown(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     Widget buildMetricCard({
       required String title,
@@ -3398,7 +3398,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX SUB-TAB 3: SEC 43B(h) MSME PAYMENT TRACKER (IMAGE 4) ───
   Widget _buildTaxMsmePaymentTracker(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3789,7 +3789,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX SUB-TAB 4: STATUTORY DUES CLOCK (PF/ESI) (IMAGE 5) ───
   Widget _buildTaxStatutoryDuesClock(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4531,7 +4531,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── STATUTORY FINANCIAL AUDIT MODULES (COMPANIES ACT 2013 & CARO 2020) ───
   Widget _buildStatutoryAuditModuleView(_StatutoryAuditModule module, bool isMobile, int moduleIndex) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -5236,7 +5236,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   // ─── TAX AUDIT MODULES (SECTION 44AB & FORM 3CD) ───
   Widget _buildTaxAuditModuleView(_TaxAuditModule module, bool isMobile, int moduleIndex) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     return Column(
@@ -5729,7 +5729,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   Widget _buildGeneralAuditorSuiteContent(bool isMobile) {
     final subTabs = _getSuiteSubTabs();
     final currentSubTab = _activeSubTab < subTabs.length ? subTabs[_activeSubTab] : subTabs[0];
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     return Container(
@@ -7135,7 +7135,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         // Table Header & Body
         Builder(
           builder: (context) {
-            final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+            final isMacOS = AppColors.isDesktopPlatform(context);
             final tableContent = Column(
               children: [
                 // Table Header Row matching Screenshot 1
@@ -7345,7 +7345,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   // CLIENT REQUESTS: OUTBOUND DOCUMENT REQUESTS LEDGER (Screenshot 2)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildClientRequestsLedgerView(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     final backButton = OutlinedButton.icon(
       onPressed: () {
@@ -7497,7 +7497,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         children: [
           Builder(
             builder: (context) {
-              final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+              final isMacOS = AppColors.isDesktopPlatform(context);
               final isMobile = MediaQuery.of(context).size.width < 950;
               if (!isMacOS && isMobile) {
                 return Column(
@@ -8538,7 +8538,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryTasksTab(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     final tableHeader = Container(
@@ -9367,7 +9367,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                 ],
               );
 
-              final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+              final isMacOS = AppColors.isDesktopPlatform(context);
               if (!isMacOS && constraints.maxWidth < 750) {
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -9494,7 +9494,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
             ),
             child: Builder(
               builder: (context) {
-                final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+                final isMacOS = AppColors.isDesktopPlatform(context);
                 final isMobile = MediaQuery.of(context).size.width < 950;
                 if (!isMacOS && isMobile) {
                   return Column(
@@ -9765,7 +9765,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
       return _buildWorkpaperChecklistView(_selectedWorkpaperClient!, isMobile);
     }
 
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     final headerRow = Row(
@@ -10607,7 +10607,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   Widget _buildAdvisoryConsultTab(bool isMobile) {
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompact = !isMacOS && isMobile;
 
     return Column(

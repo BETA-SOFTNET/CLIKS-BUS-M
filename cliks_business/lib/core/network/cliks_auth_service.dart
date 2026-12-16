@@ -355,9 +355,12 @@ class CliksAuthService {
       );
     } catch (e) {
       debugPrint('[CLIKS AUTH] POST $uri | Client error: $e');
+      final webCorsHint = kIsWeb
+          ? ' Browser blocked the request (CORS). Run on an allowed origin such as --web-port=3000 (or 5173 / 8000).'
+          : '';
       throw CliksAuthException(
         statusCode: 0,
-        message: 'SSO network request failed.',
+        message: 'SSO network request failed.$webCorsHint',
         errorCode: 'CLIENT_ERROR',
       );
     }

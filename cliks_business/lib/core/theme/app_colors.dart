@@ -75,7 +75,24 @@ class AppColors {
   static const Color macosDarkGreen = Color(0xFF166534);
   static const Color macosLightGreen = Color(0xFFDCF2E4);
 
-  static bool get isMacOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+  /// True on desktop OSes (macOS, Windows, Linux) and Web / ChromeOS.
+  static bool get isDesktopOS =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
+
+  /// Context-aware desktop platform check (macOS, Windows, Linux, Web/ChromeOS).
+  /// Respects `ThemeData.platform` overrides in widget tests.
+  static bool isDesktopPlatform(BuildContext context) {
+    if (kIsWeb) return true;
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.windows ||
+        platform == TargetPlatform.linux;
+  }
+
+  static bool get isMacOS => isDesktopOS;
 
   /// Returns stylish dark green #166534 on macOS
   static Color get stylishDarkGreen => isMacOS ? macosDarkGreen : primaryGreen;

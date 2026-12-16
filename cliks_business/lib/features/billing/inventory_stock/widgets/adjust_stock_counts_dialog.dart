@@ -69,10 +69,18 @@ class _AdjustStockCountsDialogState
     });
 
     try {
+      final state = ref.read(stocksStateProvider);
+      final meta = state.productMetaFor(selected);
+      final resolvedProductId = selected.productId.isNotEmpty
+          ? selected.productId
+          : (meta?.id ?? selected.id);
+      final resolvedWarehouse = selected.warehouseId.isNotEmpty
+          ? selected.warehouseId
+          : state.warehouseNameFor(selected);
       await ref.read(stocksStateProvider.notifier).adjustStock(
             stockId: selected.id,
-            productId: selected.productId,
-            warehouseId: selected.warehouseId,
+            productId: resolvedProductId,
+            warehouseId: resolvedWarehouse,
             adjustmentType: _adjustmentType,
             quantity: qty,
             reason: reason,

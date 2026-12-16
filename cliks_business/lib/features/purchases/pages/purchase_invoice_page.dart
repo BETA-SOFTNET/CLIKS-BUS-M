@@ -293,7 +293,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
     ref.watch(purchaseStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
-    final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 900 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(screenWidth, isMobile);
@@ -1304,7 +1304,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   }
 
   Widget _buildIncomingOrdersTab(double screenWidth) {
-    final isMobile = screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = screenWidth < 768 && !AppColors.isDesktopPlatform(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -2299,7 +2299,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Table Structure (guaranteed NO horizontal overflow via SingleChildScrollView)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobilePoCardList(_purchaseOrders)
           else
             LayoutBuilder(
@@ -2669,7 +2669,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Data Table wrapped in horizontal scroll view
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileBillsCardList(filteredBills)
           else
             LayoutBuilder(
@@ -3040,7 +3040,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Table Structure (Image 3)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileReturnsCardList(filteredReturns)
           else
             LayoutBuilder(

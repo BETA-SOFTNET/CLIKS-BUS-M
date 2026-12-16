@@ -153,6 +153,17 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     _selectedCategoryId = p?.categoryId;
     _selectedCategoryName = p?.category ?? '';
     _selectedWarehouseId = p?.warehouseId;
+    if (_selectedWarehouseId == null && p != null) {
+      final targetWh = p.warehouseName.trim().toLowerCase();
+      if (targetWh.isNotEmpty) {
+        for (final w in ref.read(productsStateProvider).warehouses) {
+          if (w.name.trim().toLowerCase() == targetWh) {
+            _selectedWarehouseId = w.id;
+            break;
+          }
+        }
+      }
+    }
     _gstRate = p?.gstRate ?? 18;
     _taxType = (p?.taxType == 'Tax Exclusive') ? 'Tax Exclusive' : 'Tax Inclusive';
     _unit = _mapApiUnitToDisplay(p?.unit ?? 'PCS');
@@ -314,7 +325,18 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
       'stock_quantity': (_isUnlimited || !_isPhysicalProduct) ? 0 : stock,
       'min_stock_level': minStock,
       'is_unlimited': _isUnlimited || !_isPhysicalProduct,
-      if (_selectedWarehouseId != null) 'warehouse_id': _selectedWarehouseId,
+      if (_selectedWarehouseId != null) ...() {
+        final matched = ref
+            .read(productsStateProvider)
+            .warehouses
+            .where((w) => w.id == _selectedWarehouseId)
+            .toList();
+        final whName = matched.isNotEmpty ? matched.first.name.trim() : '';
+        return {
+          'warehouse_id': whName.isNotEmpty ? whName : _selectedWarehouseId,
+          if (whName.isNotEmpty) 'warehouse': whName,
+        };
+      }(),
       if (_imageUrlCtrl.text.trim().isNotEmpty)
         'image_url': _imageUrlCtrl.text.trim(),
     };

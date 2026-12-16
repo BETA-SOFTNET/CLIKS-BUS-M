@@ -425,7 +425,7 @@ class _SubscriptionPageState extends State<SubscriptionPage>
     final isDesktop =
         !isMobile ||
         screenWidth >= 950 ||
-        Theme.of(context).platform == TargetPlatform.macOS;
+        AppColors.isDesktopPlatform(context);
     final paddingVal = isMobile ? 16.0 : 32.0;
 
     return Scaffold(

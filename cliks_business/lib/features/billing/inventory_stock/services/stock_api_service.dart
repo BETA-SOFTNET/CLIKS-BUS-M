@@ -95,6 +95,7 @@ class StockApiService {
       'Authorization': 'Bearer ${token.trim()}',
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'X-API-Version': 'v1',
     };
 
     final cleanBranch = sanitizeBranchId(branchId);
@@ -168,6 +169,14 @@ class StockApiService {
                 body: body != null ? json.encode(body) : json.encode({}),
               )
               .timeout(timeout);
+        case 'PATCH':
+          return _client
+              .patch(
+                uri,
+                headers: h,
+                body: body != null ? json.encode(body) : json.encode({}),
+              )
+              .timeout(timeout);
         default:
           throw UnsupportedError('Unsupported HTTP method: $method');
       }
@@ -192,6 +201,11 @@ class StockApiService {
         debugPrint(
           '[STOCKS API] $method $uri | Status: ${response.statusCode} | ${sw.elapsedMilliseconds}ms',
         );
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          debugPrint(
+            '[STOCKS API ERROR] $method $uri | Status: ${response.statusCode} | Body: ${response.body}',
+          );
+        }
       }
       return _parseResponse(response, method, uri);
     } on StockApiException {
@@ -239,6 +253,20 @@ class StockApiService {
   }) =>
       _send(
         'POST',
+        path,
+        body: body,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+
+  Future<dynamic> patch(
+    String path, {
+    Map<String, dynamic>? body,
+    String? accountEmail,
+    String? branchId,
+  }) =>
+      _send(
+        'PATCH',
         path,
         body: body,
         accountEmail: accountEmail,

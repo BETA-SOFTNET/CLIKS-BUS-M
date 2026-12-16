@@ -159,7 +159,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
     final isDesktop =
-        !isMobile || Theme.of(context).platform == TargetPlatform.macOS;
+        !isMobile || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(state, isMobile);
@@ -1481,7 +1481,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isMacOS =
-                    Theme.of(context).platform == TargetPlatform.macOS;
+                    AppColors.isDesktopPlatform(context);
                 if (isMobile && !isMacOS) {
                   return _buildMobileWarehouseStockCardList(filtered, state);
                 }
@@ -1881,7 +1881,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final isMacOS =
-                    Theme.of(context).platform == TargetPlatform.macOS;
+                    AppColors.isDesktopPlatform(context);
                 if (isMobile && !isMacOS) {
                   return _buildMobileGoodsInwardCardList(logs);
                 }

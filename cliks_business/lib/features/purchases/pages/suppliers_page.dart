@@ -249,7 +249,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     ref.watch(supplierStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
-    final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 900 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(screenWidth, isMobile);
@@ -1231,7 +1231,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             ),
 
           // Responsive Data Table (Image 1)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileSuppliersCardList(filtered)
           else
             LayoutBuilder(
@@ -2450,7 +2450,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                       ),
                     ),
                   )
-                else if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+                else if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
                   _buildMobileLedgerEntriesCardList(entries)
                 else
                   LayoutBuilder(

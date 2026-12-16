@@ -10,6 +10,7 @@ import '../inventory_stock/widgets/customer_purchase_records_dialog.dart';
 import '../inventory_stock/widgets/stock_detail_view.dart';
 import '../inventory_stock/widgets/stock_movement_history_dialog.dart';
 import '../inventory_stock/widgets/stock_warehouse_transfer_dialog.dart';
+import '../../../core/theme/app_colors.dart';
 
 class StockPage extends ConsumerStatefulWidget {
   const StockPage({super.key});
@@ -23,6 +24,7 @@ class _StockPageState extends ConsumerState<StockPage> {
   StockRecordModel? _selectedStock;
   final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _historySearchCtrl = TextEditingController();
+  String _batchSearchQuery = '';
 
   bool _showStartingQtyCol = true;
   bool _showDailySalesCol = true;
@@ -129,7 +131,7 @@ class _StockPageState extends ConsumerState<StockPage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
     final isDesktop =
-        !isMobile || Theme.of(context).platform == TargetPlatform.macOS;
+        !isMobile || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(state, isMobile);
@@ -926,15 +928,26 @@ class _StockPageState extends ConsumerState<StockPage> {
                     ),
                   ),
                   ...filtered.map((s) {
-                    final prodMeta = state.productsById[s.productId];
+                    final prodMeta = state.productMetaFor(s);
                     final unit = prodMeta?.unit ?? s.unit;
                     final cost = s.effectiveUnitCost(prodMeta?.purchasePrice);
                     final valuation =
                         s.effectiveValuation(prodMeta?.purchasePrice);
-                    final dmgExpText =
-                        (s.damagedQty == null && s.expiredQty == null)
-                            ? '—'
-                            : '${s.damagedQty ?? 0} / ${s.expiredQty ?? 0}';
+                    final dmgQty = s.damagedQty ?? prodMeta?.damagedStock ?? 0;
+                    final expQty = s.expiredQty ?? prodMeta?.expiredStock ?? 0;
+                    final dmgExpText = '$dmgQty Dmg / $expQty Exp';
+                    final availStock = s.availableStock ??
+                        (s.quantity - dmgQty - expQty).clamp(0, s.quantity);
+                    final minLvl = s.minStockLevel > 0
+                        ? s.minStockLevel
+                        : (prodMeta?.minStockLevel ?? 0);
+                    final isLow = minLvl > 0 && availStock <= minLvl;
+                    final whName = state.warehouseNameFor(s);
+                    final rack = s.rackLocation.isNotEmpty
+                        ? s.rackLocation
+                        : (prodMeta?.rackLocation ?? '');
+                    final whDisplay =
+                        rack.isNotEmpty ? '$whName (Rack $rack)' : whName;
 
                     return InkWell(
                       onTap: () => setState(() => _selectedStock = s),
@@ -976,8 +989,16 @@ class _StockPageState extends ConsumerState<StockPage> {
                           Expanded(
                             flex: 16,
                             child: Text(
-                              s.warehouseName,
-                              style: const TextStyle(fontSize: 12.5),
+                              whDisplay,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: whName.toLowerCase().contains('damaged')
+                                    ? const Color(0xFFDC2626)
+                                    : const Color(0xFF0F172A),
+                                fontWeight: whName.toLowerCase().contains('damaged')
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
                             ),
                           ),
                           Expanded(
@@ -987,7 +1008,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: s.isLowStock
+                                color: isLow
                                     ? const Color(0xFFDC2626)
                                     : const Color(0xFF0F172A),
                               ),
@@ -996,7 +1017,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                           Expanded(
                             flex: 12,
                             child: Text(
-                              '${s.effectiveAvailableStock} $unit',
+                              '$availStock $unit',
                               style: const TextStyle(fontSize: 12.5),
                             ),
                           ),
@@ -1004,9 +1025,14 @@ class _StockPageState extends ConsumerState<StockPage> {
                             flex: 12,
                             child: Text(
                               dmgExpText,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF64748B),
+                                color: (dmgQty > 0 || expQty > 0)
+                                    ? const Color(0xFFDC2626)
+                                    : const Color(0xFF64748B),
+                                fontWeight: (dmgQty > 0 || expQty > 0)
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
                               ),
                             ),
                           ),
@@ -1257,78 +1283,479 @@ class _StockPageState extends ConsumerState<StockPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildBatchesExpiriesTab(StocksState state, bool isMobile) {
     final notifier = ref.read(stocksStateProvider.notifier);
-    final batches = state.filteredBatches;
+    final allBatches = state.effectiveBatches;
+    final bq = _batchSearchQuery.trim().toLowerCase();
+    final batches = state.filteredBatches.where((b) {
+      if (bq.isEmpty) return true;
+      return b.batchNumber.toLowerCase().contains(bq) ||
+          b.productName.toLowerCase().contains(bq);
+    }).toList();
     final now = DateTime.now();
     final expiringCount =
-        state.batches.where((b) => b.isExpiringSoon(now)).length;
-    final expiredCount = state.batches.where((b) => b.isExpired(now)).length;
+        allBatches.where((b) => b.isExpiringSoon(now)).length;
+    final expiredCount = allBatches.where((b) => b.isExpired(now)).length;
+
+    Widget batchFilterPill(String key, String label) {
+      final selected = state.selectedBatchFilter == key;
+      return InkWell(
+        onTap: () => notifier.setBatchFilter(key),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color:
+                  selected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : const Color(0xFF475569),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget batchSummaryCard({
+      required String label,
+      required String value,
+      required Color bg,
+      required Color border,
+      required Color labelColor,
+      required Color valueColor,
+      required IconData icon,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, size: 17, color: valueColor),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: labelColor,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: valueColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget buildBatchTable() {
+      const hdrStyle = TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w800,
+        color: Color(0xFF64748B),
+        letterSpacing: 0.3,
+      );
+      return Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8FAFC),
+              border: Border(
+                top: BorderSide(color: Color(0xFFE2E8F0)),
+                bottom: BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+            ),
+            child: const Row(
+              children: [
+                Expanded(flex: 16, child: Text('BATCH NUMBER', style: hdrStyle)),
+                Expanded(
+                  flex: 26,
+                  child: Text('PRODUCT DESCRIPTION', style: hdrStyle),
+                ),
+                Expanded(flex: 14, child: Text('MFG DATE', style: hdrStyle)),
+                Expanded(flex: 14, child: Text('EXPIRY DATE', style: hdrStyle)),
+                Expanded(flex: 12, child: Text('BATCH QTY', style: hdrStyle)),
+                Expanded(
+                  flex: 18,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('DAYS TO EXPIRY / STATUS', style: hdrStyle),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ...batches.map((b) {
+            final days = b.daysToExpiry(now);
+            final String statusText;
+            final Color pillBg;
+            final Color pillFg;
+            if (days == null) {
+              statusText = 'No Expiry';
+              pillBg = const Color(0xFFF1F5F9);
+              pillFg = const Color(0xFF475569);
+            } else if (days < 0) {
+              statusText = 'Expired (${days.abs()}d ago)';
+              pillBg = const Color(0xFFFEE2E2);
+              pillFg = const Color(0xFFDC2626);
+            } else if (days <= 120) {
+              statusText = '$days Days Left';
+              pillBg = const Color(0xFFFEF3C7);
+              pillFg = const Color(0xFFB45309);
+            } else {
+              statusText = '$days Days Left';
+              pillBg = const Color(0xFFDCFCE7);
+              pillFg = const Color(0xFF15803D);
+            }
+
+            final meta = state.productsById[b.productId];
+            final unit = meta?.unit ?? 'pcs';
+            final expStr = b.expiryDate != null
+                ? '${b.expiryDate!.year}-${b.expiryDate!.month.toString().padLeft(2, '0')}-${b.expiryDate!.day.toString().padLeft(2, '0')}'
+                : 'N/A';
+            final mfgStr = b.mfgDate != null
+                ? '${b.mfgDate!.year}-${b.mfgDate!.month.toString().padLeft(2, '0')}-${b.mfgDate!.day.toString().padLeft(2, '0')}'
+                : 'N/A';
+
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: const BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 16,
+                    child: Text(
+                      b.batchNumber,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 26,
+                    child: Text(
+                      b.productName,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 14,
+                    child: Text(
+                      mfgStr,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 14,
+                    child: Text(
+                      expStr,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 12,
+                    child: Text(
+                      '${b.quantity} $unit',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 18,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pillBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          statusText,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: pillFg,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Info Banner
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              const Text(
+                'Used for products that have batches and expiry dates, especially food, medicine, cosmetics, etc.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Example: Milk Batch B102 → Expiry: 20-08-2026.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Main Card
+        Container(
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Batch-Wise & Expiry Tracking (FIFO Engine)',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 12),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  'All Tracked Batches',
-                  'Expiring Soon',
-                  'Expired',
-                ].map((f) {
-                  return ChoiceChip(
-                    label: Text(f, style: const TextStyle(fontSize: 11.5)),
-                    selected: state.selectedBatchFilter == f,
-                    onSelected: (_) => notifier.setBatchFilter(f),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _batchStatPill(
-                    'Perishable Batches',
-                    '${state.batches.length}',
-                    const Color(0xFFEFF6FF),
-                    const Color(0xFF1D4ED8),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            LucideIcons.layers,
+                            size: 18,
+                            color: Color(0xFF16A34A),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Batch-Wise & Expiry Tracking (FIFO Engine)',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Track shelf life, FIFO dispatch priority, and expiry compliance for perishable products. Non-perishable goods are cleanly isolated.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
                   ),
-                  _batchStatPill(
-                    'Expiring <= 120 Days',
-                    '$expiringCount',
-                    const Color(0xFFFEF3C7),
-                    const Color(0xFFD97706),
-                  ),
-                  _batchStatPill(
-                    'Expired Batches',
-                    '$expiredCount',
-                    const Color(0xFFFEE2E2),
-                    const Color(0xFFDC2626),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      batchFilterPill(
+                        'All Tracked Batches',
+                        'All Tracked Batches (${allBatches.length})',
+                      ),
+                      batchFilterPill(
+                        'Expiring Soon',
+                        'Expiring Soon ($expiringCount)',
+                      ),
+                      batchFilterPill(
+                        'Expired',
+                        'Expired ($expiredCount)',
+                      ),
+                    ],
                   ),
                 ],
               ),
               const SizedBox(height: 16),
+              if (isMobile)
+                Column(
+                  children: [
+                    batchSummaryCard(
+                      label: 'PERISHABLE BATCHES',
+                      value: '${allBatches.length} Tracked',
+                      bg: const Color(0xFFECFDF5),
+                      border: const Color(0xFFA7F3D0),
+                      labelColor: const Color(0xFF15803D),
+                      valueColor: const Color(0xFF15803D),
+                      icon: LucideIcons.packageCheck,
+                    ),
+                    const SizedBox(height: 10),
+                    batchSummaryCard(
+                      label: 'EXPIRING ≤ 120 DAYS',
+                      value: '$expiringCount Batches',
+                      bg: const Color(0xFFFFFBEB),
+                      border: const Color(0xFFFDE68A),
+                      labelColor: const Color(0xFFB45309),
+                      valueColor: const Color(0xFFB45309),
+                      icon: LucideIcons.triangleAlert,
+                    ),
+                    const SizedBox(height: 10),
+                    batchSummaryCard(
+                      label: 'EXPIRED BATCHES',
+                      value: '$expiredCount Batches',
+                      bg: const Color(0xFFFEF2F2),
+                      border: const Color(0xFFFECACA),
+                      labelColor: const Color(0xFFDC2626),
+                      valueColor: const Color(0xFFDC2626),
+                      icon: LucideIcons.shieldAlert,
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: batchSummaryCard(
+                        label: 'PERISHABLE BATCHES',
+                        value: '${allBatches.length} Tracked',
+                        bg: const Color(0xFFECFDF5),
+                        border: const Color(0xFFA7F3D0),
+                        labelColor: const Color(0xFF15803D),
+                        valueColor: const Color(0xFF15803D),
+                        icon: LucideIcons.packageCheck,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: batchSummaryCard(
+                        label: 'EXPIRING ≤ 120 DAYS',
+                        value: '$expiringCount Batches',
+                        bg: const Color(0xFFFFFBEB),
+                        border: const Color(0xFFFDE68A),
+                        labelColor: const Color(0xFFB45309),
+                        valueColor: const Color(0xFFB45309),
+                        icon: LucideIcons.triangleAlert,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: batchSummaryCard(
+                        label: 'EXPIRED BATCHES',
+                        value: '$expiredCount Batches',
+                        bg: const Color(0xFFFEF2F2),
+                        border: const Color(0xFFFECACA),
+                        labelColor: const Color(0xFFDC2626),
+                        valueColor: const Color(0xFFDC2626),
+                        icon: LucideIcons.shieldAlert,
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 16),
+              TextField(
+                onChanged: (v) => setState(() => _batchSearchQuery = v),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Search by batch number or product description...',
+                  prefixIcon: const Icon(LucideIcons.search, size: 15),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               if (batches.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
+                  padding: EdgeInsets.symmetric(vertical: 36),
                   child: Center(
                     child: Text(
                       'No tracked batches found.',
@@ -1336,19 +1763,13 @@ class _StockPageState extends ConsumerState<StockPage> {
                     ),
                   ),
                 )
+              else if (isMobile)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: 720, child: buildBatchTable()),
+                )
               else
-                Column(
-                  children: batches.map((b) {
-                    return ListTile(
-                      dense: true,
-                      title: Text('${b.batchNumber} • ${b.productName}'),
-                      subtitle: Text(
-                        'Mfg: ${formatDisplayDate(b.mfgDate)} • Exp: ${formatDisplayDate(b.expiryDate)}',
-                      ),
-                      trailing: Text('${b.quantity}'),
-                    );
-                  }).toList(),
-                ),
+                buildBatchTable(),
             ],
           ),
         ),
@@ -1396,172 +1817,731 @@ class _StockPageState extends ConsumerState<StockPage> {
     final salesRows = state.computeSalesHistory();
     final totalIntervalUnits =
         salesRows.fold<int>(0, (s, e) => s + e.intervalQty);
+    final totalIntervalAmount =
+        salesRows.fold<double>(0.0, (s, e) => s + e.intervalAmount);
+    final trackedCount = state.totalCatalogProducts > 0
+        ? state.totalCatalogProducts
+        : (state.productsById.isNotEmpty
+            ? state.productsById.length
+            : salesRows.length);
+    final intervalLabel = state.selectedIntervalDays == 1
+        ? 'TODAY'
+        : 'LAST ${state.selectedIntervalDays} DAYS';
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
+    Widget kpiCard({
+      required String title,
+      required String value,
+      String? subValue,
+      required Color valueColor,
+      required Color iconBg,
+      required Color iconColor,
+      required IconData icon,
+    }) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF64748B),
+                      letterSpacing: 0.4,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        value,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: valueColor,
+                        ),
+                      ),
+                      if (subValue != null)
+                        Text(
+                          subValue,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: valueColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: iconBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: iconColor),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Info Banner
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
-            runSpacing: 10,
+            runSpacing: 8,
             children: [
               const Text(
-                'Product Detail & Daily Selling History',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                'Track product starting stock, current stock, daily & weekly sales performance and customer purchase records.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Example: iPhone 15: Sold 3 units today (₹2,40,000) • 5 Customers.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
                 ),
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 3 KPI Cards
+        if (isMobile)
+          Column(
+            children: [
+              kpiCard(
+                title: 'TRACKED CATALOG ITEMS',
+                value: '$trackedCount Products',
+                valueColor: const Color(0xFF0F172A),
+                iconBg: const Color(0xFFF5F3FF),
+                iconColor: const Color(0xFF7C3AED),
+                icon: LucideIcons.layers,
+              ),
+              const SizedBox(height: 10),
+              kpiCard(
+                title: 'SELECTED INTERVAL ($intervalLabel)',
+                value: '$totalIntervalUnits Units',
+                subValue: '(${formatInr(totalIntervalAmount)})',
+                valueColor: const Color(0xFF15803D),
+                iconBg: const Color(0xFFECFDF5),
+                iconColor: const Color(0xFF16A34A),
+                icon: LucideIcons.trendingUp,
+              ),
+              const SizedBox(height: 10),
+              kpiCard(
+                title: 'WEEKLY SOLD VOLUME (7 DAYS)',
+                value: '$totalIntervalUnits Units',
+                subValue: '(${formatInr(totalIntervalAmount)})',
+                valueColor: const Color(0xFF2563EB),
+                iconBg: const Color(0xFFEFF6FF),
+                iconColor: const Color(0xFF2563EB),
+                icon: LucideIcons.shoppingBag,
+              ),
+            ],
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: kpiCard(
+                  title: 'TRACKED CATALOG ITEMS',
+                  value: '$trackedCount Products',
+                  valueColor: const Color(0xFF0F172A),
+                  iconBg: const Color(0xFFF5F3FF),
+                  iconColor: const Color(0xFF7C3AED),
+                  icon: LucideIcons.layers,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: kpiCard(
+                  title: 'SELECTED INTERVAL ($intervalLabel)',
+                  value: '$totalIntervalUnits Units',
+                  subValue: '(${formatInr(totalIntervalAmount)})',
+                  valueColor: const Color(0xFF15803D),
+                  iconBg: const Color(0xFFECFDF5),
+                  iconColor: const Color(0xFF16A34A),
+                  icon: LucideIcons.trendingUp,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: kpiCard(
+                  title: 'WEEKLY SOLD VOLUME (7 DAYS)',
+                  value: '$totalIntervalUnits Units',
+                  subValue: '(${formatInr(totalIntervalAmount)})',
+                  valueColor: const Color(0xFF2563EB),
+                  iconBg: const Color(0xFFEFF6FF),
+                  iconColor: const Color(0xFF2563EB),
+                  icon: LucideIcons.shoppingBag,
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        // Table Card
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   SizedBox(
-                    width: isMobile ? 160 : 200,
+                    width: isMobile ? double.infinity : 300,
                     child: TextField(
                       controller: _historySearchCtrl,
                       onChanged: notifier.setHistorySearchQuery,
                       decoration: InputDecoration(
                         isDense: true,
-                        hintText: 'Search product...',
+                        hintText: 'Search product details or customer...',
                         prefixIcon: const Icon(LucideIcons.search, size: 14),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(9),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: 140,
-                    child: DropdownButtonFormField<int>(
-                      value: state.selectedIntervalDays,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(9),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      SizedBox(
+                        width: 160,
+                        child: DropdownButtonFormField<int>(
+                          value: state.selectedIntervalDays,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 1, child: Text('Today')),
+                            DropdownMenuItem(
+                              value: 7,
+                              child: Text('Interval: Last 7 Days'),
+                            ),
+                            DropdownMenuItem(
+                              value: 30,
+                              child: Text('Interval: Last 30 Days'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) notifier.setIntervalDays(v);
+                          },
                         ),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 1, child: Text('Today')),
-                        DropdownMenuItem(value: 7, child: Text('Last 7 Days')),
-                        DropdownMenuItem(value: 30, child: Text('Last 30 Days')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) notifier.setIntervalDays(v);
-                      },
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _showCustomizeViewDialog,
-                    icon: const Icon(LucideIcons.columns3, size: 14),
-                    label: const Text(
-                      'Customize View',
-                      style: TextStyle(fontSize: 12),
-                    ),
+                      OutlinedButton.icon(
+                        onPressed: _showCustomizeViewDialog,
+                        icon: const Icon(LucideIcons.settings, size: 14),
+                        label: const Text(
+                          'Customize View',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _batchStatPill(
-                'Tracked Catalog Items',
-                '${state.totalCatalogProducts}',
-                const Color(0xFFF5F3FF),
-                const Color(0xFF7C3AED),
-              ),
-              _batchStatPill(
-                'Selected Interval',
-                state.selectedIntervalDays == 1
-                    ? 'Today'
-                    : 'Last ${state.selectedIntervalDays} Days',
-                const Color(0xFFEFF6FF),
-                const Color(0xFF1D4ED8),
-              ),
-              _batchStatPill(
-                'Weekly Sold Volume',
-                '$totalIntervalUnits units',
-                const Color(0xFFECFDF5),
-                const Color(0xFF15803D),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (salesRows.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: Text(
-                  'No product sales history found.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                ),
-              ),
-            )
-          else
-            Column(
-              children: salesRows.map((r) {
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+              const SizedBox(height: 16),
+              if (salesRows.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: Text(
+                      'No product sales history found.',
+                      style:
+                          TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                    ),
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      Column(
+                )
+              else if (isMobile)
+                Column(
+                  children: salesRows.map((r) {
+                    final inStock = r.currentStock > 0;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            r.productName,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  r.productName,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: inStock
+                                      ? const Color(0xFFDCFCE7)
+                                      : const Color(0xFFFEE2E2),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  inStock ? 'In Stock' : 'Out of Stock',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: inStock
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFFDC2626),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 4),
                           Text(
-                            'Stock: ${r.currentStock} ${r.unit}${_showDailySalesCol ? ' • Daily: ${r.dailyQty} (${formatInr(r.dailyAmount)})' : ''}${_showWeeklySalesCol ? ' • Interval: ${r.intervalQty} (${formatInr(r.intervalAmount)})' : ''}',
+                            'SKU: ${r.sku.isNotEmpty ? r.sku : '—'} • Rate: ${formatInr(r.sellingPrice)}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: Color(0xFF64748B),
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            children: [
+                              Text(
+                                'Starting: ${r.startingQuantity} Units',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                'Current: ${r.currentStock}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (_showDailySalesCol)
+                                Text(
+                                  'Daily: ${r.dailyQty} (${formatInr(r.dailyAmount)})',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: r.dailyQty > 0
+                                        ? const Color(0xFF16A34A)
+                                        : const Color(0xFF475569),
+                                  ),
+                                ),
+                              if (_showWeeklySalesCol)
+                                Text(
+                                  'Weekly: ${r.intervalQty} (${formatInr(r.intervalAmount)})',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: r.intervalQty > 0
+                                        ? const Color(0xFF2563EB)
+                                        : const Color(0xFF475569),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: () => _openCustomerRecordsDialog(r),
+                            icon: const Icon(LucideIcons.users, size: 13),
+                            label: Text(
+                              'View Customers (${r.customers.length})',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
                         ],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => _openCustomerRecordsDialog(r),
-                        icon: const Icon(LucideIcons.users, size: 13),
-                        label: Text(
-                          'View Customers (${r.customers.length})',
-                          style: const TextStyle(fontSize: 11.5),
+                    );
+                  }).toList(),
+                )
+              else
+                Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF8FAFC),
+                        border: Border(
+                          top: BorderSide(color: Color(0xFFE2E8F0)),
+                          bottom: BorderSide(color: Color(0xFFE2E8F0)),
                         ),
                       ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-        ],
-      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            flex: 24,
+                            child: Text(
+                              'PRODUCT DETAILS',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                          const Expanded(
+                            flex: 16,
+                            child: Text(
+                              'STARTING QUANTITY',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                          const Expanded(
+                            flex: 15,
+                            child: Text(
+                              'CURRENT STOCK',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                          if (_showDailySalesCol)
+                            const Expanded(
+                              flex: 15,
+                              child: Text(
+                                'DAILY SALES (QTY / ₹)',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          if (_showWeeklySalesCol)
+                            const Expanded(
+                              flex: 15,
+                              child: Text(
+                                'WEEKLY SALES (QTY / ₹)',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          const Expanded(
+                            flex: 15,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                'CUSTOMERS',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ...salesRows.map((r) {
+                      final inStock = r.currentStock > 0;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 24,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    r.productName,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  RichText(
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    text: TextSpan(
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                      children: [
+                                        TextSpan(
+                                          text:
+                                              'SKU: ${r.sku.isNotEmpty ? r.sku : '—'} • Rate: ',
+                                        ),
+                                        TextSpan(
+                                          text: formatInr(r.sellingPrice),
+                                          style: const TextStyle(
+                                            color: Color(0xFF16A34A),
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              flex: 16,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${r.startingQuantity} Units',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const Text(
+                                    'Initial Setup Stock',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              flex: 15,
+                              child: Row(
+                                children: [
+                                  Text(
+                                    '${r.currentStock}',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: inStock
+                                          ? const Color(0xFF0F172A)
+                                          : const Color(0xFFDC2626),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: inStock
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFFEE2E2),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      inStock ? 'In Stock' : 'Out of Stock',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: inStock
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFDC2626),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_showDailySalesCol)
+                              Expanded(
+                                flex: 15,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${r.dailyQty} Units',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: r.dailyQty > 0
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatInr(r.dailyAmount),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: r.dailyQty > 0
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: r.dailyQty > 0
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (_showWeeklySalesCol)
+                              Expanded(
+                                flex: 15,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${r.intervalQty} Units',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: r.intervalQty > 0
+                                            ? const Color(0xFF2563EB)
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatInr(r.intervalAmount),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: r.intervalQty > 0
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: r.intervalQty > 0
+                                            ? const Color(0xFF2563EB)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            Expanded(
+                              flex: 15,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _openCustomerRecordsDialog(r),
+                                  icon: const Icon(
+                                    LucideIcons.users,
+                                    size: 13,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                  label: Text(
+                                    'View Customers (${r.customers.length})',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    backgroundColor: const Color(0xFFEFF6FF),
+                                    side: const BorderSide(
+                                      color: Color(0xFFBFDBFE),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

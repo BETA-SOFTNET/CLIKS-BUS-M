@@ -138,7 +138,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final paddingVal = isMobile ? 16.0 : 32.0;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     Widget maybeAnim(Widget w, Widget Function(Widget) fn) => isMacOS ? w : fn(w);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(

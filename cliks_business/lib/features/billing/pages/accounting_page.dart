@@ -1441,9 +1441,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     final isDesktop =
         !isMobile ||
         screenWidth >= 900 ||
-        platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.linux;
+        AppColors.isDesktopPlatform(context);
 
     // Modernized Desktop Finance Dashboard
     if (isDesktop) {

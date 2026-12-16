@@ -46,7 +46,7 @@ class _ScheduleReturnReminderPanelState extends ConsumerState<ScheduleReturnRemi
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final isMobile = screenWidth < 768;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     final contacts = ref.watch(peopleProvider).contacts;
 

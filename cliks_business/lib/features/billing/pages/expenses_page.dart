@@ -738,7 +738,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     ref.watch(expensesStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 768;
-    final isDesktop = !isMobile || screenWidth >= 768 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 768 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return Scaffold(
@@ -3968,7 +3968,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   Widget _buildSortableHeader(String text) {
-    final isMobile = Theme.of(context).platform != TargetPlatform.macOS;
+    final isMobile = !AppColors.isDesktopPlatform(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

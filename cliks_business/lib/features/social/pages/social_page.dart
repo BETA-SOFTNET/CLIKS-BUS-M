@@ -23,7 +23,7 @@ class SocialPage extends ConsumerWidget {
     final isMobile = screenWidth < 768;
     final paddingVal = isMobile ? AppSpacing.lg : AppSpacing.xxxl;
     final locState = ref.watch(locationStateProvider);
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     final heroBanner = Container(
       width: double.infinity,

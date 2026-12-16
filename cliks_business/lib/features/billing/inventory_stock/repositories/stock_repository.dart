@@ -22,7 +22,7 @@ class StockRepository {
     String? branchId,
   }) async {
     final cleanBranch = StockApiService.sanitizeBranchId(branchId);
-    final qp = <String, String>{};
+    final qp = <String, String>{'page': '1', 'limit': '200'};
     if (cleanBranch != null) qp['branch_id'] = cleanBranch;
     if (warehouseId != null && warehouseId.trim().isNotEmpty) {
       qp['warehouse_id'] = warehouseId.trim();
@@ -49,7 +49,7 @@ class StockRepository {
         .toList();
   }
 
-  /// Calls `POST /stock/:id/adjust` (or falls back to `POST /stock/adjust` only on 404).
+  /// Calls `PATCH /stock/:stock_id/adjust-quantity` with `{"delta": <signed int>}`.
   Future<Map<String, dynamic>> adjustStock({
     required String stockId,
     required String productId,
@@ -62,41 +62,27 @@ class StockRepository {
     String? accountEmail,
     String? branchId,
   }) async {
+    final targetId =
+        stockId.trim().isNotEmpty ? stockId.trim() : productId.trim();
+    final signedDelta = adjustmentType == 'decrease' ? -quantity : quantity;
     final payload = <String, dynamic>{
-      'product_id': int.tryParse(productId) ?? productId,
-      'warehouse_id': int.tryParse(warehouseId) ?? warehouseId,
-      'adjustment_type': adjustmentType,
-      'quantity': quantity,
-      'reason': reason,
+      'delta': signedDelta,
+      if (reason.trim().isNotEmpty) 'reason': reason.trim(),
       if (auditedBy != null && auditedBy.trim().isNotEmpty)
         'audited_by': auditedBy.trim(),
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
     };
 
-    try {
-      final decoded = await api.post(
-        '/stock/$stockId/adjust',
-        body: payload,
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-      if (decoded is Map && decoded['data'] is Map) {
-        return Map<String, dynamic>.from(decoded['data'] as Map);
-      }
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
-    } on StockApiException catch (e) {
-      if (!e.isNotFound) rethrow;
-      final decoded = await api.post(
-        '/stock/adjust',
-        body: payload,
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-      if (decoded is Map && decoded['data'] is Map) {
-        return Map<String, dynamic>.from(decoded['data'] as Map);
-      }
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    final decoded = await api.patch(
+      '/stock/$targetId/adjust-quantity',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (decoded is Map && decoded['data'] is Map) {
+      return Map<String, dynamic>.from(decoded['data'] as Map);
     }
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
   }
 
   Future<void> transferStock({
@@ -342,19 +328,20 @@ class StockRepository {
         branchId: branchId,
       );
 
-      List<dynamic> rawList = const [];
-      var total = 0;
-      if (decoded is List) {
-        rawList = decoded;
-        total = rawList.length;
-      } else if (decoded is Map) {
+      final rawList = _extractList(decoded, const [
+        'products',
+        'items',
+        'records',
+        'rows',
+      ]);
+      var total = rawList.length;
+      if (decoded is Map) {
         final data = decoded['data'];
-        if (data is List) rawList = data;
         final meta = decoded['meta'] ?? decoded['pagination'];
-        if (meta is Map && meta['total'] != null) {
+        if (data is Map && data['total'] != null) {
+          total = int.tryParse(data['total'].toString()) ?? rawList.length;
+        } else if (meta is Map && meta['total'] != null) {
           total = int.tryParse(meta['total'].toString()) ?? rawList.length;
-        } else {
-          total = rawList.length;
         }
       }
 
@@ -369,39 +356,61 @@ class StockRepository {
     }
   }
 
-  /// Read-only dependency: `GET /billing/invoices` for Product Daily/Weekly Sales History
+  /// Fetches `GET /pos/orders?limit=500` and `GET /billing/invoices?limit=200`
+  /// for Product Detail & Daily Selling History.
   Future<List<Map<String, dynamic>>> fetchCompletedInvoices({
     String? accountEmail,
     String? branchId,
   }) async {
-    try {
-      final cleanBranch = StockApiService.sanitizeBranchId(branchId);
-      final qp = <String, String>{'limit': '200'};
-      if (cleanBranch != null) qp['branch_id'] = cleanBranch;
+    final cleanBranch = StockApiService.sanitizeBranchId(branchId);
 
-      final decoded = await api.get(
-        '/billing/invoices',
-        queryParams: qp,
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-      final rawList = _extractList(decoded, const [
-        'invoices',
-        'items',
-        'records',
-        'rows',
-      ]);
-      return rawList
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .where((inv) {
-            final st = (inv['status'] ?? '').toString().toLowerCase();
-            return !st.contains('cancel') && !st.contains('draft');
-          })
-          .toList();
-    } catch (_) {
-      return const [];
+    Future<List<Map<String, dynamic>>> fetchFrom(
+      String path,
+      String limit,
+    ) async {
+      try {
+        final qp = <String, String>{'limit': limit};
+        if (cleanBranch != null) qp['branch_id'] = cleanBranch;
+        final decoded = await api.get(
+          path,
+          queryParams: qp,
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+        final rawList = _extractList(decoded, const [
+          'orders',
+          'invoices',
+          'items',
+          'records',
+          'rows',
+        ]);
+        return rawList
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .where((inv) {
+              final st = (inv['status'] ?? '').toString().toLowerCase();
+              return !st.contains('cancel') && !st.contains('draft');
+            })
+            .toList();
+      } catch (_) {
+        return const [];
+      }
     }
+
+    final results = await Future.wait([
+      fetchFrom('/pos/orders', '500'),
+      fetchFrom('/billing/invoices', '200'),
+    ]);
+
+    final merged = <String, Map<String, dynamic>>{};
+    for (final list in results) {
+      for (final inv in list) {
+        final key = (inv['invoice_number'] ?? inv['id'] ?? '').toString();
+        if (key.isEmpty) continue;
+        merged.putIfAbsent(key, () => inv);
+      }
+    }
+    return merged.values.toList();
   }
 
   static List<dynamic> _extractList(dynamic decoded, List<String> nestedKeys) {

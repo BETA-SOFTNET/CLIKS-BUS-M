@@ -63,10 +63,36 @@ class StocksState {
     this.selectedIntervalDays = 7,
   });
 
+  StockProductMeta? productMetaFor(StockRecordModel s) {
+    if (s.productId.isNotEmpty && productsById.containsKey(s.productId)) {
+      return productsById[s.productId];
+    }
+    final sSku = s.sku.trim().toLowerCase();
+    final sName = s.productName.trim().toLowerCase();
+    final sWh = s.warehouseName.trim().toLowerCase();
+
+    StockProductMeta? best;
+    for (final m in productsById.values) {
+      final mSku = m.sku.trim().toLowerCase();
+      final mName = m.name.trim().toLowerCase();
+      final skuMatch = sSku.isNotEmpty && mSku == sSku;
+      final nameMatch = sName.isNotEmpty && mName == sName;
+      if (skuMatch && nameMatch) {
+        if (sWh.isNotEmpty && m.warehouseName.trim().toLowerCase() == sWh) {
+          return m;
+        }
+        best ??= m;
+      } else if (skuMatch || nameMatch) {
+        best ??= m;
+      }
+    }
+    return best;
+  }
+
   double get totalValuation {
     var sum = 0.0;
     for (final s in stocks) {
-      final prodCost = productsById[s.productId]?.purchasePrice;
+      final prodCost = productMetaFor(s)?.purchasePrice;
       sum += s.effectiveValuation(prodCost) ?? 0.0;
     }
     return sum;
@@ -75,10 +101,45 @@ class StocksState {
   int get lowStockAlertsCount {
     var count = 0;
     for (final s in stocks) {
-      final isUnlimited = productsById[s.productId]?.isUnlimited ?? false;
-      if (!isUnlimited && s.isLowStock) count++;
+      final meta = productMetaFor(s);
+      final isUnlimited = meta?.isUnlimited ?? false;
+      if (isUnlimited) continue;
+      final minLvl = s.minStockLevel > 0 ? s.minStockLevel : (meta?.minStockLevel ?? 0);
+      final dmg = s.damagedQty ?? meta?.damagedStock ?? 0;
+      final exp = s.expiredQty ?? meta?.expiredStock ?? 0;
+      final avail = s.availableStock ?? (s.quantity - dmg - exp).clamp(0, s.quantity);
+      if (minLvl > 0 && avail <= minLvl) count++;
     }
     return count;
+  }
+
+  String warehouseNameFor(StockRecordModel s) {
+    final sName = s.warehouseName.trim();
+    if (sName.isNotEmpty &&
+        sName.toLowerCase() != 'warehouse' &&
+        int.tryParse(sName) == null) {
+      return sName;
+    }
+    final meta = productMetaFor(s);
+    if (meta != null) {
+      final mName = meta.warehouseName.trim();
+      if (mName.isNotEmpty && int.tryParse(mName) == null) {
+        return mName;
+      }
+    }
+    final candidates = [
+      s.warehouseId.trim(),
+      if (int.tryParse(sName) != null) sName,
+      if (meta != null && meta.warehouseId.trim().isNotEmpty) meta.warehouseId.trim(),
+    ];
+    for (final c in candidates) {
+      if (c.isEmpty) continue;
+      for (final w in warehouses) {
+        if (w.id == c) return w.name;
+      }
+    }
+    if (sName.isNotEmpty) return sName;
+    return 'Warehouse';
   }
 
   int get warehousesRegisteredCount {
@@ -101,24 +162,50 @@ class StocksState {
   List<StockRecordModel> get filteredStocks {
     final q = searchQuery.trim().toLowerCase();
     return stocks.where((s) {
+      final whName = warehouseNameFor(s);
       if (selectedWarehouseFilter != 'All Warehouses' &&
           s.warehouseId != selectedWarehouseFilter &&
-          s.warehouseName != selectedWarehouseFilter) {
+          s.warehouseName != selectedWarehouseFilter &&
+          whName != selectedWarehouseFilter) {
         return false;
       }
       if (q.isNotEmpty) {
         return s.productName.toLowerCase().contains(q) ||
             s.sku.toLowerCase().contains(q) ||
             s.productId.toLowerCase().contains(q) ||
-            s.warehouseName.toLowerCase().contains(q);
+            s.warehouseName.toLowerCase().contains(q) ||
+            whName.toLowerCase().contains(q);
       }
       return true;
     }).toList();
   }
 
+  List<StockBatchModel> get effectiveBatches {
+    if (batches.isNotEmpty) return batches;
+    final derived = <StockBatchModel>[];
+    for (final p in productsById.values) {
+      if (p.batchNumber.trim().isNotEmpty || p.expiryDate != null) {
+        derived.add(
+          StockBatchModel(
+            id: p.id,
+            batchNumber: p.batchNumber.trim().isNotEmpty
+                ? p.batchNumber.trim()
+                : 'BATCH-${p.id}',
+            productId: p.id,
+            productName: p.name,
+            expiryDate: p.expiryDate,
+            quantity: p.quantity,
+            warehouseName: p.warehouseName,
+          ),
+        );
+      }
+    }
+    return derived;
+  }
+
   List<StockBatchModel> get filteredBatches {
     final now = DateTime.now();
-    return batches.where((b) {
+    return effectiveBatches.where((b) {
       if (selectedBatchFilter == 'Expiring Soon') return b.isExpiringSoon(now);
       if (selectedBatchFilter == 'Expired') return b.isExpired(now);
       return true;
@@ -137,13 +224,24 @@ class StocksState {
     final skuByProduct = <String, String>{};
     final unitByProduct = <String, String>{};
 
+    for (final p in productsById.values) {
+      if (p.id.isEmpty) continue;
+      stockByProduct[p.id] = p.quantity;
+      nameByProduct[p.id] = p.name;
+      if (p.sku.isNotEmpty) skuByProduct[p.id] = p.sku;
+      unitByProduct[p.id] = p.unit;
+    }
+
     for (final s in stocks) {
-      stockByProduct[s.productId] =
-          (stockByProduct[s.productId] ?? 0) + s.quantity;
-      nameByProduct[s.productId] = s.productName;
-      if (s.sku.isNotEmpty) skuByProduct[s.productId] = s.sku;
-      unitByProduct[s.productId] =
-          productsById[s.productId]?.unit ?? s.unit;
+      final meta = productMetaFor(s);
+      final pid = s.productId.isNotEmpty ? s.productId : (meta?.id ?? s.id);
+      if (pid.isEmpty) continue;
+      if (!productsById.containsKey(pid)) {
+        stockByProduct[pid] = (stockByProduct[pid] ?? 0) + s.quantity;
+      }
+      nameByProduct.putIfAbsent(pid, () => s.productName);
+      if (s.sku.isNotEmpty) skuByProduct.putIfAbsent(pid, () => s.sku);
+      unitByProduct.putIfAbsent(pid, () => meta?.unit ?? s.unit);
     }
 
     final dailyQty = <String, int>{};
@@ -160,20 +258,46 @@ class StocksState {
 
       final isToday = !invDate.isBefore(todayStart);
       final custId = (inv['customer_id'] ?? '').toString();
-      final custName = (inv['customer_name'] ??
-              (inv['customer'] is Map ? inv['customer']['name'] : '') ??
+      final custName = (inv['client_name'] ??
+              inv['customer_name'] ??
+              (inv['customer'] is Map ? inv['customer']['name'] : null) ??
               'Walk-in Customer')
-          .toString();
+          .toString()
+          .trim();
+      final resolvedCustName = custName.isEmpty ? 'Walk-in Customer' : custName;
 
       final items = inv['items'];
       if (items is! List) continue;
 
       for (final rawItem in items.whereType<Map>()) {
-        final pid = (rawItem['product_id'] ?? '').toString();
+        final rawPid = (rawItem['product_id'] ?? rawItem['id'] ?? '').toString();
+        final itemName = (rawItem['name'] ?? rawItem['description'] ?? '')
+            .toString()
+            .trim();
+        var pid = rawPid;
+        if (pid.isEmpty && itemName.isNotEmpty) {
+          for (final m in productsById.values) {
+            if (m.name.trim().toLowerCase() == itemName.toLowerCase()) {
+              pid = m.id;
+              break;
+            }
+          }
+        }
         if (pid.isEmpty) continue;
-        final qty = ((rawItem['quantity'] ?? rawItem['qty'] ?? 0) as num).toInt();
-        final lineTotal =
-            ((rawItem['total'] ?? rawItem['amount'] ?? 0) as num).toDouble();
+        if (!nameByProduct.containsKey(pid) && itemName.isNotEmpty) {
+          nameByProduct[pid] = itemName;
+        }
+
+        final rawQty = rawItem['quantity'] ?? rawItem['qty'] ?? 0;
+        final qtyNum = rawQty is num
+            ? rawQty.toDouble()
+            : (double.tryParse(rawQty.toString()) ?? 0.0);
+        final qty = qtyNum.round();
+
+        final rawTotal = rawItem['total'] ?? rawItem['amount'] ?? 0;
+        final lineTotal = rawTotal is num
+            ? rawTotal.toDouble()
+            : (double.tryParse(rawTotal.toString()) ?? 0.0);
 
         intervalQty[pid] = (intervalQty[pid] ?? 0) + qty;
         intervalAmt[pid] = (intervalAmt[pid] ?? 0.0) + lineTotal;
@@ -184,11 +308,11 @@ class StocksState {
 
         final prodCustMap =
             customersByProduct.putIfAbsent(pid, () => {});
-        final custKey = custId.isNotEmpty ? custId : custName;
+        final custKey = custId.isNotEmpty ? custId : resolvedCustName;
         final prev = prodCustMap[custKey];
         prodCustMap[custKey] = ProductCustomerSaleModel(
           customerId: custId,
-          customerName: custName,
+          customerName: resolvedCustName,
           quantity: (prev?.quantity ?? 0) + qty,
           amount: (prev?.amount ?? 0.0) + lineTotal,
           lastOrderDate: invDate,
@@ -206,11 +330,14 @@ class StocksState {
       final pMeta = productsById[pid];
       final name = nameByProduct[pid] ?? pMeta?.name ?? 'Product #$pid';
       final sku = skuByProduct[pid] ?? pMeta?.sku ?? '';
+      final curStock = stockByProduct[pid] ?? 0;
       return ProductDailySalesModel(
         productId: pid,
         productName: name,
         sku: sku,
-        currentStock: stockByProduct[pid] ?? 0,
+        sellingPrice: pMeta?.sellingPrice ?? 0.0,
+        startingQuantity: curStock,
+        currentStock: curStock,
         unit: unitByProduct[pid] ?? pMeta?.unit ?? 'PCS',
         dailyQty: dailyQty[pid] ?? 0,
         dailyAmount: dailyAmt[pid] ?? 0.0,
@@ -222,7 +349,8 @@ class StocksState {
     }).where((item) {
       if (q.isEmpty) return true;
       return item.productName.toLowerCase().contains(q) ||
-          item.sku.toLowerCase().contains(q);
+          item.sku.toLowerCase().contains(q) ||
+          item.customers.any((c) => c.customerName.toLowerCase().contains(q));
     }).toList();
   }
 

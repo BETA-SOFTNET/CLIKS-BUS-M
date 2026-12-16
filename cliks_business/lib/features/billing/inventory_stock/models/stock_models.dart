@@ -149,9 +149,14 @@ class StockRecordModel {
       productName: _toStr(json['product_name'] ?? json['name'], 'Unnamed Product'),
       sku: _toStr(json['sku']),
       warehouseId: _toStr(json['warehouse_id']),
-      warehouseName: _toStr(json['warehouse_name'] ?? json['warehouse'], 'Warehouse'),
+      warehouseName: _toStr(
+        json['warehouse_name'] ?? json['warehouse'] ?? json['location'],
+        'Warehouse',
+      ),
       quantity: _toInt(json['quantity'] ?? json['stock_quantity']),
-      minStockLevel: _toInt(json['min_stock_level']),
+      minStockLevel: _toInt(
+        json['min_stock_level'] ?? json['min_stock'] ?? json['low_stock_threshold'],
+      ),
       availableStock: json.containsKey('available_stock')
           ? _toInt(json['available_stock'])
           : null,
@@ -161,11 +166,19 @@ class StockRecordModel {
       expiredQty: json.containsKey('expired_quantity') || json.containsKey('expired_stock')
           ? _toInt(json['expired_quantity'] ?? json['expired_stock'])
           : null,
-      avgCost: json.containsKey('average_cost') || json.containsKey('avg_cost')
-          ? _toDouble(json['average_cost'] ?? json['avg_cost'])
+      avgCost: json.containsKey('average_cost') ||
+              json.containsKey('avg_cost') ||
+              json.containsKey('unit_price')
+          ? _toDouble(
+              json['average_cost'] ?? json['avg_cost'] ?? json['unit_price'],
+            )
           : null,
-      totalValuation: json.containsKey('total_valuation') || json.containsKey('valuation')
-          ? _toDouble(json['total_valuation'] ?? json['valuation'])
+      totalValuation: json.containsKey('total_valuation') ||
+              json.containsKey('valuation') ||
+              json.containsKey('value')
+          ? _toDouble(
+              json['total_valuation'] ?? json['valuation'] ?? json['value'],
+            )
           : null,
       unit: _toStr(json['unit'], 'PCS'),
       updatedAt: _toDate(json['updated_at']),
@@ -353,6 +366,14 @@ class StockProductMeta {
   final String shelfLocation;
   final String binLocation;
   final String primaryVendor;
+  final int damagedStock;
+  final int expiredStock;
+  final int minStockLevel;
+  final String warehouseId;
+  final String warehouseName;
+  final String batchNumber;
+  final DateTime? expiryDate;
+  final int quantity;
 
   const StockProductMeta({
     required this.id,
@@ -369,9 +390,29 @@ class StockProductMeta {
     this.shelfLocation = '',
     this.binLocation = '',
     this.primaryVendor = '',
+    this.damagedStock = 0,
+    this.expiredStock = 0,
+    this.minStockLevel = 0,
+    this.warehouseId = '',
+    this.warehouseName = '',
+    this.batchNumber = '',
+    this.expiryDate,
+    this.quantity = 0,
   });
 
   factory StockProductMeta.fromJson(Map<String, dynamic> json) {
+    final whIdRaw = _toStr(json['warehouse_id'] ?? json['godown_id']);
+    final whNumeric = int.tryParse(whIdRaw);
+    final whNameFallback = _toStr(
+      json['warehouse_name'] ??
+          json['godown_name'] ??
+          (json['warehouse'] is Map
+              ? (json['warehouse'] as Map)['name']
+              : json['warehouse']),
+    );
+    final resolvedWhName =
+        (whNumeric == null && whIdRaw.isNotEmpty) ? whIdRaw : whNameFallback;
+
     return StockProductMeta(
       id: _toStr(json['id'] ?? json['_id']),
       name: _toStr(json['name'] ?? json['product_name']),
@@ -383,10 +424,18 @@ class StockProductMeta {
       hsnCode: _toStr(json['hsn_code'] ?? json['hsn'] ?? json['sac_code']),
       barcode: _toStr(json['barcode'] ?? json['barcode_number']),
       categoryName: _toStr(json['category_name'] ?? json['category']),
-      rackLocation: _toStr(json['rack_location'] ?? json['rack']),
-      shelfLocation: _toStr(json['shelf_location'] ?? json['shelf']),
-      binLocation: _toStr(json['bin_location'] ?? json['bin']),
+      rackLocation: _toStr(json['rack_location'] ?? json['rack_number'] ?? json['rack']),
+      shelfLocation: _toStr(json['shelf_location'] ?? json['shelf_number'] ?? json['shelf']),
+      binLocation: _toStr(json['bin_location'] ?? json['bin_number'] ?? json['bin']),
       primaryVendor: _toStr(json['primary_vendor'] ?? json['vendor_name'] ?? json['supplier_name']),
+      damagedStock: _toInt(json['damaged_stock'] ?? json['damaged_quantity']),
+      expiredStock: _toInt(json['expired_stock'] ?? json['expired_quantity']),
+      minStockLevel: _toInt(json['min_stock_level'] ?? json['min_stock']),
+      warehouseId: whIdRaw,
+      warehouseName: resolvedWhName,
+      batchNumber: _toStr(json['batch_number'] ?? json['batch_no']),
+      expiryDate: _toDate(json['expiry_date']),
+      quantity: _toInt(json['quantity'] ?? json['stock_quantity']),
     );
   }
 }
@@ -465,6 +514,8 @@ class ProductDailySalesModel {
   final String productId;
   final String productName;
   final String sku;
+  final double sellingPrice;
+  final int startingQuantity;
   final int currentStock;
   final String unit;
   final int dailyQty;
@@ -477,6 +528,8 @@ class ProductDailySalesModel {
     required this.productId,
     required this.productName,
     this.sku = '',
+    this.sellingPrice = 0.0,
+    this.startingQuantity = 0,
     required this.currentStock,
     this.unit = 'PCS',
     this.dailyQty = 0,

@@ -92,10 +92,21 @@ class _StockWarehouseTransferDialogState
     final state = ref.watch(stocksStateProvider);
     final stocks = state.stocks;
 
-    // Unique products present in stock
+    // Build product dropdown options with prices from productsById (fallback to stocks)
     final productMap = <String, String>{};
+    for (final p in state.productsById.values) {
+      if (p.id.isEmpty) continue;
+      final price = p.purchasePrice > 0 ? p.purchasePrice : p.sellingPrice;
+      final skuTag = p.sku.trim().isNotEmpty ? ' (${p.sku.trim()})' : '';
+      productMap[p.id] = '${p.name}$skuTag • ${formatInr(price)}';
+    }
     for (final s in stocks) {
-      productMap[s.productId] = s.productName;
+      final meta = state.productMetaFor(s);
+      final pid = s.productId.isNotEmpty ? s.productId : (meta?.id ?? s.id);
+      if (pid.isEmpty || productMap.containsKey(pid)) continue;
+      final price = s.effectiveUnitCost(meta?.purchasePrice) ?? 0.0;
+      final skuTag = s.sku.trim().isNotEmpty ? ' (${s.sku.trim()})' : '';
+      productMap[pid] = '${s.productName}$skuTag • ${formatInr(price)}';
     }
 
     // Warehouses from /warehouses or derived from stocks
@@ -104,8 +115,8 @@ class _StockWarehouseTransferDialogState
         : stocks
             .map(
               (s) => StockWarehouseOption(
-                id: s.warehouseId,
-                name: s.warehouseName,
+                id: s.warehouseId.isNotEmpty ? s.warehouseId : state.warehouseNameFor(s),
+                name: state.warehouseNameFor(s),
               ),
             )
             .fold<Map<String, StockWarehouseOption>>({}, (map, w) {
@@ -125,13 +136,41 @@ class _StockWarehouseTransferDialogState
       _toWarehouseId = warehouseList[1].id;
     }
 
-    final sourceStockMatch = stocks.where(
-      (s) =>
-          s.productId == _selectedProductId &&
-          s.warehouseId == _fromWarehouseId,
+    final fromWhName = warehouseList
+        .where((w) => w.id == _fromWarehouseId)
+        .map((w) => w.name.trim().toLowerCase())
+        .firstOrNull;
+    final selectedMeta =
+        _selectedProductId != null ? state.productsById[_selectedProductId!] : null;
+
+    final sourceStockMatch = stocks.where((s) {
+      final meta = state.productMetaFor(s);
+      final sameProd = s.productId == _selectedProductId ||
+          meta?.id == _selectedProductId ||
+          (selectedMeta != null &&
+              s.productName.trim().toLowerCase() ==
+                  selectedMeta.name.trim().toLowerCase() &&
+              (selectedMeta.sku.isEmpty ||
+                  s.sku.trim().toLowerCase() ==
+                      selectedMeta.sku.trim().toLowerCase()));
+      if (!sameProd) return false;
+      final whName = state.warehouseNameFor(s).trim().toLowerCase();
+      return s.warehouseId == _fromWarehouseId ||
+          (fromWhName != null && whName == fromWhName);
+    });
+    var availableSourceQty = sourceStockMatch.fold<int>(
+      0,
+      (sum, s) => sum + s.effectiveAvailableStock,
     );
-    final availableSourceQty =
-        sourceStockMatch.fold<int>(0, (sum, s) => sum + s.effectiveAvailableStock);
+    if (availableSourceQty == 0 && selectedMeta != null) {
+      final metaWh = selectedMeta.warehouseName.trim().toLowerCase();
+      if (selectedMeta.warehouseId == _fromWarehouseId ||
+          (fromWhName != null && metaWh == fromWhName)) {
+        availableSourceQty =
+            (selectedMeta.quantity - selectedMeta.damagedStock - selectedMeta.expiredStock)
+                .clamp(0, selectedMeta.quantity);
+      }
+    }
 
     return Dialog(
       backgroundColor: Colors.white,

@@ -11,7 +11,7 @@ class TradingDocsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final paddingVal = isMobile ? 16.0 : (isMacOS ? 24.0 : 32.0);
 
     return Scaffold(

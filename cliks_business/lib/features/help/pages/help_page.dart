@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
+import '../../../core/theme/app_colors.dart';
 
 class HelpPage extends ConsumerStatefulWidget {
   const HelpPage({super.key});
@@ -95,7 +96,7 @@ class _HelpPageState extends ConsumerState<HelpPage> {
     final isDesktop =
         !isMobile ||
         screenWidth >= 950 ||
-        Theme.of(context).platform == TargetPlatform.macOS;
+        AppColors.isDesktopPlatform(context);
     final paddingVal = isMobile ? 16.0 : (isDesktop ? 24.0 : 32.0);
 
     return Scaffold(

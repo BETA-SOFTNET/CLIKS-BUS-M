@@ -479,7 +479,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
 
         // Sliding Detail Panel
         if (expandedUtilityTab != null)
-          (Theme.of(context).platform == TargetPlatform.macOS
+          (AppColors.isDesktopPlatform(context)
               ? _buildSlidingTabPanel()
               : _buildSlidingTabPanel()
                   .animate()
@@ -494,8 +494,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
     final expandedUtilityTab = railState.expandedTab;
     if (expandedUtilityTab == null) return const SizedBox.shrink();
 
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     Widget content;
     switch (expandedUtilityTab) {
