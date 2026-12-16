@@ -868,6 +868,33 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 0: MONTHLY PAYROLL REGISTER
   // ═══════════════════════════════════════════════════════════════
+  Future<void> _confirmAndDeletePayroll(HrPayrollRecord record) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Payroll Record'),
+        content: Text('Delete ${record.payslipRef} for ${record.employeeName}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await ref.read(hrPayrollStateProvider.notifier).deletePayroll(record);
+    }
+  }
+
   Widget _buildRegisterContent(bool isMobile, HrPayrollState payrollState) {
     final filtered = _filterPayroll(payrollState.register.data);
 
@@ -1002,7 +1029,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
 
           LayoutBuilder(
             builder: (context, constraints) {
-              const minWidth = 1100.0;
+              const minWidth = 1300.0;
               final width = math.max(constraints.maxWidth, minWidth);
 
               return SingleChildScrollView(
@@ -1032,6 +1059,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             Expanded(flex: 14, child: _buildSortableHeader('NET TAKE HOME')),
                             Expanded(flex: 14, child: _buildSortableHeader('BANK ACCOUNT')),
                             Expanded(flex: 10, child: _buildSortableHeader('STATUS')),
+                            SizedBox(width: 260, child: _buildSortableHeader('ACTIONS')),
                           ],
                         ),
                       ),
@@ -1077,7 +1105,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            record.month.isNotEmpty ? record.month : '—',
+                                            record.month.isNotEmpty ? 'Month: ${record.month}' : '—',
                                             style: const TextStyle(
                                               fontSize: 11,
                                               color: Color(0xFF64748B),
@@ -1139,7 +1167,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                                         style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFFDC2626),
+                                          color: Color(0xFFD97706),
                                         ),
                                       ),
                                     ),
@@ -1149,8 +1177,8 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                                         '₹${_formatInr(record.netPay)}',
                                         style: const TextStyle(
                                           fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF0F172A),
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF15803D),
                                         ),
                                       ),
                                     ),
@@ -1161,7 +1189,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                                         children: [
                                           Text(
                                             record.bankName.isNotEmpty ? record.bankName : '—',
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF334155)),
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
                                           ),
                                           if (record.maskedBankAccount.isNotEmpty)
                                             Text(
@@ -1194,6 +1222,75 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                                             ),
                                           ),
                                         ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 260,
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: [
+                                          InkWell(
+                                            onTap: () => _openPayslipDetailsDialog(record),
+                                            borderRadius: BorderRadius.circular(7),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF0FDF4),
+                                                borderRadius: BorderRadius.circular(7),
+                                                border: Border.all(color: const Color(0xFFBBF7D0)),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(LucideIcons.receiptText, size: 12, color: Color(0xFF15803D)),
+                                                  SizedBox(width: 4),
+                                                  Text('Payslip', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D))),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () => _openEditPayslipDialog(record),
+                                            borderRadius: BorderRadius.circular(7),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(7),
+                                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(LucideIcons.pencil, size: 12, color: Color(0xFF334155)),
+                                                  SizedBox(width: 4),
+                                                  Text('Edit', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () => _confirmAndDeletePayroll(record),
+                                            borderRadius: BorderRadius.circular(7),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFEF2F2),
+                                                borderRadius: BorderRadius.circular(7),
+                                                border: Border.all(color: const Color(0xFFFECACA)),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(LucideIcons.trash2, size: 12, color: Color(0xFFDC2626)),
+                                                  SizedBox(width: 4),
+                                                  Text('Delete', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -1319,9 +1416,14 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
     final staffState = ref.watch(hrStaffStateProvider);
     final employees = staffState.employees.data;
     final payrollByEmpId = <String, HrPayrollRecord>{};
+    final payrollByName = <String, HrPayrollRecord>{};
     for (final r in payrollState.register.data) {
       if (r.employeeId.isNotEmpty) {
         payrollByEmpId.putIfAbsent(r.employeeId, () => r);
+      }
+      final nameKey = r.employeeName.trim().toLowerCase();
+      if (nameKey.isNotEmpty) {
+        payrollByName.putIfAbsent(nameKey, () => r);
       }
     }
 
@@ -1389,13 +1491,22 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                         )
                       else
                         ...employees.map((e) {
-                          final rec = payrollByEmpId[e.id];
+                          final rec = payrollByEmpId[e.id] ??
+                              payrollByName[e.name.trim().toLowerCase()];
+                          final effectiveBase =
+                              (rec != null && rec.baseSalary > 0)
+                                  ? rec.baseSalary
+                                  : e.baseSalary;
+                          final autoEpf =
+                              (effectiveBase * 0.12).roundToDouble();
                           final epfStr = rec != null && rec.epf > 0
                               ? '₹${_formatInr(rec.epf)}'
-                              : 'Not filed';
+                              : (autoEpf > 0
+                                  ? '₹${_formatInr(autoEpf)} (Auto EPF 12%)'
+                                  : 'Not filed');
                           final ptStr = rec != null && rec.professionalTax > 0
                               ? '₹${_formatInr(rec.professionalTax)}'
-                              : '—';
+                              : (effectiveBase > 0 ? '₹200' : '—');
 
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

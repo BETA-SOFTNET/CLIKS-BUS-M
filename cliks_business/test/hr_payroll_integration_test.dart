@@ -391,7 +391,7 @@ void main() {
     testWidgets('renders real backend payroll, structures, compliance, loans & advances without overflow on desktop and mobile', (tester) async {
       final client = MockClient((req) async {
         final p = req.url.path;
-        if (p.endsWith('/staffing/employees')) {
+        if (p.endsWith('/staff') || p.endsWith('/staffing/employees')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -472,10 +472,12 @@ void main() {
       expect(find.text('Compensation Breakdown Structure (Annual CTC)'), findsOneWidget);
       expect(find.text('Arun Kumar'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Compliance (PF / ESI / PAN)'));
       await tester.tap(find.text('Compliance (PF / ESI / PAN)'));
       await tester.pumpAndSettle();
       expect(find.text('Statutory EPF, ESI, PAN Compliance Identifiers'), findsOneWidget);
       expect(find.text('Not provided'), findsWidgets);
+      expect(find.text('₹3,000 (Auto EPF 12%)'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Employee Loans'));
       await tester.tap(find.text('Employee Loans'));
@@ -491,6 +493,78 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpAndSettle();
       expect(find.text('Workforce Payroll Engine'), findsOneWidget);
+    });
+
+    test('parses production GET /payroll pf_deduction, esi_deduction, loans_data, and advances_data', () async {
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/payroll')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 55,
+                  'employee_id': 32,
+                  'amount': '65500',
+                  'month': 'November 2026',
+                  'status': 'paid',
+                  'employee_name': 'Ravi Kumar',
+                  'hra_amount': '5000',
+                  'special_allowance': '2000',
+                  'bonus_amount': '0',
+                  'overtime_pay': '1000',
+                  'pf_deduction': '8400',
+                  'esi_deduction': '400',
+                  'tds_deduction': '3500',
+                  'professional_tax': '200',
+                  'basic_salary': '70000',
+                  'bank_name': 'hdfc BANK ',
+                  'account_number': 'kdjbjhffjksb',
+                  'payslip_number': 'PSN-2026-529',
+                  'pan_number': 'HSBDCHSBCBHCJH',
+                  'uan_number': 'AKJDCJHEBCJ,HEB,HBE',
+                  'esi_number': '3122334455009',
+                  'loans_data': '{"employee_name":"Ravi Kumar","loan_amount":100000,"emi_amount":1000,"remaining_balance":100000,"deduction_months":100}',
+                  'advances_data': '{"employee_name":"Ravi Kumar","advance_amount":8203420934,"reason":"medical emergency ","recovery_month":"Immediate (Next Payroll)","disbursal_date":"2026-11-06","status":"Disbursed"}',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = HrPayrollRepository(
+        apiService: HrStaffApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          client: client,
+          tokenResolver: (_) async => 'eyJ.mock.token',
+        ),
+      );
+      final notifier = HrPayrollStateNotifier(
+        repository: repo,
+        accountKey: 'ravi@biz.test',
+        branchScope: 'All Showrooms',
+      );
+      await notifier.loadPayroll();
+
+      final s = notifier.state;
+      expect(s.register.data.length, 1);
+      final rec = s.register.data.first;
+      expect(rec.payslipRef, 'PSN-2026-529');
+      expect(rec.baseSalary, 70000.0);
+      expect(rec.otherEarnings, 8000.0);
+      expect(rec.epf, 8400.0);
+      expect(rec.esi, 400.0);
+      expect(rec.tds, 3500.0);
+      expect(rec.professionalTax, 200.0);
+      expect(rec.netPay, 65500.0);
+      expect(s.totalCompliancePfEsi, 8800.0);
+      expect(s.loans.data.length, 1);
+      expect(s.totalLoansOutstanding, 100000.0);
+      expect(s.advances.data.length, 1);
+      expect(s.totalAdvancesDisbursed, 8203420934.0);
     });
   });
 }

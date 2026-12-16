@@ -81,7 +81,10 @@ class HrPayrollState {
 
   double get totalCompliancePfEsi => register.data.fold<double>(
         0,
-        (sum, r) => sum + r.epf + r.esi,
+        (sum, r) {
+          final effEpf = r.epf > 0 ? r.epf : (r.baseSalary * 0.12).roundToDouble();
+          return sum + effEpf + r.esi;
+        },
       );
 
   double get totalLoansOutstanding => loans.data.fold<double>(
@@ -192,12 +195,36 @@ class HrPayrollStateNotifier extends StateNotifier<HrPayrollState> {
         accountEmail: _activeAccountEmail,
       );
       if (gen != state.generation) return;
+      final embeddedLoans = records
+          .map((r) => r.embeddedLoan)
+          .whereType<HrPayrollLoan>()
+          .toList();
+      final embeddedAdvances = records
+          .map((r) => r.embeddedAdvance)
+          .whereType<HrPayrollAdvance>()
+          .toList();
       state = state.copyWith(
         register: HrSectionState<List<HrPayrollRecord>>(
           data: records,
           status: HrLoadStatus.loaded,
           lastFetchedAt: DateTime.now(),
         ),
+        loans: embeddedLoans.isNotEmpty
+            ? HrSectionState<List<HrPayrollLoan>>(
+                data: embeddedLoans,
+                status: HrLoadStatus.loaded,
+                lastFetchedAt: DateTime.now(),
+                endpointUnavailable: state.loansEndpointUnavailable,
+              )
+            : null,
+        advances: embeddedAdvances.isNotEmpty
+            ? HrSectionState<List<HrPayrollAdvance>>(
+                data: embeddedAdvances,
+                status: HrLoadStatus.loaded,
+                lastFetchedAt: DateTime.now(),
+                endpointUnavailable: state.advancesEndpointUnavailable,
+              )
+            : null,
       );
     } catch (e) {
       if (gen != state.generation) return;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class HrPayrollRecord {
   final String id;
   final String employeeId;
@@ -22,6 +24,11 @@ class HrPayrollRecord {
   final String paymentDate;
   final String referenceNo;
   final bool hasPayslip;
+  final String panNumber;
+  final String uanNumber;
+  final String esiNumber;
+  final HrPayrollLoan? embeddedLoan;
+  final HrPayrollAdvance? embeddedAdvance;
 
   const HrPayrollRecord({
     required this.id,
@@ -47,6 +54,11 @@ class HrPayrollRecord {
     required this.paymentDate,
     required this.referenceNo,
     required this.hasPayslip,
+    this.panNumber = '',
+    this.uanNumber = '',
+    this.esiNumber = '',
+    this.embeddedLoan,
+    this.embeddedAdvance,
   });
 
   double get otherEarnings => hra + specialAllowance + bonus + overtimePay;
@@ -66,6 +78,8 @@ class HrPayrollRecord {
     final rawRef = _str(
       json['payslip_ref'] ??
           json['payslipRef'] ??
+          json['payslip_number'] ??
+          json['payslipNumber'] ??
           json['reference'] ??
           json['slip_no'],
     );
@@ -77,16 +91,60 @@ class HrPayrollRecord {
     );
 
     final base = _num(json['base_salary'] ?? json['baseSalary'] ?? json['basic_salary']);
-    final hraVal = _num(json['hra']);
+    final hraVal = _num(json['hra'] ?? json['hra_amount'] ?? json['hraAmount']);
     final specialVal = _num(json['special_allowance'] ?? json['specialAllowance']);
-    final bonusVal = _num(json['bonus']);
+    final bonusVal = _num(json['bonus'] ?? json['bonus_amount'] ?? json['bonusAmount']);
     final overtimeVal = _num(json['overtime_pay'] ?? json['overtimePay'] ?? json['overtime']);
-    final epfVal = _num(json['epf'] ?? json['pf'] ?? json['employee_pf']);
-    final esiVal = _num(json['esi'] ?? json['employee_esi']);
-    final tdsVal = _num(json['tds']);
+    final epfVal = _num(
+      json['epf'] ??
+          json['pf'] ??
+          json['employee_pf'] ??
+          json['pf_deduction'] ??
+          json['pfDeduction'],
+    );
+    final esiVal = _num(
+      json['esi'] ??
+          json['employee_esi'] ??
+          json['esi_deduction'] ??
+          json['esiDeduction'],
+    );
+    final tdsVal = _num(json['tds'] ?? json['tds_deduction'] ?? json['tdsDeduction']);
     final ptVal = _num(json['professional_tax'] ?? json['professionalTax'] ?? json['pt']);
     final deductionsVal = _num(json['deductions'] ?? json['total_deductions']);
-    final netVal = json['net_pay'] ?? json['netPay'] ?? json['net_salary'];
+    final netVal = json['net_pay'] ?? json['netPay'] ?? json['net_salary'] ?? json['amount'];
+
+    Map<String, dynamic>? decodeNested(dynamic raw) {
+      if (raw is Map<String, dynamic>) return raw;
+      if (raw is Map) return Map<String, dynamic>.from(raw);
+      if (raw is String && raw.trim().startsWith('{')) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) return Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    final empNameStr = _str(
+      json['employee_name'] ?? json['employeeName'] ?? json['name'],
+      fallback: empIdStr.isNotEmpty ? 'Employee #$empIdStr' : 'Unknown',
+    );
+    final loanMap = decodeNested(json['loans_data'] ?? json['loansData']);
+    final parsedLoan = loanMap != null
+        ? HrPayrollLoan.fromJson(
+            {...loanMap, 'id': loanMap['id'] ?? 'loan_$idStr'},
+            fallbackEmployeeName: empNameStr,
+            fallbackEmployeeId: empIdStr,
+          )
+        : null;
+    final advMap = decodeNested(json['advances_data'] ?? json['advancesData']);
+    final parsedAdvance = advMap != null
+        ? HrPayrollAdvance.fromJson(
+            {...advMap, 'id': advMap['id'] ?? 'adv_$idStr'},
+            fallbackEmployeeName: empNameStr,
+            fallbackEmployeeId: empIdStr,
+          )
+        : null;
 
     final computedGross = base + hraVal + specialVal + bonusVal + overtimeVal;
     final effectiveDeductions =
@@ -124,6 +182,11 @@ class HrPayrollRecord {
       hasPayslip: rawRef.isNotEmpty ||
           payslipUrl.isNotEmpty ||
           json['payslip_generated'] == true,
+      panNumber: _str(json['pan_number'] ?? json['panNumber']),
+      uanNumber: _str(json['uan_number'] ?? json['uanNumber']),
+      esiNumber: _str(json['esi_number'] ?? json['esiNumber']),
+      embeddedLoan: parsedLoan,
+      embeddedAdvance: parsedAdvance,
     );
   }
 
@@ -205,8 +268,12 @@ class HrPayrollLoan {
     double fallbackInterestRate = 0,
   }) {
     final amountVal = _num(json['amount'] ?? json['loan_amount']);
-    final monthsVal =
-        _int(json['emi_months'] ?? json['emiMonths'] ?? json['tenure_months']);
+    final monthsVal = _int(
+      json['emi_months'] ??
+          json['emiMonths'] ??
+          json['tenure_months'] ??
+          json['deduction_months'],
+    );
     final effectiveMonths = monthsVal > 0 ? monthsVal : fallbackMonths;
     final emiVal = _num(json['emi_amount'] ?? json['emiAmount'] ?? json['monthly_emi']);
     final remVal = json['remaining_balance'] ?? json['remainingBalance'];
@@ -273,7 +340,7 @@ class HrPayrollAdvance {
         json['employee_name'] ?? json['employeeName'],
         fallback: fallbackEmployeeName,
       ),
-      amount: _num(json['amount']),
+      amount: _num(json['amount'] ?? json['advance_amount'] ?? json['advanceAmount']),
       reason: _str(json['reason'], fallback: fallbackReason),
       recoveryMonth: _str(
         json['recovery_month'] ?? json['recoveryMonth'],

@@ -193,48 +193,14 @@ class HrPayrollRepository {
     String? branchId,
     String? accountEmail,
   }) async {
-    try {
-      final data = await _api.get(
-        '/payroll/loans',
-        accountEmail: accountEmail,
-        branchId: branchId,
-        queryParameters: _buildQuery(branchId: branchId),
-      );
-      return HrPayrollOptionalResult(
-        data: extractHrStaffJsonList(data)
-            .map((j) => HrPayrollLoan.fromJson(j))
-            .toList(),
-      );
-    } on HrStaffApiException catch (e) {
-      if (e.isNotFound) {
-        return const HrPayrollOptionalResult(data: [], endpointUnavailable: true);
-      }
-      rethrow;
-    }
+    return const HrPayrollOptionalResult(data: [], endpointUnavailable: true);
   }
 
   Future<HrPayrollOptionalResult<List<HrPayrollAdvance>>> getAdvances({
     String? branchId,
     String? accountEmail,
   }) async {
-    try {
-      final data = await _api.get(
-        '/payroll/advances',
-        accountEmail: accountEmail,
-        branchId: branchId,
-        queryParameters: _buildQuery(branchId: branchId),
-      );
-      return HrPayrollOptionalResult(
-        data: extractHrStaffJsonList(data)
-            .map((j) => HrPayrollAdvance.fromJson(j))
-            .toList(),
-      );
-    } on HrStaffApiException catch (e) {
-      if (e.isNotFound) {
-        return const HrPayrollOptionalResult(data: [], endpointUnavailable: true);
-      }
-      rethrow;
-    }
+    return const HrPayrollOptionalResult(data: [], endpointUnavailable: true);
   }
 
   Future<bool> deleteLoan({
