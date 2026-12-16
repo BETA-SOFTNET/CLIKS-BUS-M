@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/hr_staff_models.dart';
@@ -532,7 +533,7 @@ class _OnboardStaffEmployeeDialogState
           ElevatedButton(
             onPressed: _isSubmitting ? null : _submit,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF065F46),
+              backgroundColor: const Color(0xFF14532D),
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -1185,10 +1186,19 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                       onTap: _isSubmitting
                           ? null
                           : () => Navigator.of(context).pop(),
-                      child: const Icon(
-                        LucideIcons.x,
-                        size: 18,
-                        color: Color(0xFF64748B),
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const Icon(
+                          LucideIcons.x,
+                          size: 16,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ),
                   ],
@@ -1214,7 +1224,7 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                   ),
                 ],
                 const Text(
-                  'Staff Employee *',
+                  'Select Employee',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1254,7 +1264,7 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                                   (e) => DropdownMenuItem(
                                     value: e.id,
                                     child: Text(
-                                      '${e.name} (${e.empId})',
+                                      '${e.name} (${e.empId})${e.department.isNotEmpty ? ' - ${e.department}' : ''}',
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontSize: 13),
                                     ),
@@ -1273,7 +1283,7 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                   children: [
                     Expanded(
                       child: _buildFormField(
-                        'Rating (1 - 5) *',
+                        'Appraisal Rating (1.0 - 5.0)',
                         _ratingCtrl,
                         isNumeric: true,
                         hintText: 'e.g. 4.5',
@@ -1282,7 +1292,7 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _buildFormField(
-                        'KPI Score (%)',
+                        'KPI Target Score %',
                         _kpiCtrl,
                         isNumeric: true,
                         hintText: 'e.g. 92',
@@ -1320,14 +1330,15 @@ class _FileAppraisalReviewDialogState extends State<FileAppraisalReviewDialog> {
                               ? null
                               : _submit,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF7E22CE),
+                        backgroundColor: const Color(0xFF7C3AED),
                         foregroundColor: Colors.white,
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 12,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                       child: Text(
@@ -1461,9 +1472,12 @@ class _LodgeStaffClaimDialogState extends State<LodgeStaffClaimDialog> {
       'category': _selectedCategory,
       'description': purpose,
       'purpose': purpose,
+      'travel_expense': purpose,
       'date': _dateCtrl.text.trim(),
       'time': _timeCtrl.text.trim(),
       'amount': amount,
+      'claim_amount': amount,
+      'is_claim': 'true',
       if (receipts.isNotEmpty) ...{
         'receipt_url': receipts.first,
         'receipt': receipts.join(', '),
@@ -1746,10 +1760,85 @@ class _LodgeStaffClaimDialogState extends State<LodgeStaffClaimDialog> {
                 ),
                 const SizedBox(height: 14),
                 for (var i = 0; i < _receiptCtrls.length; i++) ...[
-                  _buildModalField(
-                    'Receipt / Reference #${i + 1} (Optional)',
-                    _receiptCtrls[i],
-                    hint: 'e.g. UPI Ref No, Bank Txn ID, Receipt No.',
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'SUPPORTING DOCUMENT / RECEIPT #${i + 1} (OPTIONAL)',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF334155),
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 40,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: TextField(
+                                  controller: _receiptCtrls[i],
+                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                                  decoration: const InputDecoration(
+                                    hintText: 'e.g. UPI Ref No, Invoice No, Receipt Ref or Document Details',
+                                    hintStyle: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(vertical: 10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () async {
+                                final res = await FilePicker.pickFiles(
+                                  allowMultiple: false,
+                                );
+                                if (res != null && res.files.isNotEmpty) {
+                                  final fileName = res.files.first.name;
+                                  if (fileName.isNotEmpty && mounted) {
+                                    setState(() {
+                                      _receiptCtrls[i].text = fileName;
+                                    });
+                                  }
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: const Icon(
+                                  LucideIcons.paperclip,
+                                  size: 16,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -1758,15 +1847,16 @@ class _LodgeStaffClaimDialogState extends State<LodgeStaffClaimDialog> {
                     setState(() => _receiptCtrls.add(TextEditingController()));
                   },
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF7E22CE),
-                    side: const BorderSide(color: Color(0xFFD8B4FE)),
+                    foregroundColor: const Color(0xFF15803D),
+                    side: const BorderSide(color: Color(0xFFBBF7D0)),
+                    backgroundColor: const Color(0xFFF0FDF4),
                     minimumSize: const Size(double.infinity, 40),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   child: const Text(
-                    '+ Add Another Receipt / Proof',
+                    '+ Add Another Supporting Document / Proof',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -1777,7 +1867,7 @@ class _LodgeStaffClaimDialogState extends State<LodgeStaffClaimDialog> {
                 ElevatedButton(
                   onPressed: _isSubmitting ? null : _submit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7E22CE),
+                    backgroundColor: const Color(0xFF14532D),
                     foregroundColor: Colors.white,
                     elevation: 0,
                     minimumSize: const Size(double.infinity, 48),
@@ -1963,7 +2053,7 @@ class _EditRosterQuotaDialogState extends State<EditRosterQuotaDialog> {
                   ElevatedButton(
                     onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF065F46),
+                      backgroundColor: const Color(0xFF14532D),
                       foregroundColor: Colors.white,
                     ),
                     child: Text(_isSubmitting ? 'Saving...' : 'Save Roster'),

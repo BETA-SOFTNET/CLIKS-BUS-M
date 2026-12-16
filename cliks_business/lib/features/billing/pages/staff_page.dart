@@ -427,7 +427,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
   }
 
   Future<void> _handlePayClaim(HrStaffClaimModel claim) async {
-    String selectedMode = 'Bank Transfer';
+    String selectedMode = 'Cash in Hand';
     final confirmedMode = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -446,6 +446,10 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                 initialValue: selectedMode,
                 decoration: const InputDecoration(labelText: 'Payment Mode'),
                 items: const [
+                  DropdownMenuItem(
+                    value: 'Cash in Hand',
+                    child: Text('Cash in Hand'),
+                  ),
                   DropdownMenuItem(
                     value: 'Bank Transfer',
                     child: Text('Bank Transfer'),
@@ -487,23 +491,6 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           context,
           'Claim ${claim.claimId} settled via $confirmedMode.',
           type: SnackType.success,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        AppSnackbar.show(context, e.toString(), type: SnackType.error);
-      }
-    }
-  }
-
-  Future<void> _handleDeleteClaim(HrStaffClaimModel claim) async {
-    try {
-      await ref.read(hrStaffStateProvider.notifier).deleteClaim(claim.id);
-      if (mounted) {
-        AppSnackbar.show(
-          context,
-          'Claim ${claim.claimId} deleted.',
-          type: SnackType.info,
         );
       }
     } catch (e) {
@@ -976,14 +963,13 @@ class _StaffPageState extends ConsumerState<StaffPage> {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: const Color(0xFFECFDF5),
+            color: const Color(0xFFDB2777),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFA7F3D0)),
           ),
           child: const Icon(
             LucideIcons.users,
-            size: 24,
-            color: Color(0xFF065F46),
+            size: 22,
+            color: Colors.white,
           ),
         ),
         const SizedBox(width: 14),
@@ -1042,9 +1028,9 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           icon: const Icon(LucideIcons.download, size: 15),
           label: const Text('Download Staff (CSV)'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF334155),
-            side: const BorderSide(color: Color(0xFFCBD5E1)),
-            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF2563EB),
+            side: const BorderSide(color: Color(0xFFBFDBFE)),
+            backgroundColor: const Color(0xFFEFF6FF),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
@@ -1056,9 +1042,9 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           icon: const Icon(LucideIcons.award, size: 15),
           label: const Text('File Appraisal Review'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF7E22CE),
-            side: const BorderSide(color: Color(0xFFD8B4FE)),
-            backgroundColor: const Color(0xFFFAF5FF),
+            foregroundColor: const Color(0xFFDB2777),
+            side: const BorderSide(color: Color(0xFFFBCFE8)),
+            backgroundColor: const Color(0xFFFDF2F8),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
@@ -1070,7 +1056,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           icon: const Icon(LucideIcons.userPlus, size: 16),
           label: const Text('Onboard Staff Employee'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF065F46),
+            backgroundColor: const Color(0xFFDB2777),
             foregroundColor: Colors.white,
             elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
@@ -1129,7 +1115,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
         subtitle: hrState.employees.isLoading
             ? 'Loading staff directory...'
             : '${hrState.employees.data.length} total registered profile(s)',
-        accentColor: const Color(0xFF16A34A),
+        accentColor: const Color(0xFFDB2777),
         icon: LucideIcons.users,
       ),
       _KpiCardData(
@@ -1180,7 +1166,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
         subtitle: s.uniqueShiftTypesCount > 0
             ? '${s.uniqueShiftTypesCount} active shift schedule(s)'
             : 'No shift schedules assigned',
-        accentColor: const Color(0xFFD97706),
+        accentColor: const Color(0xFF16A34A),
         icon: LucideIcons.clock,
       ),
     ];
@@ -1204,57 +1190,52 @@ class _StaffPageState extends ConsumerState<StaffPage> {
               padding: EdgeInsets.zero,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Column(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(height: 3, color: c.accentColor),
+                    Container(width: 4, color: c.accentColor),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: c.accentColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Icon(
+                                c.icon,
+                                size: 18,
+                                color: c.accentColor,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: c.valueWidget,
+                                  ),
+                                  const SizedBox(height: 3),
                                   Text(
                                     c.label,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                       color: Color(0xFF64748B),
                                       letterSpacing: 0.4,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  c.valueWidget,
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    c.subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
                                 ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: c.accentColor.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                c.icon,
-                                size: 17,
-                                color: c.accentColor,
                               ),
                             ),
                           ],
@@ -1276,22 +1257,22 @@ class _StaffPageState extends ConsumerState<StaffPage> {
       _TabConfig(
         title: 'Employee Profiles',
         icon: LucideIcons.user,
-        activeColor: const Color(0xFF065F46),
+        activeColor: const Color(0xFFDB2777),
       ),
       _TabConfig(
         title: 'Leaves & Shifts Rosters',
         icon: LucideIcons.calendarDays,
-        activeColor: const Color(0xFF2563EB),
+        activeColor: const Color(0xFF16A34A),
       ),
       _TabConfig(
         title: 'Performance Appraisals',
         icon: LucideIcons.award,
-        activeColor: const Color(0xFF7E22CE),
+        activeColor: const Color(0xFFD97706),
       ),
       _TabConfig(
         title: 'Staff Reimbursements',
-        icon: LucideIcons.receipt,
-        activeColor: const Color(0xFFD97706),
+        icon: LucideIcons.userCheck,
+        activeColor: const Color(0xFF16A34A),
       ),
     ];
 
@@ -1346,6 +1327,52 @@ class _StaffPageState extends ConsumerState<StaffPage> {
   // ═══════════════════════════════════════════════════════════════════
   // TAB 0: EMPLOYEE PROFILES (DESKTOP)
   // ═══════════════════════════════════════════════════════════════════
+
+  String _computeAgeLabel(String dob) {
+    final parsed = DateTime.tryParse(dob.trim());
+    if (parsed == null) return '';
+    final now = DateTime.now();
+    var age = now.year - parsed.year;
+    if (now.month < parsed.month ||
+        (now.month == parsed.month && now.day < parsed.day)) {
+      age--;
+    }
+    return age > 0 ? 'Age: $age yrs' : '';
+  }
+
+  Future<void> _confirmDeleteEmployee(HrStaffEmployeeModel emp) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove Staff Employee'),
+        content: Text('Delete ${emp.name} (${emp.empId})?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await ref.read(hrStaffStateProvider.notifier).deleteEmployee(emp.id);
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          'Removed ${emp.name} from staff roster.',
+          type: SnackType.success,
+        );
+      }
+    }
+  }
 
   Widget _buildEmployeeProfilesTab(
     HrStaffState hrState,
@@ -1476,23 +1503,24 @@ class _StaffPageState extends ConsumerState<StaffPage> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 980),
+                constraints: const BoxConstraints(minWidth: 1080),
                 child: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                  columnSpacing: 22,
-                  dataRowMinHeight: 68,
-                  dataRowMaxHeight: 82,
+                  columnSpacing: 20,
+                  dataRowMinHeight: 72,
+                  dataRowMaxHeight: 92,
                   columns: const [
-                    DataColumn(label: _TableHeaderText('EMPLOYEE & ID')),
-                    DataColumn(label: _TableHeaderText('ROLE & DEPT')),
-                    DataColumn(label: _TableHeaderText('CONTACT')),
-                    DataColumn(label: _TableHeaderText('PERSONAL & JOINING')),
-                    DataColumn(label: _TableHeaderText('SALARY / PAYROLL')),
-                    DataColumn(label: _TableHeaderText('STATUS')),
-                    DataColumn(label: _TableHeaderText('ACTIONS')),
+                    DataColumn(label: _TableHeaderText('EMPLOYEE PROFILE')),
+                    DataColumn(label: _TableHeaderText('ID / CODE')),
+                    DataColumn(label: _TableHeaderText('CONTACT INFO')),
+                    DataColumn(label: _TableHeaderText('EMERGENCY PERSON')),
+                    DataColumn(label: _TableHeaderText('PERSONAL INFO')),
+                    DataColumn(label: _TableHeaderText('RESIDENTIAL ADDRESS')),
+                    DataColumn(label: _TableHeaderText('ACTION')),
                   ],
                   rows: filtered.map((emp) {
+                    final ageLabel = _computeAgeLabel(emp.dob);
                     return DataRow(
                       cells: [
                         DataCell(
@@ -1501,7 +1529,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                             children: [
                               CircleAvatar(
                                 radius: 17,
-                                backgroundColor: const Color(0xFF064E3B),
+                                backgroundColor: const Color(0xFF065F46),
                                 child: Text(
                                   emp.name.isNotEmpty
                                       ? emp.name[0].toUpperCase()
@@ -1527,9 +1555,9 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                                     ),
                                   ),
                                   Text(
-                                    'ID: ${emp.empId}',
+                                    'Joined: ${emp.displayJoiningDate}',
                                     style: const TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: 11,
                                       color: Color(0xFF64748B),
                                     ),
                                   ),
@@ -1539,91 +1567,61 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           ),
                         ),
                         DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                emp.displayDesignation,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              Text(
-                                emp.displayDepartment,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            emp.empId,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              color: Color(0xFF0F172A),
+                            ),
                           ),
                         ),
                         DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                emp.displayPhone,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                  color: Color(0xFF065F46),
-                                ),
-                              ),
-                              Text(
-                                emp.displayEmail,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Joined: ${emp.displayJoiningDate}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              Text(
-                                '${emp.displayGender} • Blood: ${emp.displayBloodGroup}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                emp.hasSalary
-                                    ? '${formatHrInr(emp.baseSalary)} /mo'
-                                    : 'Not set',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12.5,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              if (emp.panNumber.isNotEmpty)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 190),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  'PAN: ${emp.maskedPan}',
+                                  emp.displayPhone,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                Text(
+                                  emp.displayEmail,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                emp.emergencyContactName.isNotEmpty
+                                    ? emp.emergencyContactName
+                                    : '-',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (emp.emergencyContactPhone.isNotEmpty)
+                                Text(
+                                  emp.emergencyContactPhone,
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFF64748B),
@@ -1633,26 +1631,94 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           ),
                         ),
                         DataCell(
-                          _StatusPill(
-                            text: emp.status.toUpperCase(),
-                            bgColor: emp.isActive
-                                ? const Color(0xFFDCFCE7)
-                                : const Color(0xFFFEE2E2),
-                            fgColor: emp.isActive
-                                ? const Color(0xFF166534)
-                                : const Color(0xFF991B1B),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${emp.dob.isNotEmpty ? emp.dob : '-'} (${emp.displayGender})',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  if (ageLabel.isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFDCFCE7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        ageLabel,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF15803D),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Blood group: ${emp.displayBloodGroup}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFB91C1C),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         DataCell(
-                          IconButton(
-                            onPressed: () =>
-                                _openEditEmployeeDialog(hrState, emp),
-                            icon: const Icon(
-                              LucideIcons.pencil,
-                              size: 16,
-                              color: Color(0xFF475569),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 200),
+                            child: Text(
+                              emp.address.isNotEmpty ? emp.address : '-',
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF334155),
+                              ),
                             ),
-                            tooltip: 'Edit Employee Profile',
+                          ),
+                        ),
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                onPressed: () =>
+                                    _openEditEmployeeDialog(hrState, emp),
+                                icon: const Icon(
+                                  LucideIcons.pencil,
+                                  size: 16,
+                                  color: Color(0xFF475569),
+                                ),
+                                tooltip: 'Edit Employee Profile',
+                              ),
+                              IconButton(
+                                onPressed: () => _confirmDeleteEmployee(emp),
+                                icon: const Icon(
+                                  LucideIcons.trash2,
+                                  size: 16,
+                                  color: Color(0xFFEF4444),
+                                ),
+                                tooltip: 'Remove Staff Employee',
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -1754,28 +1820,31 @@ class _StaffPageState extends ConsumerState<StaffPage> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 960),
+                constraints: const BoxConstraints(minWidth: 1080),
                 child: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                  columnSpacing: 18,
+                  dataRowMinHeight: 68,
+                  dataRowMaxHeight: 84,
                   columns: const [
-                    DataColumn(label: _TableHeaderText('EMPLOYEE')),
-                    DataColumn(label: _TableHeaderText('ASSIGNED SHIFT')),
-                    DataColumn(label: _TableHeaderText('BASIC SALARY')),
-                    DataColumn(label: _TableHeaderText('LEAVE BALANCES')),
-                    DataColumn(label: _TableHeaderText('ATTENDANCE TODAY')),
+                    DataColumn(label: _TableHeaderText('EMPLOYEE NAME')),
+                    DataColumn(label: _TableHeaderText('ASSIGNED WORK SHIFT')),
+                    DataColumn(label: _TableHeaderText('BASIC SALARY & PAYS')),
+                    DataColumn(label: _TableHeaderText('ANNUAL BONUS EST.')),
+                    DataColumn(label: _TableHeaderText('MONTHLY ALLOCATED LEAVES')),
+                    DataColumn(label: _TableHeaderText('ANNUAL LEAVE BALANCE')),
+                    DataColumn(label: _TableHeaderText('WEEKLY HOLIDAY')),
                     DataColumn(label: _TableHeaderText('ACTIONS')),
                   ],
                   rows: employees.map((emp) {
-                    final leaveSummary = emp.hasLeaveBalance
-                        ? 'P:${emp.paidLeaveBalance ?? 0}  S:${emp.sickLeaveBalance ?? 0}  C:${emp.casualLeaveBalance ?? 0}'
-                        : 'Not configured';
-                    final log = _attendanceForEmployee(hrState, emp);
-                    final logSummary = log == null
-                        ? 'Not punched'
-                        : '${log.status.isNotEmpty ? log.status.toUpperCase() : 'PUNCHED'}'
-                            '${log.punchIn.isNotEmpty ? ' • In ${log.punchIn}' : ''}'
-                            '${log.punchOut.isNotEmpty ? ' / Out ${log.punchOut}' : ''}';
+                    final annualBonusEst = (emp.bonusPercent != null && emp.bonusPercent! > 0)
+                        ? (emp.baseSalary * (emp.bonusPercent! / 100.0))
+                        : emp.bonus;
+                    final bonusSub = (emp.bonusPercent != null && emp.bonusPercent! > 0)
+                        ? '${emp.bonusPercent!.toStringAsFixed(emp.bonusPercent! % 1 == 0 ? 0 : 1)}% of base salary'
+                        : 'Fixed Amount';
+                    final leaveLeft = emp.paidLeaveBalance ?? 24;
 
                     return DataRow(
                       cells: [
@@ -1789,6 +1858,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF065F46),
+                                  fontSize: 13,
                                 ),
                               ),
                               Text(
@@ -1802,56 +1872,165 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           ),
                         ),
                         DataCell(
-                          _StatusPill(
-                            text: emp.displayShift,
-                            bgColor: const Color(0xFFDCFCE7),
-                            fgColor: const Color(0xFF065F46),
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            emp.hasSalary
-                                ? '${formatHrInr(emp.baseSalary)} /mo'
-                                : 'Not set',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        DataCell(Text(leaveSummary)),
-                        DataCell(
-                          Text(
-                            logSummary,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: log != null
-                                  ? const Color(0xFF065F46)
-                                  : const Color(0xFF64748B),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 230),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  LucideIcons.clock,
+                                  size: 13,
+                                  color: Color(0xFF15803D),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    emp.displayShift,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF15803D),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                         DataCell(
-                          Wrap(
-                            spacing: 6,
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Text(
+                                emp.hasSalary ? formatHrInr(emp.baseSalary) : 'Not set',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const Text(
+                                '/mo',
+                                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        DataCell(
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                formatHrInr(annualBonusEst),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  color: Color(0xFFD97706),
+                                ),
+                              ),
+                              Text(
+                                bonusSub,
+                                style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        DataCell(
+                          const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '2 Days / mo',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              ),
+                              Text(
+                                '24.0 Days / year',
+                                style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            '$leaveLeft Days\nLeft',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: const Text(
+                              'Weekly Off',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: () =>
+                                    _openEditRosterDialog(hrState, emp),
+                                icon: const Icon(LucideIcons.pencil, size: 13),
+                                label: const Text(
+                                  'Edit Roster',
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF16A34A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               TextButton.icon(
                                 onPressed: hrState.isSubmitting
                                     ? null
                                     : () => _handlePunchAttendance(emp, 'in'),
-                                icon: const Icon(LucideIcons.logIn, size: 13),
-                                label: const Text('In'),
+                                icon: const Icon(LucideIcons.logIn, size: 12),
+                                label: const Text('In', style: TextStyle(fontSize: 11)),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
                               ),
                               TextButton.icon(
                                 onPressed: hrState.isSubmitting
                                     ? null
                                     : () => _handlePunchAttendance(emp, 'out'),
-                                icon: const Icon(LucideIcons.logOut, size: 13),
-                                label: const Text('Out'),
-                              ),
-                              TextButton.icon(
-                                onPressed: () =>
-                                    _openEditRosterDialog(hrState, emp),
-                                icon: const Icon(LucideIcons.pencil, size: 14),
-                                label: const Text('Edit Roster'),
+                                icon: const Icon(LucideIcons.logOut, size: 12),
+                                label: const Text('Out', style: TextStyle(fontSize: 11)),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
                               ),
                             ],
                           ),
@@ -1892,7 +2071,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                        color: Color(0xFF064E3B),
                       ),
                     ),
                     SizedBox(height: 2),
@@ -1942,23 +2121,20 @@ class _StaffPageState extends ConsumerState<StaffPage> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 920),
+                constraints: const BoxConstraints(minWidth: 940),
                 child: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                  dataRowMinHeight: 62,
-                  dataRowMaxHeight: 76,
+                  dataRowMinHeight: 66,
+                  dataRowMaxHeight: 80,
                   columns: const [
-                    DataColumn(label: _TableHeaderText('EMPLOYEE')),
-                    DataColumn(label: _TableHeaderText('RATING')),
-                    DataColumn(label: _TableHeaderText('KPI SCORE')),
-                    DataColumn(label: _TableHeaderText('REVIEW DATE & NOTES')),
-                    DataColumn(label: _TableHeaderText('ACTIONS')),
+                    DataColumn(label: _TableHeaderText('Employee')),
+                    DataColumn(label: _TableHeaderText('Performance Rating')),
+                    DataColumn(label: _TableHeaderText('KPI Targets Score')),
+                    DataColumn(label: _TableHeaderText('Appraisal Target Date')),
+                    DataColumn(label: _TableHeaderText('Action')),
                   ],
                   rows: employees.map((emp) {
-                    final ratingText = emp.hasPerformanceRating
-                        ? '★ ${emp.performanceRating!.toStringAsFixed(1)} / 5.0'
-                        : 'Unrated';
                     final kpiVal = emp.kpiScore;
                     return DataRow(
                       cells: [
@@ -1971,13 +2147,14 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                                 emp.name,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF065F46),
+                                  color: Color(0xFF0F172A),
+                                  fontSize: 13,
                                 ),
                               ),
                               Text(
-                                emp.displayDesignation,
+                                '${emp.empId}${emp.department.isNotEmpty ? ' • ${emp.department}' : ''}',
                                 style: const TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 11,
                                   color: Color(0xFF64748B),
                                 ),
                               ),
@@ -1985,91 +2162,150 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           ),
                         ),
                         DataCell(
-                          Text(
-                            ratingText,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: emp.hasPerformanceRating
-                                  ? const Color(0xFF7E22CE)
-                                  : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          kpiVal != null
-                              ? SizedBox(
-                                  width: 140,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${kpiVal.toStringAsFixed(0)}%',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                          color: Color(0xFF16A34A),
-                                        ),
+                          emp.hasPerformanceRating
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      LucideIcons.star,
+                                      size: 14,
+                                      color: Color(0xFFD97706),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${emp.performanceRating!.toStringAsFixed(1)} / 5.0',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.5,
+                                        color: Color(0xFFD97706),
                                       ),
-                                      const SizedBox(height: 4),
-                                      LinearProgressIndicator(
-                                        value: (kpiVal / 100.0).clamp(0.0, 1.0),
-                                        minHeight: 6,
-                                        backgroundColor:
-                                            const Color(0xFFE2E8F0),
-                                        valueColor:
-                                            const AlwaysStoppedAnimation(
-                                          Color(0xFF16A34A),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 )
-                              : const Text(
-                                  'N/A',
-                                  style: TextStyle(color: Color(0xFF94A3B8)),
+                              : const _StatusPill(
+                                  text: 'Pending Appraisal',
+                                  bgColor: Color(0xFFFEF3C7),
+                                  fgColor: Color(0xFF92400E),
                                 ),
                         ),
                         DataCell(
-                          SizedBox(
-                            width: 260,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (emp.lastReviewDate.isNotEmpty)
-                                  Text(
-                                    'Reviewed: ${emp.lastReviewDate}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 110,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: kpiVal != null
+                                        ? (kpiVal / 100.0).clamp(0.0, 1.0)
+                                        : 0.0,
+                                    minHeight: 7,
+                                    backgroundColor: const Color(0xFFE2E8F0),
+                                    valueColor: const AlwaysStoppedAnimation(
+                                      Color(0xFF16A34A),
                                     ),
                                   ),
-                                Text(
-                                  emp.reviewNotes.isNotEmpty
-                                      ? emp.reviewNotes
-                                      : 'No review comments recorded yet.',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF334155),
-                                  ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                kpiVal != null
+                                    ? '${kpiVal.toStringAsFixed(0)}% Achieve'
+                                    : 'Target Not Set',
+                                style: TextStyle(
+                                  fontWeight: kpiVal != null
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                  fontSize: 12,
+                                  color: kpiVal != null
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         DataCell(
-                          TextButton.icon(
-                            onPressed: () => _openFileAppraisalDialog(
-                              hrState,
-                              initialEmployee: emp,
-                            ),
-                            icon: const Icon(LucideIcons.star, size: 14),
-                            label: const Text('Update Review'),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                emp.lastReviewDate.isNotEmpty
+                                    ? emp.lastReviewDate
+                                    : (emp.displayJoiningDate),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                              if (!emp.hasPerformanceRating)
+                                const Text(
+                                  '90-Day Probation Review',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                ),
+                            ],
                           ),
+                        ),
+                        DataCell(
+                          emp.hasPerformanceRating
+                              ? OutlinedButton.icon(
+                                  onPressed: () => _openFileAppraisalDialog(
+                                    hrState,
+                                    initialEmployee: emp,
+                                  ),
+                                  icon: const Icon(LucideIcons.award, size: 13),
+                                  label: const Text(
+                                    'Re-Appraise',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFFDB2777),
+                                    side: const BorderSide(color: Color(0xFFFBCFE8)),
+                                    backgroundColor: const Color(0xFFFDF2F8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                )
+                              : ElevatedButton.icon(
+                                  onPressed: () => _openFileAppraisalDialog(
+                                    hrState,
+                                    initialEmployee: emp,
+                                  ),
+                                  icon: const Icon(LucideIcons.award, size: 13),
+                                  label: const Text(
+                                    'Settle Appraisal',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF7C3AED),
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ],
                     );
@@ -2106,7 +2342,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                        color: Color(0xFF065F46),
                       ),
                     ),
                     SizedBox(height: 2),
@@ -2122,9 +2358,11 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                 icon: const Icon(LucideIcons.plus, size: 15),
                 label: const Text('Lodge Staff Claim'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7E22CE),
+                  backgroundColor: const Color(0xFF16A34A),
                   foregroundColor: Colors.white,
                   elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
             ],
@@ -2187,19 +2425,20 @@ class _StaffPageState extends ConsumerState<StaffPage> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 940),
+                constraints: const BoxConstraints(minWidth: 1020),
                 child: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                  dataRowMinHeight: 62,
-                  dataRowMaxHeight: 78,
+                  dataRowMinHeight: 66,
+                  dataRowMaxHeight: 84,
                   columns: const [
                     DataColumn(label: _TableHeaderText('CLAIM ID')),
-                    DataColumn(label: _TableHeaderText('EMPLOYEE')),
-                    DataColumn(label: _TableHeaderText('PURPOSE & DATE')),
-                    DataColumn(label: _TableHeaderText('RECEIPT / PROOF')),
-                    DataColumn(label: _TableHeaderText('AMOUNT')),
+                    DataColumn(label: _TableHeaderText('EMPLOYEE PROFILE')),
+                    DataColumn(label: _TableHeaderText('CLAIM PURPOSE DESCRIPTION')),
+                    DataColumn(label: _TableHeaderText('LODGE DATE')),
+                    DataColumn(label: _TableHeaderText('SUPPORTING DOCUMENTS')),
                     DataColumn(label: _TableHeaderText('STATUS')),
+                    DataColumn(label: _TableHeaderText('CLAIM AMOUNT')),
                     DataColumn(label: _TableHeaderText('ACTIONS')),
                   ],
                   rows: claims.map((c) {
@@ -2210,8 +2449,9 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           Text(
                             c.claimId,
                             style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: Color(0xFF065F46),
                             ),
                           ),
                         ),
@@ -2219,53 +2459,60 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                           Text(
                             c.employeeName,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF065F46),
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
                             ),
                           ),
                         ),
                         DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c.description.isNotEmpty
-                                    ? c.description
-                                    : 'Expense claim',
-                                style: const TextStyle(fontSize: 12.5),
-                              ),
-                              Text(
-                                c.date.isNotEmpty
-                                    ? '${c.date} ${c.time}'.trim()
-                                    : 'Date not provided',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Text(
+                              c.description.isNotEmpty
+                                  ? c.description
+                                  : 'Expense claim',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            c.date.isNotEmpty ? c.date : '-',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                        DataCell(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  c.receipt.isNotEmpty ? c.receipt : 'No receipt ref',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            c.receipt.isNotEmpty ? c.receipt : 'No receipt ref',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF475569),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            formatHrInr(c.amount),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF16A34A),
+                              ],
                             ),
                           ),
                         ),
                         DataCell(_buildClaimStatusBadge(c)),
+                        DataCell(
+                          Text(
+                            formatHrInr(c.amount),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF7C3AED),
+                            ),
+                          ),
+                        ),
                         DataCell(_buildClaimActionsRow(c, busy)),
                       ],
                     );
@@ -2317,54 +2564,81 @@ class _StaffPageState extends ConsumerState<StaffPage> {
     }
     return Wrap(
       spacing: 6,
+      runSpacing: 6,
       children: [
         if (c.isPending) ...[
-          TextButton(
+          ElevatedButton(
             onPressed: () => _handleApproveClaim(c),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF166534),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDCFCE7),
+              foregroundColor: const Color(0xFF15803D),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: const Text('Approve'),
+            child: const Text('Approve', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
           ),
-          TextButton(
+          ElevatedButton(
             onPressed: () => _handleRejectClaim(c),
-            style: TextButton.styleFrom(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFFEE2E2),
               foregroundColor: const Color(0xFFDC2626),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: const Text('Reject'),
+            child: const Text('Reject', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
           ),
         ] else if (c.isApproved) ...[
           ElevatedButton(
             onPressed: () => _handlePayClaim(c),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF065F46),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              backgroundColor: const Color(0xFFDBEAFE),
+              foregroundColor: const Color(0xFF1D4ED8),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: const Text('Pay', style: TextStyle(fontSize: 12)),
+            child: const Text('Mark as Paid', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
           ),
-        ] else if (c.isPaid && c.paymentMode.isNotEmpty) ...[
-          Text(
-            c.paymentMode,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+        ] else if (c.isPaid) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFDCFCE7),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.check, size: 12, color: Color(0xFF15803D)),
+                SizedBox(width: 4),
+                Text(
+                  'Paid & Settled',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
+                ),
+              ],
+            ),
+          ),
+        ] else if (c.isRejected) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              'Rejected',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF991B1B)),
+            ),
           ),
         ],
-        if (!c.isPaid)
-          IconButton(
-            onPressed: () => _handleDeleteClaim(c),
-            icon: const Icon(
-              LucideIcons.trash2,
-              size: 15,
-              color: Color(0xFF94A3B8),
-            ),
-            tooltip: 'Delete Claim',
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            padding: EdgeInsets.zero,
-          ),
       ],
     );
   }

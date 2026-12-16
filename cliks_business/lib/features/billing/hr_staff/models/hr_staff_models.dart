@@ -319,33 +319,40 @@ class HrStaffEmployeeModel {
   });
 
   factory HrStaffEmployeeModel.fromJson(Map<String, dynamic> json) {
-    final payrollMap = json['payroll'] is Map<String, dynamic>
-        ? json['payroll'] as Map<String, dynamic>
-        : const <String, dynamic>{};
-    final bankMap = json['bank'] is Map<String, dynamic>
-        ? json['bank'] as Map<String, dynamic>
-        : (json['bank_details'] is Map<String, dynamic>
-            ? json['bank_details'] as Map<String, dynamic>
-            : const <String, dynamic>{});
-    final leaveMap = json['leave_balance'] is Map<String, dynamic>
-        ? json['leave_balance'] as Map<String, dynamic>
-        : (json['leaves'] is Map<String, dynamic>
-            ? json['leaves'] as Map<String, dynamic>
-            : const <String, dynamic>{});
-    final emergencyMap = json['emergency_contact'] is Map<String, dynamic>
-        ? json['emergency_contact'] as Map<String, dynamic>
-        : const <String, dynamic>{};
+    Map<String, dynamic> decodeMap(dynamic raw) {
+      if (raw is Map<String, dynamic>) return raw;
+      if (raw is Map) return Map<String, dynamic>.from(raw);
+      if (raw is String && raw.trim().startsWith('{')) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) return Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      }
+      return const <String, dynamic>{};
+    }
+
+    final payrollMap = decodeMap(json['payroll']);
+    final bankMap = decodeMap(json['bank'] ?? json['bank_details']);
+    final leaveMap = decodeMap(json['leave_balance'] ?? json['leaves']);
+    final emergencyMap = decodeMap(json['emergency_contact']);
+    final addrMap = decodeMap(json['address']);
+    final shiftMap = decodeMap(json['shift']);
 
     final rawId = _toStr(json['id'] ?? json['_id']);
-    final code = _toStr(
+    final explicitCode = _toStr(
       json['emp_id'] ??
           json['empId'] ??
           json['employee_code'] ??
           json['employeeCode'] ??
           json['staff_code'] ??
-          json['code'],
-      rawId,
+          json['code'] ??
+          addrMap['employee_code'],
     );
+    final code = explicitCode.isNotEmpty
+        ? explicitCode
+        : (int.tryParse(rawId) != null
+            ? 'CLK-${rawId.padLeft(4, '0')}'
+            : rawId);
 
     final statusStr = _toStr(
       json['status'],
@@ -356,6 +363,28 @@ class HrStaffEmployeeModel {
       _toStr(json['first_name'] ?? json['firstName']),
       _toStr(json['last_name'] ?? json['lastName']),
     ].where((s) => s.isNotEmpty).join(' ');
+
+    final addressDisplay = addrMap.isNotEmpty
+        ? [
+            _toStr(addrMap['line1']),
+            _toStr(addrMap['city'] ?? json['city']),
+            _toStr(addrMap['state'] ?? json['state']),
+            _toStr(addrMap['pincode'] ?? json['pincode']),
+          ].where((s) => s.isNotEmpty).join(', ')
+        : _toStr(
+            json['address'] ??
+                json['residential_address'] ??
+                json['residentialAddress'],
+          );
+
+    final shiftDisplay = shiftMap.isNotEmpty
+        ? _toStr(shiftMap['shift_name'] ?? shiftMap['shift'])
+        : _toStr(
+            json['shift_name'] ??
+                addrMap['shift_name'] ??
+                json['shift'] ??
+                json['assigned_shift'],
+          );
 
     return HrStaffEmployeeModel(
       id: rawId.isNotEmpty ? rawId : code,
@@ -368,21 +397,39 @@ class HrStaffEmployeeModel {
             (combinedName.isNotEmpty ? combinedName : null),
         'Unnamed Staff',
       ),
-      designation: _toStr(json['designation'] ?? json['role'] ?? json['job_title']),
+      designation: _toStr(
+        json['designation'] ??
+            addrMap['designation_name'] ??
+            json['role'] ??
+            json['job_title'],
+      ),
       department: _toStr(json['department'] ?? json['dept']),
       email: _toStr(json['email']),
       phone: _toStr(json['phone'] ?? json['mobile'] ?? json['contact_number']),
-      gender: _toStr(json['gender']),
-      dob: _toStr(json['dob'] ?? json['date_of_birth'] ?? json['dateOfBirth']),
-      bloodGroup: _toStr(json['blood_group'] ?? json['bloodGroup']),
+      gender: _toStr(json['gender'] ?? addrMap['gender']),
+      dob: _toStr(
+        json['dob'] ??
+            json['date_of_birth'] ??
+            json['dateOfBirth'] ??
+            addrMap['date_of_birth'],
+      ),
+      bloodGroup: _toStr(
+        json['blood_group'] ?? json['bloodGroup'] ?? addrMap['blood_group'],
+      ),
       joiningDate: _toStr(
         json['joining_date'] ??
             json['joiningDate'] ??
             json['date_of_joining'] ??
-            json['joined_at'],
+            json['joined_at'] ??
+            json['hire_date'] ??
+            addrMap['joining_date'],
       ),
-      shift: _toStr(json['shift'] ?? json['shift_name'] ?? json['assigned_shift']),
-      employmentType: _toStr(json['employment_type'] ?? json['employmentType']),
+      shift: shiftDisplay,
+      employmentType: _toStr(
+        json['employment_type'] ??
+            json['employmentType'] ??
+            addrMap['employment_type'],
+      ),
       baseSalary: _toDouble(
         json['base_salary'] ??
             json['baseSalary'] ??
@@ -402,27 +449,36 @@ class HrStaffEmployeeModel {
         json['bonus'] ??
             json['bonus_amount'] ??
             json['bonusAmount'] ??
+            json['annual_bonus'] ??
+            addrMap['annual_bonus'] ??
             payrollMap['bonus'],
       ),
       bonusPercent: _toNullableDouble(
-        json['bonus_percent'] ?? json['bonusPercent'] ?? payrollMap['bonus_percent'],
+        json['bonus_percent'] ??
+            json['bonusPercent'] ??
+            json['annual_bonus_pct'] ??
+            addrMap['annual_bonus_pct'] ??
+            payrollMap['bonus_percent'],
       ),
       pfNumber: _toStr(
         json['pf_number'] ??
             json['pfNumber'] ??
             json['uan_number'] ??
+            addrMap['pf_number'] ??
             payrollMap['pf_number'],
       ),
       esiNumber: _toStr(
         json['esi_number'] ??
             json['esiNumber'] ??
             json['esi_ip_number'] ??
+            addrMap['esi_number'] ??
             payrollMap['esi_number'],
       ),
       panNumber: _toStr(
         json['pan_number'] ??
             json['panNumber'] ??
             json['pan'] ??
+            addrMap['pan_number'] ??
             payrollMap['pan_number'],
       ),
       bankAccountNumber: _toStr(
@@ -433,14 +489,16 @@ class HrStaffEmployeeModel {
             bankMap['account_number'],
       ),
       ifscCode: _toStr(
-        json['ifsc_code'] ?? json['ifscCode'] ?? json['ifsc'] ?? bankMap['ifsc'],
+        json['ifsc_code'] ??
+            json['ifscCode'] ??
+            json['ifsc'] ??
+            bankMap['ifsc_code'] ??
+            bankMap['ifsc'],
       ),
       bankName: _toStr(
         json['bank_name'] ?? json['bankName'] ?? bankMap['bank_name'],
       ),
-      address: _toStr(
-        json['address'] ?? json['residential_address'] ?? json['residentialAddress'],
-      ),
+      address: addressDisplay,
       emergencyContactName: _toStr(
         json['emergency_contact_name'] ??
             json['emergencyContactName'] ??
@@ -456,7 +514,8 @@ class HrStaffEmployeeModel {
         json['paid_leave_balance'] ??
             json['paidLeaveBalance'] ??
             json['paid_leaves'] ??
-            leaveMap['paid'],
+            leaveMap['paid'] ??
+            (leaveMap.isEmpty ? (json['leave_balance'] ?? addrMap['leave_balance']) : null),
       ),
       sickLeaveBalance: _toNullableInt(
         json['sick_leave_balance'] ??
@@ -474,10 +533,15 @@ class HrStaffEmployeeModel {
         json['performance_rating'] ??
             json['performanceRating'] ??
             json['rating'] ??
-            json['appraisal_rating'],
+            json['appraisal_rating'] ??
+            addrMap['performance_rating'],
       ),
       kpiScore: _toNullableDouble(
-        json['kpi_score'] ?? json['kpiScore'] ?? json['kpi'],
+        json['kpi_score'] ??
+            json['kpiScore'] ??
+            json['kpi'] ??
+            json['target_score'] ??
+            addrMap['target_score'],
       ),
       reviewNotes: _toStr(
         json['review_notes'] ?? json['reviewNotes'] ?? json['appraisal_notes'],
@@ -910,6 +974,7 @@ class HrStaffClaimModel {
     final empId = _toStr(
       json['employee_id'] ??
           json['employeeId'] ??
+          json['employee_code'] ??
           (empObj is Map ? empObj['id'] : null),
     );
     return HrStaffClaimModel(
@@ -917,9 +982,15 @@ class HrStaffClaimModel {
       claimId: _toStr(json['claim_id'] ?? json['claimId'], idStr),
       employeeId: empId,
       employeeName: empName,
-      category: _toStr(json['category']),
+      category: _toStr(
+        json['category'] ?? json['category_name'] ?? json['travel_expense'],
+      ),
       description: _toStr(
-        json['description'] ?? json['purpose'] ?? json['title'],
+        json['description'] ??
+            json['purpose'] ??
+            json['title'] ??
+            json['travel_expense'] ??
+            json['notes'],
       ),
       date: _toStr(json['date'] ?? json['lodge_date'] ?? json['created_at']),
       time: _toStr(json['time']),
@@ -928,9 +999,13 @@ class HrStaffClaimModel {
         json['receipt_url'] ??
             json['receipt'] ??
             json['supporting_documents'] ??
-            json['receipt_ref'],
+            json['receipt_ref'] ??
+            json['proof_file_name'],
       ),
-      status: _toStr(json['status'], 'PENDING').toUpperCase(),
+      status: _toStr(
+        json['status'] ?? json['reimbursement_status'],
+        'PENDING',
+      ).toUpperCase(),
       rejectionReason: _toStr(
         json['rejection_reason'] ?? json['reason'] ?? json['reject_reason'],
       ),
@@ -940,7 +1015,7 @@ class HrStaffClaimModel {
 
   bool get isPending {
     final s = status.toUpperCase();
-    return s == 'UNDER REVIEW' || s == 'PENDING' || s == 'SUBMITTED';
+    return s.contains('PENDING') || s == 'UNDER REVIEW' || s == 'SUBMITTED';
   }
 
   bool get isApproved => status.toUpperCase() == 'APPROVED';

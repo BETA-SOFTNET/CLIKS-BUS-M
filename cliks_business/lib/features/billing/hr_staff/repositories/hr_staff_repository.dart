@@ -46,20 +46,32 @@ class HrStaffRepository {
     String? department,
     String? status,
   }) async {
-    final data = await _api.get(
-      '/staffing/employees',
-      accountEmail: accountEmail,
+    final query = _buildQuery(
       branchId: branchId,
-      queryParameters: _buildQuery(
-        branchId: branchId,
-        extra: {
-          if (search != null && search.trim().isNotEmpty) 'search': search,
-          if (department != null && department.trim().isNotEmpty)
-            'department': department,
-          if (status != null && status.trim().isNotEmpty) 'status': status,
-        },
-      ),
+      extra: {
+        if (search != null && search.trim().isNotEmpty) 'search': search,
+        if (department != null && department.trim().isNotEmpty)
+          'department': department,
+        if (status != null && status.trim().isNotEmpty) 'status': status,
+      },
     );
+    dynamic data;
+    try {
+      data = await _api.get(
+        '/staff',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        queryParameters: query,
+      );
+    } on HrStaffApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+      data = await _api.get(
+        '/staffing/employees',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        queryParameters: query,
+      );
+    }
     final list = extractHrStaffJsonList(data)
         .map(HrStaffEmployeeModel.fromJson)
         .toList();
@@ -230,17 +242,29 @@ class HrStaffRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/expenses/claims',
-      accountEmail: accountEmail,
+    final query = _buildQuery(
       branchId: branchId,
-      queryParameters: _buildQuery(
-        branchId: branchId,
-        extra: {
-          if (status != null && status.trim().isNotEmpty) 'status': status,
-        },
-      ),
+      extra: {
+        if (status != null && status.trim().isNotEmpty) 'status': status,
+      },
     );
+    dynamic data;
+    try {
+      data = await _api.get(
+        '/expenses/reimbursements',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        queryParameters: query,
+      );
+    } on HrStaffApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+      data = await _api.get(
+        '/expenses/claims',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        queryParameters: query,
+      );
+    }
     return extractHrStaffJsonList(data)
         .map(HrStaffClaimModel.fromJson)
         .toList();
@@ -251,12 +275,23 @@ class HrStaffRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.post(
-      '/expenses/claims',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    dynamic data;
+    try {
+      data = await _api.post(
+        '/expenses/reimburse',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on HrStaffApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+      data = await _api.post(
+        '/expenses/claims',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
     final map = extractHrStaffJsonMap(data);
     return HrStaffClaimModel.fromJson(map.isEmpty ? payload : map);
   }
@@ -291,16 +326,35 @@ class HrStaffRepository {
 
   Future<void> payClaim(
     String claimId, {
-    String paymentMode = 'Bank Transfer',
+    String paymentMode = 'Cash in Hand',
+    String? paymentDate,
     String? accountEmail,
     String? branchId,
   }) async {
-    await _api.post(
-      '/expenses/claims/$claimId/pay',
-      body: {'payment_mode': paymentMode},
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    final resolvedDate =
+        (paymentDate != null && paymentDate.trim().isNotEmpty)
+            ? paymentDate.trim()
+            : formatLocalYyyyMmDd(DateTime.now());
+    final body = {
+      'paymentMode': paymentMode,
+      'paymentDate': resolvedDate,
+    };
+    try {
+      await _api.post(
+        '/expenses/$claimId/pay',
+        body: body,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on HrStaffApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+      await _api.post(
+        '/expenses/claims/$claimId/pay',
+        body: body,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   Future<void> deleteClaim(

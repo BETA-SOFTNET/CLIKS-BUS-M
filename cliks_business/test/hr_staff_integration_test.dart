@@ -164,7 +164,8 @@ void main() {
         capturedRequests.add(request);
         final path = request.url.path;
 
-        if (request.method == 'GET' && path.endsWith('/staffing/employees')) {
+        if (request.method == 'GET' &&
+            (path.endsWith('/staff') || path.endsWith('/staffing/employees'))) {
           return http.Response(
             jsonEncode({'success': true, 'data': employeesDb}),
             200,
@@ -226,13 +227,17 @@ void main() {
           logsDb.add(created);
           return http.Response(jsonEncode({'success': true, 'data': created}), 201);
         }
-        if (request.method == 'GET' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'GET' &&
+            (path.endsWith('/expenses/reimbursements') ||
+                path.endsWith('/expenses/claims'))) {
           return http.Response(
             jsonEncode({'success': true, 'data': claimsDb}),
             200,
           );
         }
-        if (request.method == 'POST' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'POST' &&
+            (path.endsWith('/expenses/reimburse') ||
+                path.endsWith('/expenses/claims'))) {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final created = {
             ...body,
@@ -253,10 +258,12 @@ void main() {
           claimsDb[1]['rejection_reason'] = body['reason'];
           return http.Response(jsonEncode({'success': true, 'data': claimsDb[1]}), 200);
         }
-        if (request.method == 'POST' && path.endsWith('/expenses/claims/c1/pay')) {
+        if (request.method == 'POST' &&
+            (path.endsWith('/expenses/c1/pay') ||
+                path.endsWith('/expenses/claims/c1/pay'))) {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           claimsDb[0]['status'] = 'PAID';
-          claimsDb[0]['payment_mode'] = body['payment_mode'];
+          claimsDb[0]['payment_mode'] = body['paymentMode'] ?? body['payment_mode'];
           return http.Response(jsonEncode({'success': true, 'data': claimsDb[0]}), 200);
         }
         if (request.method == 'DELETE' && path.endsWith('/staffing/employees/e2')) {
@@ -576,9 +583,9 @@ void main() {
       expect(
         hrRequests.map((r) => r['path']).toSet(),
         containsAll([
-          '/api/v1/staffing/employees',
+          '/api/v1/staff',
           '/api/v1/attendance/logs',
-          '/api/v1/expenses/claims',
+          '/api/v1/expenses/reimbursements',
         ]),
       );
       expect(
@@ -998,7 +1005,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(claimsDb[0]['status'], 'APPROVED');
 
-      final payBtn = find.text('Pay');
+      final payBtn = find.text('Mark as Paid');
       await tester.ensureVisible(payBtn);
       await tester.pumpAndSettle();
       await tester.tap(payBtn);
@@ -1018,7 +1025,7 @@ void main() {
 
       final mockClient = MockClient((req) async {
         final path = req.url.path;
-        if (path.endsWith('/staffing/employees')) {
+        if (path.endsWith('/staff') || path.endsWith('/staffing/employees')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -1056,7 +1063,8 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/expenses/claims')) {
+        if (path.endsWith('/expenses/reimbursements') ||
+            path.endsWith('/expenses/claims')) {
           return http.Response(jsonEncode({'success': true, 'data': []}), 200);
         }
         return http.Response(jsonEncode({'success': true, 'data': []}), 200);
@@ -1093,6 +1101,131 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Divya Subramanian'), findsOneWidget);
       expect(find.text('Ananya Sharma'), findsNothing);
+    });
+
+    test('parses production GET /staff and GET /expenses/reimbursements payloads', () {
+      final emp = HrStaffEmployeeModel.fromJson({
+        'id': 33,
+        'name': 'kiran Kumar C',
+        'role': 'Staff',
+        'email': 'ravikumarrama123@gmail.com',
+        'phone': '+916374943436',
+        'salary': '50000',
+        'status': 'active',
+        'hire_date': '2026-08-14',
+        'department': 'Finance',
+        'designation': 'finance analysis',
+        'emergency_contact': '{"name":"Ravi Kumar","phone":"+916374943436"}',
+        'bank_details': '{"bank_name":"hdfc BANK ","account_number":"kdjbjhffjksb","ifsc_code":"lsdcksdncknc"}',
+        'address': '{"line1":"3663 TNHB ","city":"Thiruvallur","state":"Tamil Nadu","pincode":"602001","date_of_birth":"2004-12-27","blood_group":"O+","gender":"Male","employment_type":"Full-time","reporting_manager":"Ankit Sharma (Sales Lead)","pan_number":"HSBDCHSBCBHCJH","pf_number":"AKJDCJHEBCJ,HEB,HBE","leave_balance":24,"designation_name":"finance analysis","joining_date":"2026-08-14","monthly_leave_quota":2,"shift_name":"Morning Shift (6 AM - 2 PM)","annual_bonus":null,"annual_bonus_pct":10,"weekly_off":"Sunday Off"}',
+        'shift': '{"shift":"Morning Shift (6 AM - 2 PM)","shift_name":"Morning Shift (6 AM - 2 PM)"}',
+        'leave_balance': '24',
+        'employee_code': null,
+      });
+
+      expect(emp.empId, 'CLK-0033');
+      expect(emp.joiningDate, '2026-08-14');
+      expect(emp.shift, 'Morning Shift (6 AM - 2 PM)');
+      expect(emp.bankName, 'hdfc BANK');
+      expect(emp.ifscCode, 'lsdcksdncknc');
+      expect(emp.emergencyContactName, 'Ravi Kumar');
+      expect(emp.address, contains('Thiruvallur'));
+      expect(emp.paidLeaveBalance, 24);
+
+      final claim = HrStaffClaimModel.fromJson({
+        'id': 349,
+        'amount': '4943',
+        'date': '2026-12-13',
+        'employee_name': 'new',
+        'travel_expense': 'client',
+        'claim_amount': '4943',
+        'reimbursement_status': 'Pending Approval',
+        'time': '10:12',
+        'employee_code': 'CLK-001',
+      });
+
+      expect(claim.employeeName, 'new');
+      expect(claim.employeeId, 'CLK-001');
+      expect(claim.description, 'client');
+      expect(claim.amount, 4943.0);
+      expect(claim.status, 'PENDING APPROVAL');
+      expect(claim.isPending, isTrue);
+    });
+
+    test('payClaim posts to /expenses/:id/pay with paymentMode and paymentDate', () async {
+      String? calledPath;
+      Map<String, dynamic>? sentBody;
+      final client = MockClient((req) async {
+        calledPath = req.url.path;
+        sentBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': null,
+            'message': 'Reimbursement marked as Paid',
+          }),
+          200,
+        );
+      });
+
+      final repo = HrStaffRepository(
+        apiService: HrStaffApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          client: client,
+          tokenResolver: (_) async => 'eyJ.mock.token',
+        ),
+      );
+
+      await repo.payClaim(
+        '214',
+        paymentMode: 'Cash in Hand',
+        paymentDate: '2026-12-16',
+      );
+      expect(calledPath, '/api/v1/expenses/214/pay');
+      expect(sentBody?['paymentMode'], 'Cash in Hand');
+      expect(sentBody?['paymentDate'], '2026-12-16');
+    });
+
+    test('createClaim posts to /expenses/reimburse', () async {
+      String? calledPath;
+      Map<String, dynamic>? sentBody;
+      final client = MockClient((req) async {
+        calledPath = req.url.path;
+        sentBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'id': 350,
+              'employee_name': sentBody?['employee_name'],
+              'travel_expense': sentBody?['travel_expense'],
+              'claim_amount': sentBody?['claim_amount'],
+              'reimbursement_status': 'Pending Approval',
+            },
+            'message': 'Reimbursement claim submitted successfully.',
+          }),
+          201,
+        );
+      });
+
+      final repo = HrStaffRepository(
+        apiService: HrStaffApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          client: client,
+          tokenResolver: (_) async => 'eyJ.mock.token',
+        ),
+      );
+
+      final created = await repo.createClaim({
+        'employee_name': 'Arun Kumar C',
+        'travel_expense': 'Client visit',
+        'claim_amount': 1250,
+        'amount': 1250,
+      });
+      expect(calledPath, '/api/v1/expenses/reimburse');
+      expect(created.id, '350');
+      expect(created.amount, 1250.0);
+      expect(created.isPending, isTrue);
     });
   });
 }
