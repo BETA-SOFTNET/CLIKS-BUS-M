@@ -478,18 +478,60 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
+    return 0;
+  }
+
+  // S. Owner Portal Credentials
+  Future<CaOwnerCredentialsModel> getOwnerGstCredentials({
+    String? accountEmail,
+    String? branchId,
+  }) async {
     final data = await _api.get(
-      '/ca/chat/unread-count',
+      '/ca/owner/gst-credentials',
       accountEmail: accountEmail,
       branchId: branchId,
     );
-    if (data is num) return data.toInt();
     if (data is Map<String, dynamic>) {
-      final raw = data['count'] ?? data['unreadCount'] ?? data['unread_count'];
-      if (raw is num) return raw.toInt();
-      if (raw is String) return int.tryParse(raw) ?? 0;
+      return CaOwnerCredentialsModel.fromJson(data);
     }
-    return 0;
+    if (data is Map) {
+      return CaOwnerCredentialsModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const CaOwnerCredentialsModel();
+  }
+
+  Future<CaOwnerCredentialsModel> saveOwnerGstCredentials({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    dynamic data;
+    try {
+      data = await _api.post(
+        '/ca/owner/gst-credentials',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CaApiException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 405) {
+        data = await _api.put(
+          '/ca/owner/gst-credentials',
+          body: payload,
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+      } else {
+        rethrow;
+      }
+    }
+    if (data is Map<String, dynamic>) {
+      return CaOwnerCredentialsModel.fromJson(data);
+    }
+    if (data is Map) {
+      return CaOwnerCredentialsModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const CaOwnerCredentialsModel();
   }
 
   Future<List<CaChatMessageModel>> getChatMessages({

@@ -185,14 +185,23 @@ class GstReconciliationModel {
   });
 
   factory GstReconciliationModel.fromJson(Map<String, dynamic> json) {
-    final cgstVal = _gstToDouble(json['cgst'] ?? json['input_cgst']);
-    final sgstVal = _gstToDouble(json['sgst'] ?? json['input_sgst']);
-    final igstVal = _gstToDouble(json['igst'] ?? json['input_igst']);
-    final explicitGst = _gstToDouble(
-      json['total_gst'] ?? json['gst_amount'] ?? json['tax_amount'],
+    final cgstVal = _gstToDouble(
+      json['cgst_amount'] ?? json['cgst'] ?? json['input_cgst'],
     );
-    final totalGstVal =
-        explicitGst > 0 ? explicitGst : (cgstVal + sgstVal + igstVal);
+    final sgstVal = _gstToDouble(
+      json['sgst_amount'] ?? json['sgst'] ?? json['input_sgst'],
+    );
+    final igstVal = _gstToDouble(
+      json['igst_amount'] ?? json['igst'] ?? json['input_igst'],
+    );
+    final explicitTotalTax = _gstToDouble(
+      json['total_gst'] ??
+          json['total_tax'] ??
+          json['tax_amount'] ??
+          json['gst_amount'],
+    );
+    final sumSplit = cgstVal + sgstVal + igstVal;
+    final totalGstVal = explicitTotalTax > 0 ? explicitTotalTax : sumSplit;
 
     final hasEligible = json.containsKey('eligible_itc') ||
         json.containsKey('eligibleItc') ||
@@ -215,7 +224,10 @@ class GstReconciliationModel {
         'UNREGISTERED',
       ),
       vendorName: _gstToStr(
-        json['vendor_name'] ?? json['supplier_name'] ?? json['vendor'],
+        json['vendor_name'] ??
+            json['supplier_name'] ??
+            json['vendor'] ??
+            json['client_name'],
         '—',
       ),
       invoiceNumber: _gstToStr(
@@ -235,7 +247,9 @@ class GstReconciliationModel {
       eligibleItc: eligibleVal,
       ineligibleItc: ineligibleVal,
       status: _gstToStr(
-        json['reconciliation_status'] ?? json['status'],
+        json['invoice_match_status'] ??
+            json['reconciliation_status'] ??
+            json['status'],
         'PENDING',
       ).toUpperCase(),
     );
@@ -247,6 +261,7 @@ class Gstr3bSummaryModel {
   final double cgst;
   final double sgst;
   final double igst;
+  final double? totalOutputTax;
   final double itcAvailable;
   final double? eligibleIgst;
   final double? eligibleCgst;
@@ -263,6 +278,7 @@ class Gstr3bSummaryModel {
     this.cgst = 0.0,
     this.sgst = 0.0,
     this.igst = 0.0,
+    this.totalOutputTax,
     this.itcAvailable = 0.0,
     this.eligibleIgst,
     this.eligibleCgst,
@@ -275,46 +291,101 @@ class Gstr3bSummaryModel {
     this.status = 'Not Loaded',
   });
 
-  double get totalOutputLiability => cgst + sgst + igst;
+  double get totalOutputLiability => totalOutputTax ?? (cgst + sgst + igst);
 
-  double get computedNetLiability =>
-      netLiability ?? (totalOutputLiability - itcAvailable);
+  double get computedNetLiability {
+    if (netLiability != null) return netLiability!;
+    if (netIgst != null || netCgst != null || netSgst != null) {
+      return (netIgst ?? 0.0) + (netCgst ?? 0.0) + (netSgst ?? 0.0);
+    }
+    return totalOutputLiability - itcAvailable;
+  }
 
   factory Gstr3bSummaryModel.fromJson(Map<String, dynamic> json) {
-    final igstOut = _gstToDouble(json['igst'] ?? json['outward_igst']);
-    final cgstOut = _gstToDouble(json['cgst'] ?? json['outward_cgst']);
-    final sgstOut = _gstToDouble(json['sgst'] ?? json['outward_sgst']);
+    final igstOut = _gstToDouble(json['outward_igst'] ?? json['igst']);
+    final cgstOut = _gstToDouble(json['outward_cgst'] ?? json['cgst']);
+    final sgstOut = _gstToDouble(json['outward_sgst'] ?? json['sgst']);
+    final hasTotalOutput = json.containsKey('total_output_tax') ||
+        json.containsKey('totalOutputTax');
+    final totalOutVal = hasTotalOutput
+        ? _gstToDouble(json['total_output_tax'] ?? json['totalOutputTax'])
+        : null;
+
     final itcAvail = _gstToDouble(
-      json['itcAvailable'] ?? json['itc_available'] ?? json['eligible_itc'],
+      json['total_eligible_itc'] ??
+          json['totalEligibleItc'] ??
+          json['itcAvailable'] ??
+          json['itc_available'] ??
+          json['eligible_itc'],
     );
+
+    final hasEligIgst = json.containsKey('eligible_itc_igst') ||
+        json.containsKey('eligible_igst') ||
+        json.containsKey('eligibleIgst');
+    final hasEligCgst = json.containsKey('eligible_itc_cgst') ||
+        json.containsKey('eligible_cgst') ||
+        json.containsKey('eligibleCgst');
+    final hasEligSgst = json.containsKey('eligible_itc_sgst') ||
+        json.containsKey('eligible_sgst') ||
+        json.containsKey('eligibleSgst');
+
+    final hasNetIgst = json.containsKey('net_payable_igst') ||
+        json.containsKey('net_igst');
+    final hasNetCgst = json.containsKey('net_payable_cgst') ||
+        json.containsKey('net_cgst');
+    final hasNetSgst = json.containsKey('net_payable_sgst') ||
+        json.containsKey('net_sgst');
 
     return Gstr3bSummaryModel(
       outwardTaxable: _gstToDouble(
-        json['outwardTaxable'] ?? json['outward_taxable'] ?? json['taxable_value'],
+        json['outwardTaxable'] ??
+            json['outward_taxable'] ??
+            json['taxable_value'],
       ),
       cgst: cgstOut,
       sgst: sgstOut,
       igst: igstOut,
+      totalOutputTax: totalOutVal,
       itcAvailable: itcAvail,
-      eligibleIgst: json.containsKey('eligible_igst') || json.containsKey('eligibleIgst')
-          ? _gstToDouble(json['eligible_igst'] ?? json['eligibleIgst'])
+      eligibleIgst: hasEligIgst
+          ? _gstToDouble(
+              json['eligible_itc_igst'] ??
+                  json['eligible_igst'] ??
+                  json['eligibleIgst'],
+            )
           : null,
-      eligibleCgst: json.containsKey('eligible_cgst') || json.containsKey('eligibleCgst')
-          ? _gstToDouble(json['eligible_cgst'] ?? json['eligibleCgst'])
+      eligibleCgst: hasEligCgst
+          ? _gstToDouble(
+              json['eligible_itc_cgst'] ??
+                  json['eligible_cgst'] ??
+                  json['eligibleCgst'],
+            )
           : null,
-      eligibleSgst: json.containsKey('eligible_sgst') || json.containsKey('eligibleSgst')
-          ? _gstToDouble(json['eligible_sgst'] ?? json['eligibleSgst'])
+      eligibleSgst: hasEligSgst
+          ? _gstToDouble(
+              json['eligible_itc_sgst'] ??
+                  json['eligible_sgst'] ??
+                  json['eligibleSgst'],
+            )
           : null,
-      ineligibleItc: json.containsKey('ineligible_itc') || json.containsKey('blocked_itc')
+      ineligibleItc: json.containsKey('ineligible_itc') ||
+              json.containsKey('blocked_itc')
           ? _gstToDouble(json['ineligible_itc'] ?? json['blocked_itc'])
           : null,
-      netLiability: json.containsKey('net_liability') || json.containsKey('netLiability')
+      netLiability: json.containsKey('net_liability') ||
+              json.containsKey('netLiability')
           ? _gstToDouble(json['net_liability'] ?? json['netLiability'])
           : null,
-      netIgst: json.containsKey('net_igst') ? _gstToDouble(json['net_igst']) : null,
-      netCgst: json.containsKey('net_cgst') ? _gstToDouble(json['net_cgst']) : null,
-      netSgst: json.containsKey('net_sgst') ? _gstToDouble(json['net_sgst']) : null,
-      status: _gstToStr(json['status'], 'Synced'),
+      netIgst: hasNetIgst
+          ? _gstToDouble(json['net_payable_igst'] ?? json['net_igst'])
+          : null,
+      netCgst: hasNetCgst
+          ? _gstToDouble(json['net_payable_cgst'] ?? json['net_cgst'])
+          : null,
+      netSgst: hasNetSgst
+          ? _gstToDouble(json['net_payable_sgst'] ?? json['net_sgst'])
+          : null,
+      status: _gstToStr(json['status'], 'Verified'),
     );
   }
 }

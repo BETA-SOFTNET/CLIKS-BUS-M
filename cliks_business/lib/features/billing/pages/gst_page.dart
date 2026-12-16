@@ -141,7 +141,9 @@ class _GstPageState extends ConsumerState<GstPage> {
             gstAmt: r.totalGst,
             split: r.igst > 0
                 ? 'IGST: ${_formatCurrency(r.igst)}'
-                : 'C: ${_formatCurrency(r.cgst)} / S: ${_formatCurrency(r.sgst)}',
+                : (r.cgst > 0 || r.sgst > 0
+                    ? '${_formatCurrency(r.cgst)} + ${_formatCurrency(r.sgst)}'
+                    : '—'),
             eligibleItc: r.eligibleItc,
             status: r.status,
           ),
@@ -2304,7 +2306,20 @@ class _GstPageState extends ConsumerState<GstPage> {
                         )
                       else
                         ..._vendorInvoices.map((v) {
-                          final isVerified = v.status.toUpperCase() == 'VERIFIED' || v.status.toUpperCase() == 'MATCHED';
+                          final upperStatus = v.status.toUpperCase();
+                          final isVerified = upperStatus == 'VERIFIED' ||
+                              upperStatus == 'MATCHED';
+                          final isIneligible = upperStatus == 'INELIGIBLE';
+                          final statusBg = isVerified
+                              ? const Color(0xFFDCFCE7)
+                              : (isIneligible
+                                  ? const Color(0xFFFEE2E2)
+                                  : const Color(0xFFFEF3C7));
+                          final statusFg = isVerified
+                              ? const Color(0xFF166534)
+                              : (isIneligible
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFFB45309));
 
                           return Container(
                             padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 20, vertical: isMobile ? 7 : 16),
@@ -2365,15 +2380,23 @@ class _GstPageState extends ConsumerState<GstPage> {
                                   flex: 18,
                                   child: Text(
                                     v.split,
-                                    style: TextStyle(fontSize: isMobile ? 10.5 : 12, color: const Color(0xFF64748B)),
+                                    style: TextStyle(
+                                      fontSize: isMobile ? 10.5 : 12,
+                                      fontWeight: v.split == '—'
+                                          ? FontWeight.normal
+                                          : FontWeight.w600,
+                                      color: v.split == '—'
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF059669),
+                                    ),
                                   ),
                                 ),
-                                // Eligible ITC (Bold Blue as in Image 3)
+                                // Eligible ITC (Bold Green/Blue as in Image 2)
                                 Expanded(
                                   flex: 12,
                                   child: Text(
                                     _formatCurrency(v.eligibleItc),
-                                    style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF2563EB)),
+                                    style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF059669)),
                                   ),
                                 ),
                                 // Status badge
@@ -2384,7 +2407,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                                     child: Container(
                                       padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: isMobile ? 2.5 : 3),
                                       decoration: BoxDecoration(
-                                        color: isVerified ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
+                                        color: statusBg,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
@@ -2392,7 +2415,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                                         style: TextStyle(
                                           fontSize: isMobile ? 9 : 10,
                                           fontWeight: FontWeight.bold,
-                                          color: isVerified ? const Color(0xFF166534) : const Color(0xFF475569),
+                                          color: statusFg,
                                         ),
                                       ),
                                     ),
@@ -3003,9 +3026,7 @@ class _GstPageState extends ConsumerState<GstPage> {
                     SizedBox(height: isMobile ? 8 : 12),
                     _buildTaxSummaryRow(
                       label: 'Ineligible/Blocked Credit:',
-                      value: gstr3b.ineligibleItc != null
-                          ? _formatCurrency(gstr3b.ineligibleItc!)
-                          : 'Not provided',
+                      value: _formatCurrency(gstr3b.ineligibleItc ?? 0.0),
                       labelColor: const Color(0xFF166534),
                       valueColor: const Color(0xFF0F172A),
                     ),

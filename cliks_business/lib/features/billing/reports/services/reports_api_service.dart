@@ -512,7 +512,7 @@ class ReportsApiService {
     bool forceRefresh = false,
   }) async {
     final data = await _get(
-      '/gst/reconciliations',
+      '/gst/reconciliation',
       accountEmail: accountEmail,
       branchId: branchId,
       forceRefresh: forceRefresh,

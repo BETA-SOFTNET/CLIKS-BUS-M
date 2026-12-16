@@ -55,8 +55,48 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/ca/chat/unread-count')) {
-          return http.Response(jsonEncode(_ok({'count': 3})), 200);
+        if (path.endsWith('/ca/owner/gst-credentials')) {
+          return http.Response(
+            jsonEncode(_ok({
+              'gstUsername': 'gst@cliks.test',
+              'gstPassword': 'secret',
+              'gstShareStatus': 'Shared',
+              'portals': {
+                'gst': {
+                  'username': 'gst@cliks.test',
+                  'password': 'secret',
+                  'sharedStatus': 'Shared',
+                  'isShared': true,
+                },
+                'incometax': {
+                  'username': '',
+                  'password': '',
+                  'sharedStatus': 'Not Shared',
+                  'isShared': false,
+                },
+              },
+            })),
+            200,
+          );
+        }
+        if (path.endsWith('/ca/requests')) {
+          return http.Response(
+            jsonEncode(_ok([
+              {
+                'id': 25,
+                'caUserId': 107,
+                'clientName': 'adithya birla',
+                'title': 'form 18',
+                'description': 'qwertyui',
+                'status': 'Under Review',
+                'dueDate': '2026-11-20',
+                'priority': 'Medium',
+                'docType': 'Form 16',
+                'attachedFile': 'simulated_upload_form_16_3280.pdf',
+              }
+            ])),
+            200,
+          );
         }
         if (path.endsWith('/ca/icai-verification')) {
           return http.Response(
@@ -139,7 +179,11 @@ void main() {
       await repo.removeTeamMember(memberId: 'M-1', accountEmail: email, branchId: branch);
       final clients = await repo.getClients(accountEmail: email, branchId: branch);
       expect(clients.first.email, 'partner@ca.test');
-      await repo.getClientRequests(accountEmail: email, branchId: branch);
+      final reqs = await repo.getClientRequests(accountEmail: email, branchId: branch);
+      expect(reqs.length, 1);
+      expect(reqs.first.clientName, 'adithya birla');
+      expect(reqs.first.title, 'form 18');
+      expect(reqs.first.docType, 'Form 16');
       await repo.getOutgoingInvitations(accountEmail: email, branchId: branch);
       await repo.getIncomingInvitations(accountEmail: email, branchId: branch);
       final tasks = await repo.getTasks(accountEmail: email, branchId: branch);
@@ -163,11 +207,20 @@ void main() {
       await repo.deleteTdsRecord(id: '1', accountEmail: email, branchId: branch);
       await repo.getRule11Logs(accountEmail: email, branchId: branch);
       final unread = await repo.getUnreadChatCount(accountEmail: email, branchId: branch);
-      expect(unread, 3);
+      expect(unread, 0);
+      final creds = await repo.getOwnerGstCredentials(accountEmail: email, branchId: branch);
+      expect(creds.forPortalKey('gst').username, 'gst@cliks.test');
+      expect(creds.forPortalKey('gst').isShared, isTrue);
+      await repo.saveOwnerGstCredentials(
+        payload: {'portal': 'gst', 'username': 'gst@cliks.test', 'password': 'secret'},
+        accountEmail: email,
+        branchId: branch,
+      );
       await repo.getChatMessages(partnerId: '12', accountEmail: email, branchId: branch);
       await repo.sendChatMessage(receiverId: 12, message: 'Hello CA', accountEmail: email, branchId: branch);
 
-      expect(calls.length, 34);
+      expect(calls.any((c) => c.contains('/ca/chat/unread-count')), isFalse);
+      expect(calls.length, 35);
       for (final headers in capturedHeaders) {
         expect(headers['Authorization'], 'Bearer ca-jwt-token');
         expect(headers['Accept'], 'application/json');

@@ -217,7 +217,7 @@ void main() {
             200,
           );
         }
-        if (req.url.path.endsWith('/gst/reconciliations')) {
+        if (req.url.path.endsWith('/gst/reconciliation')) {
           return http.Response(
             jsonEncode({
               'success': true,

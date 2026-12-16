@@ -55,8 +55,10 @@ class CaState {
   final CaResourceState<List<CaClientModel>> clients;
   final CaResourceState<List<CaTeamMemberModel>> teamMembers;
   final CaResourceState<List<CaTeamRequestModel>> teamRequests;
+  final CaResourceState<List<CaTeamRequestModel>> clientRequests;
   final CaResourceState<List<CaTeamRequestModel>> outgoingInvitations;
   final CaResourceState<List<CaTeamRequestModel>> incomingInvitations;
+  final CaResourceState<CaOwnerCredentialsModel> ownerCredentials;
   final CaResourceState<List<CaPermissionModel>> permissions;
   final CaResourceState<List<CaInvoiceModel>> invoices;
   final CaResourceState<List<CaPaymentHistoryModel>> payments;
@@ -74,8 +76,10 @@ class CaState {
     this.clients = const CaResourceState(data: []),
     this.teamMembers = const CaResourceState(data: []),
     this.teamRequests = const CaResourceState(data: []),
+    this.clientRequests = const CaResourceState(data: []),
     this.outgoingInvitations = const CaResourceState(data: []),
     this.incomingInvitations = const CaResourceState(data: []),
+    this.ownerCredentials = const CaResourceState(data: CaOwnerCredentialsModel()),
     this.permissions = const CaResourceState(data: []),
     this.invoices = const CaResourceState(data: []),
     this.payments = const CaResourceState(data: []),
@@ -149,8 +153,10 @@ class CaState {
     CaResourceState<List<CaClientModel>>? clients,
     CaResourceState<List<CaTeamMemberModel>>? teamMembers,
     CaResourceState<List<CaTeamRequestModel>>? teamRequests,
+    CaResourceState<List<CaTeamRequestModel>>? clientRequests,
     CaResourceState<List<CaTeamRequestModel>>? outgoingInvitations,
     CaResourceState<List<CaTeamRequestModel>>? incomingInvitations,
+    CaResourceState<CaOwnerCredentialsModel>? ownerCredentials,
     CaResourceState<List<CaPermissionModel>>? permissions,
     CaResourceState<List<CaInvoiceModel>>? invoices,
     CaResourceState<List<CaPaymentHistoryModel>>? payments,
@@ -168,8 +174,10 @@ class CaState {
       clients: clients ?? this.clients,
       teamMembers: teamMembers ?? this.teamMembers,
       teamRequests: teamRequests ?? this.teamRequests,
+      clientRequests: clientRequests ?? this.clientRequests,
       outgoingInvitations: outgoingInvitations ?? this.outgoingInvitations,
       incomingInvitations: incomingInvitations ?? this.incomingInvitations,
+      ownerCredentials: ownerCredentials ?? this.ownerCredentials,
       permissions: permissions ?? this.permissions,
       invoices: invoices ?? this.invoices,
       payments: payments ?? this.payments,
@@ -234,11 +242,12 @@ class CaStateNotifier extends StateNotifier<CaState> {
     await Future.wait([
       fetchTasks(force: true),
       fetchClients(force: true),
+      fetchClientRequests(force: true),
+      fetchOwnerCredentials(force: true),
       fetchInvitations(force: true),
       fetchInvoices(force: true),
       fetchPayments(force: true),
       fetchAuditSessions(force: true),
-      fetchUnreadChatCount(),
     ]);
   }
 
@@ -354,6 +363,99 @@ class CaStateNotifier extends StateNotifier<CaState> {
       state = state.copyWith(
         teamRequests: state.teamRequests.copyWith(status: CaLoadStatus.error, error: msg),
       );
+    }
+  }
+
+  Future<void> fetchClientRequests({bool force = false}) async {
+    if (state.clientRequests.isLoading) return;
+    if (!force &&
+        state.clientRequests.isLoaded &&
+        !state.clientRequests.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      clientRequests: state.clientRequests
+          .copyWith(status: CaLoadStatus.loading, clearError: true),
+    );
+    try {
+      final result = await _repo.getClientRequests(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        clientRequests: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        clientRequests: state.clientRequests
+            .copyWith(status: CaLoadStatus.error, error: msg),
+      );
+    }
+  }
+
+  Future<void> fetchOwnerCredentials({bool force = false}) async {
+    if (state.ownerCredentials.isLoading) return;
+    if (!force &&
+        state.ownerCredentials.isLoaded &&
+        !state.ownerCredentials.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      ownerCredentials: state.ownerCredentials
+          .copyWith(status: CaLoadStatus.loading, clearError: true),
+    );
+    try {
+      final result = await _repo.getOwnerGstCredentials(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        ownerCredentials: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        ownerCredentials: state.ownerCredentials
+            .copyWith(status: CaLoadStatus.error, error: msg),
+      );
+    }
+  }
+
+  Future<void> saveOwnerCredentials(Map<String, dynamic> payload) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final updated = await _repo.saveOwnerGstCredentials(
+        payload: payload,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(
+        isSubmitting: false,
+        ownerCredentials: CaResourceState(
+          data: updated,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
     }
   }
 
@@ -502,15 +604,9 @@ class CaStateNotifier extends StateNotifier<CaState> {
   }
 
   Future<void> fetchUnreadChatCount() async {
-    final gen = state.generation;
-    try {
-      final count = await _repo.getUnreadChatCount(
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
-      );
-      if (!mounted || gen != state.generation) return;
-      state = state.copyWith(unreadChatCount: count);
-    } catch (_) {}
+    // /ca/chat/unread-count is not supported on backend; keep local count at 0.
+    if (!mounted) return;
+    state = state.copyWith(unreadChatCount: 0);
   }
 
   Future<void> fetchChatMessages(String partnerId) async {
@@ -533,7 +629,6 @@ class CaStateNotifier extends StateNotifier<CaState> {
           lastFetchedAt: DateTime.now(),
         ),
       );
-      await fetchUnreadChatCount();
     } catch (e) {
       if (!mounted || gen != state.generation) return;
       final msg = e is CaApiException ? e.message : e.toString();

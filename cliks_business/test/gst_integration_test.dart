@@ -84,7 +84,7 @@ void main() {
         if (request.method == 'DELETE' && path.endsWith('/gst/invoices/1')) {
           return http.Response(jsonEncode(_ok({'deleted': true})), 200);
         }
-        if (request.method == 'GET' && path.endsWith('/gst/reconciliations')) {
+        if (request.method == 'GET' && path.endsWith('/gst/reconciliation')) {
           return http.Response(
             jsonEncode(_ok([
               {
@@ -93,28 +93,38 @@ void main() {
                 'vendor_name': 'Alpha Supplies',
                 'invoice_number': 'SUP-101',
                 'invoice_date': '2026-12-09',
-                'invoice_amount': 11800,
-                'cgst': 900,
-                'sgst': 900,
-                'igst': 0,
-                'eligible_itc': 1800,
-                'status': 'MATCHED',
+                'amount': '11800',
+                'gst_amount': '0',
+                'cgst_amount': '900',
+                'sgst_amount': '900',
+                'igst_amount': '0',
+                'total_tax': '1800',
+                'eligible_itc': '1800',
+                'invoice_match_status': 'Verified',
+                'status': 'Verified',
               }
             ])),
             200,
           );
         }
-        if (request.method == 'POST' && path.endsWith('/gst/reconciliations')) {
+        if (request.method == 'POST' && path.endsWith('/gst/reconciliation')) {
           return http.Response(jsonEncode(_ok({'matched': 1})), 200);
         }
-        if (request.method == 'GET' && path.endsWith('/gst/gstr3b')) {
+        if (request.method == 'GET' && path.endsWith('/gst/reports/gstr3b')) {
           return http.Response(
             jsonEncode(_ok({
-              'outwardTaxable': 100000,
-              'cgst': 9000,
-              'sgst': 9000,
-              'igst': 0,
-              'itcAvailable': 4500,
+              'outward_taxable': 100000,
+              'outward_cgst': 9000,
+              'outward_sgst': 9000,
+              'outward_igst': 559.98,
+              'total_output_tax': 18559.98,
+              'eligible_itc_igst': 559.98,
+              'eligible_itc_cgst': 2000,
+              'eligible_itc_sgst': 2000,
+              'total_eligible_itc': 4559.98,
+              'net_payable_igst': 0,
+              'net_payable_cgst': 7000,
+              'net_payable_sgst': 7000,
             })),
             200,
           );
@@ -255,8 +265,16 @@ void main() {
       expect(g3b.outwardTaxable, 100000.0);
       expect(g3b.cgst, 9000.0);
       expect(g3b.sgst, 9000.0);
-      expect(g3b.itcAvailable, 4500.0);
-      expect(g3b.computedNetLiability, 13500.0);
+      expect(g3b.igst, 559.98);
+      expect(g3b.totalOutputLiability, 18559.98);
+      expect(g3b.eligibleIgst, 559.98);
+      expect(g3b.eligibleCgst, 2000.0);
+      expect(g3b.eligibleSgst, 2000.0);
+      expect(g3b.itcAvailable, 4559.98);
+      expect(g3b.netIgst, 0.0);
+      expect(g3b.netCgst, 7000.0);
+      expect(g3b.netSgst, 7000.0);
+      expect(g3b.computedNetLiability, 14000.0);
 
       final g9 = await repo.getGstr9(fy: '2025-26', accountEmail: email, branchId: branch);
       expect(g9.hasData, isTrue);
@@ -306,7 +324,7 @@ void main() {
           tokenResolver: (_) async => 'token',
         );
         expect(
-          () => service.get('/gst/gstr3b', accountEmail: 'a@b.com'),
+          () => service.get('/gst/reports/gstr3b', accountEmail: 'a@b.com'),
           throwsA(
             isA<GstApiException>().having(
               (e) => e.statusCode,
@@ -325,7 +343,7 @@ void main() {
         tokenResolver: (_) async => 'token',
       );
       expect(
-        () => failingService.get('/gst/gstr3b', accountEmail: 'a@b.com'),
+        () => failingService.get('/gst/reports/gstr3b', accountEmail: 'a@b.com'),
         throwsA(isA<GstApiException>()),
       );
     });
@@ -338,10 +356,10 @@ void main() {
       var isAccountB = false;
 
       final client = MockClient((request) async {
-        if (!isAccountB && request.url.path.endsWith('/gst/gstr3b')) {
+        if (!isAccountB && request.url.path.endsWith('/gst/reports/gstr3b')) {
           return accountACompleter.future;
         }
-        if (isAccountB && request.url.path.endsWith('/gst/gstr3b')) {
+        if (isAccountB && request.url.path.endsWith('/gst/reports/gstr3b')) {
           return http.Response(
             jsonEncode(_ok({
               'outwardTaxable': 55000,
@@ -443,14 +461,21 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/gst/gstr3b')) {
+        if (path.endsWith('/gst/reports/gstr3b')) {
           return http.Response(
             jsonEncode(_ok({
-              'outwardTaxable': 100000,
-              'cgst': 9000,
-              'sgst': 9000,
-              'igst': 0,
-              'itcAvailable': 4500,
+              'outward_taxable': 100000,
+              'outward_cgst': 9000,
+              'outward_sgst': 9000,
+              'outward_igst': 559.98,
+              'total_output_tax': 18559.98,
+              'eligible_itc_igst': 559.98,
+              'eligible_itc_cgst': 2000,
+              'eligible_itc_sgst': 2000,
+              'total_eligible_itc': 4559.98,
+              'net_payable_igst': 0,
+              'net_payable_cgst': 7000,
+              'net_payable_sgst': 7000,
             })),
             200,
           );

@@ -174,6 +174,16 @@ class CaTeamRequestModel {
   final String role;
   final String status;
   final String createdAt;
+  final String title;
+  final String description;
+  final String dueDate;
+  final String priority;
+  final String docType;
+  final String attachedFile;
+  final String advisorEmail;
+  final String clientName;
+  final String clientEmail;
+  final String caUserId;
 
   const CaTeamRequestModel({
     required this.id,
@@ -182,16 +192,134 @@ class CaTeamRequestModel {
     required this.role,
     required this.status,
     this.createdAt = '',
+    this.title = '',
+    this.description = '',
+    this.dueDate = '',
+    this.priority = '',
+    this.docType = '',
+    this.attachedFile = '',
+    this.advisorEmail = '',
+    this.clientName = '',
+    this.clientEmail = '',
+    this.caUserId = '',
   });
 
   factory CaTeamRequestModel.fromJson(Map<String, dynamic> json) {
+    final cName = _caToStr(json['clientName'] ?? json['client_name']);
+    final cEmail = _caToStr(json['clientEmail'] ?? json['client_email']);
+    final aEmail = _caToStr(json['advisorEmail'] ?? json['advisor_email']);
     return CaTeamRequestModel(
       id: _caToStr(json['id'] ?? json['_id']),
-      email: _caToStr(json['email'] ?? json['recipient_email'] ?? json['sender_email']),
-      name: _caToStr(json['name'] ?? json['sender_name'] ?? json['recipient_name']),
+      email: _caToStr(
+        json['email'] ??
+            json['recipient_email'] ??
+            json['sender_email'] ??
+            (cEmail.isNotEmpty ? cEmail : aEmail),
+      ),
+      name: _caToStr(
+        json['name'] ??
+            json['sender_name'] ??
+            json['recipient_name'] ??
+            cName,
+      ),
       role: _caToStr(json['role'], 'Accountant'),
       status: _caToStr(json['status'], 'PENDING').toUpperCase(),
-      createdAt: _caToStr(json['created_at'] ?? json['sent_at']),
+      createdAt: _caToStr(
+        json['createdAt'] ?? json['created_at'] ?? json['sent_at'],
+      ),
+      title: _caToStr(json['title']),
+      description: _caToStr(json['description']),
+      dueDate: _caToStr(json['dueDate'] ?? json['due_date']),
+      priority: _caToStr(json['priority']),
+      docType: _caToStr(json['docType'] ?? json['doc_type']),
+      attachedFile: _caToStr(json['attachedFile'] ?? json['attached_file']),
+      advisorEmail: aEmail,
+      clientName: cName,
+      clientEmail: cEmail,
+      caUserId: _caToStr(json['caUserId'] ?? json['ca_user_id']),
+    );
+  }
+}
+
+class CaPortalCredentialModel {
+  final String username;
+  final String password;
+  final String sharedStatus;
+  final bool isShared;
+
+  const CaPortalCredentialModel({
+    this.username = '',
+    this.password = '',
+    this.sharedStatus = 'Not Shared',
+    this.isShared = false,
+  });
+
+  factory CaPortalCredentialModel.fromJson(Map<String, dynamic> json) {
+    final status = _caToStr(
+      json['sharedStatus'] ?? json['shared_status'],
+      'Not Shared',
+    );
+    final sharedFlag = json['isShared'] == true ||
+        json['is_shared'] == true ||
+        status.toLowerCase() == 'shared';
+    return CaPortalCredentialModel(
+      username: _caToStr(json['username']),
+      password: _caToStr(json['password']),
+      sharedStatus: status,
+      isShared: sharedFlag,
+    );
+  }
+}
+
+class CaOwnerCredentialsModel {
+  final String gstUsername;
+  final String gstPassword;
+  final String gstShareStatus;
+  final Map<String, CaPortalCredentialModel> portals;
+
+  const CaOwnerCredentialsModel({
+    this.gstUsername = '',
+    this.gstPassword = '',
+    this.gstShareStatus = 'Not Shared',
+    this.portals = const {},
+  });
+
+  CaPortalCredentialModel forPortalKey(String key) {
+    final match = portals[key.toLowerCase()];
+    if (match != null) return match;
+    if (key.toLowerCase() == 'gst') {
+      return CaPortalCredentialModel(
+        username: gstUsername,
+        password: gstPassword,
+        sharedStatus: gstShareStatus,
+        isShared: gstShareStatus.toLowerCase() == 'shared',
+      );
+    }
+    return const CaPortalCredentialModel();
+  }
+
+  factory CaOwnerCredentialsModel.fromJson(Map<String, dynamic> json) {
+    final parsedPortals = <String, CaPortalCredentialModel>{};
+    final rawPortals = json['portals'];
+    if (rawPortals is Map) {
+      rawPortals.forEach((k, v) {
+        if (v is Map<String, dynamic>) {
+          parsedPortals[k.toString().toLowerCase()] =
+              CaPortalCredentialModel.fromJson(v);
+        } else if (v is Map) {
+          parsedPortals[k.toString().toLowerCase()] =
+              CaPortalCredentialModel.fromJson(Map<String, dynamic>.from(v));
+        }
+      });
+    }
+    return CaOwnerCredentialsModel(
+      gstUsername: _caToStr(json['gstUsername'] ?? json['gst_username']),
+      gstPassword: _caToStr(json['gstPassword'] ?? json['gst_password']),
+      gstShareStatus: _caToStr(
+        json['gstShareStatus'] ?? json['gst_share_status'],
+        'Not Shared',
+      ),
+      portals: parsedPortals,
     );
   }
 }

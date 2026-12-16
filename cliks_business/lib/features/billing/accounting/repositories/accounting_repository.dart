@@ -351,7 +351,7 @@ class AccountingRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/gst/reconciliations',
+      '/gst/reconciliation',
       accountEmail: accountEmail,
       branchId: branchId,
     );

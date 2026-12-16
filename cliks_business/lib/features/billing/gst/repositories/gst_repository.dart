@@ -58,13 +58,13 @@ class GstRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/gst/reconciliations',
+      '/gst/reconciliation',
       accountEmail: accountEmail,
       branchId: branchId,
     );
     return extractGstJsonList(
       data,
-      const ['reconciliations', 'items', 'records', 'rows'],
+      const ['reconciliations', 'reconciliation', 'items', 'records', 'rows'],
     ).map(GstReconciliationModel.fromJson).toList();
   }
 
@@ -74,7 +74,7 @@ class GstRepository {
     String? branchId,
   }) async {
     return _api.post(
-      '/gst/reconciliations',
+      '/gst/reconciliation',
       body: payload,
       accountEmail: accountEmail,
       branchId: branchId,
@@ -87,7 +87,7 @@ class GstRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/gst/gstr3b',
+      '/gst/reports/gstr3b',
       accountEmail: accountEmail,
       branchId: branchId,
     );

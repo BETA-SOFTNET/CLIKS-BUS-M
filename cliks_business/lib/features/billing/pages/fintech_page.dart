@@ -19,6 +19,64 @@ class _FintechPageState extends ConsumerState<FintechPage> {
   // ─── CREDENTIALS STATE ───
   String _selectedPortal = 'GST Portal';
   bool _showPassword = false;
+  DateTime? _syncedCredsTimestamp;
+
+  static const Map<String, String> _portalApiKeys = {
+    'GST Portal': 'gst',
+    'Income Tax': 'incometax',
+    'TRACES': 'traces',
+    'MCA Portal': 'mca',
+    'EPFO / ESIC': 'epfo',
+  };
+
+  void _syncPortalControllers(CaResourceState<CaOwnerCredentialsModel> credsState) {
+    if (!credsState.isLoaded || credsState.lastFetchedAt == _syncedCredsTimestamp) {
+      return;
+    }
+    _syncedCredsTimestamp = credsState.lastFetchedAt;
+    for (final entry in _portalApiKeys.entries) {
+      final cred = credsState.data.forPortalKey(entry.value);
+      _usernameControllers[entry.key]?.text = cred.username;
+      _passwordControllers[entry.key]?.text = cred.password;
+    }
+  }
+
+  Future<void> _handleSavePortalCredentials() async {
+    final portalKey = _portalApiKeys[_selectedPortal] ?? 'gst';
+    final username = (_usernameControllers[_selectedPortal]?.text ?? '').trim();
+    final password = (_passwordControllers[_selectedPortal]?.text ?? '').trim();
+    if (username.isEmpty || password.isEmpty) {
+      AppSnackbar.show(
+        context,
+        'Please enter both $_selectedPortal username and password.',
+        type: SnackType.error,
+      );
+      return;
+    }
+    try {
+      await ref.read(caStateProvider.notifier).saveOwnerCredentials({
+        'portal': portalKey,
+        'username': username,
+        'password': password,
+        'isShared': true,
+        'sharedStatus': 'Shared',
+        if (portalKey == 'gst') ...{
+          'gstUsername': username,
+          'gstPassword': password,
+          'gstShareStatus': 'Shared',
+        },
+      });
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        '$_selectedPortal credentials saved and shared with CA.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.toString(), type: SnackType.error);
+    }
+  }
 
   final Map<String, TextEditingController> _usernameControllers = {
     'GST Portal': TextEditingController(),
@@ -1366,6 +1424,10 @@ class _FintechPageState extends ConsumerState<FintechPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildPortalCredentialsCard() {
     final portals = ['GST Portal', 'Income Tax', 'TRACES', 'MCA Portal', 'EPFO / ESIC'];
+    final caState = ref.read(caStateProvider);
+    _syncPortalControllers(caState.ownerCredentials);
+    final currentPortalKey = _portalApiKeys[_selectedPortal] ?? 'gst';
+    final currentCred = caState.ownerCredentials.data.forPortalKey(currentPortalKey);
 
     return Container(
       decoration: BoxDecoration(
@@ -1557,25 +1619,29 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                   ),
                 ],
               ),
-              const Row(
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  const Text(
                     'Status: ',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                   ),
                   Icon(
                     LucideIcons.circle,
                     size: 8,
-                    color: Color(0xFF64748B),
+                    color: currentCred.isShared
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFF64748B),
                   ),
-                  SizedBox(width: 4),
+                  const SizedBox(width: 4),
                   Text(
-                    'Not Shared',
+                    currentCred.sharedStatus,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
+                      color: currentCred.isShared
+                          ? const Color(0xFF166534)
+                          : const Color(0xFF64748B),
                     ),
                   ),
                 ],
@@ -1584,18 +1650,11 @@ class _FintechPageState extends ConsumerState<FintechPage> {
           ),
           const SizedBox(height: 18),
 
-          // Save & Share Button (requires verified secure backend credential vault API)
+          // Save & Share Button
           SizedBox(
             height: 42,
             child: ElevatedButton(
-              onPressed: () {
-                _passwordControllers[_selectedPortal]?.clear();
-                AppSnackbar.show(
-                  context,
-                  'Secure backend credential vault endpoint for $_selectedPortal is not available in the current API. Credentials were not stored or shared.',
-                  type: SnackType.info,
-                );
-              },
+              onPressed: caState.isSubmitting ? null : _handleSavePortalCredentials,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF15803D),
                 foregroundColor: Colors.white,
@@ -1605,7 +1664,9 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                 ),
               ),
               child: Text(
-                'Save & Share $_selectedPortal with CA',
+                caState.isSubmitting
+                    ? 'Saving...'
+                    : 'Save & Share $_selectedPortal with CA',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
