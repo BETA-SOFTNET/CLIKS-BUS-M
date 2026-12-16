@@ -67,27 +67,33 @@ class SubscriptionRecordItem {
 }
 
 class BudgetRecordItem {
+  String id;
   String categoryGroup;
   String budgetMonth;
   String teamMembers;
+  List<BudgetTeamMemberModel> members;
   double monthlyBudget;
   double carriedForward;
+  bool carryForward;
+  double effectiveLimit;
   double actualSpent;
   double remainingBudget;
   String status;
 
   BudgetRecordItem({
+    this.id = '',
     required this.categoryGroup,
     this.budgetMonth = 'December 2026',
     required this.teamMembers,
+    this.members = const [],
     required this.monthlyBudget,
     this.carriedForward = 0.0,
+    this.carryForward = false,
+    double? effectiveLimit,
     required this.actualSpent,
     required this.remainingBudget,
     this.status = 'OPTIMAL',
-  });
-
-  double get effectiveLimit => monthlyBudget + carriedForward;
+  }) : effectiveLimit = effectiveLimit ?? (monthlyBudget + carriedForward);
 }
 
 class ReimbursementClaimItem {
@@ -199,17 +205,32 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     return items
         .map(
           (b) => BudgetRecordItem(
+            id: b.id,
             categoryGroup: b.categoryGroup,
             budgetMonth: b.budgetMonth,
             teamMembers: b.teamMembers,
+            members: b.members,
             monthlyBudget: b.monthlyBudget,
             carriedForward: b.carriedForward,
+            carryForward: b.carryForward,
+            effectiveLimit: b.effectiveLimit,
             actualSpent: b.actualSpent,
             remainingBudget: b.remainingBalance,
             status: b.status,
           ),
         )
         .toList();
+  }
+
+  List<String> get _budgetMonthOptions {
+    final options = <String>{
+      'All Months',
+      'December 2026',
+      'November 2026',
+      for (final b in _budgets)
+        if (b.budgetMonth.trim().isNotEmpty) b.budgetMonth.trim(),
+    };
+    return options.toList();
   }
 
   List<ReimbursementClaimItem> get _claims {
@@ -469,6 +490,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   }
 
   void _openSetTeamBudgetDialog({ExpenseBudgetModel? initialBudget}) {
+    ref.read(expensesStateProvider.notifier).ensureEmployeesLoaded();
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -528,6 +550,11 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
 
   ExpenseBudgetModel? _findBudgetModel(BudgetRecordItem b) {
     final items = ref.read(expensesStateProvider).budgets.data;
+    if (b.id.isNotEmpty) {
+      for (final item in items) {
+        if (item.id == b.id) return item;
+      }
+    }
     for (final item in items) {
       if (item.categoryGroup == b.categoryGroup &&
           item.budgetMonth == b.budgetMonth) {
@@ -2437,9 +2464,11 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                         ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
-                            value: _budgetMonthFilter,
+                            value: _budgetMonthOptions.contains(_budgetMonthFilter)
+                                ? _budgetMonthFilter
+                                : 'All Months',
                             icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
-                            items: const ['All Months', 'December 2026', 'November 2026']
+                            items: _budgetMonthOptions
                                 .map((m) => DropdownMenuItem(
                                       value: m,
                                       child: Text(m, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
@@ -2557,150 +2586,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                               'Click "+ Set Budget Limit" to allocate a department budget.',
                         )
                       else
-                      ..._budgets
-                          .where((b) => _budgetMonthFilter == 'All Months' || b.budgetMonth == _budgetMonthFilter)
-                          .map((b) {
-                        return Container(
-                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: isMobile ? 7 : 16),
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 15,
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    onTap: () => _openSetTeamBudgetDialog(initialBudget: _findBudgetModel(b)),
-                                    child: Text(
-                                      b.categoryGroup,
-                                      style: TextStyle(
-                                        fontSize: isMobile ? 11.5 : 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: const Color(0xFF6D28D9),
-                                        decoration: TextDecoration.underline,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 14,
-                                child: Text(
-                                  b.budgetMonth,
-                                  style: TextStyle(fontSize: isMobile ? 11 : 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF0F172A)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 13,
-                                child: Text(
-                                  _formatIndianCurrency(b.monthlyBudget),
-                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 13,
-                                child: Text(
-                                  _formatIndianCurrency(b.carriedForward),
-                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, color: const Color(0xFF94A3B8)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 13,
-                                child: Text(
-                                  _formatIndianCurrency(b.effectiveLimit),
-                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 12,
-                                child: Text(
-                                  _formatIndianCurrency(b.actualSpent),
-                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF7C3AED)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 14,
-                                child: Text(
-                                  _formatIndianCurrency(b.remainingBudget),
-                                  style: TextStyle(fontSize: isMobile ? 11.5 : 13, fontWeight: FontWeight.bold, color: const Color(0xFF059669)),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 11,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: isMobile ? 2.5 : 3),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFDCFCE7),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      b.status,
-                                      style: TextStyle(
-                                        fontSize: isMobile ? 9.5 : 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: const Color(0xFF166534),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                flex: 24,
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    InkWell(
-                                      onTap: () => _openRecordSpendingDialog(b),
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF059669),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Text(
-                                          '+ Record Expense',
-                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                                        ),
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: () => _openSetTeamBudgetDialog(initialBudget: _findBudgetModel(b)),
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFEFF6FF),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Text('Edit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: () => _handleDeleteBudget(b),
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFFEE2E2),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Text('Delete', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
+                        ..._buildDesktopBudgetRows(isMobile),
                     ],
                   ),
                 ),
@@ -2710,6 +2596,274 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildDesktopBudgetRows(bool isMobile) {
+    final activeMonthFilter =
+        _budgetMonthOptions.contains(_budgetMonthFilter)
+            ? _budgetMonthFilter
+            : 'All Months';
+    final filteredBudgets = _budgets
+        .where(
+          (b) =>
+              activeMonthFilter == 'All Months' ||
+              b.budgetMonth == activeMonthFilter,
+        )
+        .toList();
+    if (filteredBudgets.isEmpty) {
+      return [
+        _buildExpensesInlineState(
+          isLoading: false,
+          error: null,
+          hasData: false,
+          onRetry: () => setState(() => _budgetMonthFilter = 'All Months'),
+          emptyTitle: 'No budgets found for "$activeMonthFilter".',
+          emptySubtitle:
+              'Switch Month filter to "All Months" or click "+ Set Budget Limit".',
+        ),
+      ];
+    }
+    return filteredBudgets.map((b) {
+      final upperStatus = b.status.toUpperCase();
+      final isExceeded =
+          upperStatus.contains('EXCEED') || upperStatus.contains('OVER');
+      final isWarning =
+          upperStatus.contains('WARN') || upperStatus.contains('NEAR');
+      final statusBg = isExceeded
+          ? const Color(0xFFFEE2E2)
+          : (isWarning
+              ? const Color(0xFFFEF3C7)
+              : const Color(0xFFDCFCE7));
+      final statusFg = isExceeded
+          ? const Color(0xFFDC2626)
+          : (isWarning
+              ? const Color(0xFFB45309)
+              : const Color(0xFF166534));
+
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 10 : 16,
+          vertical: isMobile ? 7 : 14,
+        ),
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFF1F5F9)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 15,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => _openSetTeamBudgetDialog(
+                    initialBudget: _findBudgetModel(b),
+                  ),
+                  child: Text(
+                    b.categoryGroup,
+                    style: TextStyle(
+                      fontSize: isMobile ? 11.5 : 13,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF6D28D9),
+                      decoration: TextDecoration.underline,
+                      decorationColor: const Color(0xFF6D28D9),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 14,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    b.budgetMonth,
+                    style: TextStyle(
+                      fontSize: isMobile ? 10.5 : 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 13,
+              child: Text(
+                _formatIndianCurrency(b.monthlyBudget),
+                style: TextStyle(
+                  fontSize: isMobile ? 11.5 : 13,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF0F172A),
+                  fontFeatures: AppTextStyles.tabularFigures,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 13,
+              child: Text(
+                _formatIndianCurrency(b.carriedForward),
+                style: TextStyle(
+                  fontSize: isMobile ? 11.5 : 13,
+                  color: const Color(0xFF94A3B8),
+                  fontFeatures: AppTextStyles.tabularFigures,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 13,
+              child: Text(
+                _formatIndianCurrency(b.effectiveLimit),
+                style: TextStyle(
+                  fontSize: isMobile ? 11.5 : 13,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF0F172A),
+                  fontFeatures: AppTextStyles.tabularFigures,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 12,
+              child: Text(
+                _formatIndianCurrency(b.actualSpent),
+                style: TextStyle(
+                  fontSize: isMobile ? 11.5 : 13,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF7C3AED),
+                  fontFeatures: AppTextStyles.tabularFigures,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 14,
+              child: Text(
+                _formatIndianCurrency(b.remainingBudget),
+                style: TextStyle(
+                  fontSize: isMobile ? 11.5 : 13,
+                  fontWeight: FontWeight.bold,
+                  color: (b.remainingBudget <= 0 && b.actualSpent > 0)
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFF059669),
+                  fontFeatures: AppTextStyles.tabularFigures,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 11,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 6 : 9,
+                    vertical: isMobile ? 2.5 : 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    upperStatus,
+                    style: TextStyle(
+                      fontSize: isMobile ? 9.5 : 10,
+                      fontWeight: FontWeight.bold,
+                      color: statusFg,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 24,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  InkWell(
+                    onTap: () => _openRecordSpendingDialog(b),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        '+ Record Expense',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _openSetTeamBudgetDialog(
+                      initialBudget: _findBudgetModel(b),
+                    ),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Edit',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2563EB),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _handleDeleteBudget(b),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Delete',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFDC2626),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }).toList();
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -3523,10 +3677,33 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             'Click "+ Set Budget Limit" to allocate a department budget.',
       );
     }
+    final activeMonthFilter =
+        _budgetMonthOptions.contains(_budgetMonthFilter)
+            ? _budgetMonthFilter
+            : 'All Months';
+    final filteredBudgets = _budgets
+        .where(
+          (b) =>
+              activeMonthFilter == 'All Months' ||
+              b.budgetMonth == activeMonthFilter,
+        )
+        .toList();
+    if (filteredBudgets.isEmpty) {
+      return _buildExpensesInlineState(
+        isLoading: false,
+        error: null,
+        hasData: false,
+        onRetry: () => setState(() => _budgetMonthFilter = 'All Months'),
+        emptyTitle: 'No budgets found for "$activeMonthFilter".',
+        emptySubtitle:
+            'Switch Month filter to "All Months" or click "+ Set Budget Limit".',
+      );
+    }
     return Column(
-      children: _budgets.map((b) {
-        final spentPct = b.monthlyBudget > 0
-            ? (b.actualSpent / b.monthlyBudget).clamp(0.0, 1.0)
+      children: filteredBudgets.map((b) {
+        final denom = b.effectiveLimit > 0 ? b.effectiveLimit : b.monthlyBudget;
+        final spentPct = denom > 0
+            ? (b.actualSpent / denom).clamp(0.0, 1.0)
             : 0.0;
         final isOptimal = b.status.toUpperCase() == 'OPTIMAL';
 
@@ -3593,24 +3770,55 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               ),
               const SizedBox(height: 6),
 
-              // Row 2: Team Members
-              Row(
+              // Row 2: Budget Month & Team Members
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Icon(LucideIcons.users, size: 12, color: Color(0xFF64748B)),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Team: ${b.teamMembers}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(5),
                     ),
+                    child: Text(
+                      b.budgetMonth,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(LucideIcons.users, size: 12, color: Color(0xFF64748B)),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          b.members.isNotEmpty
+                              ? '${b.members.length} members'
+                              : (b.teamMembers.isNotEmpty
+                                  ? b.teamMembers
+                                  : 'No members'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
               const SizedBox(height: 10),
 
-              // Row 3: Financial metrics with flexible layout
+              // Row 3: Financial metrics (Monthly, Carried, Effective, Spent, Remaining)
               Row(
                 children: [
                   Expanded(
@@ -3618,7 +3826,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Monthly Budget',
+                          'Effective Limit',
                           style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -3627,14 +3835,20 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            _formatIndianCurrency(b.monthlyBudget),
+                            _formatIndianCurrency(b.effectiveLimit),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF065F46),
+                              color: Color(0xFF0F172A),
                             ),
                           ),
                         ),
+                        if (b.carriedForward > 0)
+                          Text(
+                            'Budget: ${_formatIndianCurrency(b.monthlyBudget)}',
+                            style: const TextStyle(fontSize: 9.5, color: Color(0xFF64748B)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                       ],
                     ),
                   ),
@@ -5890,33 +6104,78 @@ class _AddRecurringSubscriptionDialogState
 
 // ─── 4. SET TEAM BUDGET MODAL (Image 7) ───────────────────────
 
-class _SetTeamBudgetDialog extends StatefulWidget {
+class _SetTeamBudgetDialog extends ConsumerStatefulWidget {
   final ExpenseBudgetModel? initialBudget;
   final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
   const _SetTeamBudgetDialog({this.initialBudget, required this.onSubmit});
 
   @override
-  State<_SetTeamBudgetDialog> createState() => _SetTeamBudgetDialogState();
+  ConsumerState<_SetTeamBudgetDialog> createState() =>
+      _SetTeamBudgetDialogState();
 }
 
-class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
+class _SetTeamBudgetDialogState extends ConsumerState<_SetTeamBudgetDialog> {
   late final TextEditingController _teamNameCtrl;
   late final TextEditingController _budgetCtrl;
-  int _memberCount = 0;
+  late final TextEditingController _customMemberCtrl;
+  late String _selectedMonth;
+  late bool _carryForward;
+  final List<BudgetTeamMemberModel> _members = [];
+  bool _showMemberPicker = false;
   bool _isSubmitting = false;
   String? _errorText;
+
+  static const List<String> _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  List<String> get _monthOptions {
+    final now = DateTime.now();
+    final set = <String>{
+      for (int i = -1; i <= 3; i++) ...() {
+        final d = DateTime(now.year, now.month + i, 1);
+        return ['${_monthNames[d.month - 1]} ${d.year}'];
+      }(),
+      if (widget.initialBudget != null &&
+          widget.initialBudget!.budgetMonth.trim().isNotEmpty)
+        widget.initialBudget!.budgetMonth.trim(),
+    };
+    return set.toList();
+  }
 
   @override
   void initState() {
     super.initState();
-    _teamNameCtrl = TextEditingController(text: widget.initialBudget?.categoryGroup ?? '');
+    final b = widget.initialBudget;
+    final now = DateTime.now();
+    final defaultMonth = '${_monthNames[now.month - 1]} ${now.year}';
+    _teamNameCtrl = TextEditingController(text: b?.categoryGroup ?? '');
     _budgetCtrl = TextEditingController(
-      text: widget.initialBudget != null ? widget.initialBudget!.monthlyBudget.toInt().toString() : '',
+      text: b != null && b.monthlyBudget > 0
+          ? (b.monthlyBudget % 1 == 0
+              ? b.monthlyBudget.toInt().toString()
+              : b.monthlyBudget.toStringAsFixed(2))
+          : '',
     );
-    if (widget.initialBudget != null) {
-      final match = RegExp(r'(\d+)').firstMatch(widget.initialBudget!.teamMembers);
-      _memberCount = match != null ? int.tryParse(match.group(1)!) ?? 2 : 2;
+    _customMemberCtrl = TextEditingController();
+    _selectedMonth = (b != null && b.budgetMonth.trim().isNotEmpty)
+        ? b.budgetMonth.trim()
+        : defaultMonth;
+    _carryForward = b?.carryForward ?? true;
+    if (b != null && b.members.isNotEmpty) {
+      _members.addAll(b.members);
     }
   }
 
@@ -5924,7 +6183,43 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
   void dispose() {
     _teamNameCtrl.dispose();
     _budgetCtrl.dispose();
+    _customMemberCtrl.dispose();
     super.dispose();
+  }
+
+  void _addEmployeeMember(StaffEmployeeModel emp) {
+    final alreadyAdded = _members.any(
+      (m) =>
+          (emp.id.isNotEmpty && m.employeeId == emp.id) ||
+          m.name.toLowerCase() == emp.name.toLowerCase(),
+    );
+    if (alreadyAdded) {
+      setState(() => _showMemberPicker = false);
+      return;
+    }
+    setState(() {
+      _members.add(
+        BudgetTeamMemberModel(
+          employeeId: emp.id,
+          name: emp.name,
+        ),
+      );
+      _showMemberPicker = false;
+    });
+  }
+
+  void _addCustomMember() {
+    final name = _customMemberCtrl.text.trim();
+    if (name.isEmpty) return;
+    if (_members.any((m) => m.name.toLowerCase() == name.toLowerCase())) {
+      _customMemberCtrl.clear();
+      return;
+    }
+    setState(() {
+      _members.add(BudgetTeamMemberModel(name: name));
+      _customMemberCtrl.clear();
+      _showMemberPicker = false;
+    });
   }
 
   Future<void> _submit() async {
@@ -5932,7 +6227,7 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
     final teamName = _teamNameCtrl.text.trim();
     final budget = double.tryParse(_budgetCtrl.text.trim()) ?? 0.0;
     if (teamName.isEmpty) {
-      setState(() => _errorText = 'Please enter a category or team name.');
+      setState(() => _errorText = 'Please enter a category or department name.');
       return;
     }
     if (budget <= 0) {
@@ -5940,11 +6235,22 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
       return;
     }
 
+    final perMemberQuota = _members.isEmpty
+        ? 0.0
+        : double.parse((budget / _members.length).toStringAsFixed(4));
+
     final payload = <String, dynamic>{
       'category': teamName,
+      'category_name': teamName,
       'limit_amount': budget,
+      'budget_limit': budget,
+      'amount': budget,
+      'budget_month': _selectedMonth,
       'period': 'monthly',
-      if (_memberCount > 0) 'team_members': '$_memberCount Members',
+      'carry_forward': _carryForward,
+      if (_members.isNotEmpty)
+        'team_members':
+            _members.map((m) => m.toJson(overrideQuota: perMemberQuota)).toList(),
     };
 
     setState(() {
@@ -5967,6 +6273,16 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.of(context).size.height * 0.9;
+    final employeesState = ref.watch(
+      expensesStateProvider.select((s) => s.employees),
+    );
+    final budgetNum = double.tryParse(_budgetCtrl.text.trim()) ?? 0.0;
+    final carried = widget.initialBudget?.carriedForward ?? 0.0;
+    final effective = budgetNum + carried;
+    final spent = widget.initialBudget?.actualSpent ?? 0.0;
+    final remaining = (effective - spent).clamp(0.0, double.infinity);
+    final perMemberQuota =
+        _members.isNotEmpty && budgetNum > 0 ? budgetNum / _members.length : 0.0;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -5974,8 +6290,8 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: Container(
-          width: 460,
-          constraints: BoxConstraints(maxWidth: 480, maxHeight: maxHeight),
+          width: 520,
+          constraints: BoxConstraints(maxWidth: 540, maxHeight: maxHeight),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
@@ -5989,23 +6305,42 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
           ),
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(26),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header (Image 7)
+                // Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.initialBudget != null ? 'Edit Team Budget' : 'Set Team Budget',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.initialBudget != null
+                                ? 'Edit Budget Limit'
+                                : 'Set Budget Limit',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          const Text(
+                            'Configure department allocations, auto-carry forward, and team member quotas.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
                       onTap: () => Navigator.of(context).pop(),
                       borderRadius: BorderRadius.circular(20),
@@ -6016,59 +6351,518 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
                           color: const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
+                        child: const Icon(
+                          LucideIcons.x,
+                          size: 16,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 18),
 
-                // Team / Department Name
-                const Text('Team / Department Name', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                // Category Group / Department Name *
+                const Text(
+                  'Department / Category Group Name *',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
+                ),
                 const SizedBox(height: 6),
-                _buildField(_teamNameCtrl, 'e.g. HR Team'),
+                _buildField(_teamNameCtrl, 'e.g. developer team, HR Team'),
+                const SizedBox(height: 14),
+
+                // Budget Month + Monthly Budget (INR)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Budget Month',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 44,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: _monthOptions.contains(_selectedMonth)
+                                    ? _selectedMonth
+                                    : _monthOptions.first,
+                                isExpanded: true,
+                                icon: const Icon(
+                                  LucideIcons.chevronDown,
+                                  size: 15,
+                                  color: Color(0xFF64748B),
+                                ),
+                                items: _monthOptions
+                                    .map(
+                                      (m) => DropdownMenuItem(
+                                        value: m,
+                                        child: Text(
+                                          m,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _selectedMonth = v);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Monthly Budget (INR) *',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          _buildField(
+                            _budgetCtrl,
+                            'e.g. 10000',
+                            isNumeric: true,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Auto Carry-Forward toggle
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const [
+                            Text(
+                              'Auto Carry-Forward Unused Balance',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Roll remaining limit forward into next month effective budget.',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: _carryForward,
+                        activeTrackColor: const Color(0xFF7C3AED),
+                        onChanged: (v) => setState(() => _carryForward = v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Live Effective & Remaining Balance Preview
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5F3FF),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFDDD6FE)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'EFFECTIVE LIMIT',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6D28D9),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatIndianCurrency(effective),
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'REMAINING BALANCE',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF059669),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatIndianCurrency(remaining),
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF059669),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_members.isNotEmpty)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Text(
+                                'PER MEMBER QUOTA',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatIndianCurrency(perMemberQuota),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF7C3AED),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
 
-                // Monthly Budget (INR) *
-                const Text('Monthly Budget (INR) *', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                const SizedBox(height: 6),
-                _buildField(_budgetCtrl, 'e.g. 50000', isNumeric: true),
-                const SizedBox(height: 16),
-
-                // Team Members (0) & + Add Member (Image 7)
+                // Team Members & Quotas
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Team Members ($_memberCount)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                    Text(
+                      'Team Members (${_members.length})',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
                     InkWell(
-                      onTap: () => setState(() => _memberCount++),
+                      onTap: () {
+                        ref
+                            .read(expensesStateProvider.notifier)
+                            .ensureEmployeesLoaded();
+                        setState(() => _showMemberPicker = !_showMemberPicker);
+                      },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF3E8FF),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(LucideIcons.plus, size: 12, color: Color(0xFF7C3AED)),
-                            SizedBox(width: 4),
-                            Text('Add Member', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED))),
+                          children: [
+                            Icon(
+                              _showMemberPicker
+                                  ? LucideIcons.chevronUp
+                                  : LucideIcons.plus,
+                              size: 12,
+                              color: const Color(0xFF7C3AED),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _showMemberPicker ? 'Close Picker' : 'Add Member',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF7C3AED),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  _memberCount == 0 ? 'No team members assigned yet.' : '$_memberCount members assigned to this department budget.',
-                  style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: Color(0xFF64748B)),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 8),
 
-                // Settle Budget Target (Image 7)
+                if (_showMemberPicker) ...[
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (employeesState.isLoading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 6),
+                            child: Text(
+                              'Loading staff list...',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          )
+                        else if (employeesState.data.isNotEmpty) ...[
+                          const Text(
+                            'Select employee from directory:',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: employeesState.data.map((emp) {
+                              final selected = _members.any(
+                                (m) =>
+                                    (emp.id.isNotEmpty &&
+                                        m.employeeId == emp.id) ||
+                                    m.name.toLowerCase() ==
+                                        emp.name.toLowerCase(),
+                              );
+                              return InkWell(
+                                onTap: () => _addEmployeeMember(emp),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? const Color(0xFFEDE9FE)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: selected
+                                          ? const Color(0xFF7C3AED)
+                                          : const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    emp.name,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: selected
+                                          ? const Color(0xFF6D28D9)
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildField(
+                                _customMemberCtrl,
+                                'Or type team member name',
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              height: 44,
+                              child: ElevatedButton(
+                                onPressed: _addCustomMember,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF7C3AED),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Add',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
+                if (_members.isEmpty)
+                  const Text(
+                    'No team members assigned yet. Click "+ Add Member" to split budget quotas across staff.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontStyle: FontStyle.italic,
+                      color: Color(0xFF64748B),
+                    ),
+                  )
+                else
+                  Column(
+                    children: List.generate(_members.length, (idx) {
+                      final m = _members[idx];
+                      final displayQuota = perMemberQuota > 0
+                          ? perMemberQuota
+                          : (m.allocatedBudget > 0
+                              ? m.allocatedBudget
+                              : m.quota);
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 13,
+                              backgroundColor: const Color(0xFFEDE9FE),
+                              child: Text(
+                                m.name.isNotEmpty
+                                    ? m.name[0].toUpperCase()
+                                    : 'M',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF6D28D9),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.name,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Quota: ${_formatIndianCurrency(displayQuota)} • Spent: ${_formatIndianCurrency(m.spent)}',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () =>
+                                  setState(() => _members.removeAt(idx)),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  LucideIcons.x,
+                                  size: 14,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                const SizedBox(height: 20),
+
+                // Error & Submit Button
                 if (_errorText != null) ...[
                   Container(
                     width: double.infinity,
@@ -6079,29 +6873,38 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
                     ),
                     child: Text(
                       _errorText!,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFB91C1C),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                 ],
                 SizedBox(
                   width: double.infinity,
-                  height: 48,
+                  height: 46,
                   child: ElevatedButton(
                     onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF8B9CB2),
+                      backgroundColor: const Color(0xFFBE185D),
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     child: Text(
                       _isSubmitting
                           ? 'Saving...'
                           : (widget.initialBudget != null
-                              ? 'Update Budget Target'
-                              : 'Settle Budget Target'),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                              ? 'Update Budget Limit'
+                              : 'Set Budget Limit'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -6130,11 +6933,16 @@ class _SetTeamBudgetDialogState extends State<_SetTeamBudgetDialog> {
         controller: ctrl,
         onChanged: onChanged,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
-        style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
+        style: const TextStyle(
+          fontSize: 13,
+          color: Color(0xFF0F172A),
+          fontWeight: FontWeight.w500,
+        ),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,

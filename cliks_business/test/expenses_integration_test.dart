@@ -681,5 +681,150 @@ void main() {
       expect(find.text('Retry'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        'Department Budgets parses budget_limit, spent_amount, effectiveLimit, remainingBalance and Set Budget Limit modal submits',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      Map<String, dynamic>? postedBudget;
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path.endsWith('/expenses/budgets')) {
+          return http.Response(
+            jsonEncode(_ok([
+              {
+                'id': 233,
+                'category': null,
+                'category_name': 'developer team',
+                'amount': '10000',
+                'budget_limit': '10000',
+                'spent_amount': '0',
+                'alert_status': 'Optimal',
+                'budget_month': 'December 2026',
+                'carry_forward': 'true',
+                'team_members': [
+                  {
+                    'employee_id': '32',
+                    'name': 'Ravi Kumar',
+                    'quota': 3333.3333,
+                    'allocated_budget': 3333.3333,
+                    'spent': 0,
+                  },
+                ],
+              },
+              {
+                'id': 218,
+                'category': null,
+                'category_name': 'sridharan',
+                'amount': '2000',
+                'budget_limit': '2000',
+                'spent_amount': '1000',
+                'alert_status': 'Optimal',
+                'budget_month': 'December 2026',
+                'carry_forward': 'true',
+                'team_members': [],
+              },
+            ])),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path.endsWith('/expenses/budgets')) {
+          postedBudget = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode(_ok({'id': 240, ...postedBudget!})),
+            201,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/staffing/employees')) {
+          return http.Response(
+            jsonEncode(_ok([
+              {'id': '32', 'name': 'Ravi Kumar', 'role': 'Engineering'}
+            ])),
+            200,
+          );
+        }
+        return http.Response(jsonEncode(_ok([])), 200);
+      });
+
+      final service = ExpensesApiService(
+        client: client,
+        baseUrl: 'https://api.cliksbusiness.com/api/v1',
+        tokenResolver: (_) async => 'jwt',
+      );
+      final container = ProviderContainer(
+        overrides: [
+          activeAccountProvider.overrideWithValue(
+            const AccountModel(
+              id: 'live-1',
+              name: 'Live Biz',
+              email: 'live@cliks.test',
+              avatarColor: Color(0xFF195BAC),
+              isActive: true,
+            ),
+          ),
+          expensesRepositoryProvider.overrideWithValue(
+            ExpensesRepository(apiService: service),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildTestApp(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Department Budgets & Limits'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Departmental Budgets & Spending Limits'), findsOneWidget);
+      expect(find.text('developer team'), findsOneWidget);
+      expect(find.text('sridharan'), findsOneWidget);
+      expect(find.text('₹10,000'), findsWidgets);
+      expect(find.text('₹2,000'), findsWidgets);
+      expect(find.text('₹1,000'), findsWidgets);
+      expect(find.text('OPTIMAL'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+
+      // Open Set Budget Limit modal
+      await tester.tap(find.text('Set Budget Limit'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'e.g. developer team, HR Team'),
+        'QA Team',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'e.g. 10000'),
+        '15000',
+      );
+      await tester.pumpAndSettle();
+
+      // Add a staff member
+      await tester.tap(find.text('Add Member'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ravi Kumar'));
+      await tester.pumpAndSettle();
+
+      // Submit Set Budget Limit
+      final submitBtn = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Set Budget Limit'),
+      );
+      await tester.ensureVisible(submitBtn.last);
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn.last);
+      await tester.pumpAndSettle();
+
+      expect(postedBudget, isNotNull);
+      expect(postedBudget!['category'], 'QA Team');
+      expect(postedBudget!['budget_limit'], 15000.0);
+      expect(postedBudget!['carry_forward'], true);
+      expect(postedBudget!['team_members'], isA<List>());
+      expect((postedBudget!['team_members'] as List).length, 1);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

@@ -1,6 +1,8 @@
 // Expenses-specific data models mapped strictly from backend API contracts.
 // No hardcoded or dummy financial values are generated anywhere in these models.
 
+import 'dart:convert';
+
 double _toDouble(dynamic value) {
   if (value is num) return value.toDouble();
   if (value is String) {
@@ -13,6 +15,52 @@ double _toDouble(dynamic value) {
 String _toStr(dynamic value, [String fallback = '']) {
   if (value == null) return fallback;
   return value.toString();
+}
+
+double? _parseNumericOrNull(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty ||
+        trimmed.toLowerCase() == 'null' ||
+        trimmed.toLowerCase() == 'true' ||
+        trimmed.toLowerCase() == 'false') {
+      return null;
+    }
+    final cleaned = trimmed.replaceAll(RegExp(r'[^0-9.-]'), '');
+    if (cleaned.isEmpty || cleaned == '-' || cleaned == '.') return null;
+    return double.tryParse(cleaned);
+  }
+  return null;
+}
+
+String _firstNonEmpty(List<dynamic> values, [String fallback = '']) {
+  for (final v in values) {
+    if (v == null) continue;
+    final s = v.toString().trim();
+    if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+  }
+  return fallback;
+}
+
+String _currentMonthLabel() {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final now = DateTime.now();
+  return '${months[now.month - 1]} ${now.year}';
 }
 
 List<Map<String, dynamic>> extractExpensesJsonList(
@@ -230,14 +278,70 @@ class RecurringExpenseModel {
   }
 }
 
+class BudgetTeamMemberModel {
+  final String employeeId;
+  final String name;
+  final double? salary;
+  final double quota;
+  final double allocatedBudget;
+  final double spent;
+
+  const BudgetTeamMemberModel({
+    this.employeeId = '',
+    required this.name,
+    this.salary,
+    this.quota = 0.0,
+    this.allocatedBudget = 0.0,
+    this.spent = 0.0,
+  });
+
+  factory BudgetTeamMemberModel.fromJson(Map<String, dynamic> json) {
+    final quotaVal = _toDouble(
+      json['quota'] ?? json['allocated_budget'] ?? json['allocatedBudget'],
+    );
+    final allocVal = _toDouble(
+      json['allocated_budget'] ?? json['allocatedBudget'] ?? json['quota'],
+    );
+    return BudgetTeamMemberModel(
+      employeeId: _firstNonEmpty(
+        [json['employee_id'], json['employeeId'], json['id']],
+      ),
+      name: _firstNonEmpty(
+        [json['name'], json['employee_name'], json['employeeName']],
+        'Member',
+      ),
+      salary: _parseNumericOrNull(json['salary']),
+      quota: quotaVal > 0 ? quotaVal : allocVal,
+      allocatedBudget: allocVal > 0 ? allocVal : quotaVal,
+      spent: _toDouble(
+        json['spent'] ?? json['spent_amount'] ?? json['actual_spent'],
+      ),
+    );
+  }
+
+  Map<String, dynamic> toJson({double? overrideQuota}) {
+    final q = overrideQuota ?? (allocatedBudget > 0 ? allocatedBudget : quota);
+    return {
+      if (employeeId.isNotEmpty) 'employee_id': employeeId,
+      'name': name,
+      if (salary != null) 'salary': salary,
+      'quota': q,
+      'allocated_budget': q,
+      'spent': spent,
+    };
+  }
+}
+
 class ExpenseBudgetModel {
   final String id;
   final String categoryGroup;
   final String budgetMonth;
   final String period;
   final String teamMembers;
+  final List<BudgetTeamMemberModel> members;
   final double monthlyBudget;
   final double carriedForward;
+  final bool carryForward;
   final double effectiveLimit;
   final double actualSpent;
   final double remainingBalance;
@@ -249,8 +353,10 @@ class ExpenseBudgetModel {
     required this.budgetMonth,
     required this.period,
     required this.teamMembers,
+    this.members = const [],
     required this.monthlyBudget,
     required this.carriedForward,
+    this.carryForward = false,
     required this.effectiveLimit,
     required this.actualSpent,
     required this.remainingBalance,
@@ -259,31 +365,126 @@ class ExpenseBudgetModel {
 
   factory ExpenseBudgetModel.fromJson(Map<String, dynamic> json) {
     final limit = _toDouble(
-      json['limit_amount'] ?? json['monthly_budget'] ?? json['monthlyBudget'] ?? json['limit'],
+      json['limit_amount'] ??
+          json['monthly_budget'] ??
+          json['monthlyBudget'] ??
+          json['budget_limit'] ??
+          json['budgetLimit'] ??
+          json['limit'] ??
+          json['amount'],
     );
-    final carried = _toDouble(json['carried_forward'] ?? json['carriedForward']);
-    final effective = json.containsKey('effective_limit') || json.containsKey('effectiveLimit')
-        ? _toDouble(json['effective_limit'] ?? json['effectiveLimit'])
+    final carried = _parseNumericOrNull(
+          json['carried_forward'] ??
+              json['carriedForward'] ??
+              json['carried_forward_amount'] ??
+              json['rollover_amount'],
+        ) ??
+        0.0;
+    final cfRaw = json['carry_forward'] ?? json['carryForward'];
+    final carryForwardFlag = cfRaw == true ||
+        cfRaw == 1 ||
+        cfRaw?.toString().trim().toLowerCase() == 'true' ||
+        cfRaw?.toString().trim() == '1';
+
+    final explicitEffective = _parseNumericOrNull(
+      json['effective_limit'] ??
+          json['effectiveLimit'] ??
+          json['effective_balance'] ??
+          json['effectiveBalance'],
+    );
+    final effective = (explicitEffective != null &&
+            (explicitEffective > 0 || limit == 0))
+        ? explicitEffective
         : (limit + carried);
-    final spent = _toDouble(json['actual_spent'] ?? json['actualSpent'] ?? json['spent']);
-    final remaining = json.containsKey('remaining_balance') ||
-            json.containsKey('remainingBalance') ||
-            json.containsKey('remaining_budget')
-        ? _toDouble(json['remaining_balance'] ?? json['remainingBalance'] ?? json['remaining_budget'])
-        : (effective - spent).clamp(0.0, double.infinity);
+
+    final spent = _toDouble(
+      json['actual_spent'] ??
+          json['actualSpent'] ??
+          json['spent_amount'] ??
+          json['spentAmount'] ??
+          json['utilized_amount'] ??
+          json['spent'],
+    );
+
+    final explicitRemaining = _parseNumericOrNull(
+      json['remaining_balance'] ??
+          json['remainingBalance'] ??
+          json['remaining_budget'] ??
+          json['remainingBudget'],
+    );
+    final remaining = explicitRemaining ??
+        (effective - spent).clamp(0.0, double.infinity);
+
+    final rawMembers = json['team_members'] ?? json['teamMembers'];
+    final parsedMembers = <BudgetTeamMemberModel>[];
+    String teamMembersSummary = '';
+    if (rawMembers is List) {
+      for (final item in rawMembers) {
+        if (item is Map<String, dynamic>) {
+          parsedMembers.add(BudgetTeamMemberModel.fromJson(item));
+        } else if (item is Map) {
+          parsedMembers.add(
+            BudgetTeamMemberModel.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+      if (parsedMembers.isNotEmpty) {
+        teamMembersSummary = parsedMembers.map((m) => m.name).join(', ');
+      }
+    } else if (rawMembers is String) {
+      final trimmed = rawMembers.trim();
+      if (trimmed.startsWith('[')) {
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is List) {
+            for (final item in decoded.whereType<Map>()) {
+              parsedMembers.add(
+                BudgetTeamMemberModel.fromJson(Map<String, dynamic>.from(item)),
+              );
+            }
+          }
+        } catch (_) {}
+      }
+      teamMembersSummary = parsedMembers.isNotEmpty
+          ? parsedMembers.map((m) => m.name).join(', ')
+          : (trimmed.toLowerCase() == 'null' ? '' : trimmed);
+    }
+
+    final rawPeriod = _firstNonEmpty([json['period']], 'monthly');
+    final rawMonth = _firstNonEmpty([
+      json['budget_month'],
+      json['budgetMonth'],
+      if (rawPeriod.toLowerCase() != 'monthly') rawPeriod,
+    ], _currentMonthLabel());
 
     return ExpenseBudgetModel(
-      id: _toStr(json['id'] ?? json['_id']),
-      categoryGroup: _toStr(json['category'] ?? json['category_group'] ?? json['categoryGroup'], 'General'),
-      budgetMonth: _toStr(json['budget_month'] ?? json['budgetMonth'] ?? json['period'], 'monthly'),
-      period: _toStr(json['period'], 'monthly'),
-      teamMembers: _toStr(json['team_members'] ?? json['teamMembers'], ''),
+      id: _firstNonEmpty([json['id'], json['_id']]),
+      categoryGroup: _firstNonEmpty(
+        [
+          json['category_name'],
+          json['categoryName'],
+          json['category'],
+          json['category_group'],
+          json['categoryGroup'],
+          json['department'],
+          json['team_name'],
+        ],
+        'General',
+      ),
+      budgetMonth: rawMonth,
+      period: rawPeriod,
+      teamMembers: teamMembersSummary,
+      members: parsedMembers,
       monthlyBudget: limit,
       carriedForward: carried,
+      carryForward: carryForwardFlag,
       effectiveLimit: effective,
       actualSpent: spent,
       remainingBalance: remaining,
-      status: _toStr(json['status'], spent > effective && effective > 0 ? 'EXCEEDED' : 'OPTIMAL').toUpperCase(),
+      status: _firstNonEmpty(
+        [json['alert_status'], json['alertStatus'], json['status']],
+        spent > effective && effective > 0 ? 'EXCEEDED' : 'OPTIMAL',
+      ).toUpperCase(),
     );
   }
 }
