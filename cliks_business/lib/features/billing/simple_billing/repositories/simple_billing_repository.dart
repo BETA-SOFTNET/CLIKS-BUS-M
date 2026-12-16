@@ -287,7 +287,39 @@ class SimpleBillingRepository {
     );
     return _extractList(data, const ['records', 'bills'])
         .map(SimpleBillingRecordModel.fromJson)
+        .where((r) => r.isSubmittedBill)
         .toList();
+  }
+
+  Future<void> deleteRecord({
+    required String recordId,
+    String? branchId,
+    String? accountEmail,
+  }) async {
+    try {
+      await _api.delete(
+        '/billing/simple/records/$recordId',
+        branchId: branchId,
+        accountEmail: accountEmail,
+      );
+    } on SimpleBillingApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+    }
+  }
+
+  Future<void> clearAllRecords({
+    String? branchId,
+    String? accountEmail,
+  }) async {
+    try {
+      await _api.delete(
+        '/billing/simple/records',
+        branchId: branchId,
+        accountEmail: accountEmail,
+      );
+    } on SimpleBillingApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+    }
   }
 
   Future<SimpleBillingRecordModel> createRecord({

@@ -1,215 +1,114 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-enum ReportVizView { tabular, graph, dualSplit }
+import '../reports/models/reports_models.dart';
+import '../reports/providers/reports_state_provider.dart';
+import '../reports/services/reports_api_service.dart';
 
-enum ReportChartType { bar, line, pie }
-
-class ReportRowData {
-  final String col1;
-  final String col2;
-  final DateTime date;
-  final double amount;
-  final String? col3Text;
-
-  const ReportRowData({
-    required this.col1,
-    required this.col2,
-    required this.date,
-    required this.amount,
-    this.col3Text,
-  });
-}
-
-class ReportDefinition {
+class ReportViewerDialog extends ConsumerStatefulWidget {
   final String title;
   final String subtitle;
   final String category;
   final IconData icon;
-  final List<String> columns;
-  final String aboutChart;
-  final List<ReportRowData> rows;
 
-  const ReportDefinition({
+  const ReportViewerDialog({
+    super.key,
     required this.title,
     required this.subtitle,
     required this.category,
     required this.icon,
-    required this.columns,
-    required this.aboutChart,
-    required this.rows,
   });
-}
-
-String formatReportInr(double value) {
-  final neg = value < 0;
-  final abs = value.abs();
-  final parts = abs.toStringAsFixed(0);
-  var whole = parts;
-  if (whole.length > 3) {
-    final last3 = whole.substring(whole.length - 3);
-    final rest = whole.substring(0, whole.length - 3);
-    final buf = StringBuffer();
-    for (int i = 0; i < rest.length; i++) {
-      buf.write(rest[i]);
-      final rem = rest.length - 1 - i;
-      if (rem > 0 && rem % 2 == 0) buf.write(',');
-    }
-    whole = '${buf.toString()},$last3';
-  }
-  return '${neg ? '-' : ''}₹$whole';
-}
-
-ReportDefinition buildDynamicReportDefinition({
-  required String title,
-  required String subtitle,
-  required String category,
-  required IconData icon,
-}) {
-  final now = DateTime(2026, 12, 14);
-  if (category == 'Sales & Revenue') {
-    final rows = [
-      ReportRowData(col1: 'MS--000006', col2: 'Walk-in Customer', date: DateTime(2026, 12, 14, 12, 24), amount: 1850),
-      ReportRowData(col1: 'MS--000005', col2: 'ramani', date: DateTime(2026, 12, 14, 12, 12), amount: 275),
-      ReportRowData(col1: 'MS--000004', col2: 'sdkhjcb', date: DateTime(2026, 12, 14, 12, 9), amount: 413),
-      ReportRowData(col1: 'MS--000003', col2: 'Walk-in Customer', date: DateTime(2026, 12, 14, 10, 57), amount: 468),
-      ReportRowData(col1: 'MS--000002', col2: 'ramani', date: DateTime(2026, 12, 14, 4, 53), amount: 4965),
-      ReportRowData(col1: 'INV-000001', col2: 'ramani', date: DateTime(2026, 12, 12, 14, 42), amount: 124500),
-      ReportRowData(col1: 'MS--000001', col2: 'sdkhjcb', date: DateTime(2026, 12, 9, 9, 43), amount: 11899),
-      ReportRowData(col1: 'INV-162012', col2: 'ravinew2004', date: DateTime(2026, 11, 22, 16, 10), amount: 7200),
-      ReportRowData(col1: 'INV-161998', col2: 'varshini', date: DateTime(2026, 10, 18, 11, 30), amount: 18400),
-    ];
-    return ReportDefinition(
-      title: title,
-      subtitle: subtitle,
-      category: category,
-      icon: icon,
-      columns: title.contains('Item')
-          ? const ['ITEM / SKU', 'CATEGORY', 'DATE', 'SALES VALUE']
-          : const ['ORDER NUMBER', 'CUSTOMER', 'DATE', 'GRAND TOTAL'],
-      aboutChart:
-          'Tracks realized billing turnover from confirmed customer sales invoices across accounting periods. Bars highlight monthly revenue volume and seasonal peaks.',
-      rows: title.contains('Item')
-          ? [
-              ReportRowData(col1: 'test for macos', col2: 'Electronics', date: DateTime(2026, 12, 14), amount: 4680),
-              ReportRowData(col1: 'carrot (8 PCS)', col2: 'General', date: DateTime(2026, 12, 14), amount: 4208),
-              ReportRowData(col1: 'new product cliks', col2: 'Footwear', date: DateTime(2026, 12, 12), amount: 15000),
-              ReportRowData(col1: 'cooker (6 PCS)', col2: 'Electronics', date: DateTime(2026, 11, 20), amount: 786),
-            ]
-          : rows,
-    );
-  }
-
-  if (category == 'Purchases') {
-    return ReportDefinition(
-      title: title,
-      subtitle: subtitle,
-      category: category,
-      icon: icon,
-      columns: const ['BILL / PO #', 'SUPPLIER', 'DATE', 'TOTAL COST'],
-      aboutChart:
-          'Tracks procurement spend across registered suppliers and purchase bills. Monthly trend reveals inventory restocking cycles.',
-      rows: [
-        ReportRowData(col1: 'PO-2026-014', col2: 'Apex Distributors', date: DateTime(2026, 12, 13), amount: 84500),
-        ReportRowData(col1: 'PO-2026-013', col2: 'Metro Wholesale', date: DateTime(2026, 12, 10), amount: 42100),
-        ReportRowData(col1: 'PO-2026-012', col2: 'Bharat Electronics', date: DateTime(2026, 11, 28), amount: 118900),
-        ReportRowData(col1: 'PO-2026-011', col2: 'FreshFarm Agro', date: DateTime(2026, 10, 15), amount: 19400),
-      ],
-    );
-  }
-
-  if (category == 'Stock & Inventory') {
-    return ReportDefinition(
-      title: title,
-      subtitle: subtitle,
-      category: category,
-      icon: icon,
-      columns: const ['ITEM / WAREHOUSE', 'STATUS / QTY', 'UPDATED', 'VALUATION'],
-      aboutChart:
-          'Monitors current stock valuation, fast-moving SKUs, and reorder thresholds across active warehouses.',
-      rows: [
-        ReportRowData(col1: 'test for macos', col2: '192 pcs left', date: now, amount: 44928),
-        ReportRowData(col1: 'new product cliks', col2: '50 pcs left', date: now, amount: 250000),
-        ReportRowData(col1: 'carrot', col2: '840 pcs left', date: DateTime(2026, 11, 18), amount: 441840),
-        ReportRowData(col1: 'cooker', col2: '96 pcs left', date: DateTime(2026, 10, 25), amount: 12576),
-      ],
-    );
-  }
-
-  if (category == 'CRM & Parties') {
-    return ReportDefinition(
-      title: title,
-      subtitle: subtitle,
-      category: category,
-      icon: icon,
-      columns: const ['PARTY / ACCOUNT', 'TYPE', 'LAST ACTIVITY', 'BALANCE'],
-      aboutChart:
-          'Highlights receivables, supplier payables, and party-level ledger concentration across top business accounts.',
-      rows: [
-        ReportRowData(col1: 'ramani', col2: 'Customer', date: DateTime(2026, 12, 14), amount: 129740),
-        ReportRowData(col1: 'sdkhjcb', col2: 'Customer', date: DateTime(2026, 12, 14), amount: 12312),
-        ReportRowData(col1: 'Apex Distributors', col2: 'Supplier', date: DateTime(2026, 12, 13), amount: 84500),
-        ReportRowData(col1: 'varshini', col2: 'Customer', date: DateTime(2026, 11, 19), amount: 18400),
-      ],
-    );
-  }
-
-  return ReportDefinition(
-    title: title,
-    subtitle: subtitle,
-    category: category,
-    icon: icon,
-    columns: const ['VOUCHER / HEAD', 'CATEGORY', 'DATE', 'AMOUNT'],
-    aboutChart:
-        'Summarizes statutory GST liabilities, ledger entries, and net operating performance across accounting periods.',
-    rows: [
-      ReportRowData(col1: 'Output CGST / SGST', col2: 'GSTR-1 Tax', date: DateTime(2026, 12, 14), amount: 24680),
-      ReportRowData(col1: 'Input Tax Credit', col2: 'GSTR-3B ITC', date: DateTime(2026, 12, 10), amount: 15210),
-      ReportRowData(col1: 'Cash & Bank Ledger', col2: 'Daybook', date: DateTime(2026, 11, 24), amount: 94500),
-      ReportRowData(col1: 'Net Operating Margin', col2: 'P&L Summary', date: DateTime(2026, 10, 30), amount: 61200),
-    ],
-  );
-}
-
-class ReportViewerDialog extends StatefulWidget {
-  final ReportDefinition report;
-
-  const ReportViewerDialog({super.key, required this.report});
 
   @override
-  State<ReportViewerDialog> createState() => _ReportViewerDialogState();
+  ConsumerState<ReportViewerDialog> createState() => _ReportViewerDialogState();
 }
 
-class _ReportViewerDialogState extends State<ReportViewerDialog> {
+class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
   static const Color _magenta = Color(0xFFD61F69);
   static const Color _magentaSoft = Color(0xFFFDF2F8);
 
-  DateTime? _fromDate;
-  DateTime? _toDate;
+  late DateTime _fromDate;
+  late DateTime _toDate;
   ReportVizView _vizView = ReportVizView.dualSplit;
   ReportChartType _chartType = ReportChartType.bar;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  bool _isLoading = true;
+  String? _error;
+  ReportDataset? _dataset;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _fromDate = DateTime(now.year, now.month, 1);
+    _toDate = DateTime(now.year, now.month, now.day);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadReport());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadReport({bool forceRefresh = false}) async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final ds = await ref.read(reportsStateProvider.notifier).fetchReportDataset(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            category: widget.category,
+            icon: widget.icon,
+            fromDate: _fromDate,
+            toDate: _toDate,
+            forceRefresh: forceRefresh,
+          );
+      if (!mounted) return;
+      setState(() {
+        _dataset = ds;
+        _chartType = ds.defaultChartType;
+        _isLoading = false;
+      });
+    } on ReportsApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to load this report. Please try again.';
+        _isLoading = false;
+      });
+    }
+  }
 
   List<ReportRowData> get _filteredRows {
-    return widget.report.rows.where((r) {
-      if (_fromDate != null) {
-        final start = DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day);
-        if (r.date.isBefore(start)) return false;
-      }
-      if (_toDate != null) {
-        final end = DateTime(_toDate!.year, _toDate!.month, _toDate!.day, 23, 59, 59);
-        if (r.date.isAfter(end)) return false;
-      }
-      return true;
+    final all = _dataset?.rows ?? const [];
+    if (_searchQuery.isEmpty) return all;
+    return all.where((r) {
+      return r.col1.toLowerCase().contains(_searchQuery) ||
+          r.col2.toLowerCase().contains(_searchQuery);
     }).toList();
   }
 
   List<double> _monthlySeries(List<ReportRowData> rows) {
     final buckets = List<double>.filled(12, 0.0);
     for (final r in rows) {
-      final m = r.date.month - 1;
-      if (m >= 0 && m < 12) buckets[m] += r.amount;
+      final amt = r.amount;
+      if (amt == null || !amt.isFinite) continue;
+      final m = (r.date?.month ?? _toDate.month) - 1;
+      if (m >= 0 && m < 12) buckets[m] += amt;
     }
     return buckets;
   }
@@ -217,7 +116,12 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
   Map<String, double> _contributorBreakdown(List<ReportRowData> rows) {
     final map = <String, double>{};
     for (final r in rows) {
-      map[r.col2] = (map[r.col2] ?? 0) + r.amount;
+      final amt = r.amount;
+      if (amt == null || !amt.isFinite) continue;
+      final key = r.col2.isNotEmpty && r.col2 != 'Customer Revenue'
+          ? r.col2
+          : r.col1;
+      map[key] = (map[key] ?? 0) + amt;
     }
     final sorted = map.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -233,19 +137,59 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
-  void _exportCsv(List<ReportRowData> rows) {
-    final buf = StringBuffer()
-      ..writeln(widget.report.columns.join(','));
-    for (final r in rows) {
-      buf.writeln('${r.col1},${r.col2},${_formatIsoDate(r.date)},${r.amount.toStringAsFixed(2)}');
+  String _csvEscape(String value) {
+    final clean = value.replaceAll('\r\n', ' ').replaceAll('\n', ' ');
+    if (clean.contains(',') || clean.contains('"')) {
+      return '"${clean.replaceAll('"', '""')}"';
     }
+    return clean;
+  }
+
+  void _exportCsv(List<ReportRowData> rows) {
+    final ds = _dataset;
+    if (ds == null || rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No report data available to export.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final fromIso = _formatIsoDate(_fromDate);
+    final toIso = _formatIsoDate(_toDate);
+    final safeName = widget.title
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final fileName = '$safeName-$fromIso-to-$toIso.csv';
+
+    final buf = StringBuffer()
+      ..writeln('# ${widget.title} ($fromIso to $toIso)')
+      ..writeln(ds.columns.map(_csvEscape).join(','));
+    for (final r in rows) {
+      final dateStr =
+          r.date != null ? _formatIsoDate(r.date!) : '$fromIso..$toIso';
+      final amtStr = r.amount != null ? r.amount!.toStringAsFixed(2) : '—';
+      buf.writeln([
+        _csvEscape(r.col1),
+        _csvEscape(r.col2),
+        _csvEscape(dateStr),
+        _csvEscape(amtStr),
+      ].join(','));
+    }
+    final total = rows.fold<double>(
+      0.0,
+      (s, r) => s + ((r.amount != null && r.amount!.isFinite) ? r.amount! : 0.0),
+    );
+    buf.writeln('TOTAL,,,${total.toStringAsFixed(2)}');
+
     Clipboard.setData(ClipboardData(text: buf.toString()));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${widget.report.title} statement (${rows.length} rows) copied as CSV.'),
+        content: Text('$fileName (${rows.length} rows) copied as CSV.'),
         backgroundColor: _magenta,
         behavior: SnackBarBehavior.floating,
-        width: 380,
+        width: 420,
       ),
     );
   }
@@ -253,9 +197,13 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
   @override
   Widget build(BuildContext context) {
     final rows = _filteredRows;
-    final total = rows.fold<double>(0.0, (s, r) => s + r.amount);
+    final total = rows.fold<double>(
+      0.0,
+      (s, r) => s + ((r.amount != null && r.amount!.isFinite) ? r.amount! : 0.0),
+    );
     final monthly = _monthlySeries(rows);
     final contributors = _contributorBreakdown(rows);
+    final ds = _dataset;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -282,12 +230,12 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              widget.report.title,
+                              widget.title,
                               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              widget.report.subtitle,
+                              widget.subtitle,
                               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                             ),
                           ],
@@ -334,17 +282,34 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                             Text('BOUNDING RANGE:', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
                           ],
                         ),
-                        _datePickerChip(_fromDate, (picked) => setState(() => _fromDate = picked)),
+                        _datePickerChip(_fromDate, (picked) {
+                          if (picked == null) return;
+                          if (picked.isAfter(_toDate)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('From Date cannot be after To Date.')),
+                            );
+                            return;
+                          }
+                          setState(() => _fromDate = picked);
+                          _loadReport();
+                        }),
                         const Text('TO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8))),
-                        _datePickerChip(_toDate, (picked) => setState(() => _toDate = picked)),
-                        if (_fromDate != null || _toDate != null)
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _fromDate = null;
-                              _toDate = null;
-                            }),
-                            child: const Text('Reset', style: TextStyle(fontSize: 11.5, color: _magenta, fontWeight: FontWeight.w700)),
-                          ),
+                        _datePickerChip(_toDate, (picked) {
+                          if (picked == null) return;
+                          if (picked.isBefore(_fromDate)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('To Date cannot be before From Date.')),
+                            );
+                            return;
+                          }
+                          setState(() => _toDate = picked);
+                          _loadReport();
+                        }),
+                        OutlinedButton.icon(
+                          onPressed: _isLoading ? null : () => _loadReport(forceRefresh: true),
+                          icon: const Icon(LucideIcons.refreshCw, size: 12),
+                          label: const Text('Refresh', style: TextStyle(fontSize: 11.5)),
+                        ),
                       ],
                     ),
                   ),
@@ -387,30 +352,143 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(horizontal: 22),
-                    child: _vizView == ReportVizView.tabular
-                        ? _buildTableCard(rows)
-                        : _vizView == ReportVizView.graph
-                            ? _buildChartCard(total, monthly, contributors, rows.length)
-                            : isWide
-                                ? Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        flex: 11,
-                                        child: _buildChartCard(total, monthly, contributors, rows.length),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        flex: 10,
-                                        child: _buildTableCard(rows),
-                                      ),
-                                    ],
+                    child: _isLoading
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 48),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(color: _magenta),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Loading report data...',
+                                    style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : _error != null
+                            ? Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(28),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFFECACA)),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(LucideIcons.circleAlert, size: 28, color: Color(0xFFDC2626)),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Unable to load this report. Please try again.',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF991B1B)),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _error!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton(
+                                      onPressed: () => _loadReport(forceRefresh: true),
+                                      style: ElevatedButton.styleFrom(backgroundColor: _magenta, foregroundColor: Colors.white),
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ds != null && !ds.isSupported
+                                ? Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(28),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: const Color(0xFFFDE68A)),
+                                    ),
+                                    child: Text(
+                                      ds.unavailableReason ?? 'This report is not supported by the current backend API.',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                                    ),
                                   )
                                 : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      _buildChartCard(total, monthly, contributors, rows.length),
-                                      const SizedBox(height: 14),
-                                      _buildTableCard(rows),
+                                      if (ds != null && ds.summaryMetrics.isNotEmpty) ...[
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 8,
+                                          children: ds.summaryMetrics.entries
+                                              .map(
+                                                (e) => Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFF8FAFC),
+                                                    borderRadius: BorderRadius.circular(10),
+                                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                  ),
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(e.key, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                                      const SizedBox(height: 2),
+                                                      Text(e.value, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                                    ],
+                                                  ),
+                                                ),
+                                              )
+                                              .toList(),
+                                        ),
+                                        const SizedBox(height: 12),
+                                      ],
+                                      if (ds?.unavailableReason != null) ...[
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFFFBEB),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: const Color(0xFFFDE68A)),
+                                          ),
+                                          child: Text(
+                                            ds!.unavailableReason!,
+                                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                                          ),
+                                        ),
+                                      ],
+                                      if (_vizView == ReportVizView.tabular)
+                                        _buildTableCard(rows)
+                                      else if (_vizView == ReportVizView.graph)
+                                        _buildChartCard(total, monthly, contributors, rows.length)
+                                      else if (isWide)
+                                        Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(
+                                              flex: 11,
+                                              child: _buildChartCard(total, monthly, contributors, rows.length),
+                                            ),
+                                            const SizedBox(width: 14),
+                                            Expanded(
+                                              flex: 10,
+                                              child: _buildTableCard(rows),
+                                            ),
+                                          ],
+                                        )
+                                      else
+                                        Column(
+                                          children: [
+                                            _buildChartCard(total, monthly, contributors, rows.length),
+                                            const SizedBox(height: 14),
+                                            _buildTableCard(rows),
+                                          ],
+                                        ),
                                     ],
                                   ),
                   ),
@@ -437,7 +515,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                       ),
                       const SizedBox(width: 10),
                       ElevatedButton.icon(
-                        onPressed: () => _exportCsv(rows),
+                        onPressed: (_isLoading || rows.isEmpty) ? null : () => _exportCsv(rows),
                         icon: const Icon(LucideIcons.download, size: 14),
                         label: const Text('Export Statement (CSV)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                         style: ElevatedButton.styleFrom(
@@ -558,7 +636,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(color: _magentaSoft, borderRadius: BorderRadius.circular(8)),
-                child: Icon(widget.report.icon, size: 15, color: _magenta),
+                child: Icon(widget.icon, size: 15, color: _magenta),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -566,7 +644,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${widget.report.title} Performance Trends',
+                      '${widget.title} Performance Trends',
                       style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
                     ),
                     const Text(
@@ -647,7 +725,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                       style: const TextStyle(fontSize: 11, color: Color(0xFF475569), height: 1.4),
                       children: [
                         const TextSpan(text: 'About this chart: ', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                        TextSpan(text: widget.report.aboutChart),
+                        TextSpan(text: _dataset?.aboutChart ?? ''),
                       ],
                     ),
                   ),
@@ -766,7 +844,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
   }
 
   Widget _buildTableCard(List<ReportRowData> rows) {
-    final cols = widget.report.columns;
+    final cols = _dataset?.columns ?? const ['ITEM', 'DETAILS', 'DATE', 'AMOUNT'];
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -775,12 +853,38 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
       ),
       child: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              style: const TextStyle(fontSize: 12),
+              decoration: InputDecoration(
+                hintText: 'Filter table rows...',
+                prefixIcon: const Icon(LucideIcons.search, size: 14, color: Color(0xFF94A3B8)),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                filled: true,
+                fillColor: const Color(0xFFF8FAFC),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+              ),
+            ),
+          ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: const BoxDecoration(
               color: Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              border: Border(
+                top: BorderSide(color: Color(0xFFE2E8F0)),
+                bottom: BorderSide(color: Color(0xFFE2E8F0)),
+              ),
             ),
             child: Row(
               children: [
@@ -800,7 +904,11 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
           if (rows.isEmpty)
             const Padding(
               padding: EdgeInsets.all(28),
-              child: Text('No records match the selected date range.', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+              child: Text(
+                'No report data available for the selected period.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              ),
             )
           else
             ListView.separated(
@@ -810,6 +918,9 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
               separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
               itemBuilder: (_, i) {
                 final r = rows[i];
+                final col3 = r.date != null
+                    ? _formatIsoDate(r.date!)
+                    : (r.col3Text ?? '${_formatIsoDate(_fromDate)}..${_formatIsoDate(_toDate)}');
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Row(
@@ -824,7 +935,7 @@ class _ReportViewerDialogState extends State<ReportViewerDialog> {
                       ),
                       Expanded(
                         flex: 3,
-                        child: Text(_formatIsoDate(r.date), style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                        child: Text(col3, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                       ),
                       Expanded(
                         flex: 2,

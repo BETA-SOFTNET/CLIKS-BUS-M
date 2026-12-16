@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -707,12 +709,79 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
   }
 
   Widget _buildHeader(SimpleBillingState state) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      children: [
+    if (_showRecordsView) {
+      return SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(LucideIcons.receiptText, size: 13, color: Color(0xFF15803D)),
+                    SizedBox(width: 6),
+                    Text(
+                      'BILLING MODULE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF15803D),
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Billing Records',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'View, search, and manage all your submitted customer bills.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+            ElevatedButton.icon(
+              onPressed: () => setState(() => _showRecordsView = false),
+              icon: const Icon(LucideIcons.plus, size: 15),
+              label: const Text(
+                'Create New Bill',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF14532D),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -830,6 +899,7 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
           ],
         ),
       ],
+      ),
     );
   }
 
@@ -892,14 +962,23 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
         const Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.user, size: 12, color: Color(0xFF64748B)),
-                SizedBox(width: 5),
-                Text('CUSTOMER (OPTIONAL)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
-              ],
+            Expanded(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.user, size: 12, color: Color(0xFF64748B)),
+                  SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      'CUSTOMER (OPTIONAL)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            SizedBox(width: 6),
             Text('DEFAULT WALK-IN', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF16A34A), letterSpacing: 0.3)),
           ],
         ),
@@ -1244,7 +1323,8 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
               );
 
               final customBtn = OutlinedButton.icon(
-                onPressed: _openCustomItemModal,
+                onPressed: () =>
+                    ref.read(simpleBillingProvider.notifier).addBlankCustomRow(),
                 icon: const Icon(LucideIcons.plus, size: 15, color: Color(0xFF0F172A)),
                 label: const Text('Custom Item', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
                 style: OutlinedButton.styleFrom(
@@ -1296,11 +1376,18 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
           if (_showProductSearchResults && _productSearchCtrl.text.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
-              constraints: const BoxConstraints(maxHeight: 220),
+              constraints: const BoxConstraints(maxHeight: 260),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: state.isLoadingCatalog
                   ? const Padding(
@@ -1314,21 +1401,13 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
                         )
                       : ListView.separated(
                           shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           itemCount: state.products.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                           itemBuilder: (_, idx) {
                             final p = state.products[idx];
-                            return ListTile(
-                              dense: true,
-                              title: Text(p.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                              subtitle: Text(
-                                'Stock: ${p.stockQuantity} ${p.unit}  ·  GST ${p.gstRate.toStringAsFixed(0)}%',
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                              trailing: Text(
-                                '₹${_formatInr(p.sellingPrice)}',
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
-                              ),
+                            final priceStr = '₹${p.sellingPrice.toStringAsFixed(2)}';
+                            return InkWell(
                               onTap: () {
                                 final err = ref.read(simpleBillingProvider.notifier).addProductToCart(p);
                                 if (err != null) {
@@ -1338,6 +1417,84 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
                                   setState(() => _showProductSearchResults = false);
                                 }
                               },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [
+                                              Text(
+                                                p.name,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                              if (p.category.trim().isNotEmpty)
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFF1F5F9),
+                                                    borderRadius: BorderRadius.circular(5),
+                                                  ),
+                                                  child: Text(
+                                                    p.category,
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            'SKU: ${p.sku.isEmpty ? 'N/A' : p.sku}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          priceStr,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Stock: ${p.stockQuantity}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF15803D),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
                             );
                           },
                         ),
@@ -1393,7 +1550,10 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
   }
 
   Widget _buildItemsInBillCard(SimpleBillingState state) {
+    final hasItems = state.cart.isNotEmpty;
+
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1401,334 +1561,246 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(7),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: const Icon(LucideIcons.receiptText, size: 14, color: Color(0xFF16A34A)),
                     ),
-                    child: const Icon(LucideIcons.receiptText, size: 14, color: Color(0xFF16A34A)),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Items in Bill (${state.cart.length})',
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _pillActionButton(
-                    icon: LucideIcons.pauseCircle,
-                    label: 'Held (${state.heldCarts.length})',
-                    bg: const Color(0xFFFEF3C7),
-                    border: const Color(0xFFFDE68A),
-                    fg: const Color(0xFF92400E),
-                    onTap: _openHeldBillsModal,
-                  ),
-                  _pillActionButton(
-                    icon: LucideIcons.pauseCircle,
-                    label: 'Hold Cart',
-                    bg: const Color(0xFFECFDF5),
-                    border: const Color(0xFFA7F3D0),
-                    fg: const Color(0xFF047857),
-                    onTap: _openHoldCartDialog,
-                  ),
-                  _pillActionButton(
-                    icon: LucideIcons.trash2,
-                    label: 'Clear Cart',
-                    bg: const Color(0xFFFEF2F2),
-                    border: const Color(0xFFFECACA),
-                    fg: const Color(0xFFDC2626),
-                    onTap: _confirmAndClearCart,
-                  ),
-                  _pillActionButton(
-                    icon: LucideIcons.plus,
-                    label: 'Add Row',
-                    bg: Colors.white,
-                    border: const Color(0xFFE2E8F0),
-                    fg: const Color(0xFF0F172A),
-                    onTap: _openCustomItemModal,
-                  ),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 8),
+                    Text(
+                      'Items in Bill (${state.cart.length})',
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (state.heldCarts.isNotEmpty)
+                      _pillActionButton(
+                        icon: LucideIcons.pauseCircle,
+                        label: 'Held (${state.heldCarts.length})',
+                        bg: const Color(0xFFFEF3C7),
+                        border: const Color(0xFFFDE68A),
+                        fg: const Color(0xFF92400E),
+                        onTap: _openHeldBillsModal,
+                      ),
+                    _pillActionButton(
+                      icon: LucideIcons.pauseCircle,
+                      label: 'Hold Cart',
+                      bg: hasItems ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                      border: hasItems ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
+                      fg: hasItems ? const Color(0xFF047857) : const Color(0xFF94A3B8),
+                      onTap: hasItems ? _openHoldCartDialog : () {},
+                    ),
+                    _pillActionButton(
+                      icon: LucideIcons.trash2,
+                      label: 'Clear Cart',
+                      bg: hasItems ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                      border: hasItems ? const Color(0xFFFECACA) : const Color(0xFFE2E8F0),
+                      fg: hasItems ? const Color(0xFFDC2626) : const Color(0xFF94A3B8),
+                      onTap: hasItems ? _confirmAndClearCart : () {},
+                    ),
+                    if (hasItems)
+                      _pillActionButton(
+                        icon: LucideIcons.plus,
+                        label: 'Add Row',
+                        bg: Colors.white,
+                        border: const Color(0xFFE2E8F0),
+                        fg: const Color(0xFF0F172A),
+                        onTap: () =>
+                            ref.read(simpleBillingProvider.notifier).addBlankCustomRow(),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
-          const SizedBox(height: 10),
-          // Table column header matching reference screenshots
-          const Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Text('ITEM DESCRIPTION', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+          if (!hasItems)
+            CustomPaint(
+              painter: _DashedRoundedRectPainter(
+                color: const Color(0xFFCBD5E1),
+                radius: 14,
               ),
-              Expanded(
-                flex: 3,
-                child: Row(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 38),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                      child: Text(
-                        'RATE (₹)',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Icon(LucideIcons.shoppingBag, size: 20, color: Color(0xFF16A34A)),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Your Bill is Empty',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: const Text(
+                        'Search for items above, scan a barcode using camera or scanner gun, tap a popular item, or add a custom row to begin.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.45),
                       ),
                     ),
-                    SizedBox(width: 4),
-                    Icon(LucideIcons.lock, size: 10, color: Color(0xFFD97706)),
-                    SizedBox(width: 3),
-                    Flexible(
-                      child: Text(
-                        'MAIN RATE AUTHORITY',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF16A34A)),
-                      ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        ElevatedButton.icon(
+                          onPressed: _openBarcodeScanModal,
+                          icon: const Icon(LucideIcons.camera, size: 15),
+                          label: const Text(
+                            'Scan Barcode',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF14532D),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              ref.read(simpleBillingProvider.notifier).addBlankCustomRow(),
+                          icon: const Icon(LucideIcons.plus, size: 15, color: Color(0xFF0F172A)),
+                          label: const Text(
+                            'Add Custom Item',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                flex: 3,
-                child: Center(
-                  child: Text('QUANTITY / WEIGHT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('TOTAL (₹)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
-                ),
-              ),
-              SizedBox(width: 36),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (state.cart.isEmpty)
-            // Placeholder row matching Images 1, 2, 5
-            Row(
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: InkWell(
-                    onTap: _openCustomItemModal,
-                    child: Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.centerLeft,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: const Text(
-                        'Product Name (e.g. Toor Dal / Basmati Rice)',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 3,
-                  child: Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('₹  0.00', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                        Icon(LucideIcons.lock, size: 12, color: Color(0xFFD97706)),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 3,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _qtySquareBtn(LucideIcons.minus, null),
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 44,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: const Text('1', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                      ),
-                      const SizedBox(width: 6),
-                      _qtySquareBtn(LucideIcons.plus, null),
-                    ],
-                  ),
-                ),
-                const Expanded(
-                  flex: 2,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Text('₹0.00', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const SizedBox(
-                  width: 26,
-                  child: Icon(LucideIcons.trash2, size: 15, color: Color(0xFFCBD5E1)),
-                ),
-              ],
             )
           else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: state.cart.length,
-              separatorBuilder: (_, _) => const Divider(height: 14, color: Color(0xFFF1F5F9)),
-              itemBuilder: (_, idx) {
-                final item = state.cart[idx];
-                return Row(
+            LayoutBuilder(
+              builder: (context, box) {
+                final isCompactRows = box.maxWidth < 680;
+                return Column(
                   children: [
-                    Expanded(
-                      flex: 5,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                    if (!isCompactRows) ...[
+                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      const SizedBox(height: 10),
+                      const Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Text('ITEM DESCRIPTION', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Row(
                               children: [
                                 Flexible(
                                   child: Text(
-                                    item.name,
+                                    'RATE (₹)',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4),
                                   ),
                                 ),
-                                if (item.isCustom) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                    decoration: BoxDecoration(color: const Color(0xFFEDE9FE), borderRadius: BorderRadius.circular(4)),
-                                    child: const Text('Custom', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF6D28D9))),
+                                SizedBox(width: 4),
+                                Icon(LucideIcons.lock, size: 10, color: Color(0xFFD97706)),
+                                SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    'MAIN RATE AUTHORITY',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF16A34A)),
                                   ),
-                                ],
+                                ),
                               ],
                             ),
-                            Text(
-                              'GST ${item.gstRate.toStringAsFixed(0)}%  ·  ${item.unit}',
-                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '₹ ${_formatInr(item.rate)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                              ),
-                            ),
-                            const Icon(LucideIcons.lock, size: 12, color: Color(0xFFD97706)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _qtySquareBtn(LucideIcons.minus, () {
-                            final err = ref.read(simpleBillingProvider.notifier).updateItemQty(idx, item.qty - 1);
-                            if (err != null) _showSnack(err, isError: true);
-                          }),
-                          const SizedBox(width: 6),
-                          Container(
-                            width: 44,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Text('${item.qty}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                           ),
-                          const SizedBox(width: 6),
-                          _qtySquareBtn(LucideIcons.plus, () {
-                            final err = ref.read(simpleBillingProvider.notifier).updateItemQty(idx, item.qty + 1);
-                            if (err != null) _showSnack(err, isError: true);
-                          }),
+                          Expanded(
+                            flex: 3,
+                            child: Center(
+                              child: Text('QUANTITY / WEIGHT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text('TOTAL (₹)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                            ),
+                          ),
+                          SizedBox(width: 36),
                         ],
                       ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          '₹${_formatInr(item.lineTotal)}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 26,
-                      child: InkWell(
-                        onTap: () => ref.read(simpleBillingProvider.notifier).removeItem(idx),
-                        child: const Icon(LucideIcons.trash2, size: 15, color: Color(0xFFEF4444)),
-                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: state.cart.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, idx) {
+                        final item = state.cart[idx];
+                        return _EditableSimpleBillRow(
+                          key: ValueKey('bill_row_${idx}_${item.productId ?? 'custom'}'),
+                          item: item,
+                          isCompact: isCompactRows,
+                          onUpdateDetails: ({String? name, double? rate}) {
+                            ref.read(simpleBillingProvider.notifier).updateItemDetails(
+                                  idx,
+                                  name: name,
+                                  rate: rate,
+                                );
+                          },
+                          onUpdateQty: (newQty) {
+                            final err = ref.read(simpleBillingProvider.notifier).updateItemQty(idx, newQty);
+                            if (err != null) _showSnack(err, isError: true);
+                          },
+                          onRemove: () => ref.read(simpleBillingProvider.notifier).removeItem(idx),
+                        );
+                      },
                     ),
                   ],
                 );
@@ -1760,78 +1832,161 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
     final paymentLabel = state.paymentMode == 'Pay Later' ? 'Credit' : state.paymentMode;
     final hasItems = state.cart.isNotEmpty;
 
+    final metricsSection = Wrap(
+      spacing: 32,
+      runSpacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('TOTAL ITEMS', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
+            const SizedBox(height: 2),
+            Text(
+              '${state.totalItemsQty} units (${state.cart.length} products)',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('PAYMENT BY', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
+            const SizedBox(height: 2),
+            Text(
+              paymentLabel,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('GRAND TOTAL', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
+            const SizedBox(height: 2),
+            Text(
+              '₹${_formatInr(state.grandTotal)}',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.4),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final saveBtn = ElevatedButton.icon(
+      onPressed: (!hasItems || state.isSubmitting) ? null : _handleSaveAndPrint,
+      icon: const Icon(LucideIcons.checkCircle2, size: 16),
+      label: Text(
+        state.isSubmitting ? 'Saving Bill...' : 'Save & Print Bill',
+        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: hasItems ? Colors.white : const Color(0xFF4B7C5C),
+        disabledBackgroundColor: const Color(0xFF4B7C5C),
+        foregroundColor: hasItems ? const Color(0xFF14532D) : Colors.white70,
+        disabledForegroundColor: Colors.white70,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       decoration: BoxDecoration(
         color: const Color(0xFF135029),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Wrap(
-        spacing: 24,
-        runSpacing: 14,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Wrap(
-            spacing: 28,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < 640) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                metricsSection,
+                const SizedBox(height: 14),
+                saveBtn,
+              ],
+            );
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('TOTAL ITEMS', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${state.totalItemsQty} units (${state.cart.length} products)',
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('PAYMENT BY', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
-                  const SizedBox(height: 2),
-                  Text(
-                    paymentLabel,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('GRAND TOTAL', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0), letterSpacing: 0.5)),
-                  const SizedBox(height: 2),
-                  Text(
-                    '₹${_formatInr(state.grandTotal)}',
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.4),
-                  ),
-                ],
-              ),
+              Flexible(child: metricsSection),
+              const SizedBox(width: 16),
+              saveBtn,
             ],
-          ),
-          ElevatedButton.icon(
-            onPressed: (!hasItems || state.isSubmitting) ? null : _handleSaveAndPrint,
-            icon: const Icon(LucideIcons.checkCircle2, size: 16),
-            label: Text(
-              state.isSubmitting ? 'Saving Bill...' : 'Save & Print Bill',
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: hasItems ? const Color(0xFF16A34A) : const Color(0xFF4B7C5C),
-              disabledBackgroundColor: const Color(0xFF4B7C5C),
-              foregroundColor: Colors.white,
-              disabledForegroundColor: Colors.white70,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _formatRecordDate(SimpleBillingRecordModel r) {
+    if (r.formattedDate.trim().isNotEmpty) return r.formattedDate.trim();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final d = r.billDate.toLocal();
+    final hour12 = d.hour == 0 ? 12 : (d.hour > 12 ? d.hour - 12 : d.hour);
+    final ampm = d.hour >= 12 ? 'pm' : 'am';
+    final min = d.minute.toString().padLeft(2, '0');
+    return '${d.day} ${months[d.month - 1]} ${d.year}, ${hour12.toString().padLeft(2, '0')}:$min $ampm';
+  }
+
+  Future<void> _confirmAndDeleteRecord(SimpleBillingRecordModel r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Billing Record'),
+        content: Text('Delete #${r.billNo} permanently?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
+    if (ok == true && mounted) {
+      try {
+        await ref.read(simpleBillingProvider.notifier).deleteRecord(r.id);
+        _showSnack('Record #${r.billNo} deleted');
+      } catch (e) {
+        _showSnack('Failed to delete record: $e', isError: true);
+      }
+    }
+  }
+
+  Future<void> _confirmAndClearAllRecords() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear All Records'),
+        content: const Text('Are you sure you want to clear all billing records?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      try {
+        await ref.read(simpleBillingProvider.notifier).clearAllRecords();
+        _showSnack('All billing records cleared');
+      } catch (e) {
+        _showSnack('Failed to clear records: $e', isError: true);
+      }
+    }
   }
 
   Widget _buildRecordsView(SimpleBillingState state) {
@@ -1845,16 +2000,45 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
     }).toList();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 14,
-          runSpacing: 14,
-          children: [
-            _kpiCard('Total Bills Issued', '${summary.totalBills}', LucideIcons.receipt),
-            _kpiCard('Total Items Sold', '${summary.totalItemsSold}', LucideIcons.package),
-            _kpiCard('Total Billing Revenue', '₹${_formatInr(summary.totalBillingRevenue)}', LucideIcons.indianRupee),
-          ],
+        LayoutBuilder(
+          builder: (context, box) {
+            final maxW = box.maxWidth;
+            final cols = maxW >= 820 ? 3 : (maxW >= 520 ? 2 : 1);
+            final cardWidth = cols == 1 ? maxW : (maxW - (14 * (cols - 1))) / cols;
+            return Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                _kpiCard(
+                  width: cardWidth,
+                  label: 'TOTAL BILLS ISSUED',
+                  value: '${summary.totalBills}',
+                  icon: LucideIcons.receiptText,
+                  iconBg: const Color(0xFFECFDF5),
+                  iconColor: const Color(0xFF15803D),
+                ),
+                _kpiCard(
+                  width: cardWidth,
+                  label: 'TOTAL ITEMS SOLD',
+                  value: '${summary.totalItemsSold}',
+                  icon: LucideIcons.shoppingBag,
+                  iconBg: const Color(0xFFEFF6FF),
+                  iconColor: const Color(0xFF2563EB),
+                ),
+                _kpiCard(
+                  width: cardWidth,
+                  label: 'TOTAL BILLING REVENUE',
+                  value: '₹${_formatInr(summary.totalBillingRevenue)}',
+                  icon: LucideIcons.fileText,
+                  iconBg: const Color(0xFFDCFCE7),
+                  iconColor: const Color(0xFF15803D),
+                  isHighlighted: true,
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
         Container(
@@ -1865,34 +2049,84 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _recordsSearchCtrl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'Search by customer name, bill ID, or product...',
-                        prefixIcon: const Icon(LucideIcons.search, size: 16),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
-                        isDense: true,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final isNarrow = box.maxWidth < 560;
+                  final searchField = TextField(
+                    controller: _recordsSearchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Search by customer name, bill ID, or product...',
+                      hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                      prefixIcon: const Icon(LucideIcons.search, size: 16, color: Color(0xFF94A3B8)),
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF15803D)),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => ref.read(simpleBillingProvider.notifier).loadRecords(search: _recordsSearchCtrl.text.trim()),
-                    icon: const Icon(LucideIcons.refreshCw, size: 14),
-                    label: const Text('Refresh'),
-                  ),
-                ],
+                  );
+                  final clearBtn = InkWell(
+                    onTap: filtered.isEmpty ? null : _confirmAndClearAllRecords,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(LucideIcons.trash2, size: 14, color: Color(0xFFDC2626)),
+                          SizedBox(width: 6),
+                          Text(
+                            'Clear All Records',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+
+                  if (isNarrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 10),
+                        Align(alignment: Alignment.centerRight, child: clearBtn),
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      SizedBox(width: math.min(380, box.maxWidth * 0.55), child: searchField),
+                      const SizedBox(width: 12),
+                      clearBtn,
+                    ],
+                  );
+                },
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               if (state.isLoadingRecords && state.records.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
+                  padding: EdgeInsets.symmetric(vertical: 36),
                   child: Center(child: CircularProgressIndicator(color: Color(0xFF059669))),
                 )
               else if (state.recordsError != null && state.records.isEmpty)
@@ -1915,53 +2149,218 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
                   ),
                 )
               else
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const Divider(height: 14),
-                  itemBuilder: (_, idx) {
-                    final r = filtered[idx];
-                    final d = r.billDate;
-                    final dtStr = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-                    final prodSummary = r.items.map((i) => '${i.name} (${i.qty})').join(', ');
-                    return Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(r.billNo, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
-                              Text(dtStr, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                            ],
-                          ),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final tableWidth = math.max(box.maxWidth, 980.0);
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: tableWidth,
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
+                                border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Expanded(
+                                    flex: 14,
+                                    child: Text('BILLING ORDER #', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  Expanded(
+                                    flex: 16,
+                                    child: Text('CUSTOMER NAME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  Expanded(
+                                    flex: 16,
+                                    child: Text('DATE & TIME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  Expanded(
+                                    flex: 24,
+                                    child: Text('PRODUCTS SUMMARY', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  Expanded(
+                                    flex: 11,
+                                    child: Text('TOTAL QUANTITY', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  Expanded(
+                                    flex: 12,
+                                    child: Text('GRAND TOTAL', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                  SizedBox(
+                                    width: 250,
+                                    child: Text('ACTIONS', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                              itemBuilder: (_, idx) {
+                                final r = filtered[idx];
+                                final dtStr = _formatRecordDate(r);
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        flex: 14,
+                                        child: Text(
+                                          '#${r.billNo}',
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 16,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              r.customerName,
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                            ),
+                                            if (r.customerPhone.isNotEmpty)
+                                              Text(
+                                                r.customerPhone,
+                                                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 16,
+                                        child: Text(
+                                          dtStr,
+                                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 24,
+                                        child: r.items.isEmpty
+                                            ? const Text('-', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)))
+                                            : Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: r.items
+                                                    .map(
+                                                      (item) => Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xFFF1F5F9),
+                                                          borderRadius: BorderRadius.circular(6),
+                                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                        ),
+                                                        child: Text(
+                                                          '${item.name} (${item.qty})',
+                                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                                        ),
+                                                      ),
+                                                    )
+                                                    .toList(),
+                                              ),
+                                      ),
+                                      Expanded(
+                                        flex: 11,
+                                        child: Text(
+                                          '${r.totalQty}',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 12,
+                                        child: Text(
+                                          '₹${_formatInr(r.grandTotal)}',
+                                          textAlign: TextAlign.right,
+                                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: 250,
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          alignment: WrapAlignment.center,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            InkWell(
+                                              onTap: r.items.isEmpty
+                                                  ? null
+                                                  : () {
+                                                      ref.read(simpleBillingProvider.notifier).reBillRecord(r);
+                                                      setState(() => _showRecordsView = false);
+                                                      _showSnack('Loaded #${r.billNo} into active bill');
+                                                    },
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFF0FDF4),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(LucideIcons.refreshCw, size: 12, color: Color(0xFF15803D)),
+                                                    SizedBox(width: 5),
+                                                    Text('Re-Bill', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D))),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            InkWell(
+                                              onTap: () => _openReceiptPreview(r),
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFF0FDF4),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(LucideIcons.eye, size: 12, color: Color(0xFF15803D)),
+                                                    SizedBox(width: 5),
+                                                    Text('Details', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D))),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            InkWell(
+                                              onTap: () => _confirmAndDeleteRecord(r),
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.all(7),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFEF2F2),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: const Color(0xFFFECACA)),
+                                                ),
+                                                child: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(r.customerName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                              Text(prodSummary, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Text('${r.totalQty} qty', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        ),
-                        Expanded(
-                          child: Text(r.paymentMode, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF059669))),
-                        ),
-                        Expanded(
-                          child: Text('₹${_formatInr(r.grandTotal)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton(
-                          onPressed: () => _openReceiptPreview(r),
-                          child: const Text('View / Print', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                        ),
-                      ],
+                      ),
                     );
                   },
                 ),
@@ -1972,35 +2371,467 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
     );
   }
 
-  Widget _kpiCard(String label, String value, IconData icon) {
+  Widget _kpiCard({
+    required double width,
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    bool isHighlighted = false,
+  }) {
     return Container(
-      width: 240,
-      padding: const EdgeInsets.all(16),
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isHighlighted ? null : Colors.white,
+        gradient: isHighlighted
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFECFDF5), Color(0xFFDCFCE7)],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isHighlighted ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: isHighlighted ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 14, color: iconColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: isHighlighted ? const Color(0xFF15803D) : const Color(0xFF0F172A),
+              letterSpacing: -0.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditableSimpleBillRow extends StatefulWidget {
+  final SimpleBillingCartItemModel item;
+  final bool isCompact;
+  final void Function({String? name, double? rate}) onUpdateDetails;
+  final ValueChanged<int> onUpdateQty;
+  final VoidCallback onRemove;
+
+  const _EditableSimpleBillRow({
+    super.key,
+    required this.item,
+    required this.isCompact,
+    required this.onUpdateDetails,
+    required this.onUpdateQty,
+    required this.onRemove,
+  });
+
+  @override
+  State<_EditableSimpleBillRow> createState() => _EditableSimpleBillRowState();
+}
+
+class _EditableSimpleBillRowState extends State<_EditableSimpleBillRow> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _rateCtrl;
+  final FocusNode _nameFocus = FocusNode();
+  final FocusNode _rateFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.item.name);
+    _rateCtrl = TextEditingController(
+      text: widget.item.rate == 0
+          ? ''
+          : (widget.item.rate % 1 == 0
+              ? widget.item.rate.toStringAsFixed(0)
+              : widget.item.rate.toStringAsFixed(2)),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditableSimpleBillRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_nameFocus.hasFocus && widget.item.name != _nameCtrl.text) {
+      _nameCtrl.text = widget.item.name;
+    }
+    if (!_rateFocus.hasFocus) {
+      final expected = widget.item.rate == 0
+          ? ''
+          : (widget.item.rate % 1 == 0
+              ? widget.item.rate.toStringAsFixed(0)
+              : widget.item.rate.toStringAsFixed(2));
+      final parsedCurrent = double.tryParse(_rateCtrl.text.trim()) ?? 0.0;
+      if ((parsedCurrent - widget.item.rate).abs() > 0.001) {
+        _rateCtrl.text = expected;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _rateCtrl.dispose();
+    _nameFocus.dispose();
+    _rateFocus.dispose();
+    super.dispose();
+  }
+
+  String _formatInr(double value) {
+    return '₹${value.toStringAsFixed(2)}';
+  }
+
+  Widget _buildDescriptionField() {
+    return SizedBox(
+      height: 40,
+      child: TextField(
+        controller: _nameCtrl,
+        focusNode: _nameFocus,
+        onChanged: (val) => widget.onUpdateDetails(name: val),
+        style: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF0F172A),
+        ),
+        decoration: InputDecoration(
+          hintText: 'Product Name (e.g. Toor Dal / Basmati Rice)',
+          hintStyle: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: Color(0xFF94A3B8),
+          ),
+          filled: true,
+          fillColor: Colors.white,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF15803D), width: 1.4),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRateField() {
+    final unitLabel = widget.item.unit.trim().isEmpty ? 'Unit' : widget.item.unit.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 40,
+          child: TextField(
+            controller: _rateCtrl,
+            focusNode: _rateFocus,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (val) {
+              final parsed = double.tryParse(val.trim()) ?? 0.0;
+              widget.onUpdateDetails(rate: parsed < 0 ? 0.0 : parsed);
+            },
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+            decoration: InputDecoration(
+              prefixText: '₹ ',
+              prefixStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF64748B),
+              ),
+              hintText: '0.00',
+              hintStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF94A3B8),
+              ),
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Icon(
+                  LucideIcons.crown,
+                  size: 14,
+                  color: Color(0xFFD97706),
+                ),
+              ),
+              suffixIconConstraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              filled: true,
+              fillColor: Colors.white,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF15803D), width: 1.4),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          'per $unitLabel',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF64748B),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepper() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _stepBtn(
+          icon: LucideIcons.minus,
+          onTap: () => widget.onUpdateQty(widget.item.qty - 1),
+        ),
+        Container(
+          width: 40,
+          height: 32,
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Text(
+            '${widget.item.qty}',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        ),
+        _stepBtn(
+          icon: LucideIcons.plus,
+          onTap: () => widget.onUpdateQty(widget.item.qty + 1),
+        ),
+      ],
+    );
+  }
+
+  Widget _stepBtn({required IconData icon, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Icon(icon, size: 14, color: const Color(0xFF334155)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalText = _formatInr(widget.item.lineTotal);
+    if (widget.isCompact) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFCFDFE),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: _buildDescriptionField()),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: widget.onRemove,
+                  tooltip: 'Remove item',
+                  icon: const Icon(LucideIcons.trash2, size: 17, color: Color(0xFF94A3B8)),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildRateField()),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _buildStepper(),
+                    const SizedBox(height: 6),
+                    Text(
+                      totalText,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFCFDFE),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(color: const Color(0xFFECFDF5), borderRadius: BorderRadius.circular(8)),
-            child: Icon(icon, size: 18, color: const Color(0xFF059669)),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            flex: 5,
+            child: _buildDescriptionField(),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            flex: 3,
+            child: _buildRateField(),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            flex: 3,
+            child: Center(child: _buildStepper()),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                Flexible(
+                  child: Text(
+                    totalText,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: widget.onRemove,
+                  borderRadius: BorderRadius.circular(8),
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      LucideIcons.trash2,
+                      size: 16,
+                      color: Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  const _DashedRoundedRectPainter({
+    required this.color,
+    this.radius = 14,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    const dashWidth = 6.0;
+    const dashSpace = 4.0;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final len = math.min(dashWidth, metric.length - distance);
+        canvas.drawPath(metric.extractPath(distance, distance + len), paint);
+        distance += dashWidth + dashSpace;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }

@@ -476,10 +476,17 @@ class PosRepository {
   Future<void> syncSession({
     required List<Map<String, dynamic>> cart,
     required List<PosHeldCartModel> heldCarts,
+    String? customerId,
+    double? discountValue,
+    bool? isDiscountPercent,
+    int? loyaltyPointsRedeemed,
     String? branchId,
     String? accountEmail,
   }) async {
     try {
+      final normalizedCustId = customerId != null && customerId.isNotEmpty
+          ? (int.tryParse(customerId) ?? customerId)
+          : null;
       await _api.post(
         '/pos/session',
         branchId: branchId,
@@ -487,6 +494,10 @@ class PosRepository {
         body: {
           'cart': cart,
           'held_carts': heldCarts.map((h) => h.toJson()).toList(),
+          'customer_id': ?normalizedCustId,
+          'discount_value': ?discountValue,
+          'is_discount_percent': ?isDiscountPercent,
+          'loyalty_points_redeemed': ?loyaltyPointsRedeemed,
         },
       );
     } on PosApiException catch (e) {

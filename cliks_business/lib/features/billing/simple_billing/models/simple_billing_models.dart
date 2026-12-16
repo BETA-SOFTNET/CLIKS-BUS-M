@@ -239,11 +239,14 @@ class SimpleBillingRecordModel {
   final String billNo;
   final String? customerId;
   final String customerName;
+  final String customerPhone;
   final DateTime billDate;
+  final String formattedDate;
   final String paymentMode;
   final double subtotal;
   final double taxTotal;
   final double grandTotal;
+  final int parsedTotalQuantity;
   final List<SimpleBillingCartItemModel> items;
 
   const SimpleBillingRecordModel({
@@ -251,18 +254,25 @@ class SimpleBillingRecordModel {
     required this.billNo,
     this.customerId,
     required this.customerName,
+    this.customerPhone = '',
     required this.billDate,
+    this.formattedDate = '',
     required this.paymentMode,
     required this.subtotal,
     required this.taxTotal,
     required this.grandTotal,
+    this.parsedTotalQuantity = 0,
     this.items = const [],
   });
 
-  int get totalQty => items.fold<int>(0, (s, i) => s + i.qty);
+  int get totalQty => items.isNotEmpty
+      ? items.fold<int>(0, (s, i) => s + i.qty)
+      : parsedTotalQuantity;
+
+  bool get isSubmittedBill => items.isNotEmpty || totalQty > 0 || grandTotal > 0;
 
   factory SimpleBillingRecordModel.fromJson(Map<String, dynamic> json) {
-    final rawItems = json['items'] ?? json['bill_items'];
+    final rawItems = json['items'] ?? json['bill_items'] ?? json['products'];
     final items = rawItems is List
         ? rawItems
             .whereType<Map>()
@@ -275,28 +285,33 @@ class SimpleBillingRecordModel {
     final sub = parsedSub > 0 ? parsedSub : itemsSub;
     final parsedTax = _sbNum(json['tax_total'] ?? json['gst_amount']);
     final tax = parsedTax > 0 ? parsedTax : itemsTax;
-    final parsedGrand = _sbNum(json['grand_total'] ?? json['total_amount'] ?? json['total']);
+    final parsedGrand = _sbNum(
+      json['grand_total'] ?? json['grandTotal'] ?? json['total_amount'] ?? json['total'],
+    );
     final grand = parsedGrand > 0 ? parsedGrand : (sub + tax);
 
     return SimpleBillingRecordModel(
       id: _sbStr(json['id']),
       billNo: _sbStr(
-        json['bill_no'] ?? json['billNo'] ?? json['order_number'],
+        json['bill_no'] ?? json['billNo'] ?? json['billingOrder'] ?? json['order_number'],
         fallback: _sbStr(json['id']),
       ),
-      customerId: json['customer_id']?.toString(),
+      customerId: (json['customer_id'] ?? json['customerId'])?.toString(),
       customerName: _sbStr(
         json['customer_name'] ?? json['customerName'],
         fallback: 'Walk-in Customer',
       ),
+      customerPhone: _sbStr(json['customer_phone'] ?? json['customerPhone']),
       billDate: DateTime.tryParse(
-            _sbStr(json['bill_date'] ?? json['created_at'] ?? json['createdAt']),
+            _sbStr(json['bill_date'] ?? json['date'] ?? json['created_at'] ?? json['createdAt']),
           ) ??
           DateTime.now(),
+      formattedDate: _sbStr(json['formattedDate'] ?? json['formatted_date']),
       paymentMode: _sbStr(json['payment_mode'] ?? json['paymentMode'], fallback: 'Cash'),
       subtotal: sub,
       taxTotal: tax,
       grandTotal: grand,
+      parsedTotalQuantity: _sbInt(json['totalQuantity'] ?? json['total_quantity']),
       items: items,
     );
   }

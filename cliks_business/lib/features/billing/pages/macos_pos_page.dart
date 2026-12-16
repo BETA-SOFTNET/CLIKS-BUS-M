@@ -87,6 +87,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   // Payment modifiers
   final TextEditingController _discountCtrl = TextEditingController();
+  final TextEditingController _redeemPtsCtrl = TextEditingController();
   bool _paymentSummaryExpanded = true;
 
   PosState get _posState => ref.read(posStateProvider);
@@ -202,6 +203,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     _searchController.dispose();
     _customerSearchCtrl.dispose();
     _discountCtrl.dispose();
+    _redeemPtsCtrl.dispose();
     super.dispose();
   }
 
@@ -4264,20 +4266,26 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Icon(LucideIcons.award, size: 11, color: Color(0xFF059669)),
-                                const SizedBox(width: 4),
-                                const Text('POINTS', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
-                                const SizedBox(width: 4),
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.award, size: 11, color: Color(0xFF059669)),
+                                    SizedBox(width: 4),
+                                    Text('POINTS ALLOCATION', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                                  ],
+                                ),
+                                const SizedBox(width: 6),
                                 Flexible(
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                     decoration: BoxDecoration(
-                                      color: _selectedCustomer != null ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                      color: _selectedCustomer != null ? Colors.transparent : const Color(0xFFFEF3C7),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
-                                      _selectedCustomer != null ? _selectedCustomer!.name : 'Walk-in',
+                                      _selectedCustomer != null ? _selectedCustomer!.name : 'Walk-in (Not Allocated)',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -4298,6 +4306,91 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                                 Expanded(child: _miniPts('ALLOCATED', '+$allocatedPts pts', isGreen: true)),
                               ],
                             ),
+                            const SizedBox(height: 6),
+                            if (_selectedCustomer == null)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '+$allocatedPts pts available on this bill',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Color(0xFF047857)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () => setState(() => _showCustomerDropdown = true),
+                                    child: const Text(
+                                      'Select customer',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      height: 26,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                                      ),
+                                      child: TextField(
+                                        controller: _redeemPtsCtrl,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (v) {
+                                          final pts = int.tryParse(v.trim()) ?? 0;
+                                          ref.read(posStateProvider.notifier).setLoyaltyPointsRedeemed(pts);
+                                        },
+                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                        decoration: InputDecoration(
+                                          hintText: 'Redeem (Max ${_posState.maxRedeemablePoints} pts)',
+                                          hintStyle: const TextStyle(fontSize: 9.5, color: Color(0xFF94A3B8)),
+                                          border: InputBorder.none,
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(vertical: 5),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: _posState.maxRedeemablePoints > 0
+                                        ? () {
+                                            final maxPts = _posState.maxRedeemablePoints;
+                                            _redeemPtsCtrl.text = '$maxPts';
+                                            ref.read(posStateProvider.notifier).setLoyaltyPointsRedeemed(maxPts);
+                                          }
+                                        : null,
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Container(
+                                      height: 26,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: _posState.maxRedeemablePoints > 0
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFFCBD5E1),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Max',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),

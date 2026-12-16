@@ -249,7 +249,7 @@ class SimpleBillingNotifier extends StateNotifier<SimpleBillingState> {
     try {
       final res = await _repo.fetchProducts(
         page: page,
-        limit: 50,
+        limit: 500,
         search: search,
         branchId: _activeBranchId,
         accountEmail: _activeAccountEmail,
@@ -429,6 +429,35 @@ class SimpleBillingNotifier extends StateNotifier<SimpleBillingState> {
     _scheduleSessionSync();
   }
 
+  void addBlankCustomRow() {
+    final updated = List<SimpleBillingCartItemModel>.from(state.cart)
+      ..add(
+        const SimpleBillingCartItemModel(
+          productId: null,
+          name: '',
+          qty: 1,
+          rate: 0.0,
+          gstRate: 0.0,
+          unit: 'Unit',
+          isCustom: true,
+        ),
+      );
+    state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
+  }
+
+  void updateItemDetails(int index, {String? name, double? rate}) {
+    if (index < 0 || index >= state.cart.length) return;
+    final item = state.cart[index];
+    final updated = List<SimpleBillingCartItemModel>.from(state.cart);
+    updated[index] = item.copyWith(
+      name: name ?? item.name,
+      rate: rate != null ? (rate < 0 ? 0.0 : rate) : item.rate,
+    );
+    state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
+  }
+
   String? updateItemQty(int index, int newQty) {
     if (index < 0 || index >= state.cart.length) return null;
     if (newQty <= 0) {
@@ -556,6 +585,44 @@ class SimpleBillingNotifier extends StateNotifier<SimpleBillingState> {
       accountEmail: _activeAccountEmail,
     );
     state = state.copyWith(heldCarts: const []);
+  }
+
+  void reBillRecord(SimpleBillingRecordModel record) {
+    SimpleBillingCustomerModel? matchedCustomer;
+    if (record.customerId != null && record.customerId!.isNotEmpty) {
+      for (final c in state.customers) {
+        if (c.id == record.customerId) {
+          matchedCustomer = c;
+          break;
+        }
+      }
+    }
+    state = state.copyWith(
+      cart: List<SimpleBillingCartItemModel>.from(record.items),
+      selectedCustomer: matchedCustomer,
+      clearSelectedCustomer: matchedCustomer == null,
+      paymentMode: record.paymentMode,
+    );
+    _scheduleSessionSync();
+  }
+
+  Future<void> deleteRecord(String recordId) async {
+    await _repo.deleteRecord(
+      recordId: recordId,
+      branchId: _activeBranchId,
+      accountEmail: _activeAccountEmail,
+    );
+    state = state.copyWith(
+      records: state.records.where((r) => r.id != recordId).toList(),
+    );
+  }
+
+  Future<void> clearAllRecords() async {
+    await _repo.clearAllRecords(
+      branchId: _activeBranchId,
+      accountEmail: _activeAccountEmail,
+    );
+    state = state.copyWith(records: const []);
   }
 
   Future<SimpleBillingRecordModel> submitBill() async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
@@ -208,8 +210,50 @@ class PosState {
   double get payableAmount => rawTotal.roundToDouble();
 
   int get allocatedPointsPreview {
-    if (!loyaltySettings.enabled || selectedCustomer == null) return 0;
-    return ((payableAmount / 100.0) * loyaltySettings.earnRatePerHundred).floor();
+    if (!loyaltySettings.enabled || cart.isEmpty) return 0;
+    final eligibleBase = loyaltySettings.excludeTaxFromPoints
+        ? taxableAmount
+        : (taxableAmount + taxTotal);
+    if (eligibleBase < loyaltySettings.minOrderSpend || eligibleBase <= 0) {
+      return 0;
+    }
+    final divisor = loyaltySettings.rsPer1Point > 0
+        ? loyaltySettings.rsPer1Point
+        : 100.0;
+    final raw = eligibleBase / divisor;
+    final pts = loyaltySettings.roundDownPoints ? raw.floor() : raw.round();
+    if (loyaltySettings.maxPointsPerOrder > 0 &&
+        pts > loyaltySettings.maxPointsPerOrder) {
+      return loyaltySettings.maxPointsPerOrder;
+    }
+    return pts < 0 ? 0 : pts;
+  }
+
+  int get maxRedeemablePoints {
+    if (!loyaltySettings.enabled || selectedCustomer == null || cart.isEmpty) {
+      return 0;
+    }
+    final avail = selectedCustomer!.pointsBalance;
+    if (avail <= 0) return 0;
+    var cap = avail;
+    if (loyaltySettings.maxClaimPercent > 0 &&
+        loyaltySettings.maxClaimPercent < 100) {
+      final byAvailPct =
+          (avail * (loyaltySettings.maxClaimPercent / 100.0)).floor();
+      if (byAvailPct < cap) cap = byAvailPct;
+    }
+    final billBeforeRedeem = (taxableAmount + taxTotal).roundToDouble();
+    if (billBeforeRedeem > 0 && loyaltySettings.pointValue > 0) {
+      final maxDiscountCurrency =
+          billBeforeRedeem * (loyaltySettings.maxClaimPercent / 100.0);
+      final byBill = (maxDiscountCurrency / loyaltySettings.pointValue).floor();
+      if (byBill < cap) cap = byBill;
+    }
+    if (loyaltySettings.maxPointsPerOrder > 0 &&
+        loyaltySettings.maxPointsPerOrder < cap) {
+      cap = loyaltySettings.maxPointsPerOrder;
+    }
+    return cap < 0 ? 0 : cap;
   }
 }
 
@@ -220,6 +264,32 @@ final posRepositoryProvider = Provider<PosRepository>((ref) {
 class PosStateNotifier extends StateNotifier<PosState> {
   final PosRepository _repo;
   bool _initialized = false;
+  Timer? _sessionSyncTimer;
+
+  @override
+  void dispose() {
+    _sessionSyncTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleSessionSync() {
+    _sessionSyncTimer?.cancel();
+    _sessionSyncTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      unawaited(
+        _repo.syncSession(
+          cart: state.cart.map((c) => c.toSessionJson()).toList(),
+          heldCarts: state.heldCarts,
+          customerId: state.selectedCustomer?.id,
+          discountValue: state.discountValue,
+          isDiscountPercent: state.isDiscountPercent,
+          loyaltyPointsRedeemed: state.loyaltyPointsRedeemed,
+          branchId: _activeBranchId,
+          accountEmail: _activeAccountEmail,
+        ),
+      );
+    });
+  }
 
   PosStateNotifier({
     required PosRepository repository,
@@ -400,6 +470,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       clearSelectedCustomer: customer == null,
       loyaltyPointsRedeemed: 0,
     );
+    _scheduleSessionSync();
     if (customer == null) return;
     final livePts = await _repo.fetchCustomerLoyaltyBalance(
       search: customer.phone.isNotEmpty ? customer.phone : customer.name,
@@ -586,6 +657,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       updated.add(PosCartLineModel(product: product, quantity: 1));
     }
     state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
     return null;
   }
 
@@ -598,6 +670,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
     final updated = List<PosCartLineModel>.from(state.cart);
     updated[index] = PosCartLineModel(product: line.product, quantity: line.quantity + 1);
     state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
     return null;
   }
 
@@ -611,12 +684,14 @@ class PosStateNotifier extends StateNotifier<PosState> {
       updated.removeAt(index);
     }
     state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
   }
 
   void removeCartItem(int index) {
     if (index < 0 || index >= state.cart.length) return;
     final updated = List<PosCartLineModel>.from(state.cart)..removeAt(index);
     state = state.copyWith(cart: updated);
+    _scheduleSessionSync();
   }
 
   void clearCart() {
@@ -627,6 +702,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       clearCustomGstRate: true,
       clearActiveHeldCart: true,
     );
+    _scheduleSessionSync();
   }
 
   void startNewEmptyCart() {
@@ -638,6 +714,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       clearSelectedCustomer: true,
       clearActiveHeldCart: true,
     );
+    _scheduleSessionSync();
   }
 
   void setDiscount({required bool isPercent, required double value}) {
@@ -645,6 +722,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       isDiscountPercent: isPercent,
       discountValue: value < 0 ? 0 : value,
     );
+    _scheduleSessionSync();
   }
 
   void setCustomGstRate(double? ratePercent) {
@@ -652,11 +730,13 @@ class PosStateNotifier extends StateNotifier<PosState> {
       customGstRatePercent: ratePercent,
       clearCustomGstRate: ratePercent == null,
     );
+    _scheduleSessionSync();
   }
 
   void setLoyaltyPointsRedeemed(int points) {
-    final maxPts = state.selectedCustomer?.pointsBalance ?? 0;
+    final maxPts = state.maxRedeemablePoints;
     state = state.copyWith(loyaltyPointsRedeemed: points.clamp(0, maxPts));
+    _scheduleSessionSync();
   }
 
   Future<void> holdCurrentCart({String label = 'Counter 1 Hold'}) async {

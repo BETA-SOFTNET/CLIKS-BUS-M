@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../data/account_provider.dart';
+import '../../navigation/widgets/macos_showroom_menu_card.dart';
+import '../reports/models/reports_models.dart';
+import '../reports/providers/reports_state_provider.dart';
+import '../reports/services/reports_api_service.dart';
 import '../widgets/report_viewer_dialog.dart';
 
 class _TabItem {
@@ -23,18 +30,28 @@ class _ReportCardData {
   });
 }
 
-class ReportsPage extends StatefulWidget {
+class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
 
   @override
-  State<ReportsPage> createState() => _ReportsPageState();
+  ConsumerState<ReportsPage> createState() => _ReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> {
+class _ReportsPageState extends ConsumerState<ReportsPage> {
   static const Color _magenta = Color(0xFFD61F69);
   static const Color _magentaSoft = Color(0xFFFDF2F8);
 
   int _activeTab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(reportsStateProvider.notifier).loadDashboardSummary();
+      }
+    });
+  }
 
   final List<_TabItem> _tabs = const [
     _TabItem('All Reports', LucideIcons.barChart2),
@@ -312,57 +329,113 @@ class _ReportsPageState extends State<ReportsPage> {
     ),
   ];
 
-  double _sumCategory(String category) {
-    final def = buildDynamicReportDefinition(
-      title: category,
-      subtitle: '',
-      category: category,
-      icon: LucideIcons.barChart2,
-    );
-    return def.rows.fold<double>(0.0, (s, r) => s + r.amount);
-  }
-
   void _openReport(_ReportCardData card) {
-    final def = buildDynamicReportDefinition(
-      title: card.title,
-      subtitle: card.subtitle,
-      category: card.category,
-      icon: card.icon,
-    );
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => ReportViewerDialog(report: def),
-    );
-  }
-
-  void _downloadCsv(_ReportCardData card) {
-    final def = buildDynamicReportDefinition(
-      title: card.title,
-      subtitle: card.subtitle,
-      category: card.category,
-      icon: card.icon,
-    );
-    final buf = StringBuffer()..writeln(def.columns.join(','));
-    for (final r in def.rows) {
-      buf.writeln('${r.col1},${r.col2},${r.date.toIso8601String()},${r.amount.toStringAsFixed(2)}');
-    }
-    Clipboard.setData(ClipboardData(text: buf.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${card.title} CSV (${def.rows.length} rows) copied to clipboard.'),
-        backgroundColor: _magenta,
-        behavior: SnackBarBehavior.floating,
-        width: 360,
+      builder: (_) => ReportViewerDialog(
+        title: card.title,
+        subtitle: card.subtitle,
+        category: card.category,
+        icon: card.icon,
       ),
     );
   }
 
+  String _csvEscape(String value) {
+    final clean = value.replaceAll('\r\n', ' ').replaceAll('\n', ' ');
+    if (clean.contains(',') || clean.contains('"')) {
+      return '"${clean.replaceAll('"', '""')}"';
+    }
+    return clean;
+  }
+
+  Future<void> _downloadCsv(_ReportCardData card) async {
+    final now = DateTime.now();
+    final fromDate = DateTime(now.year, now.month, 1);
+    final toDate = DateTime(now.year, now.month, now.day);
+    try {
+      final ds = await ref.read(reportsStateProvider.notifier).fetchReportDataset(
+            title: card.title,
+            subtitle: card.subtitle,
+            category: card.category,
+            icon: card.icon,
+            fromDate: fromDate,
+            toDate: toDate,
+          );
+      if (!mounted) return;
+      if (ds.rows.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ds.unavailableReason ?? 'No report data available to export for ${card.title}.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      final buf = StringBuffer()..writeln(ds.columns.map(_csvEscape).join(','));
+      for (final r in ds.rows) {
+        final d = r.date != null ? r.date!.toIso8601String().split('T').first : '';
+        final a = r.amount != null ? r.amount!.toStringAsFixed(2) : '—';
+        buf.writeln([_csvEscape(r.col1), _csvEscape(r.col2), _csvEscape(d), _csvEscape(a)].join(','));
+      }
+      await Clipboard.setData(ClipboardData(text: buf.toString()));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${card.title} CSV (${ds.rows.length} rows) copied to clipboard.'),
+          backgroundColor: _magenta,
+          behavior: SnackBarBehavior.floating,
+          width: 360,
+        ),
+      );
+    } on ReportsApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFDC2626)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final salesRev = _sumCategory('Sales & Revenue');
-    final purchaseCost = _sumCategory('Purchases');
-    final opExpenses = 0.0;
+    ref.listen<String>(
+      activeAccountProvider.select((a) => a.email.trim().toLowerCase()),
+      (prev, next) {
+        if (prev != next) {
+          final branch = ref.read(selectedShowroomScopeProvider);
+          ref.read(reportsStateProvider.notifier).resetForContext(
+                accountKey: next,
+                branchScope: branch,
+              );
+          ref.read(reportsStateProvider.notifier).loadDashboardSummary();
+        }
+      },
+    );
+
+    ref.listen<String>(selectedShowroomScopeProvider, (prev, next) {
+      if (prev != next) {
+        final email =
+            ref.read(activeAccountProvider).email.trim().toLowerCase();
+        ref.read(reportsStateProvider.notifier).resetForContext(
+              accountKey: email,
+              branchScope: next,
+            );
+        ref.read(reportsStateProvider.notifier).loadDashboardSummary();
+      }
+    });
+
+    final state = ref.watch(reportsStateProvider);
+    final summary = state.summary;
+    final salesValue = state.isSummaryLoading && !summary.hasData
+        ? '—'
+        : formatReportInr(summary.totalSales);
+    final purchasesValue = state.isSummaryLoading && !summary.hasData
+        ? '—'
+        : formatReportInr(summary.totalPurchases);
+    final expensesValue = state.isSummaryLoading && !summary.hasData
+        ? '—'
+        : formatReportInr(summary.totalExpenses);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -409,13 +482,38 @@ class _ReportsPageState extends State<ReportsPage> {
                 ),
                 const SizedBox(height: 18),
 
+                if (state.summaryError != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            state.summaryError!,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref.read(reportsStateProvider.notifier).loadDashboardSummary(forceRefresh: true),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 // 2. 3 Summary KPI Cards
                 if (isNarrow)
                   Column(
                     children: [
                       _kpiCard(
                         label: 'TOTAL SALES REVENUE',
-                        value: formatReportInr(salesRev),
+                        value: salesValue,
                         icon: LucideIcons.trendingUp,
                         iconBg: _magentaSoft,
                         iconColor: _magenta,
@@ -423,7 +521,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       const SizedBox(height: 10),
                       _kpiCard(
                         label: 'TOTAL PURCHASING COST',
-                        value: formatReportInr(purchaseCost),
+                        value: purchasesValue,
                         icon: LucideIcons.box,
                         iconBg: const Color(0xFFEFF6FF),
                         iconColor: const Color(0xFF2563EB),
@@ -431,7 +529,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       const SizedBox(height: 10),
                       _kpiCard(
                         label: 'TOTAL OPERATING EXPENSES',
-                        value: formatReportInr(opExpenses),
+                        value: expensesValue,
                         icon: LucideIcons.fileText,
                         iconBg: const Color(0xFFFEF2F2),
                         iconColor: const Color(0xFFDC2626),
@@ -444,7 +542,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       Expanded(
                         child: _kpiCard(
                           label: 'TOTAL SALES REVENUE',
-                          value: formatReportInr(salesRev),
+                          value: salesValue,
                           icon: LucideIcons.trendingUp,
                           iconBg: _magentaSoft,
                           iconColor: _magenta,
@@ -454,7 +552,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       Expanded(
                         child: _kpiCard(
                           label: 'TOTAL PURCHASING COST',
-                          value: formatReportInr(purchaseCost),
+                          value: purchasesValue,
                           icon: LucideIcons.box,
                           iconBg: const Color(0xFFEFF6FF),
                           iconColor: const Color(0xFF2563EB),
@@ -464,7 +562,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       Expanded(
                         child: _kpiCard(
                           label: 'TOTAL OPERATING EXPENSES',
-                          value: formatReportInr(opExpenses),
+                          value: expensesValue,
                           icon: LucideIcons.fileText,
                           iconBg: const Color(0xFFFEF2F2),
                           iconColor: const Color(0xFFDC2626),

@@ -284,10 +284,10 @@ void main() {
       // Switch to Past Records view
       await tester.tap(find.text('Past Records'));
       await tester.pumpAndSettle();
-      expect(find.text('Total Bills Issued'), findsOneWidget);
-      expect(find.text('Total Items Sold'), findsOneWidget);
-      expect(find.text('Total Billing Revenue'), findsOneWidget);
-      expect(find.text('SB-00301'), findsOneWidget);
+      expect(find.text('TOTAL BILLS ISSUED'), findsOneWidget);
+      expect(find.text('TOTAL ITEMS SOLD'), findsOneWidget);
+      expect(find.text('TOTAL BILLING REVENUE'), findsOneWidget);
+      expect(find.text('#SB-00301'), findsOneWidget);
 
       // Verify compact viewport layout has zero overflow
       await tester.binding.setSurfaceSize(const Size(780, 860));
@@ -295,6 +295,126 @@ void main() {
       await tester.tap(find.text('Create New Bill'));
       await tester.pumpAndSettle();
       expect(find.text('Items in Bill (0)'), findsOneWidget);
+    });
+
+    testWidgets('adds blank editable custom row on + Custom Item and updates grand total across desktop/mobile', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1360, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            simpleBillingRepositoryProvider.overrideWithValue(_buildMockRepo()),
+          ],
+          child: const MaterialApp(home: SimpleBillingPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap + Custom Item -> adds blank editable row immediately without modal
+      await tester.tap(find.text('Custom Item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Items in Bill (1)'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Product Name (e.g. Toor Dal / Basmati Rice)'),
+        findsOneWidget,
+      );
+      expect(find.text('per Unit'), findsOneWidget);
+
+      // Edit description and rate inline
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Product Name (e.g. Toor Dal / Basmati Rice)'),
+        'Toor Dal',
+      );
+      await tester.enterText(find.widgetWithText(TextField, '0.00'), '150');
+      await tester.pumpAndSettle();
+
+      expect(find.text('₹150.00'), findsWidgets);
+
+      // Tap + Add Row -> adds a second blank editable row
+      await tester.tap(find.text('Add Row'));
+      await tester.pumpAndSettle();
+      expect(find.text('Items in Bill (2)'), findsOneWidget);
+
+      // Mobile viewport check (zero overflow)
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpAndSettle();
+      expect(find.text('Items in Bill (2)'), findsOneWidget);
+    });
+
+    test('parses billingOrder, products, formattedDate, totalQuantity, grandTotal and filters empty draft records', () async {
+      final client = MockClient((req) async {
+        if (req.method == 'GET' && req.url.path.endsWith('/billing/simple/records')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'BILL-834330',
+                  'billingOrder': 'BILL-834330',
+                  'customerName': 'Walk-in Customer',
+                  'customerPhone': '',
+                  'paymentMode': 'Cash',
+                  'date': '2026-12-16T04:20:34.330Z',
+                  'formattedDate': '',
+                  'products': [],
+                  'totalQuantity': 0,
+                  'grandTotal': 0,
+                  'createdAt': '2026-12-16T04:20:34.330Z',
+                },
+                {
+                  'id': 'BILL-692630',
+                  'billingOrder': 'BILL-692630',
+                  'customerName': 'Walk-in Customer',
+                  'customerPhone': '',
+                  'paymentMode': 'Cash',
+                  'date': '2026-12-16T04:20:30.101Z',
+                  'formattedDate': '16 Dec 2026, 09:50 am',
+                  'products': [
+                    {
+                      'id': '1797394745698g86tgaq',
+                      'name': 'cooker',
+                      'sku': '332323',
+                      'rate': 131,
+                      'quantity': 1,
+                      'total': 131,
+                    },
+                    {
+                      'id': '17973947531632wjxdak',
+                      'name': 'test for macos',
+                      'sku': 'qwertyuio',
+                      'rate': 234,
+                      'quantity': 1,
+                      'total': 234,
+                    },
+                  ],
+                  'totalQuantity': 2,
+                  'grandTotal': 365,
+                  'createdAt': '2026-12-16T04:20:30.164Z',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = SimpleBillingRepository(
+        apiService: SimpleBillingApiService(
+          client: client,
+          tokenResolver: (_) async => 'eyJ.sb.ok',
+        ),
+      );
+
+      final records = await repo.fetchRecords();
+      expect(records.length, 1);
+      expect(records.first.billNo, 'BILL-692630');
+      expect(records.first.formattedDate, '16 Dec 2026, 09:50 am');
+      expect(records.first.items.length, 2);
+      expect(records.first.items.first.name, 'cooker');
+      expect(records.first.totalQty, 2);
+      expect(records.first.grandTotal, 365.0);
     });
   });
 }

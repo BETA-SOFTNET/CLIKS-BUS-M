@@ -195,6 +195,11 @@ class PosLoyaltySettingsModel {
   final int minRedeemPoints;
   final double maxClaimPercent;
   final double earnRatePerHundred;
+  final double rsPer1Point;
+  final int maxPointsPerOrder;
+  final double minOrderSpend;
+  final bool excludeTaxFromPoints;
+  final bool roundDownPoints;
 
   const PosLoyaltySettingsModel({
     this.enabled = false,
@@ -202,28 +207,59 @@ class PosLoyaltySettingsModel {
     this.minRedeemPoints = 0,
     this.maxClaimPercent = 100,
     this.earnRatePerHundred = 1,
+    this.rsPer1Point = 100.0,
+    this.maxPointsPerOrder = 5000,
+    this.minOrderSpend = 0.0,
+    this.excludeTaxFromPoints = true,
+    this.roundDownPoints = true,
   });
 
   factory PosLoyaltySettingsModel.fromJson(Map<String, dynamic> json) {
+    final rsPerPt = _num(
+      json['loyaltyRsPer1Point'] ?? json['pointsPerRs'] ?? json['rs_per_point'],
+      fallback: 0,
+    );
+    final earnRate = _num(
+      json['earn_rate'] ?? json['points_per_100'] ?? json['earnRate'],
+      fallback: rsPerPt > 0 ? (100.0 / rsPerPt) : 1.0,
+    );
     return PosLoyaltySettingsModel(
-      enabled: json['is_active'] == true ||
+      enabled: json['loyaltyEnabled'] == true ||
+          json['loyalty'] == true ||
+          json['is_active'] == true ||
           json['enabled'] == true ||
           json['program_enabled'] == true,
       pointValue: _num(
-        json['point_value'] ?? json['pointValue'] ?? json['redemption_value'],
+        json['pointValueCurrency'] ??
+            json['point_value'] ??
+            json['pointValue'] ??
+            json['redemption_value'],
         fallback: 1.0,
       ),
       minRedeemPoints: _int(
-        json['min_redeem_points'] ?? json['minRedeemPoints'],
+        json['minPointsToRedeem'] ??
+            json['min_redeem_points'] ??
+            json['minRedeemPoints'],
       ),
       maxClaimPercent: _num(
-        json['max_claim_percent'] ?? json['maxClaimPercent'],
+        json['loyaltyMaxClaimPercent'] ??
+            json['max_claim_percent'] ??
+            json['maxClaimPercent'],
         fallback: 100,
       ),
-      earnRatePerHundred: _num(
-        json['earn_rate'] ?? json['points_per_100'] ?? json['earnRate'],
-        fallback: 1,
+      earnRatePerHundred: earnRate,
+      rsPer1Point: rsPerPt > 0 ? rsPerPt : 100.0,
+      maxPointsPerOrder: _int(
+        json['maxPointsPerOrder'] ?? json['max_points_per_order'],
+        fallback: 5000,
       ),
+      minOrderSpend: _num(
+        json['minOrderSpend'] ?? json['min_order_spend'],
+      ),
+      excludeTaxFromPoints:
+          json['excludeTaxFromPoints'] ?? json['exclude_tax_from_points'] ?? true,
+      roundDownPoints:
+          json['roundDownPoints'] ?? json['round_down_points'] ?? true,
     );
   }
 }
