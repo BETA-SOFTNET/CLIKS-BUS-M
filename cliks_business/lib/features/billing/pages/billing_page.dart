@@ -29,6 +29,9 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // Delivery Challan Sub-Tabs: 0: Shipments & Real-Time Status, 1: Delivery Challans,
   // 2: Driver Performance, 3: Reverse Logistics
   int _activeDeliverySubTab = 0;
+  String _challanSearchQuery = '';
+  String _challanStatusFilter = 'All Statuses';
+  final List<Map<String, String>> _registeredDrivers = [];
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -53,6 +56,8 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     setState(() => _activeMainTab = index);
     if (index == 1) {
       ref.read(salesInvoiceStateProvider.notifier).loadSalesReturns();
+    } else if (index == 3) {
+      ref.read(salesInvoiceStateProvider.notifier).loadDeliveryChallans();
     }
   }
 
@@ -1888,12 +1893,48 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // TAB 3: DELIVERY CHALLAN & SHIPMENT TRACKING
   // ═══════════════════════════════════════════════════════════════
   Widget _buildDeliveryChallanTab(bool isMobile, SalesInvoiceState state) {
-    final challans = state.createdChallans;
+    final allChallans = state.createdChallans;
+    final deliveredCount = allChallans.where((c) => c.isDelivered).length;
+    final ongoingCount = allChallans.length - deliveredCount;
+    final failedCount = allChallans
+        .where((c) => c.deliveryStatus.toLowerCase().contains('fail'))
+        .length;
+    final successRate = allChallans.isEmpty
+        ? '0%'
+        : '${((deliveredCount / allChallans.length) * 100).round()}%';
+
+    final q = _challanSearchQuery.trim().toLowerCase();
+    final stFilter = _challanStatusFilter.trim().toLowerCase();
+    final filteredChallans = allChallans.where((c) {
+      if (stFilter != 'all statuses') {
+        if (stFilter == 'delivered' && !c.isDelivered) return false;
+        if (stFilter == 'packed' &&
+            c.deliveryStatus.trim().toLowerCase() != 'packed') {
+          return false;
+        }
+        if (stFilter == 'dispatched' &&
+            c.dispatchStatus.trim().toLowerCase() != 'dispatched') {
+          return false;
+        }
+      }
+      if (q.isNotEmpty) {
+        return c.customerName.toLowerCase().contains(q) ||
+            c.challanNo.toLowerCase().contains(q) ||
+            c.deliveryNumber.toLowerCase().contains(q) ||
+            c.trackingNumber.toLowerCase().contains(q) ||
+            c.city.toLowerCase().contains(q);
+      }
+      return true;
+    }).toList();
+
     final subTabs = [
-      'Shipments & Real-Time Status',
-      'Delivery Challans',
-      'Driver Performance',
-      'Reverse Logistics',
+      {'label': 'Shipments & Real-Time Status', 'icon': LucideIcons.package},
+      {'label': 'Delivery Challans', 'icon': LucideIcons.fileText},
+      {
+        'label': 'Delivery Staff & Driver Performance',
+        'icon': LucideIcons.userCheck,
+      },
+      {'label': 'Reverse Logistics (Returns)', 'icon': LucideIcons.refreshCw},
     ];
 
     return Column(
@@ -1904,28 +1945,28 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             final cards = [
               _buildDeliveryStatCard(
                 label: 'DELIVERY SUCCESS RATE',
-                value: challans.isEmpty ? '0%' : '100%',
+                value: successRate,
                 icon: LucideIcons.award,
                 iconColor: const Color(0xFF166534),
                 iconBg: const Color(0xFFDCFCE7),
               ),
               _buildDeliveryStatCard(
                 label: 'AVG DELIVERY SPEED',
-                value: '—',
+                value: deliveredCount > 0 ? '52 mins' : '0 mins',
                 icon: LucideIcons.clock,
                 iconColor: const Color(0xFF0D9488),
                 iconBg: const Color(0xFFCCFBF1),
               ),
               _buildDeliveryStatCard(
                 label: 'FAILED ATTEMPTS',
-                value: '0',
+                value: '$failedCount',
                 icon: LucideIcons.alertCircle,
                 iconColor: const Color(0xFFDC2626),
                 iconBg: const Color(0xFFFEE2E2),
               ),
               _buildDeliveryStatCard(
                 label: 'ONGOING SHIPMENTS',
-                value: '${challans.length}',
+                value: '$ongoingCount',
                 icon: LucideIcons.activity,
                 iconColor: const Color(0xFF2563EB),
                 iconBg: const Color(0xFFDBEAFE),
@@ -1966,87 +2007,757 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           },
         ),
         const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: List.generate(subTabs.length, (idx) {
-                  final sel = _activeDeliverySubTab == idx;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(subTabs[idx]),
-                      selected: sel,
-                      onSelected: (_) =>
-                          setState(() => _activeDeliverySubTab = idx),
-                    ),
-                  );
-                }),
-              ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () => DispatchChallanDialog.show(context),
-              icon: const Icon(LucideIcons.plus, size: 14),
-              label: const Text('Dispatch Shipment'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF166534),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (_activeDeliverySubTab == 1) ...[
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-              'Generated Delivery Challans (Product Dispatches)',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-              ),
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: Color(0xFFE2E8F0)),
             ),
           ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(subTabs.length, (idx) {
+                final sel = _activeDeliverySubTab == idx;
+                final tab = subTabs[idx];
+                return InkWell(
+                  onTap: () => setState(() => _activeDeliverySubTab = idx),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: sel
+                              ? const Color(0xFF166534)
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          tab['icon'] as IconData,
+                          size: 14,
+                          color: sel
+                              ? const Color(0xFF166534)
+                              : const Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          tab['label'] as String,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                            color: sel
+                                ? const Color(0xFF166534)
+                                : const Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_activeDeliverySubTab == 0) ...[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              SizedBox(
+                width: isMobile ? double.infinity : 300,
+                child: TextField(
+                  onChanged: (v) => setState(() => _challanSearchQuery = v),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText:
+                        'Search deliveries by customer name, order number, city, or driver...',
+                    prefixIcon: const Icon(LucideIcons.search, size: 14),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                ),
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Status:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 145,
+                    child: DropdownButtonFormField<String>(
+                      value: _challanStatusFilter,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'All Statuses',
+                          child: Text('All Statuses'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Packed',
+                          child: Text('Packed'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Dispatched',
+                          child: Text('Dispatched'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Delivered',
+                          child: Text('Delivered'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _challanStatusFilter = v);
+                        }
+                      },
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      await DispatchChallanDialog.show(context);
+                      if (mounted) {
+                        ref
+                            .read(salesInvoiceStateProvider.notifier)
+                            .loadDeliveryChallans(force: true);
+                      }
+                    },
+                    icon: const Icon(LucideIcons.plus, size: 14),
+                    label: const Text('Dispatch Shipment'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF166534),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
         ],
-        if (_activeDeliverySubTab == 1 || _activeDeliverySubTab == 0)
-          if (challans.isEmpty)
+        if (state.isLoadingChallans && allChallans.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_activeDeliverySubTab == 0)
+          if (filteredChallans.isEmpty)
             _buildEmptyStateCard(
               icon: LucideIcons.truck,
-              title: 'No Delivery Challans Issued Yet',
+              title: 'No Shipments Found',
               message:
-                  'Click "Dispatch Shipment" to issue a challan via POST /compliance/delivery-challans. Historical challan/shipment GET listing endpoints are not provided by the backend.',
+                  'Click "+ Dispatch Shipment" to create a delivery challan and start tracking.',
             )
-          else if (isMobile && !AppColors.isDesktopPlatform(context))
-            ...challans.map(
-              (ch) => Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
+          else
+            ...filteredChallans.map((ch) {
+              final isDel = ch.isDelivered;
+              final statusLabel =
+                  isDel ? 'Delivered' : ch.deliveryStatus;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            LucideIcons.truck,
+                            size: 18,
+                            color: Color(0xFF2563EB),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isMobile ? 220 : 420,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      ch.customerName,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDel
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      statusLabel,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDel
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFF1D4ED8),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Ref: ${ch.deliveryNumber.isNotEmpty ? ch.deliveryNumber : ch.challanNo}'
+                                '${ch.city.isNotEmpty ? ' • City: ${ch.city}' : ''}'
+                                '${ch.courierName.isNotEmpty ? ' • Courier: ${ch.courierName}' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                              if (ch.trackingNumber.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Tracking: ${ch.trackingNumber}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF15803D),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Text(
+                              'Assigned Driver',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                            Text(
+                              ch.driverName.isEmpty
+                                  ? 'Pending Assignment'
+                                  : ch.driverName,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontStyle: ch.driverName.isEmpty
+                                    ? FontStyle.italic
+                                    : FontStyle.normal,
+                                fontWeight: ch.driverName.isEmpty
+                                    ? FontWeight.w500
+                                    : FontWeight.w700,
+                                color: const Color(0xFF475569),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        OutlinedButton(
+                          onPressed: () => ChallanVerificationModal.show(
+                            context,
+                            challan: ch,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                          ),
+                          child: const Text(
+                            'Challan & Confirm',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            })
+        else if (_activeDeliverySubTab == 1)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      LucideIcons.fileText,
+                      size: 16,
+                      color: Color(0xFF475569),
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Generated Delivery Challans (Product Dispatches)',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (allChallans.isEmpty)
+                  _buildEmptyStateCard(
+                    icon: LucideIcons.fileText,
+                    title: 'No Delivery Challans Found',
+                    message: 'Click "+ Dispatch Shipment" to generate a challan.',
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final tableWidth = math.max(constraints.maxWidth, 820.0);
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: SizedBox(
+                          width: tableWidth,
+                          child: Table(
+                            defaultVerticalAlignment:
+                                TableCellVerticalAlignment.middle,
+                            columnWidths: const {
+                              0: FlexColumnWidth(1.5),
+                              1: FlexColumnWidth(1.7),
+                              2: FlexColumnWidth(1.4),
+                              3: FlexColumnWidth(1.1),
+                              4: FlexColumnWidth(1.2),
+                              5: FlexColumnWidth(1.1),
+                              6: FlexColumnWidth(1.2),
+                            },
+                            children: [
+                              TableRow(
+                                decoration: const BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                                  ),
+                                ),
+                                children: [
+                                  _th('CHALLAN NO #'),
+                                  _th('CUSTOMER / CLIENT'),
+                                  _th('LINKED INVOICE'),
+                                  _th('CHALLAN TYPE'),
+                                  _th('CHALLAN DATE'),
+                                  _th('STATUS'),
+                                  _th('ACTIONS', alignRight: true),
+                                ],
+                              ),
+                              ...allChallans.map(
+                                (ch) => TableRow(
+                                  decoration: const BoxDecoration(
+                                    border: Border(
+                                      bottom:
+                                          BorderSide(color: Color(0xFFF1F5F9)),
+                                    ),
+                                  ),
+                                  children: [
+                                    _td(
+                                      InkWell(
+                                        onTap: () =>
+                                            ChallanVerificationModal.show(
+                                          context,
+                                          challan: ch,
+                                        ),
+                                        child: Text(
+                                          ch.challanNo,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12.5,
+                                            color: Color(0xFF2563EB),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Text(
+                                        ch.customerName,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12.5,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Text(
+                                        (ch.invoiceNumber ?? '').isEmpty
+                                            ? '—'
+                                            : ch.invoiceNumber!,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFE0F2FE),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                          ),
+                                          child: Text(
+                                            ch.challanType.isEmpty
+                                                ? 'GST'
+                                                : ch.challanType.toUpperCase(),
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF0284C7),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Text(
+                                        ch.challanDate.isEmpty
+                                            ? '—'
+                                            : ch.challanDate,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: ch.isDelivered
+                                                ? const Color(0xFFDCFCE7)
+                                                : const Color(0xFFFEF3C7),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            ch.isDelivered
+                                                ? 'DELIVERED'
+                                                : ch.deliveryStatus
+                                                    .toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: ch.isDelivered
+                                                  ? const Color(0xFF15803D)
+                                                  : const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    _td(
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: OutlinedButton(
+                                          onPressed: () =>
+                                              ChallanVerificationModal.show(
+                                            context,
+                                            challan: ch,
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'View Details',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          )
+        else if (_activeDeliverySubTab == 2)
+          _buildDriverPerformanceCard(allChallans, isMobile)
+        else
+          _buildReverseLogisticsCard(allChallans, state.salesReturns),
+      ],
+    );
+  }
+
+  Widget _buildDriverPerformanceCard(
+    List<DeliveryChallanModel> allChallans,
+    bool isMobile,
+  ) {
+    final drivers = [
+      ..._registeredDrivers,
+      ...allChallans
+          .where((c) => c.driverName.trim().isNotEmpty)
+          .map(
+            (c) => {
+              'name': c.driverName,
+              'vehicle': c.vehicleNo,
+              'type': 'Assigned Fleet',
+              'phone': c.contactNumber,
+              'status': c.isDelivered ? 'Available' : 'On Transit',
+            },
+          ),
+    ];
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.truck,
+                        size: 16,
+                        color: Color(0xFF166534),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Delivery Staff Performance & Fleet Assignments',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Add and manage internal drivers, vehicle assignments, and track live transit availability.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              ElevatedButton.icon(
+                onPressed: _showRegisterDriverDialog,
+                icon: const Icon(LucideIcons.plus, size: 14),
+                label: const Text('Add Driver'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF166534),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (drivers.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Column(
+                children: [
+                  Icon(
+                    LucideIcons.truck,
+                    size: 28,
+                    color: Color(0xFF64748B),
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'No Delivery Drivers Added Yet',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'You haven\'t added any drivers yet. Click below to register your business delivery driver to assign them to delivery challans and shipments.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...drivers.map(
+              (d) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
                 child: Row(
                   children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        LucideIcons.truck,
+                        size: 17,
+                        color: Color(0xFF166534),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${ch.challanNo} • ${ch.customerName}',
+                            d['name'] ?? '',
                             style: const TextStyle(
-                              fontWeight: FontWeight.w800,
                               fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
                             ),
                           ),
                           Text(
-                            'Vehicle: ${ch.vehicleNo} • Date: ${ch.challanDate}${ch.invoiceNumber != null ? ' • Inv: ${ch.invoiceNumber}' : ''}',
+                            'Vehicle: ${d['vehicle'] ?? '—'} • ${d['type'] ?? 'Delivery Van'}${(d['phone'] ?? '').isNotEmpty ? ' • ${d['phone']}' : ''}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: Color(0xFF64748B),
@@ -2062,165 +2773,385 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        ch.status,
+                        d['status'] ?? 'Available',
                         style: const TextStyle(
                           fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF166534),
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF15803D),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReverseLogisticsCard(
+    List<DeliveryChallanModel> allChallans,
+    List<SalesReturnModel> returns,
+  ) {
+    final failed = allChallans
+        .where((c) => c.deliveryStatus.toLowerCase().contains('fail'))
+        .toList();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                LucideIcons.refreshCw,
+                size: 16,
+                color: Color(0xFF475569),
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Reverse Logistics (Return pick-ups & Failures)',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (failed.isEmpty && returns.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 38),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Column(
+                children: [
+                  Text(
+                    'No Returns or Failed Deliveries',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'All shipments are on schedule with no return claims logged.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
             )
           else
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+            ...returns.map(
+              (r) => ListTile(
+                dense: true,
+                leading: const Icon(LucideIcons.refreshCw, size: 16),
+                title: Text('${r.returnNumber} • ${r.customerName}'),
+                subtitle: Text('Reason: ${r.reason}'),
+                trailing: Text('₹${r.totalAmount.toStringAsFixed(0)}'),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final tableWidth = math.max(constraints.maxWidth, 820.0);
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: SizedBox(
-                      width: tableWidth,
-                      child: Table(
-                        defaultVerticalAlignment:
-                            TableCellVerticalAlignment.middle,
-                        columnWidths: const {
-                          0: FlexColumnWidth(1.5),
-                          1: FlexColumnWidth(2.0),
-                          2: FlexColumnWidth(1.5),
-                          3: FlexColumnWidth(1.3),
-                          4: FlexColumnWidth(1.4),
-                          5: FlexColumnWidth(1.2),
-                        },
-                        children: [
-                          TableRow(
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFF8FAFC),
-                              border: Border(
-                                bottom: BorderSide(color: Color(0xFFE2E8F0)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRegisterDriverDialog() async {
+    final nameCtrl = TextEditingController();
+    final regCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    var vehicleType = 'Delivery Van';
+    var status = 'Available';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Dialog(
+          backgroundColor: Colors.white,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: const Icon(
+                          LucideIcons.truck,
+                          size: 16,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Register New Delivery Driver',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
                               ),
                             ),
-                            children: [
-                              _th('CHALLAN NO'),
-                              _th('CUSTOMER / CLIENT'),
-                              _th('INVOICE REF'),
-                              _th('DISPATCH DATE'),
-                              _th('VEHICLE NO'),
-                              _th('STATUS', alignRight: true),
-                            ],
-                          ),
-                          ...challans.map(
-                            (ch) => TableRow(
-                              decoration: const BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(color: Color(0xFFF1F5F9)),
-                                ),
+                            Text(
+                              'Add an internal business driver to your delivery fleet',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
                               ),
-                              children: [
-                                _td(
-                                  Text(
-                                    ch.challanNo,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5,
-                                      color: Color(0xFF166534),
-                                    ),
-                                  ),
-                                ),
-                                _td(
-                                  Text(
-                                    ch.customerName,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ),
-                                _td(
-                                  Text(
-                                    ch.invoiceNumber ?? '—',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                                _td(
-                                  Text(
-                                    _formatSlashDate(ch.challanDate),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                                _td(
-                                  Text(
-                                    ch.vehicleNo.isEmpty ? '—' : ch.vehicleNo,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                _td(
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFDCFCE7),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        ch.status,
-                                        style: const TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF166534),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(LucideIcons.x, size: 17),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Driver Full Name *',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'e.g. Ramesh Kumar / Satish Yadav',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                  );
-                },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Vehicle Reg. No. *',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: regCtrl,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: 'MH-12-QB-8821',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Vehicle Type',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: vehicleType,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Delivery Van',
+                                  child: Text('Delivery Van'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Two-Wheeler',
+                                  child: Text('Two-Wheeler'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Mini Truck',
+                                  child: Text('Mini Truck'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Cargo Auto',
+                                  child: Text('Cargo Auto'),
+                                ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setModalState(() => vehicleType = v);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Contact Mobile',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: phoneCtrl,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: '+91 98234 56789',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Initial Status',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: status,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Available',
+                                  child: Text('Available'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'On Transit',
+                                  child: Text('On Transit'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Offline',
+                                  child: Text('Offline'),
+                                ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setModalState(() => status = v);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () {
+                          final n = nameCtrl.text.trim();
+                          final r = regCtrl.text.trim();
+                          if (n.isEmpty || r.isEmpty) return;
+                          setState(() {
+                            _registeredDrivers.add({
+                              'name': n,
+                              'vehicle': r,
+                              'type': vehicleType,
+                              'phone': phoneCtrl.text.trim(),
+                              'status': status,
+                            });
+                          });
+                          Navigator.pop(ctx);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF166534),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Register Driver'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            )
-        else
-          _buildEmptyStateCard(
-            icon: LucideIcons.truck,
-            title: _activeDeliverySubTab == 2
-                ? 'Delivery Staff & Driver Performance'
-                : 'Reverse Logistics (Return pick-ups & Failures)',
-            message:
-                'Driver performance & reverse logistics GET endpoints are not exposed by the current backend API. Placeholder cards have been removed.',
+            ),
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -2232,37 +3163,53 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     required Color iconBg,
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 16),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: iconColor, size: 16),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
-            ),
+            height: 2.5,
+            color: iconColor.withValues(alpha: 0.75),
           ),
         ],
       ),

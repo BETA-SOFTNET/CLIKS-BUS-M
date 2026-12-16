@@ -864,25 +864,122 @@ class SalesReturnModel {
 class DeliveryChallanModel {
   final String id;
   final String challanNo;
+  final String deliveryNumber;
   final String? customerId;
   final String customerName;
-  final String? invoiceNumber;
-  final String challanDate;
+  final String shippingAddress;
+  final String city;
+  final String stateName;
+  final String pincode;
+  final String driverName;
   final String vehicleNo;
+  final String contactNumber;
+  final String courierName;
+  final String trackingNumber;
+  final String deliveryStatus;
+  final String dispatchStatus;
+  final int packageCount;
+  final double packageWeight;
+  final String warehouseId;
+  final String dispatchBy;
+  final String otpCode;
+  final bool isVerified;
+  final String? verifiedAt;
+  final String? deliveredDate;
+  final String? invoiceNumber;
+  final String challanType;
+  final String challanDate;
   final String status;
   final List<Map<String, dynamic>> items;
 
   const DeliveryChallanModel({
     required this.id,
     required this.challanNo,
+    this.deliveryNumber = '',
     this.customerId,
     required this.customerName,
-    this.invoiceNumber,
-    required this.challanDate,
+    this.shippingAddress = '',
+    this.city = '',
+    this.stateName = '',
+    this.pincode = '',
+    this.driverName = '',
     this.vehicleNo = '',
+    this.contactNumber = '',
+    this.courierName = '',
+    this.trackingNumber = '',
+    this.deliveryStatus = 'Packed',
+    this.dispatchStatus = 'pending',
+    this.packageCount = 1,
+    this.packageWeight = 1.0,
+    this.warehouseId = '',
+    this.dispatchBy = '',
+    this.otpCode = '',
+    this.isVerified = false,
+    this.verifiedAt,
+    this.deliveredDate,
+    this.invoiceNumber,
+    this.challanType = 'GST',
+    required this.challanDate,
     required this.status,
     this.items = const [],
   });
+
+  bool get isDelivered =>
+      isVerified ||
+      deliveryStatus.trim().toLowerCase() == 'delivered' ||
+      dispatchStatus.trim().toLowerCase() == 'delivered' ||
+      status.trim().toLowerCase() == 'delivered';
+
+  String get fullAddress {
+    final parts = [
+      if (shippingAddress.trim().isNotEmpty) shippingAddress.trim(),
+      if (city.trim().isNotEmpty) city.trim(),
+      if (stateName.trim().isNotEmpty) stateName.trim(),
+      if (pincode.trim().isNotEmpty) pincode.trim(),
+    ];
+    return parts.isEmpty ? '—' : parts.join(', ');
+  }
+
+  DeliveryChallanModel copyWith({
+    bool? isVerified,
+    String? deliveryStatus,
+    String? dispatchStatus,
+    String? status,
+    String? verifiedAt,
+    String? deliveredDate,
+  }) {
+    return DeliveryChallanModel(
+      id: id,
+      challanNo: challanNo,
+      deliveryNumber: deliveryNumber,
+      customerId: customerId,
+      customerName: customerName,
+      shippingAddress: shippingAddress,
+      city: city,
+      stateName: stateName,
+      pincode: pincode,
+      driverName: driverName,
+      vehicleNo: vehicleNo,
+      contactNumber: contactNumber,
+      courierName: courierName,
+      trackingNumber: trackingNumber,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
+      dispatchStatus: dispatchStatus ?? this.dispatchStatus,
+      packageCount: packageCount,
+      packageWeight: packageWeight,
+      warehouseId: warehouseId,
+      dispatchBy: dispatchBy,
+      otpCode: otpCode,
+      isVerified: isVerified ?? this.isVerified,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
+      deliveredDate: deliveredDate ?? this.deliveredDate,
+      invoiceNumber: invoiceNumber,
+      challanType: challanType,
+      challanDate: challanDate,
+      status: status ?? this.status,
+      items: items,
+    );
+  }
 
   factory DeliveryChallanModel.fromJson(
     Map<String, dynamic> json, {
@@ -892,20 +989,63 @@ class DeliveryChallanModel {
     String fallbackVehicle = '',
   }) {
     final id = _strVal(json, ['id', 'challan_id']);
-    final no = _strVal(json, ['challan_no', 'challanNo', 'number'], 'DC-$id');
+    final no = _strVal(
+      json,
+      ['challan_number', 'challan_no', 'challanNo', 'number'],
+      'DC-$id',
+    );
+    final invRef = _strVal(
+      json,
+      ['linked_invoice_id', 'invoice_number', 'invoiceNumber'],
+    );
+    final delStatus = _strVal(json, ['delivery_status', 'status'], 'Packed');
+    final dispStatus = _strVal(json, ['dispatch_status'], 'pending');
+    final verifiedRaw = json['is_verified'];
+    final isVer = verifiedRaw == true ||
+        verifiedRaw == 1 ||
+        verifiedRaw?.toString().toLowerCase() == 'true' ||
+        delStatus.toLowerCase() == 'delivered';
+
     return DeliveryChallanModel(
       id: id,
       challanNo: no,
+      deliveryNumber: _strVal(
+        json,
+        ['delivery_number', 'delivery_id', 'deliveryNo'],
+        no,
+      ),
       customerId: _strVal(json, ['customer_id', 'customerId']).isEmpty
           ? null
           : _strVal(json, ['customer_id', 'customerId']),
-      customerName: _strVal(json, ['customer_name', 'customerName'], fallbackCustomer),
-      invoiceNumber: _strVal(json, ['invoice_number', 'invoiceNumber']).isEmpty
-          ? fallbackInvoiceNo
-          : _strVal(json, ['invoice_number', 'invoiceNumber']),
+      customerName:
+          _strVal(json, ['customer_name', 'customerName'], fallbackCustomer),
+      shippingAddress: _strVal(json, ['shipping_address', 'address']),
+      city: _strVal(json, ['city']),
+      stateName: _strVal(json, ['state']),
+      pincode: _strVal(json, ['pincode']),
+      driverName: _strVal(json, ['driver_name', 'driverName']),
+      vehicleNo: _strVal(
+        json,
+        ['vehicle_number', 'vehicle_no', 'vehicleNo'],
+        fallbackVehicle,
+      ),
+      contactNumber: _strVal(json, ['contact_number', 'phone']),
+      courierName: _strVal(json, ['courier_name'], 'CLIKS Logistics'),
+      trackingNumber: _strVal(json, ['tracking_number', 'tracking_no']),
+      deliveryStatus: delStatus,
+      dispatchStatus: dispStatus,
+      packageCount: _numVal(json['package_count'], 1).toInt(),
+      packageWeight: _numVal(json['package_weight'], 1.0),
+      warehouseId: _strVal(json, ['warehouse_id']),
+      dispatchBy: _strVal(json, ['dispatch_by'], 'Staff'),
+      otpCode: _strVal(json, ['otp_code', 'otp']),
+      isVerified: isVer,
+      verifiedAt: json['verified_at']?.toString(),
+      deliveredDate: json['delivered_date']?.toString(),
+      invoiceNumber: invRef.isEmpty ? fallbackInvoiceNo : invRef,
+      challanType: _strVal(json, ['challan_type'], 'GST'),
       challanDate: _strVal(json, ['challan_date', 'challanDate'], fallbackDate),
-      vehicleNo: _strVal(json, ['vehicle_no', 'vehicleNo'], fallbackVehicle),
-      status: _strVal(json, ['status'], 'draft').toUpperCase(),
+      status: delStatus.toUpperCase(),
       items: extractInvoiceJsonList(json['items']),
     );
   }

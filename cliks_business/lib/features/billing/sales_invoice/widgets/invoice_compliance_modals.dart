@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/sales_invoice_models.dart';
 import '../providers/sales_invoice_state_provider.dart';
 
+export 'challan_verification_modal.dart';
 export 'dispatch_challan_modal.dart';
 export 'eway_bill_modal.dart';
 export 'invoice_templates_dialog.dart';

@@ -404,7 +404,44 @@ class SalesInvoiceRepository {
     );
   }
 
-  /// `POST /compliance/delivery-challans`
+  /// `GET /compliance/challans`
+  Future<List<DeliveryChallanModel>> fetchDeliveryChallans({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/compliance/challans',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    return extractInvoiceJsonList(data)
+        .map((e) => DeliveryChallanModel.fromJson(e))
+        .toList();
+  }
+
+  /// `POST /compliance/challans/:id/confirm`
+  Future<DeliveryChallanModel> confirmDeliveryChallan({
+    required String challanId,
+    required String otpCode,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/compliance/challans/$challanId/confirm',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      body: {
+        'otp_code': otpCode,
+        'otp': otpCode,
+      },
+    );
+    final map = data is Map
+        ? Map<String, dynamic>.from(data)
+        : const <String, dynamic>{};
+    return DeliveryChallanModel.fromJson(map);
+  }
+
+  /// `POST /compliance/challans` (falls back to `POST /compliance/delivery-challans` on 404)
   Future<DeliveryChallanModel> createDeliveryChallan({
     required String challanNo,
     required String customerId,
@@ -417,18 +454,36 @@ class SalesInvoiceRepository {
     String? branchId,
   }) async {
     final parsedCust = int.tryParse(customerId);
-    final data = await _api.post(
-      '/compliance/delivery-challans',
-      accountEmail: accountEmail,
-      branchId: branchId,
-      body: {
-        'challan_no': challanNo,
-        if (customerId.isNotEmpty) 'customer_id': parsedCust ?? customerId,
-        'challan_date': challanDate,
-        'vehicle_no': vehicleNo,
-        'items': items,
-      },
-    );
+    final body = <String, dynamic>{
+      'challan_number': challanNo,
+      'challan_no': challanNo,
+      'customer_name': customerName,
+      if (customerId.isNotEmpty) 'customer_id': parsedCust ?? customerId,
+      if (invoiceNumber != null && invoiceNumber.isNotEmpty)
+        'linked_invoice_id': invoiceNumber,
+      'challan_date': challanDate,
+      'vehicle_number': vehicleNo,
+      'vehicle_no': vehicleNo,
+      'items': items,
+    };
+
+    dynamic data;
+    try {
+      data = await _api.post(
+        '/compliance/challans',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        body: body,
+      );
+    } on SalesInvoiceApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      data = await _api.post(
+        '/compliance/delivery-challans',
+        accountEmail: accountEmail,
+        branchId: branchId,
+        body: body,
+      );
+    }
     final map = data is Map ? Map<String, dynamic>.from(data) : const <String, dynamic>{};
     return DeliveryChallanModel.fromJson(
       map,

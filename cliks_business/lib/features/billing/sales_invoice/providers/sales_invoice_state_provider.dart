@@ -34,6 +34,7 @@ class SalesInvoiceState {
 
   final bool isLoadingInvoices;
   final bool isLoadingReturns;
+  final bool isLoadingChallans;
   final bool isLoadingCatalogs;
   final bool isSubmitting;
   final Set<String> busyInvoiceIds;
@@ -41,6 +42,7 @@ class SalesInvoiceState {
 
   final String? invoicesError;
   final String? returnsError;
+  final String? challansError;
   final String? catalogsError;
 
   final String searchQuery;
@@ -48,6 +50,7 @@ class SalesInvoiceState {
   final String statusFilter;
   final DateTime? lastInvoicesLoadedAt;
   final DateTime? lastReturnsLoadedAt;
+  final DateTime? lastChallansLoadedAt;
 
   const SalesInvoiceState({
     this.accountKey = '',
@@ -66,18 +69,21 @@ class SalesInvoiceState {
     this.activeTemplateId = 'premium_corporate',
     this.isLoadingInvoices = false,
     this.isLoadingReturns = false,
+    this.isLoadingChallans = false,
     this.isLoadingCatalogs = false,
     this.isSubmitting = false,
     this.busyInvoiceIds = const {},
     this.loadingPaymentsIds = const {},
     this.invoicesError,
     this.returnsError,
+    this.challansError,
     this.catalogsError,
     this.searchQuery = '',
     this.filterDate,
     this.statusFilter = 'All Status',
     this.lastInvoicesLoadedAt,
     this.lastReturnsLoadedAt,
+    this.lastChallansLoadedAt,
   });
 
   SalesInvoiceState copyWith({
@@ -99,6 +105,7 @@ class SalesInvoiceState {
     String? activeTemplateId,
     bool? isLoadingInvoices,
     bool? isLoadingReturns,
+    bool? isLoadingChallans,
     bool? isLoadingCatalogs,
     bool? isSubmitting,
     Set<String>? busyInvoiceIds,
@@ -107,6 +114,8 @@ class SalesInvoiceState {
     bool clearInvoicesError = false,
     String? returnsError,
     bool clearReturnsError = false,
+    String? challansError,
+    bool clearChallansError = false,
     String? catalogsError,
     bool clearCatalogsError = false,
     String? searchQuery,
@@ -115,6 +124,7 @@ class SalesInvoiceState {
     String? statusFilter,
     DateTime? lastInvoicesLoadedAt,
     DateTime? lastReturnsLoadedAt,
+    DateTime? lastChallansLoadedAt,
   }) {
     return SalesInvoiceState(
       accountKey: accountKey ?? this.accountKey,
@@ -134,6 +144,7 @@ class SalesInvoiceState {
       activeTemplateId: activeTemplateId ?? this.activeTemplateId,
       isLoadingInvoices: isLoadingInvoices ?? this.isLoadingInvoices,
       isLoadingReturns: isLoadingReturns ?? this.isLoadingReturns,
+      isLoadingChallans: isLoadingChallans ?? this.isLoadingChallans,
       isLoadingCatalogs: isLoadingCatalogs ?? this.isLoadingCatalogs,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       busyInvoiceIds: busyInvoiceIds ?? this.busyInvoiceIds,
@@ -141,6 +152,7 @@ class SalesInvoiceState {
       invoicesError:
           clearInvoicesError ? null : (invoicesError ?? this.invoicesError),
       returnsError: clearReturnsError ? null : (returnsError ?? this.returnsError),
+      challansError: clearChallansError ? null : (challansError ?? this.challansError),
       catalogsError:
           clearCatalogsError ? null : (catalogsError ?? this.catalogsError),
       searchQuery: searchQuery ?? this.searchQuery,
@@ -148,6 +160,7 @@ class SalesInvoiceState {
       statusFilter: statusFilter ?? this.statusFilter,
       lastInvoicesLoadedAt: lastInvoicesLoadedAt ?? this.lastInvoicesLoadedAt,
       lastReturnsLoadedAt: lastReturnsLoadedAt ?? this.lastReturnsLoadedAt,
+      lastChallansLoadedAt: lastChallansLoadedAt ?? this.lastChallansLoadedAt,
     );
   }
 
@@ -945,6 +958,78 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
       }
       rethrow;
     }
+  }
+
+  Future<void> loadDeliveryChallans({bool force = false}) async {
+    if (!mounted) return;
+    final gen = _generation;
+    if (!force && state.lastChallansLoadedAt != null && !state.isLoadingChallans) {
+      return;
+    }
+    final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
+    final branchId = SalesInvoiceApiService.sanitizeBranchId(
+      _ref.read(selectedShowroomScopeProvider),
+    );
+
+    state = state.copyWith(isLoadingChallans: true, clearChallansError: true);
+    try {
+      final list = await _repo.fetchDeliveryChallans(
+        accountEmail: accountKey,
+        branchId: branchId,
+      );
+      if (!mounted || _generation != gen) return;
+      state = state.copyWith(
+        createdChallans: list,
+        isLoadingChallans: false,
+        lastChallansLoadedAt: DateTime.now(),
+        clearChallansError: true,
+      );
+    } on SalesInvoiceApiException catch (e) {
+      if (!mounted || _generation != gen) return;
+      state = state.copyWith(isLoadingChallans: false, challansError: e.message);
+    } catch (e) {
+      if (!mounted || _generation != gen) return;
+      state = state.copyWith(
+        isLoadingChallans: false,
+        challansError: 'Unable to load delivery challans: $e',
+      );
+    }
+  }
+
+  Future<DeliveryChallanModel> confirmDeliveryChallan({
+    required String challanId,
+    required String otpCode,
+  }) async {
+    final gen = _generation;
+    final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
+    final branchId = SalesInvoiceApiService.sanitizeBranchId(
+      _ref.read(selectedShowroomScopeProvider),
+    );
+
+    final updated = await _repo.confirmDeliveryChallan(
+      challanId: challanId,
+      otpCode: otpCode,
+      accountEmail: accountKey,
+      branchId: branchId,
+    );
+    if (!mounted || _generation != gen) return updated;
+
+    final nextList = state.createdChallans.map((c) {
+      if (c.id == challanId) {
+        return updated.id.isNotEmpty
+            ? updated
+            : c.copyWith(
+                isVerified: true,
+                deliveryStatus: 'Delivered',
+                dispatchStatus: 'delivered',
+                status: 'DELIVERED',
+              );
+      }
+      return c;
+    }).toList();
+
+    state = state.copyWith(createdChallans: nextList);
+    return updated;
   }
 
   void setSearchQuery(String query) {
