@@ -320,20 +320,39 @@ class ExpenseClaimModel {
         ? _toStr(empObj['name'] ?? empObj['full_name'], 'Employee')
         : _toStr(json['employee_name'] ?? json['employeeName'] ?? json['employee'], 'Employee');
     final empId = _toStr(
-      json['employee_id'] ?? json['employeeId'] ?? (empObj is Map ? empObj['id'] : null),
+      json['employee_id'] ??
+          json['employeeId'] ??
+          json['employee_code'] ??
+          (empObj is Map ? empObj['id'] : null),
     );
+    final travelExp = _toStr(json['travel_expense']);
+    final descFallback =
+        _toStr(json['description'] ?? json['purpose'] ?? json['title']);
 
     return ExpenseClaimModel(
       id: idStr,
       claimId: _toStr(json['claim_id'] ?? json['claimId'], idStr),
       employeeId: empId,
       employeeName: empName,
-      description: _toStr(json['description'] ?? json['purpose'] ?? json['title']),
-      date: _toStr(json['date'] ?? json['lodge_date'] ?? json['created_at']),
+      description: travelExp.isNotEmpty ? travelExp : descFallback,
+      date: _toStr(
+        json['date'] ??
+            json['expense_date'] ??
+            json['lodge_date'] ??
+            json['created_at'],
+      ),
       time: _toStr(json['time']),
-      amount: _toDouble(json['amount'] ?? json['claim_amount']),
-      receipt: _toStr(json['receipt'] ?? json['supporting_documents'] ?? json['receipt_ref']),
-      status: _toStr(json['status'], 'UNDER REVIEW').toUpperCase(),
+      amount: _toDouble(json['claim_amount'] ?? json['amount']),
+      receipt: _toStr(
+        json['receipt'] ??
+            json['proof_file_name'] ??
+            json['supporting_documents'] ??
+            json['receipt_ref'],
+      ),
+      status: _toStr(
+        json['status'] ?? json['reimbursement_status'],
+        'PENDING APPROVAL',
+      ).toUpperCase(),
     );
   }
 }

@@ -110,13 +110,13 @@ class ExpensesRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/expenses/claims',
+      '/expenses/reimbursements',
       accountEmail: accountEmail,
       branchId: branchId,
     );
     return extractExpensesJsonList(
       data,
-      const ['claims', 'items', 'records', 'rows'],
+      const ['reimbursements', 'claims', 'items', 'records', 'rows'],
     ).map(ExpenseClaimModel.fromJson).toList();
   }
 
@@ -125,12 +125,23 @@ class ExpensesRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.post(
-      '/expenses/claims',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    dynamic data;
+    try {
+      data = await _api.post(
+        '/expenses/reimburse',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on ExpensesApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      data = await _api.post(
+        '/expenses/reimbursements',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
     if (data is Map<String, dynamic>) {
       return ExpenseClaimModel.fromJson(data);
     }

@@ -109,22 +109,24 @@ void main() {
         if (request.method == 'DELETE' && path.endsWith('/expenses/budgets/10')) {
           return http.Response(jsonEncode(_ok({'deleted': true})), 200);
         }
-        if (request.method == 'GET' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'GET' && path.endsWith('/expenses/reimbursements')) {
           return http.Response(
             jsonEncode(_ok([
               {
-                'id': 'CLM-1',
+                'id': 358,
                 'employee_name': 'Asha',
-                'description': 'Travel',
+                'employee_code': 'CLK-0033',
+                'travel_expense': 'Travel',
                 'date': '2026-12-10',
-                'amount': 1200,
-                'status': 'PENDING',
+                'claim_amount': '1200',
+                'reimbursement_status': 'Pending Approval',
+                'receipt': 'receipt.png',
               }
             ])),
             200,
           );
         }
-        if (request.method == 'POST' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'POST' && path.endsWith('/expenses/reimburse')) {
           return http.Response(
             jsonEncode(_ok({'id': 'CLM-2', 'employee_name': 'Asha', 'amount': 1200})),
             201,
@@ -571,7 +573,7 @@ void main() {
             200,
           );
         }
-        if (request.method == 'GET' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'GET' && path.endsWith('/expenses/reimbursements')) {
           return http.Response(
             jsonEncode({
               'success': false,
@@ -580,7 +582,7 @@ void main() {
             500,
           );
         }
-        if (request.method == 'POST' && path.endsWith('/expenses/claims')) {
+        if (request.method == 'POST' && path.endsWith('/expenses/reimburse')) {
           postedClaim = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(
             jsonEncode(_ok({'id': 'CLM-501', 'employee_name': 'Meera Nair'})),
