@@ -18,5 +18,6 @@
   "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
   "thunder-client.saveToWorkspace": true,
   "thunder-client.workspaceRelativePath": "thunder-tests",
-  "thunder-client.sidebar.defaultTab": "Collections"
+  "thunder-client.sidebar.defaultTab": "Collections",
+  "cmake.sourceDirectory": "/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/linux"
 }
