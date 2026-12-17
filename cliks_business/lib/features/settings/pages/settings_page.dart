@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/account_provider.dart';
+import '../../billing/audit_center/providers/ca_state_provider.dart';
 import '../widgets/settings_form_widgets.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
@@ -2613,43 +2615,353 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
   }
 
   Widget _buildFinProTab() {
-    final isMobile = MediaQuery.of(context).size.width < 600;
+    final isMobile = MediaQuery.of(context).size.width < 640;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 12 : 20),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (isMobile)
-            Column(
-              children: [
-                _buildFinProVisibilitySection(),
-                const SizedBox(height: 16),
-                _buildProfessionalLedgerSection(),
-                const SizedBox(height: 16),
-                _buildFinProPlatinumSuiteCard(),
-              ],
-            )
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
+          // Top Blue Verification Required Banner
+          Container(
+            padding: EdgeInsets.all(isMobile ? 16 : 20),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF93C5FD)),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stackVertical = constraints.maxWidth < 680;
+                final infoRow = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        LucideIcons.award,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1D4ED8),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'VERIFICATION REQUIRED',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Chartered Accountant (ICAI) Credential Gate',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'FIN-PRO is exclusively accessible to certified Chartered Accountants with an active Certificate of Practice (COP). Only verified CA professionals can access this suite.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF475569),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+
+                final verifyBtn = ElevatedButton.icon(
+                  onPressed: _openIcaiVerificationDialog,
+                  icon: const Icon(LucideIcons.shieldCheck, size: 15),
+                  label: const Text(
+                    'Verify ICAI Credentials',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                );
+
+                if (stackVertical) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildFinProVisibilitySection(),
-                      const SizedBox(height: 16),
-                      _buildProfessionalLedgerSection(),
+                      infoRow,
+                      const SizedBox(height: 14),
+                      verifyBtn,
                     ],
+                  );
+                }
+
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: infoRow),
+                    const SizedBox(width: 16),
+                    verifyBtn,
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Bottom Locked Card
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 20 : 32,
+              vertical: isMobile ? 36 : 52,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF1F5F9),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    LucideIcons.lock,
+                    size: 24,
+                    color: Color(0xFF64748B),
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(flex: 2, child: _buildFinProPlatinumSuiteCard()),
+                const SizedBox(height: 16),
+                const Text(
+                  'FIN-PRO Dashboard & Subscription Locked',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: const Text(
+                    'To access FIN-PRO subscriptions and open the auditor dashboard, you must first verify your ICAI registration credentials above.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF64748B),
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: _openIcaiVerificationDialog,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF166534),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text(
+                    'Verify ICAI Credentials Now',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ],
             ),
-          const SizedBox(height: 32),
+          ),
+          const SizedBox(height: 24),
         ],
-      ).animate().fadeIn(duration: 400.ms),
+      ).animate().fadeIn(duration: 300.ms),
+    );
+  }
+
+  void _openIcaiVerificationDialog() {
+    final membershipCtrl = TextEditingController();
+    final copCtrl = TextEditingController();
+    final firmCtrl = TextEditingController();
+    bool isSubmitting = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (ctx) => Consumer(
+        builder: (context, ref, _) => StatefulBuilder(
+          builder: (context, setModalState) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: const Text(
+              'Verify ICAI Credentials',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Enter your 6-digit ICAI Membership Number and Certificate of Practice (COP) details to unlock FIN-PRO.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: membershipCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'ICAI Membership Number *',
+                      hintText: 'e.g. 123456',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: copCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'COP Number (Optional)',
+                      hintText: 'e.g. COP-998877',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: firmCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Firm Name (Optional)',
+                      hintText: 'e.g. Associates & Co.',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFDC2626),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final mem = membershipCtrl.text.trim();
+                        if (mem.isEmpty) {
+                          setModalState(
+                            () => errorMsg = 'ICAI Membership Number is required.',
+                          );
+                          return;
+                        }
+                        setModalState(() {
+                          isSubmitting = true;
+                          errorMsg = null;
+                        });
+                        try {
+                          final acct = ref.read(activeAccountProvider);
+                          await ref
+                              .read(caRepositoryProvider)
+                              .submitIcaiVerification(
+                                payload: {
+                                  'membership_number': mem,
+                                  if (copCtrl.text.trim().isNotEmpty)
+                                    'cop_number': copCtrl.text.trim(),
+                                  if (firmCtrl.text.trim().isNotEmpty)
+                                    'firm_name': firmCtrl.text.trim(),
+                                },
+                                accountEmail: acct.email,
+                              );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'ICAI verification submitted successfully.',
+                                ),
+                                backgroundColor: Color(0xFF166534),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setModalState(() {
+                            isSubmitting = false;
+                            errorMsg = e.toString();
+                          });
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2563EB),
+                  foregroundColor: Colors.white,
+                ),
+                child: Text(isSubmitting ? 'Submitting...' : 'Submit Verification'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

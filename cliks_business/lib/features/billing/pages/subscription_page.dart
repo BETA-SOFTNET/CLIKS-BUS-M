@@ -450,20 +450,12 @@ class _SubscriptionPageState extends State<SubscriptionPage>
             ),
             SizedBox(height: isMobile ? 16 : 20),
 
-            // ─── 3. 3-SECTION PILL SELECTOR (Directly below "Active plan" dark green long tab) ───
+            // ─── 3. SECTION PILL SELECTOR (BUSINESS only) ───
             _buildMainTabSelector(isMobile),
             SizedBox(height: isMobile ? 20 : 28),
 
-            if (_selectedMainTab == 0) ...[
-              // ─── BUSINESS SECTION (Standard Tiers + Customizable Plan Builder) ───
-              _buildBusinessSection(isMobile),
-            ] else if (_selectedMainTab == 1) ...[
-              // ─── FIN-PRO SECTION ───
-              _buildFinProSection(isMobile),
-            ] else ...[
-              // ─── PARTNER LAUNCH DESK SECTION ───
-              _buildPartnerLaunchDeskSection(isMobile),
-            ],
+            // ─── BUSINESS SECTION (Standard Tiers + Customizable Plan Builder) ───
+            _buildBusinessSection(isMobile),
             const SizedBox(height: 36),
 
             // ─── BILLING & STATEMENT HISTORY ───
@@ -2299,22 +2291,6 @@ class _SubscriptionPageState extends State<SubscriptionPage>
                 label: 'BUSINESS',
                 icon: LucideIcons.shieldCheck,
                 activeColor: _darkForestGreen,
-                isMobile: isMobile,
-              ),
-              const SizedBox(width: 4),
-              _buildMainTabItem(
-                index: 1,
-                label: 'FIN-PRO',
-                icon: LucideIcons.award,
-                activeColor: _darkForestGreen,
-                isMobile: isMobile,
-              ),
-              const SizedBox(width: 4),
-              _buildMainTabItem(
-                index: 2,
-                label: 'PARTNER LAUNCH DESK',
-                icon: LucideIcons.crown,
-                activeColor: const Color(0xFF312E81),
                 isMobile: isMobile,
               ),
             ],
