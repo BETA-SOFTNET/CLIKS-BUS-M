@@ -129,7 +129,7 @@ class AccountingState {
     );
   }
 
-  /// Customers from GET /crm/customers enriched/aggregated with any pending
+  /// Customers from GET /customers enriched/aggregated with any pending
   /// invoice dues from the active account's receivables.
   List<CustomerSummaryModel> get aggregatedCustomers {
     final Map<String, double> dueById = {};

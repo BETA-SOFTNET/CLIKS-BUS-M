@@ -924,7 +924,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   ),
                   SizedBox(width: actionSpacing),
 
-                  // 2. Notifications Bell button
+                  // 2. Notifications Bell button (with red badge '1' matching Image 1)
                   PopupMenuButton<String>(
                     offset: const Offset(0, 46),
                     shape: RoundedRectangleBorder(
@@ -953,11 +953,38 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                         iconColor: const Color(0xFF2F80ED),
                       ),
                     ],
-                    child: _buildMacOSCircleButton(
-                      icon: LucideIcons.bell,
-                      tooltip: 'Notifications',
-                      size: (screenWidth < 1250) ? 32.0 : 36.0,
-                      iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _buildMacOSCircleButton(
+                          icon: LucideIcons.bell,
+                          tooltip: 'Notifications',
+                          size: (screenWidth < 1250) ? 32.0 : 36.0,
+                          iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
+                        ),
+                        Positioned(
+                          top: -2,
+                          right: -2,
+                          child: Container(
+                            width: 15,
+                            height: 15,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEF4444),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: const Text(
+                              '1',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   SizedBox(width: actionSpacing),
@@ -1086,17 +1113,15 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     ),
                   ),
 
-                  // 5. Beta Apps View Button (only rendered when full desktop where right toolbar exists)
+                  // 5. Bit Tool Utility Rail Button (Squircle matching Image 1 & Image 2)
                   if (isFullDesktop) ...[
                     SizedBox(width: actionSpacing),
-                    _buildMacOSCircleButton(
-                      icon: LucideIcons.slidersVertical,
+                    _buildMacOSSquircleButton(
                       tooltip: ref.watch(macosBetaAppsVisibleProvider)
                           ? 'Close Toolbar'
                           : 'Open Toolbar',
                       isActive: ref.watch(macosBetaAppsVisibleProvider),
                       size: (screenWidth < 1250) ? 32.0 : 36.0,
-                      iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
                       onTap: () {
                         ref.read(macosAccountMenuVisibleProvider.notifier).state =
                             false;
@@ -1106,6 +1131,10 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                             .read(macosBetaAppsVisibleProvider.notifier)
                             .update((v) => !v);
                       },
+                      child: BitToolIconWidget(
+                        size: (screenWidth < 1250) ? 16.0 : 18.0,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ],
@@ -1265,6 +1294,44 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             color: isActive ? const Color(0xFF166534) : Colors.white,
             size: iconSize,
           ),
+        ),
+      ),
+    );
+
+    if (tooltip != null) {
+      return Tooltip(message: tooltip, child: button);
+    }
+    return button;
+  }
+
+  Widget _buildMacOSSquircleButton({
+    required Widget child,
+    String? tooltip,
+    VoidCallback? onTap,
+    bool isActive = false,
+    double size = 36,
+  }) {
+    final button = Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: isActive
+                ? Colors.white.withValues(alpha: 0.25)
+                : Colors.white.withValues(alpha: 0.14),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.22),
+              width: 1,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: child,
         ),
       ),
     );
@@ -1784,4 +1851,79 @@ class _PointsChip extends ConsumerWidget {
       ),
     );
   }
+}
+
+class BitToolIconWidget extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const BitToolIconWidget({
+    super.key,
+    this.size = 18,
+    this.color = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: BitToolIconPainter(color: color),
+      ),
+    );
+  }
+}
+
+class BitToolIconPainter extends CustomPainter {
+  final Color color;
+  const BitToolIconPainter({this.color = Colors.white});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final w = size.width;
+    final h = size.height;
+
+    final col1X = w * 0.24;
+    final col2X = w * 0.50;
+    final col3X = w * 0.76;
+    final radius = w * 0.085;
+
+    // Col 1 (left): Dot top, Bar bottom
+    canvas.drawCircle(Offset(col1X, h * 0.22), radius, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col1X - radius, h * 0.40, col1X + radius, h * 0.78),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+
+    // Col 2 (center): Center vertical bar
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col2X - radius, h * 0.22, col2X + radius, h * 0.78),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+
+    // Col 3 (right): Bar top, Dot bottom
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col3X - radius, h * 0.22, col3X + radius, h * 0.60),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+    canvas.drawCircle(Offset(col3X, h * 0.78), radius, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant BitToolIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

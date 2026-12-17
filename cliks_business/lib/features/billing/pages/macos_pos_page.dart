@@ -2140,21 +2140,25 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Main Row: Warehouse, Search Bar, Alphabet/Code Filter Button, Categories Dropdown
+        // Main Row: Warehouse, Categories, Search Bar, Filter Button (Matching Screenshot)
         Row(
           children: [
             // 1. Warehouse Dropdown
             _buildWarehouseDropdown(),
             const SizedBox(width: 10),
 
-            // 2. Pill-shaped Search bar
+            // 2. Categories Dropdown
+            _buildCategoryDropdown(),
+            const SizedBox(width: 10),
+
+            // 3. Search bar
             Expanded(
               flex: 4,
               child: Container(
                 height: 40,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -2167,11 +2171,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         controller: _searchController,
                         style: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF111827)),
                         decoration: InputDecoration(
-                          hintText: _searchField == 'code'
-                              ? 'Search by barcode...'
-                              : (_searchField == 'name'
-                                  ? 'Search by product name...'
-                                  : 'Search item name...'),
+                          hintText: 'Search name or scan barcode / QR...',
                           hintStyle: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF9CA3AF)),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -2203,15 +2203,11 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             ),
             const SizedBox(width: 10),
 
-            // 3. Alphabet / Code Filter & Sort Button
+            // 4. Filter Button
             CompositedTransformTarget(
               link: _filterLayerLink,
               child: _buildAlphabetCodeFilterButton(),
             ),
-            const SizedBox(width: 10),
-
-            // 4. Curvy Categories Dropdown
-            _buildCategoryDropdown(),
           ],
         ),
 
@@ -2234,28 +2230,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     final bool isCodeActive = _sortMode == 'codeAsc' || _sortMode == 'codeDesc' || _searchField == 'code';
     final bool isFilterActive = isAlphabetActive || isCodeActive || _sortMode != 'none' || _searchField != 'all';
 
-    String label = 'Alphabet / Code';
-    IconData icon = LucideIcons.slidersHorizontal;
-
-    if (_sortMode == 'alphabetAZ') {
-      label = 'Alphabet (A-Z)';
-      icon = LucideIcons.arrowDownUp;
-    } else if (_sortMode == 'alphabetZA') {
-      label = 'Alphabet (Z-A)';
-      icon = LucideIcons.arrowDownUp;
-    } else if (isCodeActive) {
-      label = 'Code Filter';
-      icon = LucideIcons.slidersHorizontal;
-    } else if (_searchField == 'name') {
-      label = 'Name Filter';
-      icon = LucideIcons.arrowDownUp;
-    }
-
     return Container(
       height: 40,
+      width: 44,
       decoration: BoxDecoration(
         color: isFilterActive ? const Color(0xFFF0FDF4) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFFE5E7EB),
           width: isFilterActive ? 1.5 : 1.0,
@@ -2265,55 +2245,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         color: Colors.transparent,
         child: InkWell(
           onTap: _toggleFilterPopup,
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF1E293B),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: isFilterActive ? const Color(0xFF166534) : const Color(0xFF1E293B),
-                  ),
-                ),
-                if (isFilterActive) ...[
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        _sortMode = 'none';
-                        _searchField = 'all';
-                        _selectedLetter = 'All';
-                      });
-                      _closeFilterPopup();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFDCFCE7),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(LucideIcons.x, size: 11, color: Color(0xFF166534)),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 6),
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: 13,
-                  color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF64748B),
-                ),
-              ],
+          borderRadius: BorderRadius.circular(10),
+          child: Center(
+            child: Icon(
+              LucideIcons.slidersHorizontal,
+              size: 16,
+              color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF4B5563),
             ),
           ),
         ),
@@ -2343,7 +2280,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
               category: nextCat == 'All' ? '' : nextCat,
             );
       },
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       elevation: 8,
       itemBuilder: (context) => categories.map((cat) {
         final isItemActive = (_selectedCategory == 'All' && cat == 'All Categories') ||
@@ -2380,7 +2317,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected ? const Color(0xFF16A34A) : const Color(0xFFE5E7EB),
             width: isSelected ? 1.5 : 1.0,
@@ -2956,7 +2893,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         });
         ref.read(posStateProvider.notifier).selectWarehouse(val);
       },
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       itemBuilder: (context) => [
         const PopupMenuItem(value: '', child: Text('All Warehouses')),
         ...warehouses.map(
@@ -2968,20 +2905,18 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.warehouse, size: 14, color: Color(0xFF166534)),
-            const SizedBox(width: 6),
             Text(
               selectedLabel,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+              style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
             ),
-            const SizedBox(width: 4),
-            const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+            const SizedBox(width: 6),
+            const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
           ],
         ),
       ),

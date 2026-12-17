@@ -494,13 +494,13 @@ class SalesInvoiceRepository {
     );
   }
 
-  /// Read-only customer dropdown source: `GET /crm/customers`
+  /// Read-only customer dropdown source: `GET /customers`
   Future<List<SalesInvoiceCustomerModel>> fetchCustomers({
     String? accountEmail,
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/crm/customers',
+      '/customers',
       accountEmail: accountEmail,
       branchId: branchId,
     );

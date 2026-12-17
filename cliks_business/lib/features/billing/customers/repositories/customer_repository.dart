@@ -26,23 +26,12 @@ class CustomerRepository {
       qp['search'] = search.trim();
     }
 
-    dynamic data;
-    try {
-      data = await api.get(
-        '/customers',
-        queryParams: qp,
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-    } on CustomerApiException catch (e) {
-      if (e.statusCode != 404) rethrow;
-      data = await api.get(
-        '/crm/customers',
-        queryParams: qp,
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-    }
+    dynamic data = await api.get(
+      '/customers',
+      queryParams: qp,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
 
     if (data is List) {
       final list = data
@@ -126,7 +115,7 @@ class CustomerRepository {
     String? branchId,
   }) async {
     final data = await api.post(
-      '/crm/customers',
+      '/customers',
       body: payload,
       accountEmail: accountEmail,
       branchId: branchId,
@@ -148,7 +137,7 @@ class CustomerRepository {
     String? branchId,
   }) async {
     final data = await api.put(
-      '/crm/customers/$id',
+      '/customers/$id',
       body: payload,
       accountEmail: accountEmail,
       branchId: branchId,
@@ -169,7 +158,7 @@ class CustomerRepository {
     String? branchId,
   }) async {
     await api.delete(
-      '/crm/customers/$id',
+      '/customers/$id',
       accountEmail: accountEmail,
       branchId: branchId,
     );
@@ -190,7 +179,7 @@ class CustomerRepository {
       qp['to_date'] = toDate.trim();
     }
     final data = await api.get(
-      '/crm/customers/$customerId/ledger',
+      '/customers/$customerId/ledger',
       queryParams: qp.isEmpty ? null : qp,
       accountEmail: accountEmail,
       branchId: branchId,
@@ -230,7 +219,7 @@ class CustomerRepository {
     }
 
     await api.post(
-      '/crm/customers/$customerId/payments',
+      '/customers/$customerId/payments',
       body: payload,
       accountEmail: accountEmail,
       branchId: branchId,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
@@ -1455,42 +1456,106 @@ class Sidebar extends ConsumerWidget {
 
           const SizedBox(height: 4),
 
-          // 3. Settings Item
-          _buildMacOSItem(
-            icon: LucideIcons.settings,
-            label: 'Settings',
-            isSelected: navigation.currentRoute == AppRoute.settings,
-            onTap: () {
-              ref
-                  .read(navigationProvider.notifier)
-                  .setModuleAndRoute(AppModule.books, AppRoute.settings);
-            },
-            trailing: const Icon(
-              LucideIcons.chevronRight,
-              size: 14,
-              color: Color(0xFF9CA3AF),
+          // 3 & 4. Side-by-side Settings and Help & Support buttons (Matching Screenshot)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildBottomSideButton(
+                    context: context,
+                    icon: LucideIcons.settings,
+                    label: 'Settings',
+                    isSelected: navigation.currentRoute == AppRoute.settings,
+                    onTap: () {
+                      ref
+                          .read(navigationProvider.notifier)
+                          .setModuleAndRoute(AppModule.books, AppRoute.settings);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildBottomSideButton(
+                    context: context,
+                    icon: LucideIcons.helpCircle,
+                    label: 'Help & Support',
+                    isSelected: navigation.currentRoute == AppRoute.help,
+                    onTap: () {
+                      ref
+                          .read(navigationProvider.notifier)
+                          .setModuleAndRoute(AppModule.books, AppRoute.help);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-
-          // 4. Help & Support Item
-          _buildMacOSItem(
-            icon: LucideIcons.helpCircle,
-            label: 'Help & Support',
-            isSelected: navigation.currentRoute == AppRoute.help,
-            onTap: () {
-              ref
-                  .read(navigationProvider.notifier)
-                  .setModuleAndRoute(AppModule.books, AppRoute.help);
-            },
-            trailing: const Icon(
-              LucideIcons.chevronRight,
-              size: 14,
-              color: Color(0xFF9CA3AF),
-            ),
-          ),
+          const SizedBox(height: 8),
 
           const SizedBox(height: 10),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBottomSideButton({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              width: isSelected ? 1.5 : 1.0,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x06000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF166534)
+                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2098,33 +2163,41 @@ class _SidebarBottomFixed extends ConsumerWidget {
           _buildSubscriptionBadgesCard(context, ref, navigation),
           const SizedBox(height: 8),
 
-          // 3. Settings Card
-          _buildActionCard(
-            context: context,
-            icon: LucideIcons.settings,
-            label: 'Settings',
-            onTap: () {
-              final scaffold = Scaffold.maybeOf(context);
-              if (scaffold != null && scaffold.isDrawerOpen) {
-                Navigator.pop(context);
-              }
-              ref.read(navigationProvider.notifier).setRoute(AppRoute.settings);
-            },
-          ),
-          const SizedBox(height: 8),
-
-          // 4. Help & Support Card
-          _buildActionCard(
-            context: context,
-            icon: LucideIcons.helpCircle,
-            label: 'Help & Support',
-            onTap: () {
-              final scaffold = Scaffold.maybeOf(context);
-              if (scaffold != null && scaffold.isDrawerOpen) {
-                Navigator.pop(context);
-              }
-              ref.read(navigationProvider.notifier).setRoute(AppRoute.help);
-            },
+          // 3 & 4. Side-by-side Settings and Help & Support (Matching Screenshot)
+          Row(
+            children: [
+              Expanded(
+                child: _buildBottomSideButton(
+                  context: context,
+                  icon: LucideIcons.settings,
+                  label: 'Settings',
+                  isSelected: navigation.currentRoute == AppRoute.settings,
+                  onTap: () {
+                    final scaffold = Scaffold.maybeOf(context);
+                    if (scaffold != null && scaffold.isDrawerOpen) {
+                      Navigator.pop(context);
+                    }
+                    ref.read(navigationProvider.notifier).setRoute(AppRoute.settings);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildBottomSideButton(
+                  context: context,
+                  icon: LucideIcons.helpCircle,
+                  label: 'Help & Support',
+                  isSelected: navigation.currentRoute == AppRoute.help,
+                  onTap: () {
+                    final scaffold = Scaffold.maybeOf(context);
+                    if (scaffold != null && scaffold.isDrawerOpen) {
+                      Navigator.pop(context);
+                    }
+                    ref.read(navigationProvider.notifier).setRoute(AppRoute.help);
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -2229,6 +2302,67 @@ class _SidebarBottomFixed extends ConsumerWidget {
                     fontSize: 9.5,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF2563EB),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomSideButton({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              width: isSelected ? 1.5 : 1.0,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x06000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF166534)
+                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
                   ),
                 ),
               ),

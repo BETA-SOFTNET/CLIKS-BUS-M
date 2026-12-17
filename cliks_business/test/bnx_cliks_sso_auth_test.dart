@@ -327,7 +327,7 @@ void main() {
       final futures = [
         cliksAuth.sendAuthorized(method: 'GET', endpoint: '/products', accountEmail: 'conc@bnxmail.com'),
         cliksAuth.sendAuthorized(method: 'GET', endpoint: '/sales/orders', accountEmail: 'conc@bnxmail.com'),
-        cliksAuth.sendAuthorized(method: 'GET', endpoint: '/crm/customers', accountEmail: 'conc@bnxmail.com'),
+        cliksAuth.sendAuthorized(method: 'GET', endpoint: '/customers', accountEmail: 'conc@bnxmail.com'),
         cliksAuth.sendAuthorized(method: 'GET', endpoint: '/staffing/employees', accountEmail: 'conc@bnxmail.com'),
       ];
 

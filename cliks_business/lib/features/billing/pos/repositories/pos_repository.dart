@@ -265,7 +265,7 @@ class PosRepository {
   }) async {
     try {
       final data = await _api.get(
-        '/crm/customers',
+        '/customers',
         branchId: branchId,
         accountEmail: accountEmail,
         unwrapData: false,
@@ -281,45 +281,24 @@ class PosRepository {
         const ['customers', 'items', 'rows', 'records'],
       ).map(PosCustomerModel.fromJson).toList();
     } on PosApiException {
-      try {
-        final data = await _api.get(
-          '/crm/customers',
+      final loyaltyData = await _api.get(
+        '/loyalty/customers',
+        branchId: branchId,
+        accountEmail: accountEmail,
+        unwrapData: false,
+        queryParameters: _branchQuery(
           branchId: branchId,
-          accountEmail: accountEmail,
-          unwrapData: false,
-          queryParameters: _branchQuery(
-            branchId: branchId,
-            extra: {
-              'page': '1',
-              'limit': '50',
-              if (search.trim().isNotEmpty) 'search': search.trim(),
-            },
-          ),
-        );
-        return _extractList(
-          data,
-          const ['customers', 'items', 'rows', 'records'],
-        ).map(PosCustomerModel.fromJson).toList();
-      } on PosApiException {
-        final loyaltyData = await _api.get(
-          '/loyalty/customers',
-          branchId: branchId,
-          accountEmail: accountEmail,
-          unwrapData: false,
-          queryParameters: _branchQuery(
-            branchId: branchId,
-            extra: {
-              'page': '1',
-              'limit': '100',
-              if (search.trim().isNotEmpty) 'search': search.trim(),
-            },
-          ),
-        );
-        return _extractList(
-          loyaltyData,
-          const ['customers', 'items', 'rows'],
-        ).map(PosCustomerModel.fromJson).toList();
-      }
+          extra: {
+            'page': '1',
+            'limit': '100',
+            if (search.trim().isNotEmpty) 'search': search.trim(),
+          },
+        ),
+      );
+      return _extractList(
+        loyaltyData,
+        const ['customers', 'items', 'rows'],
+      ).map(PosCustomerModel.fromJson).toList();
     }
   }
 
@@ -330,7 +309,7 @@ class PosRepository {
   }) async {
     try {
       final data = await _api.get(
-        '/crm/customers/lookup',
+        '/customers/lookup',
         branchId: branchId,
         accountEmail: accountEmail,
         queryParameters: {'email': email.trim()},
@@ -357,7 +336,7 @@ class PosRepository {
     String? accountEmail,
   }) async {
     final data = await _api.post(
-      '/crm/customers',
+      '/customers',
       branchId: branchId,
       accountEmail: accountEmail,
       body: {

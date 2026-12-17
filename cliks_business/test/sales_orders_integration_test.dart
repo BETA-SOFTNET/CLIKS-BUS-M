@@ -528,7 +528,7 @@ void main() {
               );
             }
             if (request.method == 'GET' &&
-                request.url.path == '/api/v1/crm/customers') {
+                (request.url.path == '/api/v1/customers' || request.url.path == '/api/v1/crm/customers')) {
               return http.Response(
                 json.encode({
                   'success': true,

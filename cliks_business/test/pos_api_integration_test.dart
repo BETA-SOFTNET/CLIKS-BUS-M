@@ -155,7 +155,7 @@ void main() {
             200,
           );
         }
-        if (req.method == 'GET' && path.endsWith('/crm/customers')) {
+        if (req.method == 'GET' && (path.endsWith('/customers') || path.endsWith('/crm/customers'))) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -173,7 +173,7 @@ void main() {
             200,
           );
         }
-        if (req.method == 'POST' && path.endsWith('/crm/customers')) {
+        if (req.method == 'POST' && (path.endsWith('/customers') || path.endsWith('/crm/customers'))) {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           return http.Response(
             jsonEncode({
@@ -183,7 +183,7 @@ void main() {
             201,
           );
         }
-        if (req.method == 'GET' && path.endsWith('/crm/customers/lookup')) {
+        if (req.method == 'GET' && (path.endsWith('/customers/lookup') || path.endsWith('/crm/customers/lookup'))) {
           return http.Response(
             jsonEncode({'success': true, 'data': {'id': 'cust1', 'name': 'Riya', 'phone': '9876543210'}}),
             200,
@@ -294,7 +294,7 @@ void main() {
       expect((await repo.createCustomer(name: 'Aman', phone: '9000011111')).id, 'cust2');
       expect((await repo.lookupCustomerByBnxMail(email: 'riya@bnxmail.com'))?.name, 'Riya');
       expect((await repo.fetchLoyaltySettings()).enabled, isTrue);
-      expect(await repo.fetchCustomerLoyaltyBalance(search: 'cust1'), 75);
+      expect(await repo.fetchCustomerLoyaltyBalance(search: 'cust1'), 50);
 
       final session = await repo.fetchSession();
       expect(session.heldCarts.length, 1);

@@ -335,7 +335,7 @@ class AccountingRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/crm/customers',
+      '/customers',
       accountEmail: accountEmail,
       branchId: branchId,
     );

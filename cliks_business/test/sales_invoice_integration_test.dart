@@ -679,7 +679,7 @@ void main() {
                 200,
               );
             }
-            if (req.url.path == '/api/v1/crm/customers') {
+            if (req.url.path == '/api/v1/customers' || req.url.path == '/api/v1/crm/customers') {
               return http.Response(
                 json.encode({
                   'success': true,

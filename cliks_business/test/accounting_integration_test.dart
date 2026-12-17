@@ -206,7 +206,7 @@ void main() {
             200,
           );
         }
-        if (req.url.path.endsWith('/crm/customers')) {
+        if (req.url.path.endsWith('/customers') || req.url.path.endsWith('/crm/customers')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -413,7 +413,7 @@ void main() {
 
     testWidgets('New Financial Entry modal renders account-aggregated GET /crm/customers list with phone and Due badge', (tester) async {
       final client = MockClient((req) async {
-        if (req.url.path.endsWith('/crm/customers')) {
+        if (req.url.path.endsWith('/customers') || req.url.path.endsWith('/crm/customers')) {
           return http.Response(
             jsonEncode({
               'success': true,

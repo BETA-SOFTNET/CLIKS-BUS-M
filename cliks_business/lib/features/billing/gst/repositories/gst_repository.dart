@@ -185,7 +185,7 @@ class GstRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/crm/customers',
+      '/customers',
       accountEmail: accountEmail,
       branchId: branchId,
     );
@@ -201,7 +201,7 @@ class GstRepository {
     String? branchId,
   }) async {
     final data = await _api.post(
-      '/crm/customers',
+      '/customers',
       body: payload,
       accountEmail: accountEmail,
       branchId: branchId,

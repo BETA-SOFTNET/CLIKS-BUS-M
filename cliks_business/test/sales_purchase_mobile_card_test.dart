@@ -26,7 +26,7 @@ CustomerRepository _buildMobileCardMockCustomerRepo() {
     api: CustomerApiService(
       tokenResolver: (_) async => 'test.jwt.token',
       client: MockClient((req) async {
-        if (req.url.path.endsWith('/crm/customers')) {
+        if (req.url.path.endsWith('/customers') || req.url.path.endsWith('/crm/customers')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -52,7 +52,7 @@ CustomerRepository _buildMobileCardMockCustomerRepo() {
             200,
           );
         }
-        if (req.url.path.endsWith('/crm/customers/cust-1/ledger')) {
+        if (req.url.path.endsWith('/customers/cust-1/ledger') || req.url.path.endsWith('/crm/customers/cust-1/ledger')) {
           return http.Response(
             jsonEncode({
               'success': true,

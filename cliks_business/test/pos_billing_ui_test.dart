@@ -70,7 +70,7 @@ PosRepository _buildMockPosRepository() {
         200,
       );
     }
-    if (path.endsWith('/crm/customers')) {
+    if (path.endsWith('/customers') || path.endsWith('/crm/customers')) {
       return http.Response(
         jsonEncode({
           'success': true,

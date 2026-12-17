@@ -94,40 +94,21 @@ class SimpleBillingRepository {
     String? branchId,
     String? accountEmail,
   }) async {
-    try {
-      final data = await _api.get(
-        '/customers',
+    final data = await _api.get(
+      '/customers',
+      branchId: branchId,
+      accountEmail: accountEmail,
+      unwrapData: false,
+      queryParameters: _branchQuery(
         branchId: branchId,
-        accountEmail: accountEmail,
-        unwrapData: false,
-        queryParameters: _branchQuery(
-          branchId: branchId,
-          extra: {
-            if (search.trim().isNotEmpty) 'search': search.trim(),
-          },
-        ),
-      );
-      return _extractList(data, const ['customers', 'items', 'rows'])
-          .map(SimpleBillingCustomerModel.fromJson)
-          .toList();
-    } on SimpleBillingApiException catch (e) {
-      if (!e.isNotFound && e.statusCode != 500) rethrow;
-      final crmData = await _api.get(
-        '/crm/customers',
-        branchId: branchId,
-        accountEmail: accountEmail,
-        unwrapData: false,
-        queryParameters: _branchQuery(
-          branchId: branchId,
-          extra: {
-            if (search.trim().isNotEmpty) 'search': search.trim(),
-          },
-        ),
-      );
-      return _extractList(crmData, const ['customers', 'items', 'rows'])
-          .map(SimpleBillingCustomerModel.fromJson)
-          .toList();
-    }
+        extra: {
+          if (search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      ),
+    );
+    return _extractList(data, const ['customers', 'items', 'rows'])
+        .map(SimpleBillingCustomerModel.fromJson)
+        .toList();
   }
 
   // ==================== 2. ACTIVE CART SESSION ====================

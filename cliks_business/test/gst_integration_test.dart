@@ -206,7 +206,7 @@ void main() {
             200,
           );
         }
-        if (request.method == 'GET' && path.endsWith('/crm/customers')) {
+        if (request.method == 'GET' && (path.endsWith('/customers') || path.endsWith('/crm/customers'))) {
           return http.Response(
             jsonEncode(_ok([
               {'id': 'C-1', 'name': 'Ramesh', 'gstin': '27AAAAA0000A1Z5'}
@@ -214,7 +214,7 @@ void main() {
             200,
           );
         }
-        if (request.method == 'POST' && path.endsWith('/crm/customers')) {
+        if (request.method == 'POST' && (path.endsWith('/customers') || path.endsWith('/crm/customers'))) {
           return http.Response(
             jsonEncode(_ok({'id': 'C-2', 'name': 'Suresh'})),
             201,

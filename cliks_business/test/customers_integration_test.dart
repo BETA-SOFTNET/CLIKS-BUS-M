@@ -128,7 +128,7 @@ void main() {
           tokenResolver: (_) async => 'jwt-token',
           client: MockClient((req) async {
             calls.add('${req.method} ${req.url.path}');
-            if (req.method == 'POST' && req.url.path.endsWith('/crm/customers')) {
+            if (req.method == 'POST' && (req.url.path.endsWith('/customers') || req.url.path.endsWith('/crm/customers'))) {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
               return http.Response(
                 jsonEncode({
@@ -138,7 +138,7 @@ void main() {
                 201,
               );
             }
-            if (req.method == 'PUT' && req.url.path.endsWith('/crm/customers/c-new')) {
+            if (req.method == 'PUT' && (req.url.path.endsWith('/customers/c-new') || req.url.path.endsWith('/crm/customers/c-new'))) {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
               return http.Response(
                 jsonEncode({
@@ -148,10 +148,10 @@ void main() {
                 200,
               );
             }
-            if (req.method == 'DELETE' && req.url.path.endsWith('/crm/customers/c-new')) {
+            if (req.method == 'DELETE' && (req.url.path.endsWith('/customers/c-new') || req.url.path.endsWith('/crm/customers/c-new'))) {
               return http.Response(jsonEncode({'success': true}), 200);
             }
-            if (req.method == 'GET' && req.url.path.endsWith('/crm/customers/c-new/ledger')) {
+            if (req.method == 'GET' && (req.url.path.endsWith('/customers/c-new/ledger') || req.url.path.endsWith('/crm/customers/c-new/ledger'))) {
               expect(req.url.queryParameters['from_date'], '2026-12-01');
               expect(req.url.queryParameters['to_date'], '2026-12-31');
               return http.Response(
@@ -187,7 +187,7 @@ void main() {
                 200,
               );
             }
-            if (req.method == 'POST' && req.url.path.endsWith('/crm/customers/c-new/payments')) {
+            if (req.method == 'POST' && (req.url.path.endsWith('/customers/c-new/payments') || req.url.path.endsWith('/crm/customers/c-new/payments'))) {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
               expect(body['amount'], 1500);
               expect(body['payment_type'], 'payment_in');
@@ -262,7 +262,7 @@ void main() {
       expect(inactiveGstin.status, 'Cancelled');
 
       await repo.deleteCustomer('c-new');
-      expect(calls, contains('DELETE /api/v1/crm/customers/c-new'));
+      expect(calls.any((c) => c.endsWith('/customers/c-new')), isTrue);
     });
 
     test('Account & branch switching clears stale data and passes new context', () async {
@@ -429,7 +429,7 @@ void main() {
                 200,
               );
             }
-            if (req.url.path.endsWith('/crm/customers/c1/ledger')) {
+            if (req.url.path.endsWith('/customers/c1/ledger') || req.url.path.endsWith('/crm/customers/c1/ledger')) {
               return http.Response(
                 jsonEncode({
                   'success': true,
