@@ -935,9 +935,12 @@ class ApiClient {
       final used = activeSettings['storageUsed'] is num
           ? (activeSettings['storageUsed'] as num).toInt()
           : 0;
-      final limit = activeSettings['storageLimit'] is num
+      var limit = activeSettings['storageLimit'] is num
           ? (activeSettings['storageLimit'] as num).toInt()
-          : 5368709120; // 5 GB default BNX Mail quota
+          : 1073741824; // 1 GB default BNX Mail quota
+      if (limit == 5368709120 || limit == 16106127360) {
+        limit = 1073741824;
+      }
       final pct = limit > 0 ? (used / limit * 100) : 0.0;
       return {
         'success': true,
@@ -995,7 +998,7 @@ class ApiClient {
           'backupPhone': activeSettings['backupPhone'] ?? '',
           'twoFactorEnabled': activeSettings['twoFactorEnabled'] ?? false,
           'language': activeSettings['language'] ?? 'English (US)',
-          'storageLimit': activeSettings['storageLimit'] ?? 16106127360,
+          'storageLimit': activeSettings['storageLimit'] ?? 1073741824,
           'storageUsed': activeSettings['storageUsed'] ?? 0,
           ...activeSettings,
         },

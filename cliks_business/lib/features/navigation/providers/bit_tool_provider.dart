@@ -777,35 +777,8 @@ class NotificationsState {
 class BitToolNotificationsNotifier extends StateNotifier<NotificationsState> {
   final Ref ref;
 
-  static final List<NotificationModel> _fallbackNotifications = [
-    NotificationModel(
-      id: 'notif-1',
-      title: 'Tax Compliance Update',
-      message: 'GSTR-3B filing for current month is due in 3 days.',
-      isRead: false,
-      type: 'tax',
-      createdAt: DateTime.now().subtract(const Duration(minutes: 45)),
-    ),
-    NotificationModel(
-      id: 'notif-2',
-      title: 'B2Auth Enterprise Active',
-      message: 'Workspace authenticated and synchronized with Bit Tool APIs.',
-      isRead: false,
-      type: 'security',
-      createdAt: DateTime.now().subtract(const Duration(hours: 3)),
-    ),
-    NotificationModel(
-      id: 'notif-3',
-      title: 'Ledger Audit Sync',
-      message: 'Double-entry books reconciled with 0 discrepancies.',
-      isRead: true,
-      type: 'finance',
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-  ];
-
   BitToolNotificationsNotifier(this.ref)
-    : super(NotificationsState(notifications: _fallbackNotifications)) {
+      : super(const NotificationsState(isLoading: true)) {
     loadNotifications();
   }
 
@@ -816,11 +789,7 @@ class BitToolNotificationsNotifier extends StateNotifier<NotificationsState> {
       final module = ref.read(bitToolApiModuleProvider);
       final list = await module.notifications.getNotifications();
       if (!mounted) return;
-      if (list.isNotEmpty) {
-        state = state.copyWith(notifications: list, isLoading: false);
-      } else {
-        state = state.copyWith(isLoading: false);
-      }
+      state = state.copyWith(notifications: list, isLoading: false);
     } catch (e) {
       if (kDebugMode) debugPrint('[BitToolNotificationsNotifier] Error: $e');
       if (!mounted) return;

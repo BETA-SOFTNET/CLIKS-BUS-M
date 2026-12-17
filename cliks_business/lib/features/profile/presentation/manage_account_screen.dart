@@ -2165,7 +2165,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         : StorageRepository.getCachedQuota(activeEmail);
     final String storageUsedText = effectiveQuota != null
         ? '${effectiveQuota.usedFormatted} of ${effectiveQuota.limitFormatted} used'
-        : (_isLoadingStorageQuota ? 'Loading storage...' : '0 B of 5 GB used');
+        : (_isLoadingStorageQuota ? 'Loading storage...' : '0 B of 1 GB used');
     final double storageFraction = effectiveQuota != null
         ? effectiveQuota.fraction
         : 0.0;

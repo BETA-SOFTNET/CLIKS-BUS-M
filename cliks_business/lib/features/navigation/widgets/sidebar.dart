@@ -726,7 +726,7 @@ class Sidebar extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';
@@ -1292,7 +1292,7 @@ class Sidebar extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';
@@ -2216,7 +2216,7 @@ class _SidebarBottomFixed extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';

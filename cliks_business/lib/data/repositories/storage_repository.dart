@@ -24,13 +24,16 @@ class StorageQuota {
   int get storageUsedBytes => storageUsed;
 
   factory StorageQuota.fromJson(Map<String, dynamic> json) {
-    int limit = 5368709120; // 5 GB default
+    int limit = 1073741824; // 1 GB default
     final limitRaw = json['storageLimit'];
     if (limitRaw is num) {
       limit = limitRaw.toInt();
     } else if (limitRaw != null) {
       limit = int.tryParse(limitRaw.toString()) ??
-          (double.tryParse(limitRaw.toString())?.toInt() ?? 5368709120);
+          (double.tryParse(limitRaw.toString())?.toInt() ?? 1073741824);
+    }
+    if (limit == 5368709120) {
+      limit = 1073741824;
     }
 
     int used = 0;
@@ -165,9 +168,12 @@ class StorageRepository {
       final used = settings['storageUsed'] is num
           ? (settings['storageUsed'] as num).toInt()
           : 0;
-      final limit = settings['storageLimit'] is num
+      var limit = settings['storageLimit'] is num
           ? (settings['storageLimit'] as num).toInt()
-          : 5368709120;
+          : 1073741824;
+      if (limit == 5368709120) {
+        limit = 1073741824;
+      }
       final pct = limit > 0 ? (used / limit * 100) : 0.0;
       final fallback = StorageQuota(
         email: clean,
@@ -270,9 +276,12 @@ class StorageRepository {
     final used = settings?['storageUsed'] is num
         ? (settings!['storageUsed'] as num).toInt()
         : 0;
-    final limit = settings?['storageLimit'] is num
+    var limit = settings?['storageLimit'] is num
         ? (settings!['storageLimit'] as num).toInt()
-        : 5368709120; // 5 GB default
+        : 1073741824; // 1 GB default
+    if (limit == 5368709120) {
+      limit = 1073741824;
+    }
     final pct = limit > 0 ? (used / limit * 100) : 0.0;
     final fallback = StorageQuota(
       email: email,
