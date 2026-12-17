@@ -1,7 +1,7 @@
 name: clicks_business_frontend
 description: "Premium Enterprise SaaS ERP Frontend."
 publish_to: "none"
-version: 0.1.0+5
+version: 0.1.0+6
 
 environment:
   sdk: ^3.12.0
