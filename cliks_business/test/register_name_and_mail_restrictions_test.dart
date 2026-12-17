@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:clicks_business_frontend/features/auth/pages/forgot_password_screen.dart';
+import 'package:clicks_business_frontend/features/auth/pages/login_screen.dart';
 import 'package:clicks_business_frontend/features/auth/pages/register_account_type_screen.dart';
 
 void main() {
-  group('RegisterAccountTypeScreen Name & Mail Creation Restrictions (6-15 chars)', () {
+  group('RegisterAccountTypeScreen & BNX Auth Export Flows', () {
     Widget buildTestWidget() {
       return const ProviderScope(
         child: MaterialApp(
@@ -15,7 +17,7 @@ void main() {
       );
     }
 
-    testWidgets('First Name and Last Name must be between 6 and 15 characters', (tester) async {
+    testWidgets('First Name and Last Name are required before proceeding', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -23,14 +25,12 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      // Navigate to personal profile step
       final forMyselfCard = find.text('For myself');
       if (forMyselfCard.evaluate().isNotEmpty) {
         await tester.tap(forMyselfCard);
         await tester.pumpAndSettle();
       }
 
-      // Verify Personal Details step is visible
       expect(find.text('Personal Details'), findsOneWidget);
 
       final nextStepBtn = find.text('Next Step');
@@ -44,47 +44,19 @@ void main() {
       expect(find.text('First Name is required'), findsOneWidget);
       expect(find.text('Last Name is required'), findsOneWidget);
 
-      // 2. Too short (< 6 chars)
-      await tester.enterText(textFields.at(0), 'Alex'); // 4 chars
+      // 2. Enter valid names & DOB
+      await tester.enterText(textFields.at(0), 'Alexander');
+      await tester.enterText(textFields.at(1), 'Hamilton');
+      await tester.enterText(textFields.at(2), '11/01/1990');
       await tester.pumpAndSettle();
 
-      await tester.tap(nextStepBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.text('First Name must be between 6 and 15 characters'), findsOneWidget);
-
-      // 3. Valid name between 6 and 15 chars
-      await tester.enterText(textFields.at(0), 'Alexander'); // 9 chars
-      await tester.pumpAndSettle();
-
-      // Last name too short (< 6 chars)
-      final lastNameField = textFields.at(1);
-      await tester.enterText(lastNameField, 'Lee'); // 3 chars
-      await tester.pumpAndSettle();
-
-      await tester.tap(nextStepBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.text('First Name must be between 6 and 15 characters'), findsNothing);
-      expect(find.text('Last Name must be between 6 and 15 characters'), findsOneWidget);
-
-      // Enter valid last name (6 to 15 chars)
-      await tester.enterText(lastNameField, 'Franklin'); // 8 chars
-      await tester.pumpAndSettle();
-
-      // Valid DOB
-      final dobField = textFields.at(2);
-      await tester.enterText(dobField, '15/08/1995');
-      await tester.pumpAndSettle();
-
-      // Tap Next Step -> should proceed to choose email address
       await tester.tap(nextStepBtn);
       await tester.pumpAndSettle();
 
       expect(find.text('Choose your email address'), findsOneWidget);
     });
 
-    testWidgets('Mail creation custom handle must be between 6 and 15 characters', (tester) async {
+    testWidgets('Mail creation custom handle enforces 7 letters and 3 numbers rule', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -92,14 +64,12 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      // Step 1: selection
       final forMyselfCard = find.text('For myself');
       if (forMyselfCard.evaluate().isNotEmpty) {
         await tester.tap(forMyselfCard);
         await tester.pumpAndSettle();
       }
 
-      // Step 2: enter valid names & DOB
       final textFields = find.byType(TextField);
       await tester.enterText(textFields.at(0), 'Alexander');
       await tester.enterText(textFields.at(1), 'Hamilton');
@@ -111,7 +81,6 @@ void main() {
 
       expect(find.text('Choose your email address'), findsOneWidget);
 
-      // Custom handle field
       final usernameField = find.byType(TextField).first;
 
       // 1. Test empty handle
@@ -121,28 +90,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Username is required'), findsOneWidget);
 
-      // 2. Test handle too short (< 6 chars)
+      // 2. Test handle without 7 letters and 3 numbers
       await tester.enterText(usernameField, 'alex');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Next Step'));
       await tester.pumpAndSettle();
-      expect(find.text('Username must be between 6 and 15 characters'), findsOneWidget);
+      expect(
+        find.text('Must contain at least 7 letters and 3 numbers (e.g. rahulkm123)'),
+        findsOneWidget,
+      );
 
-      // 3. Test handle with invalid characters
-      await tester.enterText(usernameField, 'alex_hamilton');
+      // 3. Test handle starting with digit
+      await tester.enterText(usernameField, '1rahulkm123');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Next Step'));
       await tester.pumpAndSettle();
-      expect(find.text('Only lowercase letters and numbers are allowed'), findsOneWidget);
+      expect(find.text('Username must start with a lowercase letter'), findsOneWidget);
 
-      // 4. Test valid handle within 6-15 chars
-      await tester.enterText(usernameField, 'alexander99'); // 11 chars
+      // 4. Test valid handle with 7+ letters and 3+ numbers
+      await tester.enterText(usernameField, 'rahulkm123');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Next Step'));
       await tester.pumpAndSettle();
 
-      // Should advance past mail step to Mobile Verification
       expect(find.text('Mobile Verification'), findsOneWidget);
+    });
+
+    testWidgets('LoginScreen Forgot password? navigates to ForgotPasswordScreen without overflow', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: LoginScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -28,8 +28,9 @@ void main() {
 
     // Verify Brand / Header text
     expect(find.text('Welcome Back'), findsOneWidget);
-    expect(find.text('Securely access your Bnx mail account.'), findsOneWidget);
+    expect(find.text('Securely access your BNX Mail account.'), findsOneWidget);
     expect(find.text('Stay signed in'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Create one for free'), findsOneWidget);
 

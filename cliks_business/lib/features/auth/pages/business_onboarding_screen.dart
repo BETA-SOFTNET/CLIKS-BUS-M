@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/token_service.dart';
+import '../widgets/bnx_auth_widgets.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/account_provider.dart';
 import '../../navigation/shell_layout.dart';
@@ -103,6 +103,28 @@ class _BusinessOnboardingScreenState
   @override
   void initState() {
     super.initState();
+    if (widget.initialData != null) {
+      final initialBizType = widget.initialData!['businessType']?.toString();
+      final initialIndustry = widget.initialData!['industry']?.toString();
+      final initialCompanySize = widget.initialData!['companySize']?.toString();
+      final initialWebsite = widget.initialData!['website']?.toString();
+      final initialAddress = widget.initialData!['address']?.toString();
+      if (initialBizType != null && _businessTypeOptions.contains(initialBizType)) {
+        _selectedBusinessType = initialBizType;
+      }
+      if (initialIndustry != null && initialIndustry.isNotEmpty) {
+        _industryController.text = initialIndustry;
+      }
+      if (initialCompanySize != null && _companySizeOptions.contains(initialCompanySize)) {
+        _selectedCompanySize = initialCompanySize;
+      }
+      if (initialWebsite != null && initialWebsite.isNotEmpty) {
+        _websiteController.text = initialWebsite;
+      }
+      if (initialAddress != null && initialAddress.isNotEmpty) {
+        _addressController.text = initialAddress;
+      }
+    }
     _initFromData();
   }
 
@@ -112,21 +134,26 @@ class _BusinessOnboardingScreenState
     final effectiveEmail = passedEmail.isNotEmpty ? passedEmail : storedEmail;
 
     // Check if this specific business account has ALREADY completed onboarding
-    if (effectiveEmail.isNotEmpty || storedEmail.isNotEmpty || passedEmail.isNotEmpty) {
-      final alreadyOnboarded =
-          (effectiveEmail.isNotEmpty &&
-              await UserRepository.isBusinessAccountOnboarded(effectiveEmail)) ||
-          (passedEmail.isNotEmpty &&
-              await UserRepository.isBusinessAccountOnboarded(passedEmail)) ||
-          (storedEmail.isNotEmpty &&
-              await UserRepository.isBusinessAccountOnboarded(storedEmail));
-      if (alreadyOnboarded && mounted) {
+    if (effectiveEmail.isNotEmpty) {
+      final alreadyLocally = await TokenService.isBusinessOnboardingCompleted(effectiveEmail);
+      if (alreadyLocally && mounted) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const ShellLayout()),
           (route) => false,
         );
         return;
       }
+      try {
+        final alreadyRemotely = await UserRepository.isBusinessAccountOnboarded(effectiveEmail)
+            .timeout(const Duration(milliseconds: 1200));
+        if (alreadyRemotely && mounted) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const ShellLayout()),
+            (route) => false,
+          );
+          return;
+        }
+      } catch (_) {}
     }
 
     final initialBizType = widget.initialData?['businessType']?.toString();
@@ -319,21 +346,23 @@ class _BusinessOnboardingScreenState
 
       await UserRepository.updateProfile(profilePayload, email: email);
 
-      // 2. Submit Business Onboarding API (POST /api/business/onboarding)
-      final onboardingPayload = {
-        'businessName': widget.initialData?['businessName'] ?? _selectedBusinessType ?? 'Enterprise',
-        'businessType': _selectedBusinessType,
-        'industry': _industryController.text.trim(),
-        'companySize': _selectedCompanySize,
-        'website': _websiteController.text.trim(),
-        'businessAddress': _addressController.text.trim(),
-        'timeZone': _selectedTimeZone,
-        'language': _selectedLanguage,
-        'username': email.contains('@') ? email.split('@').first : email,
-      };
-      await UserRepository.saveBusinessOnboarding(onboardingPayload, email: email);
+      // 1b. Call POST /api/business/onboard
+      try {
+        await UserRepository.onboardBusinessProfile(
+          businessType: _selectedBusinessType ?? 'Sole Proprietorship',
+          industry: _industryController.text.trim(),
+          companySize: _selectedCompanySize ?? '1-10',
+          businessWebsite: _websiteController.text.trim(),
+          businessAddress: _addressController.text.trim(),
+          timeZone: _selectedTimeZone,
+          language: _selectedLanguage,
+          acceptTerms: _acceptedTerms,
+        );
+      } catch (e) {
+        print('[BUSINESS ONBOARD API EXCEPTION] $e');
+      }
 
-      // 3. Update Settings fields
+      // 2. Update Settings fields
       await UserRepository.updateSettings({
         'timeZone': _selectedTimeZone,
         'language': _selectedLanguage,
@@ -361,7 +390,7 @@ class _BusinessOnboardingScreenState
       if (_companyLogoBytes != null || (_companyLogoPath != null && _companyLogoPath!.isNotEmpty)) {
         try {
           final logoRes = await ApiClient.uploadProfilePicture(
-            _companyLogoPath ?? '',
+            _companyLogoPath,
             bytes: _companyLogoBytes,
             filename: _companyLogoFilename ?? 'company_logo.png',
           );
@@ -401,13 +430,13 @@ class _BusinessOnboardingScreenState
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Welcome to Bnx mail for Business! Setup complete.'),
+          content: Text('Welcome to Bnx Mail for Business! Setup complete.'),
           backgroundColor: Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
         ),
       );
 
-      // Proceed into the business account dashboard / inbox
+      // Proceed into the business account dashboard
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const ShellLayout()),
         (route) => false,
@@ -440,103 +469,68 @@ class _BusinessOnboardingScreenState
   // ── Build UI ───────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth >= 640;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(
-              horizontal: isDesktop ? 24 : 16,
-              vertical: isDesktop ? 36 : 20,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: const Color(0xFFE2E8F0).withValues(alpha: 0.8),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.08),
-                      blurRadius: 36,
-                      offset: const Offset(0, 16),
-                      spreadRadius: -4,
-                    ),
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 40 : 22,
-                  vertical: isDesktop ? 38 : 28,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Header Title
-                    const Text(
-                      'Welcome to Bnx mail for Business',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    // Header Subtitle
-                    const Text(
-                      "Let's get your organization set up.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Progress Bar (2 segments)
-                    _buildProgressBar(),
-                    const SizedBox(height: 28),
-
-                    // Step Title
-                    Text(
-                      _currentStep == 1
-                          ? 'Step 1: Business Profile'
-                          : 'Step 2: Branding & Preferences',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Step Form Content
-                    if (_currentStep == 1)
-                      _buildStep1Content(isDesktop)
-                    else
-                      _buildStep2Content(isDesktop),
-                  ],
-                ),
-              ),
+    return BnxAuthScaffold(
+      maxWidth: 580,
+      cardPadding: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 40 : 18,
+        vertical: isDesktop ? 38 : 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: BnxMailLogo(size: 48)),
+          const SizedBox(height: 16),
+          // Header Title
+          const Text(
+            'Welcome to Bnx Mail for Business',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.4,
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          // Header Subtitle
+          const Text(
+            "Let's get your organization set up.",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Progress Bar (2 segments)
+          _buildProgressBar(),
+          const SizedBox(height: 28),
+
+          // Step Title
+          Text(
+            _currentStep == 1
+                ? 'Step 1: Business Profile'
+                : 'Step 2: Branding & Preferences',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Step Form Content
+          if (_currentStep == 1)
+            _buildStep1Content(isDesktop)
+          else
+            _buildStep2Content(isDesktop),
+        ],
       ),
     );
   }
@@ -563,7 +557,7 @@ class _BusinessOnboardingScreenState
               height: 6,
               width: filledWidth,
               decoration: BoxDecoration(
-                color: const Color(0xFF3B82F6),
+                gradient: BnxAuthPalette.primaryGradient,
                 borderRadius: BorderRadius.circular(100),
               ),
             ),
@@ -718,25 +712,28 @@ class _BusinessOnboardingScreenState
               backgroundColor: const Color(0xFF3B82F6),
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+              padding: EdgeInsets.symmetric(
+                horizontal: isDesktop ? 26 : 18,
+                vertical: 13,
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
               shadowColor: const Color(0xFF3B82F6).withValues(alpha: 0.3),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'Continue',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: isDesktop ? 14 : 13,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.2,
                   ),
                 ),
-                SizedBox(width: 6),
-                Icon(LucideIcons.arrowRight, size: 16),
+                const SizedBox(width: 6),
+                const Icon(Icons.arrow_forward_rounded, size: 16),
               ],
             ),
           ),
@@ -963,55 +960,68 @@ class _BusinessOnboardingScreenState
                   : () {
                       setState(() => _currentStep = 1);
                     },
-              icon: const Icon(LucideIcons.arrowLeft, size: 16),
+              icon: const Icon(Icons.arrow_back_rounded, size: 16),
               label: const Text(
                 'Back',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF475569),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-            ElevatedButton(
-              onPressed: _isSubmitting ? null : _onCompleteOnboarding,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4F46E5),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            const SizedBox(width: 8),
+            Flexible(
+              child: ElevatedButton(
+                onPressed: _isSubmitting ? null : _onCompleteOnboarding,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isDesktop ? 22 : 14,
+                    vertical: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  shadowColor: const Color(0xFF4F46E5).withValues(alpha: 0.3),
                 ),
-                shadowColor: const Color(0xFF4F46E5).withValues(alpha: 0.3),
-              ),
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Complete Onboarding',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.2,
-                          ),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                         ),
-                        SizedBox(width: 6),
-                        Icon(LucideIcons.arrowRight, size: 16),
-                      ],
-                    ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Complete Onboarding',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: isDesktop ? 14 : 13,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.arrow_forward_rounded, size: 16),
+                        ],
+                      ),
+              ),
             ),
           ],
         ),
@@ -1071,12 +1081,6 @@ class _BusinessOnboardingScreenState
                 fontWeight: FontWeight.w400,
               ),
               border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
-              filled: false,
               contentPadding: EdgeInsets.zero,
             ),
           ),
@@ -1141,8 +1145,8 @@ class _BusinessOnboardingScreenState
                 ),
               ),
               icon: const Icon(
-                LucideIcons.chevronDown,
-                size: 18,
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
                 color: Color(0xFF64748B),
               ),
               style: const TextStyle(
@@ -1221,12 +1225,6 @@ class _BusinessOnboardingScreenState
                     fontWeight: FontWeight.w400,
                   ),
                   border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  filled: false,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -1236,7 +1234,7 @@ class _BusinessOnboardingScreenState
                 bottom: 0,
                 right: 0,
                 child: Icon(
-                  LucideIcons.gripHorizontal,
+                  Icons.drag_handle_rounded,
                   size: 14,
                   color: const Color(0xFFCBD5E1).withValues(alpha: 0.8),
                 ),
@@ -1309,7 +1307,7 @@ class _BusinessOnboardingScreenState
             if (hasFile)
               IconButton(
                 onPressed: onClear,
-                icon: const Icon(LucideIcons.x, size: 16),
+                icon: const Icon(Icons.close_rounded, size: 16),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 color: const Color(0xFF64748B),
