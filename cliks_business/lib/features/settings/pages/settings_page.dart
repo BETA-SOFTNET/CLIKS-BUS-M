@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
@@ -117,6 +118,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
   // Customization & Loyalty State (Image 1, 2, 3)
   bool _showCustomization = false;
   bool _enableLoyaltyPoints = true;
+  String _selectedMigrationModule = 'Products & Inventory';
   final TextEditingController _spendRequiredController = TextEditingController(text: '100');
   final TextEditingController _pointsPerDiscountController = TextEditingController(text: '1');
   final TextEditingController _maxClaimPercentageController = TextEditingController(text: '50');
@@ -321,9 +323,13 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                   ),
                 ],
               ),
+              const SizedBox(height: 28),
+
+              // 5. Data Migration & Bulk Import (CSV) Section
+              _buildDataMigrationSection(isMobile),
               const SizedBox(height: 32),
 
-              // 5. Save Changes Button (Bottom-Right)
+              // 6. Save Changes Button (Bottom-Right)
               Align(
                 alignment: Alignment.centerRight,
                 child: ElevatedButton.icon(
@@ -358,6 +364,227 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDataMigrationSection(bool isMobile) {
+    const modules = <({String name, String desc, Color color})>[
+      (
+        name: 'Products & Inventory',
+        desc: 'Import or download your complete product catalog, stock levels, HSN codes, and pricing.',
+        color: Color(0xFF059669),
+      ),
+      (
+        name: 'Customers (CRM)',
+        desc: 'Bulk upload customer profiles, GSTINs, billing addresses, balances, and loyalty points.',
+        color: Color(0xFF7C3AED),
+      ),
+      (
+        name: 'Suppliers & Vendors',
+        desc: 'Import vendor contacts, bank/UPI details, GSTINs, and opening payable balances.',
+        color: Color(0xFF0284C7),
+      ),
+      (
+        name: 'Purchase Bills & Orders',
+        desc: 'Import historical purchase bills, purchase orders, supplier totals, and tax records.',
+        color: Color(0xFF0D9488),
+      ),
+      (
+        name: 'Sales Invoices',
+        desc: 'Import past sales invoices, GST/IRN metadata, payment modes, and due balances.',
+        color: Color(0xFFDB2777),
+      ),
+      (
+        name: 'HR & Staff Employees',
+        desc: 'Onboard your team in bulk with employee codes, roles, departments, and salary details.',
+        color: Color(0xFFD97706),
+      ),
+    ];
+    final active = modules.firstWhere(
+      (m) => m.name == _selectedMigrationModule,
+      orElse: () => modules.first,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildPrimarySectionHeader(
+          icon: LucideIcons.database,
+          title: 'Data Migration & Bulk Import (CSV)',
+        ),
+        const SizedBox(height: 4),
+        const Padding(
+          padding: EdgeInsets.only(left: 44),
+          child: Text(
+            'One-time setup hub to bulk import or download backups across all business modules.',
+            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildSettingsCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select Business Module',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stackVertical = constraints.maxWidth < 620;
+                      final dropdown = Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: active.name,
+                            isExpanded: true,
+                            icon: const Icon(
+                              LucideIcons.chevronDown,
+                              size: 16,
+                              color: Color(0xFF64748B),
+                            ),
+                            items: modules
+                                .map(
+                                  (m) => DropdownMenuItem<String>(
+                                    value: m.name,
+                                    child: Text(
+                                      m.name,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() => _selectedMigrationModule = val);
+                              }
+                            },
+                          ),
+                        ),
+                      );
+
+                      final actions = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              AppSnackbar.show(
+                                context,
+                                'Downloading ${active.name} CSV template...',
+                                type: SnackType.info,
+                              );
+                            },
+                            icon: const Icon(LucideIcons.download, size: 15),
+                            label: const Text(
+                              'Download (CSV)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF334155),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final res = await FilePicker.pickFiles(
+                                type: FileType.custom,
+                                allowedExtensions: ['csv'],
+                              );
+                              if (res != null && res.files.isNotEmpty && mounted) {
+                                AppSnackbar.show(
+                                  context,
+                                  'Selected "${res.files.single.name}" for ${active.name} bulk import.',
+                                  type: SnackType.success,
+                                );
+                              }
+                            },
+                            icon: const Icon(LucideIcons.upload, size: 15),
+                            label: const Text(
+                              'Bulk Import (CSV)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: active.color,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+
+                      if (stackVertical) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            dropdown,
+                            const SizedBox(height: 12),
+                            Wrap(spacing: 8, runSpacing: 8, children: [actions]),
+                          ],
+                        );
+                      }
+
+                      return Row(
+                        children: [
+                          Expanded(child: dropdown),
+                          const SizedBox(width: 14),
+                          actions,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    active.desc,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

@@ -248,8 +248,11 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   void _selectAuditorRole(int index) {
     setState(() {
       _selectedAuditorIndex = index;
-      _activeAdvisoryTab = 6;
+      _activeAdvisoryTab = 0;
       _activeSubTab = 0;
+      _showTeamRequests = false;
+      _showClientRequests = false;
+      _selectedLedgerRequest = null;
       final roleName = getAuditorRoleShortName(index);
       _advisoryTabs[6] = _TabItem(roleName, LucideIcons.briefcase);
     });
@@ -1090,12 +1093,14 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     final subTabs = _getSuiteSubTabs();
     final isTaxAudit = _selectedAuditorIndex == 1;
 
-    if (!isTaxAudit && _selectedAuditorIndex == 0) {
+    if (_selectedAuditorIndex == 0 || _selectedAuditorIndex == 1) {
       final activeSub = _activeSubTab >= subTabs.length ? 0 : _activeSubTab;
       if (activeSub == 1) return _buildSmartVouching(isMobile);
       if (activeSub == 2) return _buildFixedAssetDepreciation(isMobile);
       if (activeSub == 3) return _buildDirectBankBRS(isMobile);
-      if (activeSub >= 4 && activeSub < 4 + _statutoryAuditModules.length) {
+      if (_selectedAuditorIndex == 0 &&
+          activeSub >= 4 &&
+          activeSub < 4 + _statutoryAuditModules.length) {
         return _buildRuleBookSection(isMobile);
       }
       return _buildRule11gVault(isMobile);
@@ -6019,16 +6024,10 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         ];
       case 1:
         return [
-          'Sec 40A(3) Cash Payment Watchdog',
-          'TDS/TCS Hub (Clause 34)',
-          'Clause 44 Expense Breakdown',
-          'Sec 43B(h) MSME Payment Tracker',
-          'Statutory Dues Clock (PF/ESI)',
-          'Applicability, Accounting Policies & Profit Adjustments',
-          'Statutory Business Disallowances & Cash Watchdogs',
-          'MSME Protections, Deductions on Actual Payment & Statutory Dues',
-          'Withholding Taxes, GST Expense Split & Cash Loans',
-          'Ratios, Tax Credits, Losses & e-Filing Closures',
+          'Rule 11(g) Vault & Certificate',
+          'Smart Vouching & Sampler',
+          'Fixed Asset & Depreciation',
+          'Direct Bank BRS Engine',
         ];
       default:
         final archived = getArchivedAuditorRole(_selectedAuditorIndex);
@@ -6130,7 +6129,6 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         selected: _activeAdvisoryTab == 6 && _activeSubTab == 1,
         onTap: () => setState(() {
           _activeAdvisoryTab = 6;
-          _selectedAuditorIndex = 0;
           _activeSubTab = 1;
           _showTeamRequests = false;
           _showClientRequests = false;
@@ -6143,7 +6141,6 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         selected: _activeAdvisoryTab == 6 && _activeSubTab == 2,
         onTap: () => setState(() {
           _activeAdvisoryTab = 6;
-          _selectedAuditorIndex = 0;
           _activeSubTab = 2;
           _showTeamRequests = false;
           _showClientRequests = false;
@@ -6156,26 +6153,25 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         selected: _activeAdvisoryTab == 6 && _activeSubTab == 3,
         onTap: () => setState(() {
           _activeAdvisoryTab = 6;
-          _selectedAuditorIndex = 0;
           _activeSubTab = 3;
           _showTeamRequests = false;
           _showClientRequests = false;
           _selectedLedgerRequest = null;
         }),
       ),
-      (
-        label: 'Rule Book',
-        icon: LucideIcons.bookOpen,
-        selected: _activeAdvisoryTab == 6 && _activeSubTab >= 4,
-        onTap: () => setState(() {
-          _activeAdvisoryTab = 6;
-          _selectedAuditorIndex = 0;
-          _activeSubTab = 4;
-          _showTeamRequests = false;
-          _showClientRequests = false;
-          _selectedLedgerRequest = null;
-        }),
-      ),
+      if (_selectedAuditorIndex != 1)
+        (
+          label: 'Rule Book',
+          icon: LucideIcons.bookOpen,
+          selected: _activeAdvisoryTab == 6 && _activeSubTab >= 4,
+          onTap: () => setState(() {
+            _activeAdvisoryTab = 6;
+            _activeSubTab = 4;
+            _showTeamRequests = false;
+            _showClientRequests = false;
+            _selectedLedgerRequest = null;
+          }),
+        ),
       (
         label: 'Consult',
         icon: LucideIcons.messageSquare,

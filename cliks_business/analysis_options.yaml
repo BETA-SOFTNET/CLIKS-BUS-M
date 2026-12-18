@@ -10,6 +10,7 @@ analyzer:
     - manage_account_export/**
     - bnx_account_module copy/**
     - manage_account_api_bundle/**
+    - bnx_auth_export/**
   errors:
     unused_local_variable: ignore
     unused_field: ignore
