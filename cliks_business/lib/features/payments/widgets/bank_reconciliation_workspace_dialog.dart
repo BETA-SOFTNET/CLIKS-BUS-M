@@ -31,7 +31,7 @@ class _BankReconciliationWorkspaceDialogState
       if (!mounted) return;
       ref
           .read(paymentsRefreshCoordinatorProvider.notifier)
-          .loadModuleIfNeeded(PaymentsModule.transactions);
+          .loadModule(PaymentsModule.transactions);
     });
   }
 
@@ -68,8 +68,8 @@ class _BankReconciliationWorkspaceDialogState
       else
         ...accounts.map(
           (a) => (
-            id: a.id,
-            label: a.bankName.isNotEmpty ? a.bankName : a.name,
+            id: a.id.toString(),
+            label: a.displayName,
             balance: a.balance,
           ),
         ),
@@ -81,7 +81,11 @@ class _BankReconciliationWorkspaceDialogState
     );
 
     final pendingTxs = txs
-        .where((t) => !_matchedIds.contains(t.id) && !_rejectedIds.contains(t.id))
+        .where(
+          (t) =>
+              !_matchedIds.contains(t.id.toString()) &&
+              !_rejectedIds.contains(t.id.toString()),
+        )
         .toList();
 
     final isMobile = MediaQuery.sizeOf(context).width < 680;
@@ -513,7 +517,7 @@ class _BankReconciliationWorkspaceDialogState
                         )
                       else
                         ...pendingTxs.take(15).map((tx) {
-                          final isCredit = tx.isInflow;
+                          final isCredit = tx.isIncome;
                           return Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.all(14),
@@ -531,9 +535,7 @@ class _BankReconciliationWorkspaceDialogState
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      tx.description.isNotEmpty
-                                          ? tx.description
-                                          : tx.category,
+                                      tx.displayTitle,
                                       style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
@@ -581,7 +583,7 @@ class _BankReconciliationWorkspaceDialogState
                                           ),
                                         ),
                                         Text(
-                                          tx.date,
+                                          tx.formattedDate,
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Color(0xFF64748B),
@@ -597,7 +599,7 @@ class _BankReconciliationWorkspaceDialogState
                                   children: [
                                     ElevatedButton.icon(
                                       onPressed: () => setState(
-                                        () => _matchedIds.add(tx.id),
+                                        () => _matchedIds.add(tx.id.toString()),
                                       ),
                                       icon: const Icon(
                                         LucideIcons.check,
@@ -628,7 +630,7 @@ class _BankReconciliationWorkspaceDialogState
                                     const SizedBox(width: 8),
                                     OutlinedButton.icon(
                                       onPressed: () => setState(
-                                        () => _rejectedIds.add(tx.id),
+                                        () => _rejectedIds.add(tx.id.toString()),
                                       ),
                                       icon: const Icon(
                                         LucideIcons.x,
