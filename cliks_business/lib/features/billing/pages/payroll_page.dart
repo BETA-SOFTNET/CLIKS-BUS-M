@@ -966,32 +966,39 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                       color: Color(0xFF475569),
                     ),
                   ),
-                  Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _monthOptions.any((m) => m.apiValue == payrollState.selectedMonth)
-                            ? payrollState.selectedMonth
-                            : '',
-                        icon: const Icon(LucideIcons.chevronDown, size: 15, color: Color(0xFF64748B)),
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                        items: _monthOptions.map((m) {
-                          return DropdownMenuItem(
-                            value: m.apiValue,
-                            child: Text(m.label),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            ref.read(hrPayrollStateProvider.notifier).setMonth(val);
-                          }
-                        },
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          value: _monthOptions.any((m) => m.apiValue == payrollState.selectedMonth)
+                              ? payrollState.selectedMonth
+                              : '',
+                          icon: const Icon(LucideIcons.chevronDown, size: 15, color: Color(0xFF64748B)),
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                          items: _monthOptions.map((m) {
+                            return DropdownMenuItem(
+                              value: m.apiValue,
+                              child: Text(
+                                m.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              ref.read(hrPayrollStateProvider.notifier).setMonth(val);
+                            }
+                          },
+                        ),
                       ),
                     ),
                   ),

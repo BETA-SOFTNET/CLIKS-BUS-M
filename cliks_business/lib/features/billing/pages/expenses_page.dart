@@ -2416,36 +2416,32 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header Row with Title, Subtitle, Month Filter and + Set Budget Limit (Image 3)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Departmental Budgets & Spending Limits',
-                      style: TextStyle(
-                        fontSize: isMobile ? 14 : 18,
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
-                      ),
+          LayoutBuilder(
+            builder: (context, headerConstraints) {
+              final titleBlock = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Departmental Budgets & Spending Limits',
+                    style: TextStyle(
+                      fontSize: isMobile ? 14 : 18,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
                     ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Track monthly department allocations, team quotas, and auto-carry forward unused balances.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Track monthly department allocations, team quotas, and auto-carry forward unused balances.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              );
+
+              final controls = Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2498,9 +2494,28 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                     ),
                   ),
                 ],
-                ),
-              ),
-            ],
+              );
+
+              if (isMobile || headerConstraints.maxWidth < 680) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    titleBlock,
+                    const SizedBox(height: 12),
+                    controls,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: titleBlock),
+                  const SizedBox(width: 12),
+                  Flexible(child: controls),
+                ],
+              );
+            },
           ),
           SizedBox(height: isMobile ? 10 : 18),
 
@@ -2888,38 +2903,34 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header inside white card with Search & Status Filter (Image 5)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Employee Reimbursements & Travel claims',
-                      style: TextStyle(
-                        fontSize: isMobile ? 14 : 18,
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
-                      ),
+          LayoutBuilder(
+            builder: (context, headerConstraints) {
+              final titleBlock = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Employee Reimbursements & Travel claims',
+                    style: TextStyle(
+                      fontSize: isMobile ? 14 : 18,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
                     ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Review claims, approve or reject expenses, and disburse reimbursements.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Review claims, approve or reject expenses, and disburse reimbursements.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              );
+
+              final controls = Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   SizedBox(
-                    width: 220,
+                    width: isMobile ? double.infinity : 220,
                     height: 36,
                     child: TextField(
                       controller: _claimsSearchCtrl,
@@ -2979,10 +2990,29 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                       ),
                     ],
                   ),
+                ],
+              );
+
+              if (isMobile || headerConstraints.maxWidth < 680) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    titleBlock,
+                    const SizedBox(height: 12),
+                    controls,
                   ],
-                ),
-              ),
-            ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: titleBlock),
+                  const SizedBox(width: 12),
+                  Flexible(child: controls),
+                ],
+              );
+            },
           ),
           SizedBox(height: isMobile ? 10 : 18),
 

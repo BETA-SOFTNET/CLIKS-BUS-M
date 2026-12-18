@@ -496,12 +496,16 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
 
                 // Footer
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
                   decoration: const BoxDecoration(
                     border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
@@ -513,7 +517,6 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
                         ),
                         child: const Text('Close', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                       ),
-                      const SizedBox(width: 10),
                       ElevatedButton.icon(
                         onPressed: (_isLoading || rows.isEmpty) ? null : () => _exportCsv(rows),
                         icon: const Icon(LucideIcons.download, size: 14),

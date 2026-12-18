@@ -429,41 +429,78 @@ class _SubscriptionPageState extends State<SubscriptionPage>
     final paddingVal = isMobile ? 16.0 : 32.0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SingleChildScrollView(
-        controller: _scrollController,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.all(paddingVal),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ─── 1. TOP HEADER (Subscription & Billing with Credit Card Icon & Cycle Pill) ───
-            Container(key: _topHeaderKey, child: _buildTopHeader(isMobile)),
+      backgroundColor: const Color(0xFFF6FAF7),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.all(paddingVal),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (Navigator.canPop(context)) ...[
+                InkWell(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.arrowLeft,
+                          size: 14,
+                          color: Color(0xFF475569),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Back',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              // ─── 1. TOP HEADER (Subscription & Billing with Credit Card Icon & Cycle Pill) ───
+              Container(key: _topHeaderKey, child: _buildTopHeader(isMobile)),
             SizedBox(height: isMobile ? 14 : 18),
 
-            // ─── 2. ACTIVE PLAN HERO BANNER (Dark green color long tab) ───
-            Container(
-              key: _activePlanKey,
-              child: isDesktop
-                  ? _buildMacOsBentoHero(isMobile)
-                  : _buildActivePlanBanner(isMobile),
-            ),
-            SizedBox(height: isMobile ? 16 : 20),
+              // ─── 2. ACTIVE PLAN HERO BANNER (Dark green color long tab) ───
+              Container(
+                key: _activePlanKey,
+                child: _buildActivePlanBanner(isMobile),
+              ),
+              SizedBox(height: isMobile ? 12 : 16),
 
-            // ─── 3. SECTION PILL SELECTOR (BUSINESS only) ───
-            _buildMainTabSelector(isMobile),
-            SizedBox(height: isMobile ? 20 : 28),
+              // ─── TRIAL PERIOD BANNER (All Features Unlocked) ───
+              _buildTrialPeriodBanner(isMobile),
+              SizedBox(height: isMobile ? 18 : 24),
 
-            // ─── BUSINESS SECTION (Standard Tiers + Customizable Plan Builder) ───
-            _buildBusinessSection(isMobile),
+              // ─── BUSINESS SECTION (Standard Tiers + Customizable Plan Builder) ───
+              _buildBusinessSection(isMobile),
             const SizedBox(height: 36),
 
-            // ─── BILLING & STATEMENT HISTORY ───
-            Container(
-              key: _billingHistoryKey,
-              child: _buildBillingHistorySection(),
-            ),
-          ],
+              // ─── BILLING & STATEMENT HISTORY ───
+              Container(
+                key: _billingHistoryKey,
+                child: _buildBillingHistorySection(),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2267,6 +2304,136 @@ class _SubscriptionPageState extends State<SubscriptionPage>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTrialPeriodBanner(bool isMobile) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 20,
+        vertical: isMobile ? 12 : 14,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 640;
+          final badge = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: const Text(
+              'Elite Suite Active',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF166534),
+              ),
+            ),
+          );
+
+          final info = Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  LucideIcons.sparkles,
+                  size: 18,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          'Trial Period — All Features Unlocked',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            '4 DAYS DURATION',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Try every Business module & Elite feature free for 4 days. Automatically switches to Free Plan when ended.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+          if (isNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                info,
+                const SizedBox(height: 10),
+                badge,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: info),
+              const SizedBox(width: 16),
+              badge,
+            ],
+          );
+        },
       ),
     );
   }

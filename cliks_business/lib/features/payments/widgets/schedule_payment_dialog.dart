@@ -766,7 +766,7 @@ class _SchedulePaymentDialogState extends State<SchedulePaymentDialog> {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: isSelected ? selectedBgColor : Colors.white,
           borderRadius: BorderRadius.circular(10),
@@ -783,13 +783,17 @@ class _SchedulePaymentDialogState extends State<SchedulePaymentDialog> {
               size: 15,
               color: isSelected ? selectedColor : const Color(0xFF64748B),
             ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isSelected ? selectedColor : const Color(0xFF64748B),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? selectedColor : const Color(0xFF64748B),
+                ),
               ),
             ),
           ],

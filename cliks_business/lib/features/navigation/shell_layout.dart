@@ -973,6 +973,8 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         return RecordAccountingEntryModal(key: ValueKey(route));
       case AppRoute.scheduleReturnReminder:
         return ScheduleReturnReminderPanel(key: ValueKey(route));
+      case AppRoute.falc:
+        return BetaCalculator(key: ValueKey(route));
     }
   }
 

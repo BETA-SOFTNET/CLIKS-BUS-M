@@ -1584,9 +1584,12 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
                       child: const Icon(LucideIcons.receiptText, size: 14, color: Color(0xFF16A34A)),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Items in Bill (${state.cart.length})',
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    Flexible(
+                      child: Text(
+                        'Items in Bill (${state.cart.length})',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                      ),
                     ),
                   ],
                 ),

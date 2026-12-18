@@ -1610,7 +1610,6 @@ class _StockPageState extends ConsumerState<StockPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             LucideIcons.layers,
@@ -1618,12 +1617,14 @@ class _StockPageState extends ConsumerState<StockPage> {
                             color: Color(0xFF16A34A),
                           ),
                           SizedBox(width: 8),
-                          Text(
-                            'Batch-Wise & Expiry Tracking (FIFO Engine)',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
+                          Expanded(
+                            child: Text(
+                              'Batch-Wise & Expiry Tracking (FIFO Engine)',
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
                             ),
                           ),
                         ],

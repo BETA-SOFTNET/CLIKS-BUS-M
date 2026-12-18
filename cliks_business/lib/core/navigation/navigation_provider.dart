@@ -80,6 +80,7 @@ enum AppRoute {
   processMonthlyPayroll,
   disburseSalaryAdvance,
   scheduleReturnReminder,
+  falc,
 }
 
 class NavigationState {

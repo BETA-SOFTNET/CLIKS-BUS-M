@@ -8,7 +8,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
-import '../../payments/widgets/add_money_dialog.dart';
+import '../../payments/widgets/bank_reconciliation_workspace_dialog.dart';
+import '../../billing/pages/subscription_page.dart';
 import '../pages/macos_storage_page.dart';
 import '../pages/mobile_storage_page.dart';
 import 'sidebar_utility_rail.dart';
@@ -599,12 +600,13 @@ class Sidebar extends ConsumerWidget {
                       onPressed: () {
                         showDialog(
                           context: context,
-                          builder: (context) => const AddMoneyDialog(),
+                          builder: (context) =>
+                              const BankReconciliationWorkspaceDialog(),
                         );
                       },
                       icon: const Icon(LucideIcons.plus, size: 16),
                       label: const Text(
-                        'Add Money',
+                        'Add Transaction',
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
@@ -657,6 +659,14 @@ class Sidebar extends ConsumerWidget {
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.planner),
+                  ),
+                  _SidebarItem(
+                    icon: LucideIcons.calculator,
+                    label: 'Falc',
+                    isSelected: navigation.currentRoute == AppRoute.falc,
+                    onTap: () => ref
+                        .read(navigationProvider.notifier)
+                        .setRoute(AppRoute.falc),
                   ),
                   _SidebarItem(
                     icon: LucideIcons.sparkles,
@@ -1118,7 +1128,7 @@ class Sidebar extends ConsumerWidget {
                         .setRoute(AppRoute.marketing),
                   ),
                 ] else if (navigation.currentModule == AppModule.payments) ...[
-                  // + Add Money Button (for Payments module)
+                  // + Add Transaction Button (for Payments module)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -1128,7 +1138,8 @@ class Sidebar extends ConsumerWidget {
                       onTap: () {
                         showDialog(
                           context: context,
-                          builder: (ctx) => const AddMoneyDialog(),
+                          builder: (ctx) =>
+                              const BankReconciliationWorkspaceDialog(),
                         );
                       },
                       borderRadius: BorderRadius.circular(10),
@@ -1148,7 +1159,7 @@ class Sidebar extends ConsumerWidget {
                             ),
                             SizedBox(width: 8),
                             Text(
-                              'Add Money',
+                              'Add Transaction',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -1203,6 +1214,14 @@ class Sidebar extends ConsumerWidget {
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.planner),
+                  ),
+                  _buildMacOSItem(
+                    icon: LucideIcons.calculator,
+                    label: 'Falc',
+                    isSelected: navigation.currentRoute == AppRoute.falc,
+                    onTap: () => ref
+                        .read(navigationProvider.notifier)
+                        .setRoute(AppRoute.falc),
                   ),
                 ] else if (navigation.currentModule == AppModule.social) ...[
                   _buildMacOSItem(
@@ -1417,9 +1436,11 @@ class Sidebar extends ConsumerWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
-                    ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.subscription);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const SubscriptionPage(),
+                      ),
+                    );
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -2387,7 +2408,11 @@ class _SidebarBottomFixed extends ConsumerWidget {
           if (scaffold != null && scaffold.isDrawerOpen) {
             Navigator.pop(context);
           }
-          ref.read(navigationProvider.notifier).setRoute(AppRoute.subscription);
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const SubscriptionPage(),
+            ),
+          );
         },
         child: Container(
           padding: const EdgeInsets.all(8),

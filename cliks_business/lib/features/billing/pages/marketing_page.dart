@@ -1860,7 +1860,6 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         LucideIcons.trendingUp,
@@ -1868,12 +1867,14 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                         color: Color(0xFF166534),
                       ),
                       SizedBox(width: 8),
-                      Text(
-                        'Email Category Campaign ROI Analysis',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF14532D),
+                      Expanded(
+                        child: Text(
+                          'Email Category Campaign ROI Analysis',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF14532D),
+                          ),
                         ),
                       ),
                     ],
