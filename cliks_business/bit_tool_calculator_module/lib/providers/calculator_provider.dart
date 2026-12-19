@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import '../models/cross_app_history_models.dart';
 import '../models/calculator_models.dart';
 
@@ -65,13 +67,21 @@ class CalculatorProvider extends ChangeNotifier {
   Future<void>? _pendingHistoryFetch;
   Future<void>? _pendingCompareFetch;
 
+  static const String _baseUrl = 'https://api.bit-tool.com/api/calculator';
+  final Future<String?> Function()? _tokenProvider;
+
   CalculatorProvider([
     List<CalculatorSession>? initialSessions,
-  ]) {
+    Future<String?> Function()? tokenProvider,
+  ]) : _tokenProvider = tokenProvider {
     if (initialSessions != null) {
       _sessions = List.from(initialSessions);
       _allSessions = List.from(initialSessions);
       _status = CalculatorStatus.loaded;
+    }
+    if (_tokenProvider != null) {
+      fetchHistory();
+      fetchCompareHistory();
     }
   }
 
@@ -205,6 +215,26 @@ class CalculatorProvider extends ChangeNotifier {
   // Standard Calculator History API Operations
   // ==========================================
 
+  Future<Map<String, String>?> _authHeaders() async {
+    if (_tokenProvider == null) return null;
+    final token = (await _tokenProvider())?.trim();
+    if (token == null || token.isEmpty) return null;
+    return {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+  }
+
+  dynamic _decodeBody(String body) {
+    if (body.trim().isEmpty) return null;
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic> && decoded.containsKey('data')) {
+      return decoded['data'];
+    }
+    return decoded;
+  }
+
   /// Fetches saved calculator history from GET /history.
   Future<void> fetchHistory({bool forceRefresh = false}) {
     if (!forceRefresh && _pendingHistoryFetch != null) {
@@ -221,7 +251,32 @@ class CalculatorProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final headers = await _authHeaders();
+      if (headers != null) {
+        final res = await http
+            .get(Uri.parse('$_baseUrl/history'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+        debugPrint('[BIT-TOOL CALC] GET /history -> ${res.statusCode}');
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final data = _decodeBody(res.body);
+          if (data is List) {
+            final parsed = data
+                .whereType<Map>()
+                .map((e) => CalculatorSession.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+            if (requestId != _activeHistoryRequestId) return;
+            _sessions = parsed;
+            _allSessions = List.from(parsed);
+          }
+        }
+      }
       if (requestId != _activeHistoryRequestId) return;
+      _status = CalculatorStatus.loaded;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] GET /history error: $e');
+      if (requestId != _activeHistoryRequestId) return;
+      _errorMessage = e.toString();
       _status = CalculatorStatus.loaded;
       notifyListeners();
     } finally {
@@ -229,8 +284,25 @@ class CalculatorProvider extends ChangeNotifier {
     }
   }
 
-  /// Fetches details for a specific session by ID from local sessions.
+  /// Fetches details for a specific session by ID from GET /sessions/:id (with local fallback).
   Future<CalculatorSession> fetchSessionDetails(String id) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers != null && !id.startsWith('local_')) {
+        final res = await http
+            .get(Uri.parse('$_baseUrl/sessions/$id'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+        debugPrint('[BIT-TOOL CALC] GET /sessions/$id -> ${res.statusCode}');
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final data = _decodeBody(res.body);
+          if (data is Map) {
+            return CalculatorSession.fromJson(Map<String, dynamic>.from(data));
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] GET /sessions/$id error: $e');
+    }
     final index = _sessions.indexWhere((s) => s.id == id);
     if (index != -1) {
       return _sessions[index];
@@ -238,7 +310,7 @@ class CalculatorProvider extends ChangeNotifier {
     throw StateError('Session $id not found');
   }
 
-  /// Saves the current workspace tape entries as an in-memory session.
+  /// Saves the current workspace tape entries via POST /sessions & POST /sessions/:sessionId/items.
   Future<CalculatorSession?> saveTapeSession({
     String? title,
     String? applicationName,
@@ -255,7 +327,54 @@ class CalculatorProvider extends ChangeNotifier {
       final defaultTitle = 'Tape - $timeStr';
       final finalTitle = title?.trim().isNotEmpty == true ? title!.trim() : defaultTitle;
       final finalAppName = applicationName ?? 'Bit tool';
-      final sessionId = 'local_${now.microsecondsSinceEpoch}';
+      final modeStr = _activeMode == CalcMode.gst ? 'business' : 'standard';
+      final currencyStr = _currencyType == CurrencyType.usd ? 'USD' : 'INR';
+
+      String sessionId = 'local_${now.microsecondsSinceEpoch}';
+      final headers = await _authHeaders();
+      if (headers != null) {
+        try {
+          final sessionRes = await http
+              .post(
+                Uri.parse('$_baseUrl/sessions'),
+                headers: headers,
+                body: jsonEncode({
+                  'title': finalTitle,
+                  'mode': modeStr,
+                  'currency': currencyStr,
+                }),
+              )
+              .timeout(const Duration(seconds: 15));
+          debugPrint('[BIT-TOOL CALC] POST /sessions -> ${sessionRes.statusCode}');
+          if (sessionRes.statusCode >= 200 && sessionRes.statusCode < 300) {
+            final data = _decodeBody(sessionRes.body);
+            if (data is Map && data['id'] != null) {
+              sessionId = data['id'].toString();
+              for (int i = 0; i < _tapeEntries.length; i++) {
+                final entry = _tapeEntries[i];
+                final op = (entry.operator == '=' || entry.operator.isEmpty)
+                    ? '+'
+                    : entry.operator;
+                await http
+                    .post(
+                      Uri.parse('$_baseUrl/sessions/$sessionId/items'),
+                      headers: headers,
+                      body: jsonEncode({
+                        'sequence': i + 1,
+                        'value': entry.value,
+                        'operator': op,
+                        'runningTotal': entry.runningTotal,
+                        'label': entry.label ?? entry.presetTag ?? '',
+                      }),
+                    )
+                    .timeout(const Duration(seconds: 15));
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('[BIT-TOOL CALC] saveTapeSession API error: $e');
+        }
+      }
 
       final savedItems = <CalculatorTapeItem>[];
       for (int i = 0; i < _tapeEntries.length; i++) {
@@ -277,8 +396,8 @@ class CalculatorProvider extends ChangeNotifier {
       final fullSession = CalculatorSession(
         id: sessionId,
         title: finalTitle,
-        mode: _activeMode == CalcMode.gst ? 'business' : 'standard',
-        currency: _currencyType == CurrencyType.usd ? 'USD' : 'INR',
+        mode: modeStr,
+        currency: currencyStr,
         applicationName: finalAppName,
         createdAt: now,
         items: savedItems,
@@ -341,28 +460,44 @@ class CalculatorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Deletes a calculator session from local state.
+  /// Deletes a calculator session via DELETE /sessions/:id.
   Future<void> deleteSession(String id) async {
     _isDeleting = true;
     notifyListeners();
 
     try {
+      final headers = await _authHeaders();
+      if (headers != null && !id.startsWith('local_')) {
+        await http
+            .delete(Uri.parse('$_baseUrl/sessions/$id'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+      }
       _sessions.removeWhere((s) => s.id == id);
       _allSessions.removeWhere((s) => s.id == id);
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] DELETE /sessions/$id error: $e');
     } finally {
       _isDeleting = false;
       notifyListeners();
     }
   }
 
-  /// Clears all standard calculator sessions from local state.
+  /// Clears all standard calculator sessions via DELETE /sessions.
   Future<void> clearAllSessions() async {
     _isDeleting = true;
     notifyListeners();
 
     try {
+      final headers = await _authHeaders();
+      if (headers != null) {
+        await http
+            .delete(Uri.parse('$_baseUrl/sessions'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+      }
       _sessions.clear();
       _allSessions.clear();
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] DELETE /sessions error: $e');
     } finally {
       _isDeleting = false;
       notifyListeners();
@@ -384,12 +519,39 @@ class CalculatorProvider extends ChangeNotifier {
 
   Future<void> _executeFetchCompareHistory() async {
     final requestId = ++_activeCompareRequestId;
-    if (requestId != _activeCompareRequestId) return;
-    _pendingCompareFetch = null;
-    notifyListeners();
+    try {
+      final headers = await _authHeaders();
+      if (headers != null) {
+        final res = await http
+            .get(Uri.parse('$_baseUrl/compare/history'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+        debugPrint('[BIT-TOOL CALC] GET /compare/history -> ${res.statusCode}');
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final data = _decodeBody(res.body);
+          if (data is List && requestId == _activeCompareRequestId) {
+            _compareSessions
+              ..clear()
+              ..addAll(
+                data.whereType<Map>().map(
+                      (e) => CompareSession.fromJson(
+                        Map<String, dynamic>.from(e),
+                      ),
+                    ),
+              );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] GET /compare/history error: $e');
+    } finally {
+      if (requestId == _activeCompareRequestId) {
+        _pendingCompareFetch = null;
+        notifyListeners();
+      }
+    }
   }
 
-  /// Saves the current workspace comparison rows as a local compare session.
+  /// Saves the current workspace comparison rows via POST /compare/sessions & POST /compare/sessions/:sessionId/items.
   Future<CompareSession?> saveCompareSession({String? title}) async {
     if (_comparisonRows.isEmpty) return null;
 
@@ -403,7 +565,55 @@ class CalculatorProvider extends ChangeNotifier {
       final finalTitle = title?.trim().isNotEmpty == true
           ? title!.trim()
           : 'Comparison - $timeStr';
-      final sessionId = 'compare_${now.microsecondsSinceEpoch}';
+      String sessionId = 'compare_${now.microsecondsSinceEpoch}';
+      final currencyStr = _currencyType == CurrencyType.usd ? 'USD' : 'INR';
+
+      final headers = await _authHeaders();
+      if (headers != null) {
+        try {
+          final sessionRes = await http
+              .post(
+                Uri.parse('$_baseUrl/compare/sessions'),
+                headers: headers,
+                body: jsonEncode({
+                  'title': finalTitle,
+                  'mode': 'compare',
+                  'currency': currencyStr,
+                }),
+              )
+              .timeout(const Duration(seconds: 15));
+          debugPrint(
+            '[BIT-TOOL CALC] POST /compare/sessions -> ${sessionRes.statusCode}',
+          );
+          if (sessionRes.statusCode >= 200 && sessionRes.statusCode < 300) {
+            final data = _decodeBody(sessionRes.body);
+            if (data is Map && data['id'] != null) {
+              sessionId = data['id'].toString();
+              for (int i = 0; i < _comparisonRows.length; i++) {
+                final row = _comparisonRows[i];
+                await http
+                    .post(
+                      Uri.parse('$_baseUrl/compare/sessions/$sessionId/items'),
+                      headers: headers,
+                      body: jsonEncode({
+                        'description': row.description,
+                        'valueA': row.valueA,
+                        'valueB': row.valueB,
+                        'qtyA': row.qtyA,
+                        'qtyB': row.qtyB,
+                        'discountA': row.discountA,
+                        'discountB': row.discountB,
+                        'sequence': i + 1,
+                      }),
+                    )
+                    .timeout(const Duration(seconds: 15));
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('[BIT-TOOL CALC] saveCompareSession API error: $e');
+        }
+      }
 
       final savedItems = <CompareItem>[];
       for (int i = 0; i < _comparisonRows.length; i++) {
@@ -428,7 +638,7 @@ class CalculatorProvider extends ChangeNotifier {
         id: sessionId,
         title: finalTitle,
         mode: 'compare',
-        currency: _currencyType == CurrencyType.usd ? 'USD' : 'INR',
+        currency: currencyStr,
         createdAt: now,
         items: savedItems,
       );
@@ -467,14 +677,84 @@ class CalculatorProvider extends ChangeNotifier {
     }
   }
 
-  /// Deletes a comparison session from local state.
+  /// Updates a compare item via PUT /compare/sessions/:sessionId/items/:itemId.
+  Future<void> updateCompareItemApi(
+    String sessionId,
+    String itemId,
+    ComparisonRow row,
+  ) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers != null && !sessionId.startsWith('compare_')) {
+        await http
+            .put(
+              Uri.parse('$_baseUrl/compare/sessions/$sessionId/items/$itemId'),
+              headers: headers,
+              body: jsonEncode({
+                'description': row.description,
+                'valueA': row.valueA,
+                'valueB': row.valueB,
+                'qtyA': row.qtyA,
+                'qtyB': row.qtyB,
+                'discountA': row.discountA,
+                'discountB': row.discountB,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] PUT compare item error: $e');
+    }
+  }
+
+  /// Deletes a compare item via DELETE /compare/sessions/:sessionId/items/:itemId.
+  Future<void> deleteCompareItemApi(String sessionId, String itemId) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers != null && !sessionId.startsWith('compare_')) {
+        await http
+            .delete(
+              Uri.parse('$_baseUrl/compare/sessions/$sessionId/items/$itemId'),
+              headers: headers,
+            )
+            .timeout(const Duration(seconds: 15));
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] DELETE compare item error: $e');
+    }
+  }
+
+  /// Deletes a comparison session via DELETE /compare/sessions/:id.
   Future<void> deleteCompareSession(String id) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers != null && !id.startsWith('compare_')) {
+        await http
+            .delete(
+              Uri.parse('$_baseUrl/compare/sessions/$id'),
+              headers: headers,
+            )
+            .timeout(const Duration(seconds: 15));
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] DELETE /compare/sessions/$id error: $e');
+    }
     _compareSessions.removeWhere((s) => s.id == id);
     notifyListeners();
   }
 
-  /// Clears all compare history from local state.
+  /// Clears all compare history via DELETE /compare/history.
   Future<void> clearAllCompareHistory() async {
+    try {
+      final headers = await _authHeaders();
+      if (headers != null) {
+        await http
+            .delete(Uri.parse('$_baseUrl/compare/history'), headers: headers)
+            .timeout(const Duration(seconds: 15));
+      }
+    } catch (e) {
+      debugPrint('[BIT-TOOL CALC] DELETE /compare/history error: $e');
+    }
     _compareSessions.clear();
     notifyListeners();
   }

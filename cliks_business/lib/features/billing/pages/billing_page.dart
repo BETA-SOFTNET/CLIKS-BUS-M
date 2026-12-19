@@ -2820,12 +2820,14 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 color: Color(0xFF475569),
               ),
               SizedBox(width: 8),
-              Text(
-                'Reverse Logistics (Return pick-ups & Failures)',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  'Reverse Logistics (Return pick-ups & Failures)',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
               ),
             ],

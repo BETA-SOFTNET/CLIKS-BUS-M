@@ -33,6 +33,8 @@ dependencies:
   file_saver: ^0.7.0
   pdf: ^3.14.0
   printing: ^6.0.0
+  bit_tool_calculator_module:
+    path: bit_tool_calculator_module
 
 dev_dependencies:
   flutter_test:

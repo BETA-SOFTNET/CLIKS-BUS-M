@@ -23,7 +23,7 @@ class UtilityRailState {
     Set<String>? pinnedUtilityNames,
   }) : pinnedUtilityNames =
            pinnedUtilityNames ??
-           {'Calculator', 'Calendar', 'Contacts', 'Notes', 'Shortcuts', 'Weather'};
+           {'Calculator', 'Calendar', 'Contacts', 'Notes'};
 
   UtilityRailState copyWith({
     int? displayState,
@@ -202,6 +202,11 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                   onTap: () {
                     if (isEditingUtilities) {
                       ref.read(utilityRailProvider.notifier).togglePin(label);
+                    } else if (label == 'Calculator') {
+                      ref.read(utilityRailProvider.notifier).setExpandedTab(null);
+                      ref.read(mobileCalculatorSplitScreenProvider.notifier).state = false;
+                      ref.read(bitToolCalculatorMainViewProvider.notifier).state = true;
+                      Navigator.of(context).maybePop();
                     } else {
                       ref
                           .read(utilityRailProvider.notifier)
@@ -282,16 +287,6 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
         'icon': LucideIcons.stickyNote,
         'color': const Color(0xFFDB2777),
         'label': 'Notes',
-      },
-      {
-        'icon': LucideIcons.keyboard,
-        'color': const Color(0xFF9B51E0),
-        'label': 'Shortcuts',
-      },
-      {
-        'icon': LucideIcons.cloudSun,
-        'color': const Color(0xFF0284C7),
-        'label': 'Weather',
       },
     ];
 
@@ -812,7 +807,473 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
             ],
           ),
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _buildMiniCalendarActionBtn(
+                label: 'Event',
+                icon: LucideIcons.calendarPlus,
+                onTap: () => _showCalendarAddNewDialog(initialTab: 0),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _buildMiniCalendarActionBtn(
+                label: 'Note',
+                icon: LucideIcons.stickyNote,
+                onTap: () => _showCalendarAddNewDialog(initialTab: 1),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _buildMiniCalendarActionBtn(
+                label: 'Reminder',
+                icon: LucideIcons.bellPlus,
+                onTap: () => _showCalendarAddNewDialog(initialTab: 2),
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _buildMiniCalendarActionBtn({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 10, color: const Color(0xFF0F172A)),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCalendarAddNewDialog({required int initialTab}) async {
+    int activeTab = initialTab;
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final contentCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    TimeOfDay? startTime;
+    TimeOfDay? endTime;
+    TimeOfDay? reminderTime;
+    String? titleError;
+    bool isSaving = false;
+
+    String fmtTime(TimeOfDay? t) {
+      if (t == null) return '--:-- --';
+      final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+      final m = t.minute.toString().padLeft(2, '0');
+      final p = t.period == DayPeriod.am ? 'AM' : 'PM';
+      return '${h.toString().padLeft(2, '0')}:$m $p';
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          Widget buildSegmentTab(String label, int idx) {
+            final selected = activeTab == idx;
+            return Expanded(
+              child: InkWell(
+                onTap: () => setDialogState(() {
+                  activeTab = idx;
+                  titleError = null;
+                }),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : const Color(0xFF334155),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          InputDecoration fieldDeco({String? errorText}) => InputDecoration(
+                isDense: true,
+                errorText: errorText,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                ),
+              );
+
+          Widget buildTimeBox(TimeOfDay? value, VoidCallback onTap) {
+            return InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      fmtTime(value),
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                    ),
+                    const Icon(LucideIcons.clock, size: 15, color: Color(0xFF475569)),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final saveLabel = activeTab == 0
+              ? 'Save event'
+              : (activeTab == 1 ? 'Save note' : 'Save reminder');
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'Add New',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF111827),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        buildSegmentTab('Event', 0),
+                        const SizedBox(width: 8),
+                        buildSegmentTab('Note', 1),
+                        const SizedBox(width: 8),
+                        buildSegmentTab('Reminder', 2),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Title *',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: titleCtrl,
+                      style: const TextStyle(fontSize: 13),
+                      onChanged: (_) {
+                        if (titleError != null) {
+                          setDialogState(() => titleError = null);
+                        }
+                      },
+                      decoration: fieldDeco(errorText: titleError),
+                    ),
+                    const SizedBox(height: 12),
+                    if (activeTab == 0) ...[
+                      const Text(
+                        'Description',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: descCtrl,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: fieldDeco(),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Start Time',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF374151),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                buildTimeBox(startTime, () async {
+                                  final picked = await showTimePicker(
+                                    context: dialogCtx,
+                                    initialTime: startTime ?? TimeOfDay.now(),
+                                  );
+                                  if (picked != null) {
+                                    setDialogState(() => startTime = picked);
+                                  }
+                                }),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'End Time',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF374151),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                buildTimeBox(endTime, () async {
+                                  final picked = await showTimePicker(
+                                    context: dialogCtx,
+                                    initialTime: endTime ?? startTime ?? TimeOfDay.now(),
+                                  );
+                                  if (picked != null) {
+                                    setDialogState(() => endTime = picked);
+                                  }
+                                }),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else if (activeTab == 1) ...[
+                      const Text(
+                        'Content',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: contentCtrl,
+                        maxLines: 3,
+                        minLines: 3,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: fieldDeco(),
+                      ),
+                    ] else ...[
+                      const Text(
+                        'Description',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: descCtrl,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: fieldDeco(),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Time',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      buildTimeBox(reminderTime, () async {
+                        final picked = await showTimePicker(
+                          context: dialogCtx,
+                          initialTime: reminderTime ?? TimeOfDay.now(),
+                        );
+                        if (picked != null) {
+                          setDialogState(() => reminderTime = picked);
+                        }
+                      }),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Notification Email (optional)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: fieldDeco(),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final title = titleCtrl.text.trim();
+                                if (title.isEmpty) {
+                                  setDialogState(
+                                    () => titleError = 'Please fill in this field.',
+                                  );
+                                  return;
+                                }
+                                setDialogState(() => isSaving = true);
+                                final selectedDate =
+                                    ref.read(bitToolCalendarProvider).selectedDate;
+                                if (activeTab == 0) {
+                                  final st = startTime ?? TimeOfDay.now();
+                                  final et = endTime ??
+                                      TimeOfDay(
+                                        hour: (st.hour + 1) % 24,
+                                        minute: st.minute,
+                                      );
+                                  final startDt = DateTime(
+                                    selectedDate.year,
+                                    selectedDate.month,
+                                    selectedDate.day,
+                                    st.hour,
+                                    st.minute,
+                                  );
+                                  final endDt = DateTime(
+                                    selectedDate.year,
+                                    selectedDate.month,
+                                    selectedDate.day,
+                                    et.hour,
+                                    et.minute,
+                                  );
+                                  await ref
+                                      .read(bitToolCalendarProvider.notifier)
+                                      .createEvent(
+                                        title: title,
+                                        description: descCtrl.text.trim(),
+                                        start: startDt,
+                                        end: endDt,
+                                      );
+                                } else if (activeTab == 1) {
+                                  await ref
+                                      .read(bitToolNotesProvider.notifier)
+                                      .createNote(
+                                        title: title,
+                                        content: contentCtrl.text.trim(),
+                                      );
+                                } else {
+                                  final rt = reminderTime ?? TimeOfDay.now();
+                                  final dateStr =
+                                      '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
+                                  final timeStr =
+                                      '${rt.hour.toString().padLeft(2, '0')}:${rt.minute.toString().padLeft(2, '0')}';
+                                  await ref
+                                      .read(bitToolCalendarProvider.notifier)
+                                      .createReminder(
+                                        title: title,
+                                        date: dateStr,
+                                        time: timeStr,
+                                        description: descCtrl.text.trim(),
+                                      );
+                                }
+                                if (dialogCtx.mounted) {
+                                  Navigator.of(dialogCtx).pop();
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F8DF5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: Text(
+                          isSaving ? 'Saving...' : saveLabel,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -839,11 +1300,60 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
         ? contactsState.filteredContacts
         : contactsState.contacts;
 
+    Widget buildHeaderRow() => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Global Contacts',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkText,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: _showNewContactDialog,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF4F8DF5),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.plus, size: 10, color: Colors.white),
+                      SizedBox(width: 3),
+                      Text(
+                        'Add',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
     if (contactsList.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12.0),
+        padding: const EdgeInsets.symmetric(vertical: 8.0),
         child: Column(
           children: [
+            buildHeaderRow(),
+            const SizedBox(height: 4),
             const Text(
               'No contacts in BitTool directory.',
               style: TextStyle(fontSize: 10, color: Colors.grey),
@@ -873,7 +1383,9 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
     }
 
     return Column(
-      children: contactsList.take(5).map((c) {
+      children: [
+        buildHeaderRow(),
+        ...contactsList.take(5).map((c) {
         final initial = (c.fullName.isNotEmpty
                 ? c.fullName[0]
                 : (c.email.isNotEmpty ? c.email[0] : '?'))
@@ -940,7 +1452,187 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
             ],
           ),
         );
-      }).toList(),
+      }),
+      ],
+    );
+  }
+
+  Future<void> _showNewContactDialog() async {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final roleCtrl = TextEditingController();
+    String? nameError;
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          InputDecoration deco(String hint, {String? errorText}) =>
+              InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF94A3B8),
+                ),
+                errorText: errorText,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(
+                    color: Color(0xFF4F8DF5),
+                    width: 1.5,
+                  ),
+                ),
+              );
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'New Contact',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF111827),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(
+                            LucideIcons.x,
+                            size: 18,
+                            color: Color(0xFF6B7280),
+                          ),
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameCtrl,
+                      style: const TextStyle(fontSize: 13),
+                      onChanged: (_) {
+                        if (nameError != null) {
+                          setDialogState(() => nameError = null);
+                        }
+                      },
+                      decoration: deco('Full Name *', errorText: nameError),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: deco('Email Address'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: deco('Phone Number'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: roleCtrl,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: deco('Role (e.g. Software Engineer)'),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final name = nameCtrl.text.trim();
+                                if (name.isEmpty) {
+                                  setDialogState(
+                                    () => nameError = 'Full Name is required.',
+                                  );
+                                  return;
+                                }
+                                setDialogState(() => isSaving = true);
+                                final nameParts = name
+                                    .split(RegExp(r'\s+'))
+                                    .where((p) => p.isNotEmpty)
+                                    .toList();
+                                final firstName = nameParts.isNotEmpty
+                                    ? nameParts.first
+                                    : name;
+                                final lastName = nameParts.length > 1
+                                    ? nameParts.sublist(1).join(' ')
+                                    : '';
+                                await ref
+                                    .read(bitToolContactsProvider.notifier)
+                                    .addContact(
+                                      firstName: firstName,
+                                      lastName: lastName,
+                                      email: emailCtrl.text.trim(),
+                                      phone: phoneCtrl.text.trim(),
+                                      role: roleCtrl.text.trim(),
+                                    );
+                                if (dialogCtx.mounted) {
+                                  Navigator.of(dialogCtx).pop();
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F8DF5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: Text(
+                          isSaving ? 'Saving...' : 'Save Contact',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

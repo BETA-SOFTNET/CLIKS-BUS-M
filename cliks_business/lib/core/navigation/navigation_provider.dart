@@ -152,6 +152,9 @@ final navigationProvider = StateNotifierProvider<NavigationNotifier, NavigationS
 /// Dedicated split-screen provider for mobile calculator view
 final mobileCalculatorSplitScreenProvider = StateProvider<bool>((ref) => false);
 
+/// Opens the full BitToolCalculatorModule in the main section area
+final bitToolCalculatorMainViewProvider = StateProvider<bool>((ref) => false);
+
 /// Controls visibility of the FIN-PRO button in the top navigation bar (defaults to true)
 final finProTopButtonVisibleProvider = StateProvider<bool>((ref) => true);
 

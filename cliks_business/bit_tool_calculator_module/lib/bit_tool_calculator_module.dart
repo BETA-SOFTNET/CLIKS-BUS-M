@@ -18,10 +18,12 @@ export 'providers/currency_converter_provider.dart';
 /// (no backend API connection required).
 class BitToolCalculatorModule extends StatelessWidget {
   final ValueNotifier<int>? mobileTabNotifier;
+  final Future<String?> Function()? tokenProvider;
 
   const BitToolCalculatorModule({
     super.key,
     this.mobileTabNotifier,
+    this.tokenProvider,
   });
 
   @override
@@ -29,7 +31,7 @@ class BitToolCalculatorModule extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<CalculatorProvider>(
-          create: (_) => CalculatorProvider(),
+          create: (_) => CalculatorProvider(tokenProvider: tokenProvider),
         ),
         ChangeNotifierProvider<CurrencyConverterProvider>(
           create: (_) => CurrencyConverterProvider(),

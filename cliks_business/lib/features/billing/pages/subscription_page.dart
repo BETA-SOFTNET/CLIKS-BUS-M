@@ -204,7 +204,7 @@ class _SubscriptionPageState extends State<SubscriptionPage>
   final GlobalKey _featuresComparisonKey = GlobalKey();
   final GlobalKey _billingHistoryKey = GlobalKey();
 
-  // 90-Day Promotional Discount Live Countdown Timer
+  int _selectedMobileTierIndex = 4; // 0..4 for Micro..Elite on mobile
   late final DateTime _offerEndTime;
   Timer? _countdownTimer;
   Duration _remainingTime = const Duration(days: 90);
@@ -219,7 +219,7 @@ class _SubscriptionPageState extends State<SubscriptionPage>
     // 90-day promotional discount countdown
     _offerEndTime = DateTime.now().add(const Duration(days: 90));
     _remainingTime = _offerEndTime.difference(DateTime.now());
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _countdownTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
       if (!mounted) return;
       final diff = _offerEndTime.difference(DateTime.now());
       if (diff.isNegative) {
@@ -1058,15 +1058,76 @@ class _SubscriptionPageState extends State<SubscriptionPage>
         .toList();
 
     if (isMobile) {
+      final safeIdx = _selectedMobileTierIndex.clamp(0, _tiers.length - 1);
       return Column(
-        children: cards
-            .map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 18.0),
-                child: c,
-              ),
-            )
-            .toList(),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: List.generate(_tiers.length, (i) {
+                final tier = _tiers[i];
+                final isSelected = i == safeIdx;
+                final isCurrent = tier.tierNumber == _currentBusinessTier;
+                return Padding(
+                  padding: EdgeInsets.only(right: i == _tiers.length - 1 ? 0 : 8),
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedMobileTierIndex = i),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? _darkForestGreen
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? _darkForestGreen
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            tier.name,
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? Colors.white
+                                  : const Color(0xFF334155),
+                            ),
+                          ),
+                          if (isCurrent) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? const Color(0xFF4ADE80)
+                                    : const Color(0xFF16A34A),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+          const SizedBox(height: 14),
+          cards[safeIdx],
+        ],
       );
     }
 
@@ -2543,28 +2604,48 @@ class _SubscriptionPageState extends State<SubscriptionPage>
       children: [
         // Sub-selector tabs: [ Standard Tiers ] [ ✦ Customizable Plan & Add-Ons ]
         Center(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildBusinessSubTab(
-                  index: 0,
-                  label: 'Standard Tiers',
-                  icon: LucideIcons.layers,
-                  isMobile: isMobile,
+          child: isMobile
+              ? Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _buildBusinessSubTab(
+                      index: 0,
+                      label: 'Standard Tiers',
+                      icon: LucideIcons.layers,
+                      isMobile: isMobile,
+                    ),
+                    _buildBusinessSubTab(
+                      index: 1,
+                      label: '✦ Customizable Plan & Add-Ons',
+                      icon: LucideIcons.sliders,
+                      isMobile: isMobile,
+                    ),
+                  ],
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildBusinessSubTab(
+                        index: 0,
+                        label: 'Standard Tiers',
+                        icon: LucideIcons.layers,
+                        isMobile: isMobile,
+                      ),
+                      const SizedBox(width: 14),
+                      _buildBusinessSubTab(
+                        index: 1,
+                        label: '✦ Customizable Plan & Add-Ons',
+                        icon: LucideIcons.sliders,
+                        isMobile: isMobile,
+                      ),
+                    ],
+                  ),
                 ),
-                SizedBox(width: isMobile ? 8 : 14),
-                _buildBusinessSubTab(
-                  index: 1,
-                  label: '✦ Customizable Plan & Add-Ons',
-                  icon: LucideIcons.sliders,
-                  isMobile: isMobile,
-                ),
-              ],
-            ),
-          ),
         ),
         SizedBox(height: isMobile ? 18 : 24),
 
@@ -3506,6 +3587,207 @@ class _SubscriptionPageState extends State<SubscriptionPage>
           ),
 
           // Table
+          if (isMobile)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+              child: Column(
+                children: addOns.map((item) {
+                  final moduleName = item['module']!;
+                  final isAdded = _activeAddOns.contains(moduleName);
+                  final qty = _activeAddOnQuantities[moduleName] ?? 1;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isAdded
+                          ? const Color(0xFFF0FDF4)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isAdded
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                moduleName,
+                                style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (!isApplicable)
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _showTier3RequiredDialog(moduleName),
+                                icon: const Icon(
+                                  LucideIcons.lock,
+                                  size: 12,
+                                  color: Color(0xFF64748B),
+                                ),
+                                label: Text(
+                                  'Tier 3+',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  side: const BorderSide(
+                                    color: Color(0xFFCBD5E1),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              )
+                            else if (isAdded)
+                              ElevatedButton.icon(
+                                onPressed: () => _showAddOnDetailsDialog(item),
+                                icon: const Icon(
+                                  LucideIcons.check,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                label: Text(
+                                  qty > 1 ? 'Added (${qty}x)' : 'Added',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF16A34A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              )
+                            else
+                              ElevatedButton.icon(
+                                onPressed: () => _showAddOnDetailsDialog(item),
+                                icon: const Icon(
+                                  LucideIcons.plus,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                label: Text(
+                                  'Add',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _darkForestGreen,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Text(
+                                'Monthly: ${item['monthly']!}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Text(
+                                'Annual: ${item['annual']!}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF166534),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          item['includes']!,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: const Color(0xFF475569),
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            )
+          else
           LayoutBuilder(
             builder: (context, constraints) {
               const double minWidth = 1060;
