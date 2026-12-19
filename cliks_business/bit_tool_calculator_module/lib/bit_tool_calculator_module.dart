@@ -1,5 +1,3 @@
-library bit_tool_calculator_module;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -31,7 +29,7 @@ class BitToolCalculatorModule extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<CalculatorProvider>(
-          create: (_) => CalculatorProvider(tokenProvider: tokenProvider),
+          create: (_) => CalculatorProvider(null, tokenProvider),
         ),
         ChangeNotifierProvider<CurrencyConverterProvider>(
           create: (_) => CurrencyConverterProvider(),

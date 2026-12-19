@@ -42,7 +42,10 @@
 }
 ```
 
-### 1.3 Create Cashfree Subscription Order
+### 1.3 Create a Cashfree order
+
+The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The site root serves the web app. Monthly and yearly pricing buy a fixed access period through [Cashfree standard checkout](https://www.cashfree.com/devstudio/preview/pg/mobile/hybrid).
+
 - **Endpoint**: `POST /payments/create-order`
 - **Request Body**:
 ```json
@@ -68,7 +71,8 @@
 }
 ```
 
-### 1.4 Verify Payment & Activate Plan
+### 1.4 Verify the order and activate the plan
+
 - **Endpoint**: `POST /payments/verify`
 - **Request Body**:
 ```json
@@ -88,6 +92,9 @@
   }
 }
 ```
+
+
+Flutter passes the backend's order ID and payment session ID to Cashfree. The SDK callback prompts verification of that order. Access is updated only after Cliks returns `PAID` with a tier and expiry. Pending orders and unresolved verification errors retain their references for retry or support.
 
 ---
 

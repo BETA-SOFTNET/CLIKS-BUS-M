@@ -1072,11 +1072,17 @@ class _PlanFeaturesComparisonTableState
     if (category.contains('GST')) return LucideIcons.fileCheck;
     if (category.contains('Dashboard')) return LucideIcons.barChart2;
     if (category.contains('Purchases')) return LucideIcons.shoppingBag;
-    if (category.contains('Sales') || category.contains('Billing')) return LucideIcons.receipt;
-    if (category.contains('Products') || category.contains('Inventory')) return LucideIcons.box;
+    if (category.contains('Sales') || category.contains('Billing')) {
+      return LucideIcons.receipt;
+    }
+    if (category.contains('Products') || category.contains('Inventory')) {
+      return LucideIcons.box;
+    }
     if (category.contains('POS')) return LucideIcons.store;
     if (category.contains('HR')) return LucideIcons.users;
-    if (category.contains('Payments') || category.contains('Escrow')) return LucideIcons.wallet;
+    if (category.contains('Payments') || category.contains('Escrow')) {
+      return LucideIcons.wallet;
+    }
     return LucideIcons.shieldAlert;
   }
 
@@ -1918,27 +1924,27 @@ class _PlanFeaturesComparisonTableState
             ),
           ),
 
-          // ── 2. MICRO (Teal #0F766E) ──
+          // ── 2. STARTER (Teal #0F766E) ──
           Expanded(
             child: _buildTierHeaderColumn(
               tierNumber: 1,
-              title: 'Micro',
-              annualPrice: '₹2,988 / yr',
-              monthlySubtext: '₹249 / mo',
-              buttonText: 'Select Micro',
+              title: 'Starter',
+              annualPrice: '₹3,000 / yr',
+              monthlySubtext: '₹250 / mo',
+              buttonText: 'Select Starter',
               backgroundColor: const Color(0xFF0F766E),
               isCurrent: widget.activeTierNumber == 1,
             ),
           ),
 
-          // ── 3. STARTER (Green #16A34A) ──
+          // ── 3. MICRO (Green #16A34A) ──
           Expanded(
             child: _buildTierHeaderColumn(
               tierNumber: 2,
-              title: 'Starter',
+              title: 'Micro',
               annualPrice: '₹6,996 / yr',
               monthlySubtext: '₹583 / mo',
-              buttonText: 'Select Starter',
+              buttonText: 'Select Micro',
               backgroundColor: const Color(0xFF16A34A),
               isCurrent: widget.activeTierNumber == 2,
             ),

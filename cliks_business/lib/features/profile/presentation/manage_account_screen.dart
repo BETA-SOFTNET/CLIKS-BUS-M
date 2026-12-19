@@ -15,13 +15,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
-import '../../../data/repositories/subscription_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../models/account_model.dart';
 import '../../../models/two_factor_model.dart';
 import '../../auth/notifiers/auth_notifier.dart';
 import '../../auth/pages/login_screen.dart';
+import '../../navigation/widgets/macos_showroom_menu_card.dart';
+import '../../subscription/providers/subscription_provider.dart';
 
 class ManageAccountScreen extends ConsumerStatefulWidget {
   final int initialTab;
@@ -54,8 +55,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   bool _isLoadingStorageQuota = false;
 
   // Section 6.1: Active Cliks Business Subscription state
-  Map<String, dynamic>? _subscriptionData;
-  bool _isLoadingSubscription = false;
 
   // Section 3: 2FA & Security state
   bool _is2faLoading = false;
@@ -128,7 +127,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     _loadConnectedEmails();
     _loadSubIds();
     _loadStorageQuota(email);
-    _loadSubscriptionData(email);
     ref.read(settingsProvider.notifier).loadAllSettings();
   }
 
@@ -153,25 +151,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           _isLoadingStorageQuota = false;
         });
       }
-    }
-  }
-
-  /// 6.1 Cliks Business Subscription (GET https://cliks.beta-softnet.com/api/v1/business/subscription/{userEmail})
-  Future<void> _loadSubscriptionData([String? accountEmail]) async {
-    if (!mounted) return;
-    setState(() => _isLoadingSubscription = true);
-    try {
-      final email = accountEmail ?? ref.read(activeAccountProvider).email;
-      final sub = await SubscriptionRepository.getBusinessSubscription(email);
-      if (mounted) {
-        setState(() {
-          _subscriptionData = sub;
-          _isLoadingSubscription = false;
-        });
-      }
-    } catch (e) {
-      print('[MANAGE_ACCOUNT] loadSubscriptionData error: $e');
-      if (mounted) setState(() => _isLoadingSubscription = false);
     }
   }
 
@@ -3949,38 +3928,31 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         ? account.email
         : 'Not signed in';
 
-    final planName =
-        _subscriptionData?['plan_name']?.toString() ??
-        (_isLoadingSubscription ? 'Loading plan...' : 'Free Plan');
-    final rawDays = _subscriptionData?['subscription_days_remaining'];
-    final int? daysRemaining = (rawDays is num) ? rawDays.toInt() : null;
+    final branch = ref.watch(selectedShowroomScopeProvider);
+    final subscriptionState = ref.watch(
+      activeSubscriptionProvider((account.email, branch)),
+    );
+    final subscription = subscriptionState.valueOrNull;
+    final planName = subscription?.tier ??
+        (subscriptionState.isLoading
+            ? 'Loading plan...'
+            : subscriptionState.hasError ? 'Plan unavailable' : 'Free Plan');
+    final expiry = subscription?.expiresAt;
+    final timeRemaining = expiry?.difference(DateTime.now());
+    final daysRemaining = timeRemaining == null
+        ? null
+        : timeRemaining.inSeconds <= 0
+            ? 0
+            : (timeRemaining.inSeconds / Duration.secondsPerDay).ceil();
     final isActive = daysRemaining != null && daysRemaining > 0;
-
-    String subscribedDate = 'Not available';
-    final rawSubDate = _subscriptionData?['when_subscribed'];
-    if (rawSubDate != null) {
-      final parsed = DateTime.tryParse(rawSubDate.toString());
-      if (parsed != null) {
-        subscribedDate =
-            '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
-      } else {
-        subscribedDate = rawSubDate.toString();
-      }
-    }
-
-    String nextDueDate = 'Not available';
-    final rawDueDate = _subscriptionData?['next_due_date'];
-    if (rawDueDate != null) {
-      final parsed = DateTime.tryParse(rawDueDate.toString());
-      if (parsed != null) {
-        nextDueDate =
-            '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
-      } else {
-        nextDueDate = rawDueDate.toString();
-      }
-    }
-
-    final String daysRemainingText = isActive
+    final dateFormat = MaterialLocalizations.of(context);
+    final subscribedDate = subscription?.startedAt == null
+        ? 'Not available'
+        : dateFormat.formatMediumDate(subscription!.startedAt!.toLocal());
+    final nextDueDate = expiry == null
+        ? 'Not available'
+        : dateFormat.formatMediumDate(expiry.toLocal());
+    final daysRemainingText = isActive
         ? '$daysRemaining days remaining'
         : (daysRemaining == 0 ? 'Cycle expired' : 'No active cycle');
 
@@ -4047,7 +4019,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       color: isDark ? Colors.white : const Color(0xFF202124),
                     ),
                   ),
-                  if (_isLoadingSubscription)
+                  if (subscriptionState.isLoading)
                     const SizedBox(
                       width: 18,
                       height: 18,

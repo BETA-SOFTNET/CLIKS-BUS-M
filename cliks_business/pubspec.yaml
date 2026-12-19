@@ -35,6 +35,7 @@ dependencies:
   printing: ^6.0.0
   bit_tool_calculator_module:
     path: bit_tool_calculator_module
+  flutter_cashfree_pg_sdk: ^2.8.1+57
 
 dev_dependencies:
   flutter_test:
