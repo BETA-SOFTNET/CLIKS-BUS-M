@@ -35,7 +35,10 @@ import 'package:clicks_business_frontend/core/navigation/navigation_provider.dar
 
 void main() {
   testWidgets('DashboardPage renders timeframes and Calendar range without overflow', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
       const ProviderScope(
@@ -62,8 +65,22 @@ void main() {
     expect(find.text('To:'), findsOneWidget);
 
     // Also verify mobile viewport (360px) renders without overflow
-    await tester.binding.setSurfaceSize(const Size(360, 800));
+    tester.view.physicalSize = const Size(360, 800);
     await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Dashboard timeframe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('This Month').hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.text('From:'), findsNothing);
+    expect(find.text('Sales Revenue'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Viewing: This Month'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Viewing: This Month'), findsOneWidget);
   });
 
   testWidgets('AccountingPage Receivables & Payables and Customer Outstanding Profiles render without overflow', (tester) async {

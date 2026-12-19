@@ -110,12 +110,15 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
         }
       } catch (e) {
         if (mounted) {
+          final clean = e
+              .toString()
+              .replaceFirst(RegExp(r'^ApiException(?:\([^)]*\))?:\s*'), '')
+              .replaceFirst(RegExp(r'^Exception:\s*'), '')
+              .trim();
           setState(() {
             _isSubmitting = false;
-            _generalError = e
-                .toString()
-                .replaceAll('ApiException: ', '')
-                .replaceAll('Exception: ', '');
+            _generalError =
+                clean.isEmpty ? 'Action not allowed. Please check your details.' : clean;
           });
         }
       }
@@ -218,21 +221,21 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: const Color(0xFFFFFBEB),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
+                      border: Border.all(color: const Color(0xFFFCD34D)),
                     ),
                     child: Row(
                       children: [
                         const Icon(LucideIcons.alertTriangle,
-                            size: 16, color: Color(0xFFDC2626)),
+                            size: 16, color: Color(0xFFD97706)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _generalError!,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFFDC2626),
+                              color: Color(0xFF92400E),
                               fontWeight: FontWeight.w600,
                             ),
                           ),

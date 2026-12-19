@@ -192,6 +192,9 @@ void main() {
     await tester.tap(find.text('Customization'));
     await tester.pumpAndSettle();
 
+    expect(find.widgetWithText(Tab, 'FIN-PRO'), findsNothing);
+    expect(find.widgetWithText(Tab, 'PLD'), findsOneWidget);
+
     final address = find.widgetWithText(TextField, 'Original address');
     await tester.ensureVisible(address);
     await tester.enterText(address, updatedAddress);

@@ -332,13 +332,13 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               children: [
                 _buildHeroKpiChip(
                   'To Receive',
-                  '₹5,20,056',
+                  '₹${peopleState.summary.totalReceivables.toStringAsFixed(0)}',
                   LucideIcons.trendingUp,
                 ),
                 const SizedBox(width: 6),
                 _buildHeroKpiChip(
                   'To Pay',
-                  '₹0',
+                  '₹${peopleState.summary.totalPayables.toStringAsFixed(0)}',
                   LucideIcons.trendingDown,
                 ),
                 const SizedBox(width: 6),

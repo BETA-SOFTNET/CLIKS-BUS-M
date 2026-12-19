@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/network/cliks_auth_service.dart';
 import '../../../widgets/app_ui_kit.dart';
 
 class SchedulePaymentDialog extends StatefulWidget {
@@ -42,14 +44,12 @@ class _SchedulePaymentDialogState extends State<SchedulePaymentDialog> {
     'General',
   ];
 
-  final List<String> _people = [
+  List<String> _people = [
     'Select Person / Payee...',
-    'kamesh (itsokletssee123@bnxmail.com)',
-    'Rahul tewatiya (rahul.t@example.com)',
-    'sridharan (sridharan@bnxmail.com)',
-    'Walk-in Customer',
-    'Admin (admin@bnxmail.com)',
   ];
+  final Map<String, String> _peopleEmailMap = {};
+  final Map<String, dynamic> _peopleIdMap = {};
+  bool _isLoadingPeople = false;
 
   @override
   void initState() {
@@ -98,6 +98,60 @@ class _SchedulePaymentDialogState extends State<SchedulePaymentDialog> {
       }
     }
     _selectedDate = initialDate;
+    _fetchPeople();
+  }
+
+  Future<void> _fetchPeople() async {
+    if (_isLoadingPeople) return;
+    setState(() => _isLoadingPeople = true);
+    try {
+      final response = await CliksAuthService.instance.sendAuthorized(
+        method: 'GET',
+        endpoint: '/people',
+      );
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        final rawList = (decoded is Map<String, dynamic> && decoded['data'] is List)
+            ? decoded['data'] as List
+            : (decoded is List ? decoded : const []);
+        final loaded = <String>['Select Person / Payee...'];
+        _peopleEmailMap.clear();
+        _peopleIdMap.clear();
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final name = (item['name'] ?? '').toString().trim();
+          final email = (item['email'] ?? '').toString().trim();
+          final id = item['id'];
+          if (name.isEmpty && email.isEmpty) continue;
+          final label = (name.isNotEmpty && email.isNotEmpty)
+              ? '$name ($email)'
+              : (name.isNotEmpty ? name : email);
+          if (!loaded.contains(label)) {
+            loaded.add(label);
+            if (email.isNotEmpty) _peopleEmailMap[label] = email;
+            if (id != null) _peopleIdMap[label] = id;
+          }
+        }
+        if (!mounted) return;
+        setState(() {
+          _people = loaded;
+          if (!_people.contains(_selectedPerson)) {
+            if (_selectedPerson != 'Select Person / Payee...' &&
+                _selectedPerson.isNotEmpty) {
+              _people.add(_selectedPerson);
+            } else {
+              _selectedPerson = _people.first;
+            }
+          }
+        });
+      } else {
+        debugPrint('[PEOPLE API] GET /people failed: ${response.statusCode}');
+      }
+    } catch (e) {
+      debugPrint('[PEOPLE API] Error fetching people: $e');
+    } finally {
+      if (mounted) setState(() => _isLoadingPeople = false);
+    }
   }
 
   @override
@@ -715,6 +769,8 @@ class _SchedulePaymentDialogState extends State<SchedulePaymentDialog> {
                                 _selectedPerson != 'Select Person / Payee...'
                                 ? _selectedPerson
                                 : null,
+                            'person_id': _peopleIdMap[_selectedPerson],
+                            'recipient_email': _peopleEmailMap[_selectedPerson],
                             'description': _descriptionController.text.trim(),
                             'notes': _descriptionController.text.trim(),
                           };

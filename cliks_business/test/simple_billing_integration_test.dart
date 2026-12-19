@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:clicks_business_frontend/core/navigation/navigation_provider.dart';
+import 'package:clicks_business_frontend/features/navigation/shell_layout.dart';
 import 'package:clicks_business_frontend/features/billing/pages/simple_billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/simple_billing/providers/simple_billing_provider.dart';
 import 'package:clicks_business_frontend/features/billing/simple_billing/repositories/simple_billing_repository.dart';
@@ -255,6 +257,42 @@ void main() {
   });
 
   group('SimpleBillingPage widget tests', () {
+    testWidgets('keeps mobile checkout above the shell navigation bar', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(overrides: [
+        simpleBillingRepositoryProvider.overrideWithValue(_buildMockRepo()),
+      ]);
+      addTearDown(container.dispose);
+      container.read(navigationProvider.notifier).setRoute(AppRoute.simpleBilling);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: const ShellLayout(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final checkout = find.widgetWithText(ElevatedButton, 'Save & Print Bill');
+      final scrollable = find.descendant(
+        of: find.byType(SimpleBillingPage),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(checkout, 300, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      final navigation = find.text('Books').hitTestable().last;
+      expect(checkout.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(checkout).dy + 24, lessThan(tester.getTopLeft(navigation).dy));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('renders workspace, custom item, held bills, and past records without overflow', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1360, 860));
       addTearDown(() => tester.binding.setSurfaceSize(null));
