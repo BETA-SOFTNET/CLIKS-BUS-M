@@ -30,6 +30,9 @@ dependencies:
   bit_tool_api_module:
     path: bit_tool_api_module
   mobile_scanner: ^7.5.1
+  file_saver: ^0.7.0
+  pdf: ^3.14.0
+  printing: ^6.0.0
 
 dev_dependencies:
   flutter_test:

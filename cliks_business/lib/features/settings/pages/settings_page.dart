@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -6,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../core/network/cliks_auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/account_provider.dart';
 import '../../billing/audit_center/providers/ca_state_provider.dart';
@@ -144,6 +146,153 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    _fetchSettings();
+  }
+
+  Future<void> _fetchSettings() async {
+    try {
+      final response = await CliksAuthService.instance.sendAuthorized(
+        method: 'GET',
+        endpoint: '/settings',
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        debugPrint('[SETTINGS API] GET /settings failed: ${response.statusCode}');
+        return;
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return;
+      final data = decoded['data'] as Map<String, dynamic>? ?? decoded;
+      if (!mounted) return;
+
+      bool boolVal(String key, bool fallback) {
+        final v = data[key];
+        if (v is bool) return v;
+        if (v is num) return v != 0;
+        if (v is String) return v.toLowerCase() == 'true' || v == '1';
+        return fallback;
+      }
+
+      String strVal(String key, String fallback) {
+        final v = data[key]?.toString().trim();
+        return (v != null && v.isNotEmpty) ? v : fallback;
+      }
+
+      setState(() {
+        // Org Profile
+        _businessNameController.text = strVal('companyName', _businessNameController.text);
+        _phoneNumberController.text = data['phone']?.toString() ?? '';
+        _gstinController.text = data['gstinRef']?.toString() ?? '';
+        _emailController.text = strVal('email', _emailController.text);
+        _booksDateController.text = data['booksBeginDate']?.toString() ?? '';
+        _businessVertical = strVal('businessVerticalType', _businessVertical);
+        _businessCategory = strVal('businessCategory', _businessCategory);
+        _stateRegistered = strVal('stateRegistered', _stateRegistered);
+        _pincodeController.text = data['pincode']?.toString() ?? '';
+        _addressController.text = data['registeredAddress']?.toString() ?? '';
+        if (data['logoUrl'] != null && data['logoUrl'].toString().isNotEmpty) {
+          _logoPath = data['logoUrl'].toString();
+        }
+
+        // General
+        _securityPasscode = boolVal('passcode', _securityPasscode);
+        _preventNegativeInventory = boolVal('negativeStock', _preventNegativeInventory);
+        _lockContactGeneration = boolVal('blockParties', _lockContactGeneration);
+        _activateDeliveryChallans = boolVal('deliveryChallan', _activateDeliveryChallans);
+        _godownLinks = boolVal('godown', _godownLinks);
+        _autoBackup = boolVal('autoBackup', _autoBackup);
+        _auditTrail = boolVal('auditTrail', _auditTrail);
+        _reverseGoodsLogic = boolVal('reverseGoodsLogic', _reverseGoodsLogic);
+        _displayAmount = boolVal('displayAmountChallan', _displayAmount);
+
+        // Transaction & Items
+        _invoiceBillNo = boolVal('invoiceBillNo', _invoiceBillNo);
+        _addTimeOnTransactions = boolVal('addTime', _addTimeOnTransactions);
+        _cashSaleByDefault = boolVal('cashSale', _cashSaleByDefault);
+        _billingNameOfContacts = boolVal('billingName', _billingNameOfContacts);
+        _customersPoDetails = boolVal('customerPo', _customersPoDetails);
+        _inclusiveTaxOnRate = boolVal('inclusiveTax', _inclusiveTaxOnRate);
+        _displayPurchasePrice = boolVal('displayPurchase', _displayPurchasePrice);
+        _showLast5SalePrice = boolVal('showLast5Sale', _showLast5SalePrice);
+        _showLast5PurchasePrice = boolVal('showLast5Purchase', _showLast5PurchasePrice);
+        _freeItemQty = boolVal('freeQty', _freeItemQty);
+        _count = boolVal('countItems', _count);
+        _transactionWiseTax = boolVal('txnTax', _transactionWiseTax);
+        _transactionWiseDiscount = boolVal('txnDiscount', _transactionWiseDiscount);
+        _roundOffTotal = boolVal('roundOff', _roundOffTotal);
+
+        final bType = strVal('billingType', _billingType).toLowerCase();
+        _billingType = bType == 'lite' ? 'Lite' : 'Full';
+
+        // Prefixes
+        _salePrefixController.text = strVal('prefixSale', _salePrefixController.text);
+        _purchaseOrderPrefixController.text = strVal('prefixPurchase', _purchaseOrderPrefixController.text);
+        _creditNotePrefixController.text = strVal('prefixCredit', _creditNotePrefixController.text);
+        _saleOrderPrefixController.text = strVal('prefixSaleOrder', _saleOrderPrefixController.text);
+        _estimatePrefixController.text = strVal('prefixEstimate', _estimatePrefixController.text);
+        _deliveryChallanPrefixController.text = strVal('prefixChallan', _deliveryChallanPrefixController.text);
+        _proformaPrefixController.text = strVal('prefixProforma', _proformaPrefixController.text);
+        _paymentInPrefixController.text = strVal('prefixPaymentIn', _paymentInPrefixController.text);
+
+        // More Transaction Features
+        _ewayBillNo = boolVal('ewayBill', _ewayBillNo);
+        _quickEntry = boolVal('quickEntry', _quickEntry);
+        _doNotShowPreview = boolVal('noInvoicePreview', _doNotShowPreview);
+        _passcodeForEditDelete = boolVal('passcodeTxn', _passcodeForEditDelete);
+        _discountDuringPayments = boolVal('discountPayments', _discountDuringPayments);
+        _linkPaymentsToInvoices = boolVal('linkPayments', _linkPaymentsToInvoices);
+        _dueDatesTerms = boolVal('dueDates', _dueDatesTerms);
+        _showProfitOnSale = boolVal('showProfitSale', _showProfitOnSale);
+
+        // Print
+        _printerType = strVal('printerType', _printerType).toUpperCase();
+        _repeatHeader = boolVal('repeatHeader', _repeatHeader);
+        _pageDim = strVal('paperSize', _pageDim);
+        _displayTitleController.text = strVal('displayTitlePrint', _displayTitleController.text);
+
+        // Taxes & GST
+        _enableGstMode = boolVal('enableGst', _enableGstMode);
+        _forceHsnMandatory = boolVal('hsnCode', _forceHsnMandatory);
+        _applyReverseCharge = boolVal('reverseCharge', _applyReverseCharge);
+        _showPlaceOfSupply = boolVal('placeSupply', _showPlaceOfSupply);
+
+        // Contacts & Loyalty
+        _contactGroupClustering = boolVal('partyGroup', _contactGroupClustering);
+        _activeStatusBadging = boolVal('partyStatus', _activeStatusBadging);
+        _loyaltyContribution = boolVal('loyalty', _loyaltyContribution);
+        _enableLoyaltyPoints = boolVal('loyaltyEnabled', boolVal('loyalty', _enableLoyaltyPoints));
+        _autoReminders = boolVal('payReminder', _autoReminders);
+        _spendRequiredController.text = strVal('loyaltyRsPer1Point', _spendRequiredController.text);
+        _pointsPerDiscountController.text = strVal('loyaltyPointsPer1Rs', _pointsPerDiscountController.text);
+        _maxClaimPercentageController.text = strVal('loyaltyMaxClaimPercent', _maxClaimPercentageController.text);
+
+        // Accounting, Payments & FIN-PRO
+        _enableAccountingModule = boolVal('accountingModule', _enableAccountingModule);
+        _instantUpiQr = boolVal('paymentUpi', _instantUpiQr);
+        _cardPaymentSettlements = boolVal('paymentCard', _cardPaymentSettlements);
+        _automatedReminders = boolVal('paymentReminders', _automatedReminders);
+        _multiCurrencyLedgers = boolVal('finProMultiCurrency', _multiCurrencyLedgers);
+        _aiCashflowProjections = boolVal('finProAiCashflow', _aiCashflowProjections);
+        _smartAuditGstSync = boolVal('finProSmartAudit', _smartAuditGstSync);
+
+        // Preferences, Notifications & Security
+        _darkMode = boolVal('darkMode', _darkMode);
+        final lang = strVal('language', 'EN-US').toUpperCase();
+        if (lang.contains('HI')) {
+          _language = 'HI-IN (Hindi)';
+        } else if (lang.contains('TA')) {
+          _language = 'TA-IN (Tamil)';
+        } else {
+          _language = 'EN-US (English)';
+        }
+        _pushNotifications = boolVal('notifications', _pushNotifications);
+        _emailDigest = boolVal('emailDigest', _emailDigest);
+        _publicProfile = boolVal('publicProfile', _publicProfile);
+        _twoFactorAuth = boolVal('twoFactor', _twoFactorAuth);
+        _dataAnalytics = boolVal('dataSharing', _dataAnalytics);
+      });
+    } catch (e) {
+      debugPrint('[SETTINGS API] Error fetching settings: $e');
+    }
   }
 
   @override
@@ -359,7 +508,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 96),
             ],
           ),
         ),
@@ -481,8 +630,9 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                         ),
                       );
 
-                      final actions = Row(
-                        mainAxisSize: MainAxisSize.min,
+                      final actions = Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
                         children: [
                           OutlinedButton.icon(
                             onPressed: () {
@@ -512,7 +662,6 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
                           ElevatedButton.icon(
                             onPressed: () async {
                               final res = await FilePicker.pickFiles(
@@ -1008,20 +1157,6 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
                                     ],
                                   ),
                                 ),
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    setState(() {
-                                      _showCustomization = false;
-                                    });
-                                  },
-                                  icon: const Icon(LucideIcons.arrowLeft, size: 14),
-                                  label: const Text('Back to Settings', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.darkText,
-                                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                ),
                               ],
                             ),
                             const SizedBox(height: 16),
@@ -1182,7 +1317,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
 
   Widget _buildTransactionTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           _buildTransactionHeaderSection(),
@@ -1530,7 +1665,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           if (isMobile)
@@ -1754,7 +1889,10 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
           SettingsDropdown(
             label: 'Language',
             items: const ['English (US)', 'Hindi', 'Marathi', 'Kannada'],
-            value: _language,
+            value: const ['English (US)', 'Hindi', 'Marathi', 'Kannada']
+                    .contains(_language)
+                ? _language
+                : 'English (US)',
             onChanged: (v) {
               setState(() {
                 _language = v ?? 'English (US)';
@@ -1843,7 +1981,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
 
   Widget _buildOrgProfileTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2141,7 +2279,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
 
   Widget _buildPrintTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           _buildPrinterMechanismSection(),
@@ -2399,7 +2537,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           SettingsSectionCard(
@@ -2521,7 +2659,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           SettingsSectionCard(
@@ -2604,7 +2742,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
 
   Widget _buildAccountingTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           SettingsSectionCard(
@@ -2641,7 +2779,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Column(
         children: [
           if (isMobile)
@@ -2845,7 +2983,12 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
     final isMobile = MediaQuery.of(context).size.width < 640;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.all(isMobile ? 12 : 20),
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 12 : 20,
+        isMobile ? 12 : 20,
+        isMobile ? 12 : 20,
+        isMobile ? 96 : 20,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3401,7 +3544,7 @@ class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderSt
 
   Widget _buildBetaClubTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       child: Container(
         width: double.infinity,
         constraints: const BoxConstraints(minHeight: 400),

@@ -16,6 +16,7 @@ import 'widgets/macos_account_menu_card.dart';
 import 'widgets/macos_showroom_menu_card.dart';
 import '../billing/pages/billing_page.dart';
 import '../billing/pages/simple_billing_page.dart';
+import '../payments/pages/falc_page.dart';
 import '../people/pages/people_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../help/pages/help_page.dart';
@@ -974,7 +975,7 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
       case AppRoute.scheduleReturnReminder:
         return ScheduleReturnReminderPanel(key: ValueKey(route));
       case AppRoute.falc:
-        return BetaCalculator(key: ValueKey(route));
+        return FalcPage(key: ValueKey(route));
     }
   }
 

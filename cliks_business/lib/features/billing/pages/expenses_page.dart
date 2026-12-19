@@ -808,7 +808,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
       floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.only(bottom: 84),
         child: FloatingActionButton.extended(
           heroTag: 'mobile_expenses_record_fab',
           onPressed: _openRecordExpenseDialog,
@@ -2961,30 +2961,37 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                         style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(width: 6),
-                      Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _claimsStatusFilter,
-                            icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
-                            items: [
-                              DropdownMenuItem(
-                                value: 'All Claims',
-                                child: Text('All Claims (${_claims.length})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                              ),
-                              const DropdownMenuItem(value: 'PAID', child: Text('PAID', style: TextStyle(fontSize: 12))),
-                              const DropdownMenuItem(value: 'APPROVED', child: Text('APPROVED', style: TextStyle(fontSize: 12))),
-                              const DropdownMenuItem(value: 'UNDER REVIEW', child: Text('UNDER REVIEW', style: TextStyle(fontSize: 12))),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => _claimsStatusFilter = v);
-                            },
+                      Flexible(
+                        child: Container(
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              isExpanded: false,
+                              value: _claimsStatusFilter,
+                              icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
+                              items: [
+                                DropdownMenuItem(
+                                  value: 'All Claims',
+                                  child: Text(
+                                    'All Claims (${_claims.length})',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                const DropdownMenuItem(value: 'PAID', child: Text('PAID', style: TextStyle(fontSize: 12))),
+                                const DropdownMenuItem(value: 'APPROVED', child: Text('APPROVED', style: TextStyle(fontSize: 12))),
+                                const DropdownMenuItem(value: 'UNDER REVIEW', child: Text('UNDER REVIEW', style: TextStyle(fontSize: 12))),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setState(() => _claimsStatusFilter = v);
+                              },
+                            ),
                           ),
                         ),
                       ),

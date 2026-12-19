@@ -1372,8 +1372,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
               ),
             ),
           )
-        else
-          ...notifications.take(10).map((notif) {
+        else ...[
+          ...notifications.take(3).map((notif) {
             return PopupMenuItem<String>(
               value: notif.id,
               onTap: () {
@@ -1383,6 +1383,84 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
               child: _buildNotificationCardItem(notif: notif),
             );
           }),
+          if (notifications.length > 3)
+            PopupMenuItem<String>(
+              value: '__show_more__',
+              onTap: () {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!context.mounted) return;
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.white,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(18),
+                      ),
+                    ),
+                    builder: (sheetCtx) => DraggableScrollableSheet(
+                      initialChildSize: 0.65,
+                      minChildSize: 0.4,
+                      maxChildSize: 0.9,
+                      expand: false,
+                      builder: (_, scrollController) => Column(
+                        children: [
+                          _buildNotificationHeader(
+                            context: sheetCtx,
+                            unreadCount: displayBadgeCount,
+                            onMarkAllRead: () {
+                              notifNotifier.markAllAsRead();
+                              Navigator.of(sheetCtx).pop();
+                            },
+                          ),
+                          const Divider(height: 1),
+                          Expanded(
+                            child: ListView.separated(
+                              controller: scrollController,
+                              padding: const EdgeInsets.all(12),
+                              itemCount: notifications.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, idx) {
+                                final notif = notifications[idx];
+                                return InkWell(
+                                  onTap: () =>
+                                      notifNotifier.markAsRead(notif.id),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: _buildNotificationCardItem(
+                                    notif: notif,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                });
+              },
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Container(
+                width: 340,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Text(
+                  'Show more (${notifications.length - 3})',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF166534),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ],
       child: Stack(
         clipBehavior: Clip.none,
