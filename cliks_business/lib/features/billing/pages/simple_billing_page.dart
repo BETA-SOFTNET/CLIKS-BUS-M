@@ -690,7 +690,7 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
         builder: (context, constraints) {
           final isCompact = constraints.maxWidth < 900;
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, isCompact ? 32 : 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

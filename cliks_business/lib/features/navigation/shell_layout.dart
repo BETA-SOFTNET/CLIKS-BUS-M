@@ -158,6 +158,13 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         navigation.currentRoute == AppRoute.manualPunchEntry ||
         navigation.currentRoute == AppRoute.regularizeMissedPunch;
 
+    final showMobileNavigation = !isDesktop && !isOverlay && !isSplitCalculator;
+    final reserveNavigationSpace = showMobileNavigation &&
+        switch (navigation.currentRoute) {
+          AppRoute.settings || AppRoute.dashboard || AppRoute.simpleBilling => true,
+          _ => false,
+        };
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: headerColor,
@@ -460,12 +467,14 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                         ],
                       ),
                     ),
+                    if (reserveNavigationSpace)
+                      _buildStylishBottomBar(context, ref, navigation),
                   ],
                 ),
               ),
 
               // Fixed Bottom Navigation Bar
-              if (!isDesktop && !isOverlay && !isSplitCalculator)
+              if (showMobileNavigation && !reserveNavigationSpace)
                 Positioned(
                   left: 0,
                   right: 0,

@@ -511,10 +511,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                 _buildExpenseHeaderActionButton(context, ref),
               ] else ...[
                 if (!_isSearchExpanded) ...[
-                  // FIN PRO capsule tab - small & sleek, only on Dashboard
+                  // FIN PRO capsule tab - hidden on mobile
                   if (ref.watch(finProTopButtonVisibleProvider) &&
                       navigation.currentRoute == AppRoute.dashboard) ...[
-                    Material(
+                    Visibility(
+                      visible: false,
+                      child: Material(
                       color: Colors.transparent,
                       child: InkWell(
                         onTap: () {
@@ -556,6 +558,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                     const SizedBox(width: 3),
                   ],
