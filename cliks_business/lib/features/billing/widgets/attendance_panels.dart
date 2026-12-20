@@ -35,7 +35,7 @@ class _ManualPunchPanelState extends ConsumerState<ManualPunchPanel> {
     final isMobile = screenWidth < 950;
     final isNarrow = screenWidth < 480;
 
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final panelContent = Container(
       constraints: BoxConstraints(
         maxWidth: isMobile ? double.infinity : 600,
@@ -230,6 +230,12 @@ class _ManualPunchPanelState extends ConsumerState<ManualPunchPanel> {
                 hintText: hint,
                 hintStyle: const TextStyle(color: Colors.grey),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
               ),
               onTap: () async {
@@ -261,6 +267,12 @@ class _ManualPunchPanelState extends ConsumerState<ManualPunchPanel> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
@@ -315,7 +327,7 @@ class _RegularizePunchPanelState extends ConsumerState<RegularizePunchPanel> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final isNarrow = screenWidth < 480;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final panelContent = Container(
       constraints: BoxConstraints(
         maxWidth: isMobile ? double.infinity : 600,
@@ -496,6 +508,12 @@ class _RegularizePunchPanelState extends ConsumerState<RegularizePunchPanel> {
                 hintText: hint,
                 hintStyle: const TextStyle(color: Colors.grey),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
               ),
               onTap: () async {
@@ -535,6 +553,12 @@ class _RegularizePunchPanelState extends ConsumerState<RegularizePunchPanel> {
                 hintText: hint,
                 hintStyle: const TextStyle(color: Colors.grey),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
               ),
               onTap: () async {
@@ -565,6 +589,12 @@ class _RegularizePunchPanelState extends ConsumerState<RegularizePunchPanel> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),

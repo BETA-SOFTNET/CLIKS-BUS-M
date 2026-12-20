@@ -87,7 +87,14 @@ class _AssignTaskDialogState extends State<AssignTaskDialog> {
       ),
     );
 
-    Navigator.pop(context);
+    Navigator.pop(context, {
+      'title': title.isNotEmpty ? title : 'Compliance Task',
+      'client': clientName,
+      'dueDate': _dueDateController.text.trim().isNotEmpty
+          ? _dueDateController.text.trim()
+          : '2026-12-30',
+      'status': 'Pending',
+    });
   }
 
   @override

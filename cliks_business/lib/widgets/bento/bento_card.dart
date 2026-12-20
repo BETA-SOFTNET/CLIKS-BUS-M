@@ -1,11 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_radius.dart';
+import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/safe_currency_text.dart';
 
 /// Bento Card component designed for modern SaaS dashboards.
 /// Features subtle borders, soft shadows, hover elevation on desktop/web,
@@ -57,10 +57,7 @@ class _BentoCardState extends State<BentoCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+    final isDesktop = AppColors.isDesktopOS;
 
     final hasHeader = widget.title != null ||
         widget.icon != null ||
@@ -98,41 +95,22 @@ class _BentoCardState extends State<BentoCard> {
           ),
         decoration: BoxDecoration(
           color: widget.backgroundColor ?? AppColors.cardBackground,
-          borderRadius: AppRadius.lg,
+          borderRadius: BorderRadius.circular(12),
           border: widget.border ??
               Border.all(
                 color: _isHovered && widget.onTap != null
                     ? AppColors.primaryGreen.withValues(alpha: 0.35)
-                    : const Color(0xFFE5E7EB),
+                    : AppColors.border,
                 width: 1.0,
               ),
-          boxShadow: _isHovered
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.025),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+          boxShadow: _isHovered ? AppShadows.hover : AppShadows.saasCard,
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: AppRadius.lg,
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: widget.onTap,
-            borderRadius: AppRadius.lg,
+            borderRadius: BorderRadius.circular(12),
             splashColor: AppColors.primaryGreen.withValues(alpha: 0.06),
             highlightColor: Colors.transparent,
             child: Padding(
@@ -269,8 +247,8 @@ class _BentoCardState extends State<BentoCard> {
                             style: GoogleFonts.inter(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.darkText,
-                              letterSpacing: -0.2,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.5,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -360,48 +338,37 @@ class _BentoMetricCardState extends State<BentoMetricCard> {
             _hovered && widget.onTap != null ? -2.0 : 0.0,
             0.0,
           ),
-        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: _hovered
                 ? AppColors.primaryGreen.withValues(alpha: 0.3)
-                : const Color(0xFFE5E7EB),
+                : AppColors.border,
             width: 1.0,
           ),
-          boxShadow: _hovered
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                  BoxShadow(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.03),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+          boxShadow: _hovered ? AppShadows.hover : AppShadows.saasCard,
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(16),
-            splashColor: AppColors.primaryGreen.withValues(alpha: 0.05),
-            highlightColor: Colors.transparent,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(height: 3, color: widget.iconColor),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: widget.onTap,
+                  borderRadius: BorderRadius.circular(12),
+                  splashColor: AppColors.primaryGreen.withValues(alpha: 0.05),
+                  highlightColor: Colors.transparent,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                 // Top row: Icon container and Status badges
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -513,25 +480,22 @@ class _BentoMetricCardState extends State<BentoMetricCard> {
                   style: GoogleFonts.inter(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF4B5563),
+                    color: AppColors.textSecondary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 5),
 
-                // Main Stat Value
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    widget.value,
-                    style: GoogleFonts.inter(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827),
-                      letterSpacing: -0.5,
-                    ),
+                // Main Stat Value (Tabular & protected from scientific notation)
+                SafeCurrencyText(
+                  formattedText: widget.value,
+                  style: GoogleFonts.inter(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.6,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
 
@@ -541,8 +505,8 @@ class _BentoMetricCardState extends State<BentoMetricCard> {
                     widget.footerText!,
                     style: GoogleFonts.inter(
                       fontSize: 11,
-                      fontWeight: FontWeight.w400,
-                      color: const Color(0xFF9CA3AF),
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -550,6 +514,10 @@ class _BentoMetricCardState extends State<BentoMetricCard> {
                 ],
               ],
             ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

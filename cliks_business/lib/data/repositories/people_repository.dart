@@ -1,23 +1,60 @@
-import '../../core/network/api_client.dart';
+import 'dart:convert';
 import '../../core/network/api_exception.dart';
+import '../../core/network/cliks_auth_service.dart';
 import '../models/people_models.dart';
 
 /// Central repository for Payments -> People Network & Escrow.
-/// Interacts directly with backend routes `/api/v1/people/*`.
+/// Interacts directly with backend routes `https://api.cliksbusiness.com/api/v1/people/*`.
 class PeopleRepository {
+  static Future<dynamic> _send(
+    String method,
+    String path, {
+    Object? body,
+    String? email,
+  }) async {
+    final normalizedEndpoint = path.startsWith('/api/v1')
+        ? path.substring('/api/v1'.length)
+        : path;
+    final response = await CliksAuthService.instance.sendAuthorized(
+      method: method,
+      endpoint: normalizedEndpoint,
+      body: body,
+      accountEmail: email,
+    );
+    final decoded =
+        response.body.isNotEmpty ? jsonDecode(response.body) : null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String msg = 'Request failed (${response.statusCode})';
+      if (decoded is Map) {
+        msg = decoded['error']?['message']?.toString() ??
+            decoded['message']?.toString() ??
+            msg;
+      }
+      throw ApiException(statusCode: response.statusCode, message: msg);
+    }
+    return decoded;
+  }
   // ───────────────────────────────────────────────────────────────────────────
   // 1–5: CONTACT CRUD OPERATIONS
   // ───────────────────────────────────────────────────────────────────────────
 
   /// 1. List People & Contacts
-  /// GET `/api/v1/people`
+  /// GET `https://api.cliksbusiness.com/api/v1/people`
   static Future<List<PersonContact>> getPeople({String? email}) async {
-    final res = await ApiClient.get('/api/v1/people', email: email);
+    final response = await CliksAuthService.instance.sendAuthorized(
+      method: 'GET',
+      endpoint: '/people',
+      accountEmail: email,
+    );
+    final res = response.body.isNotEmpty ? jsonDecode(response.body) : null;
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
-      if (map['success'] == false || map['status'] == 'error') {
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          map['success'] == false ||
+          map['status'] == 'error') {
         throw ApiException(
-          statusCode: 400,
+          statusCode: response.statusCode,
           message: map['error']?['message']?.toString() ??
               map['message']?.toString() ??
               'Failed to retrieve people',
@@ -41,7 +78,15 @@ class PeopleRepository {
 
   /// 1b. Fetch summary metadata if returned, or computed from contacts
   static Future<PeopleSummary> getPeopleSummary({String? email}) async {
-    final res = await ApiClient.get('/api/v1/people', email: email);
+    final response = await CliksAuthService.instance.sendAuthorized(
+      method: 'GET',
+      endpoint: '/people',
+      accountEmail: email,
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      return const PeopleSummary();
+    }
+    final res = response.body.isNotEmpty ? jsonDecode(response.body) : null;
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       final meta = map['meta'];
@@ -66,7 +111,7 @@ class PeopleRepository {
     CreatePersonRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people',
       body: req.toJson(),
       email: email,
@@ -98,7 +143,7 @@ class PeopleRepository {
     dynamic id, {
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/$id', email: email);
+    final res = await _send('GET', '/api/v1/people/$id', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -124,7 +169,7 @@ class PeopleRepository {
     UpdatePersonRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.patch(
+    final res = await _send('PATCH', 
       '/api/v1/people/$id',
       body: req.toJson(),
       email: email,
@@ -156,7 +201,7 @@ class PeopleRepository {
     dynamic id, {
     String? email,
   }) async {
-    final res = await ApiClient.delete('/api/v1/people/$id', email: email);
+    final res = await _send('DELETE', '/api/v1/people/$id', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -181,7 +226,7 @@ class PeopleRepository {
   static Future<List<PersonTransaction>> getPeopleTransactions({
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/transactions', email: email);
+    final res = await _send('GET', '/api/v1/people/transactions', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -218,7 +263,7 @@ class PeopleRepository {
     String? description,
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/$personId/transactions',
       body: {
         'type': type,
@@ -257,7 +302,7 @@ class PeopleRepository {
     dynamic txId, {
     String? email,
   }) async {
-    final res = await ApiClient.delete(
+    final res = await _send('DELETE', 
       '/api/v1/people/$personId/transactions/$txId',
       email: email,
     );
@@ -285,7 +330,7 @@ class PeopleRepository {
   static Future<List<RepaymentAlert>> getRepaymentAlerts({
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/reminders', email: email);
+    final res = await _send('GET', '/api/v1/people/reminders', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -318,7 +363,7 @@ class PeopleRepository {
     CreateRepaymentAlertRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/reminders',
       body: req.toJson(),
       email: email,
@@ -351,7 +396,7 @@ class PeopleRepository {
     String status, {
     String? email,
   }) async {
-    final res = await ApiClient.patch(
+    final res = await _send('PATCH', 
       '/api/v1/people/reminders/$id',
       body: {'status': status.trim()},
       email: email,
@@ -377,7 +422,7 @@ class PeopleRepository {
     dynamic id, {
     String? email,
   }) async {
-    final res = await ApiClient.delete('/api/v1/people/reminders/$id', email: email);
+    final res = await _send('DELETE', '/api/v1/people/reminders/$id', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -402,7 +447,7 @@ class PeopleRepository {
   static Future<List<ConnectionRequest>> getIncomingRequests({
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/requests/incoming', email: email);
+    final res = await _send('GET', '/api/v1/people/requests/incoming', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -436,7 +481,7 @@ class PeopleRepository {
     String action, {
     String? email,
   }) async {
-    final res = await ApiClient.patch(
+    final res = await _send('PATCH', 
       '/api/v1/people/requests/$id/respond',
       body: {'action': action.trim().toLowerCase()},
       email: email,
@@ -465,7 +510,7 @@ class PeopleRepository {
   static Future<List<FinancialGroup>> getFinancialGroups({
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/groups', email: email);
+    final res = await _send('GET', '/api/v1/people/groups', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -498,7 +543,7 @@ class PeopleRepository {
     CreateFinancialGroupRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/groups',
       body: req.toJson(),
       email: email,
@@ -530,7 +575,7 @@ class PeopleRepository {
     dynamic id, {
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/groups/$id', email: email);
+    final res = await _send('GET', '/api/v1/people/groups/$id', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -556,7 +601,7 @@ class PeopleRepository {
     UpdateFinancialGroupRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.put(
+    final res = await _send('PUT', 
       '/api/v1/people/groups/$id',
       body: req.toJson(),
       email: email,
@@ -588,7 +633,7 @@ class PeopleRepository {
     dynamic id, {
     String? email,
   }) async {
-    final res = await ApiClient.delete('/api/v1/people/groups/$id', email: email);
+    final res = await _send('DELETE', '/api/v1/people/groups/$id', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -609,7 +654,7 @@ class PeopleRepository {
   static Future<List<GroupInvitation>> getIncomingGroupRequests({
     String? email,
   }) async {
-    final res = await ApiClient.get('/api/v1/people/groups/requests/incoming', email: email);
+    final res = await _send('GET', '/api/v1/people/groups/requests/incoming', email: email);
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {
@@ -647,7 +692,7 @@ class PeopleRepository {
     final apiAction = (act == 'decline' || act == 'declined' || act == 'reject' || act == 'rejected')
         ? 'reject'
         : 'accept';
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/groups/requests/$membershipId/respond',
       body: {'action': apiAction},
       email: email,
@@ -673,7 +718,7 @@ class PeopleRepository {
       return await respondToGroupRequest(id, 'accept', email: email);
     } catch (_) {
       try {
-        await ApiClient.post(
+        await _send('POST', 
           '/api/v1/people/groups/$id/join',
           body: {'action': 'accept'},
           email: email,
@@ -681,7 +726,7 @@ class PeopleRepository {
         return true;
       } catch (_) {
         try {
-          await ApiClient.patch(
+          await _send('PATCH', 
             '/api/v1/people/requests/$id/respond',
             body: {'action': 'accept'},
             email: email,
@@ -698,7 +743,7 @@ class PeopleRepository {
       return await respondToGroupRequest(id, 'reject', email: email);
     } catch (_) {
       try {
-        await ApiClient.post(
+        await _send('POST', 
           '/api/v1/people/groups/$id/decline',
           body: {'action': 'reject'},
           email: email,
@@ -706,7 +751,7 @@ class PeopleRepository {
         return true;
       } catch (_) {
         try {
-          await ApiClient.patch(
+          await _send('PATCH', 
             '/api/v1/people/requests/$id/respond',
             body: {'action': 'reject'},
             email: email,
@@ -728,7 +773,7 @@ class PeopleRepository {
     InviteGroupMemberRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/groups/$groupId/members',
       body: req.toJson(),
       email: email,
@@ -761,7 +806,7 @@ class PeopleRepository {
     dynamic memberId, {
     String? email,
   }) async {
-    final res = await ApiClient.delete(
+    final res = await _send('DELETE', 
       '/api/v1/people/groups/$groupId/members/$memberId',
       email: email,
     );
@@ -791,7 +836,7 @@ class PeopleRepository {
     AddGroupTransactionRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/groups/$groupId/transactions',
       body: req.toJson(),
       email: email,
@@ -824,7 +869,7 @@ class PeopleRepository {
     dynamic txId, {
     String? email,
   }) async {
-    final res = await ApiClient.delete(
+    final res = await _send('DELETE', 
       '/api/v1/people/groups/$groupId/transactions/$txId',
       email: email,
     );
@@ -855,7 +900,7 @@ class PeopleRepository {
     SetPrivateNoteRequest req, {
     String? email,
   }) async {
-    final res = await ApiClient.post(
+    final res = await _send('POST', 
       '/api/v1/people/groups/$groupId/members/$memberId/private-note',
       body: req.toJson(),
       email: email,
@@ -888,7 +933,7 @@ class PeopleRepository {
     dynamic memberId, {
     String? email,
   }) async {
-    final res = await ApiClient.delete(
+    final res = await _send('DELETE', 
       '/api/v1/people/groups/$groupId/members/$memberId/private-note',
       email: email,
     );

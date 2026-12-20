@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
-import '../../payments/widgets/add_money_dialog.dart';
+import '../../payments/widgets/bank_reconciliation_workspace_dialog.dart';
+import '../../billing/pages/subscription_page.dart';
 import '../pages/macos_storage_page.dart';
 import '../pages/mobile_storage_page.dart';
 import 'sidebar_utility_rail.dart';
@@ -295,6 +297,42 @@ class Sidebar extends ConsumerWidget {
                     ],
                   ),
                   _SidebarExpandable(
+                    icon: LucideIcons.shoppingBag,
+                    label: 'Purchases',
+                    isInitiallyExpanded:
+                        navigation.currentRoute == AppRoute.purchase,
+                    children: [
+                      _SidebarSubItem(
+                        label: 'Purchase Invoice',
+                        isSelected:
+                            navigation.currentRoute == AppRoute.purchase,
+                        onTap: () {
+                          final scaffold = Scaffold.maybeOf(context);
+                          if (scaffold != null && scaffold.isDrawerOpen) {
+                            Navigator.pop(context);
+                          }
+                          ref
+                              .read(navigationProvider.notifier)
+                              .setRoute(AppRoute.purchase);
+                        },
+                      ),
+                      _SidebarSubItem(
+                        label: 'Suppliers',
+                        isSelected:
+                            navigation.currentRoute == AppRoute.suppliers,
+                        onTap: () {
+                          final scaffold = Scaffold.maybeOf(context);
+                          if (scaffold != null && scaffold.isDrawerOpen) {
+                            Navigator.pop(context);
+                          }
+                          ref
+                              .read(navigationProvider.notifier)
+                              .setRoute(AppRoute.suppliers);
+                        },
+                      ),
+                    ],
+                  ),
+                  _SidebarExpandable(
                     icon: LucideIcons.shoppingCart,
                     label: 'Sales',
                     isInitiallyExpanded:
@@ -364,42 +402,6 @@ class Sidebar extends ConsumerWidget {
                           ref
                               .read(navigationProvider.notifier)
                               .setRoute(AppRoute.customers);
-                        },
-                      ),
-                    ],
-                  ),
-                  _SidebarExpandable(
-                    icon: LucideIcons.shoppingBag,
-                    label: 'Purchases',
-                    isInitiallyExpanded:
-                        navigation.currentRoute == AppRoute.purchase,
-                    children: [
-                      _SidebarSubItem(
-                        label: 'Purchase Invoice',
-                        isSelected:
-                            navigation.currentRoute == AppRoute.purchase,
-                        onTap: () {
-                          final scaffold = Scaffold.maybeOf(context);
-                          if (scaffold != null && scaffold.isDrawerOpen) {
-                            Navigator.pop(context);
-                          }
-                          ref
-                              .read(navigationProvider.notifier)
-                              .setRoute(AppRoute.purchase);
-                        },
-                      ),
-                      _SidebarSubItem(
-                        label: 'Suppliers',
-                        isSelected:
-                            navigation.currentRoute == AppRoute.suppliers,
-                        onTap: () {
-                          final scaffold = Scaffold.maybeOf(context);
-                          if (scaffold != null && scaffold.isDrawerOpen) {
-                            Navigator.pop(context);
-                          }
-                          ref
-                              .read(navigationProvider.notifier)
-                              .setRoute(AppRoute.suppliers);
                         },
                       ),
                     ],
@@ -598,12 +600,13 @@ class Sidebar extends ConsumerWidget {
                       onPressed: () {
                         showDialog(
                           context: context,
-                          builder: (context) => const AddMoneyDialog(),
+                          builder: (context) =>
+                              const BankReconciliationWorkspaceDialog(),
                         );
                       },
                       icon: const Icon(LucideIcons.plus, size: 16),
                       label: const Text(
-                        'Add Money',
+                        'Add Transaction',
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
@@ -656,6 +659,14 @@ class Sidebar extends ConsumerWidget {
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.planner),
+                  ),
+                  _SidebarItem(
+                    icon: LucideIcons.calculator,
+                    label: 'Falc',
+                    isSelected: navigation.currentRoute == AppRoute.falc,
+                    onTap: () => ref
+                        .read(navigationProvider.notifier)
+                        .setRoute(AppRoute.falc),
                   ),
                   _SidebarItem(
                     icon: LucideIcons.sparkles,
@@ -725,7 +736,7 @@ class Sidebar extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';
@@ -876,6 +887,42 @@ class Sidebar extends ConsumerWidget {
                   ),
 
                   _buildMacOSExpandable(
+                    icon: LucideIcons.shoppingBag,
+                    label: 'Purchases',
+                    isInitiallyExpanded: [
+                      AppRoute.purchase,
+                      AppRoute.suppliers,
+                      AppRoute.newPO,
+                      AppRoute.newPurchaseBill,
+                      AppRoute.purchaseReturn,
+                      AppRoute.registerSupplier,
+                    ].contains(navigation.currentRoute),
+                    children: [
+                      _buildMacOSSubItem(
+                        icon: LucideIcons.receiptText,
+                        label: 'Purchase Invoices',
+                        isSelected:
+                            navigation.currentRoute == AppRoute.purchase ||
+                            navigation.currentRoute == AppRoute.newPurchaseBill,
+                        onTap: () => ref
+                            .read(navigationProvider.notifier)
+                            .setRoute(AppRoute.purchase),
+                      ),
+                      _buildMacOSSubItem(
+                        icon: LucideIcons.truck,
+                        label: 'Suppliers',
+                        isSelected:
+                            navigation.currentRoute == AppRoute.suppliers ||
+                            navigation.currentRoute ==
+                                AppRoute.registerSupplier,
+                        onTap: () => ref
+                            .read(navigationProvider.notifier)
+                            .setRoute(AppRoute.suppliers),
+                      ),
+                    ],
+                  ),
+
+                  _buildMacOSExpandable(
                     icon: LucideIcons.shoppingCart,
                     label: 'Sales',
                     isInitiallyExpanded: [
@@ -929,42 +976,6 @@ class Sidebar extends ConsumerWidget {
                         onTap: () => ref
                             .read(navigationProvider.notifier)
                             .setRoute(AppRoute.customers),
-                      ),
-                    ],
-                  ),
-
-                  _buildMacOSExpandable(
-                    icon: LucideIcons.shoppingBag,
-                    label: 'Purchases',
-                    isInitiallyExpanded: [
-                      AppRoute.purchase,
-                      AppRoute.suppliers,
-                      AppRoute.newPO,
-                      AppRoute.newPurchaseBill,
-                      AppRoute.purchaseReturn,
-                      AppRoute.registerSupplier,
-                    ].contains(navigation.currentRoute),
-                    children: [
-                      _buildMacOSSubItem(
-                        icon: LucideIcons.receiptText,
-                        label: 'Purchase Invoices',
-                        isSelected:
-                            navigation.currentRoute == AppRoute.purchase ||
-                            navigation.currentRoute == AppRoute.newPurchaseBill,
-                        onTap: () => ref
-                            .read(navigationProvider.notifier)
-                            .setRoute(AppRoute.purchase),
-                      ),
-                      _buildMacOSSubItem(
-                        icon: LucideIcons.truck,
-                        label: 'Suppliers',
-                        isSelected:
-                            navigation.currentRoute == AppRoute.suppliers ||
-                            navigation.currentRoute ==
-                                AppRoute.registerSupplier,
-                        onTap: () => ref
-                            .read(navigationProvider.notifier)
-                            .setRoute(AppRoute.suppliers),
                       ),
                     ],
                   ),
@@ -1117,7 +1128,7 @@ class Sidebar extends ConsumerWidget {
                         .setRoute(AppRoute.marketing),
                   ),
                 ] else if (navigation.currentModule == AppModule.payments) ...[
-                  // + Add Money Button (for Payments module)
+                  // + Add Transaction Button (for Payments module)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -1127,7 +1138,8 @@ class Sidebar extends ConsumerWidget {
                       onTap: () {
                         showDialog(
                           context: context,
-                          builder: (ctx) => const AddMoneyDialog(),
+                          builder: (ctx) =>
+                              const BankReconciliationWorkspaceDialog(),
                         );
                       },
                       borderRadius: BorderRadius.circular(10),
@@ -1147,7 +1159,7 @@ class Sidebar extends ConsumerWidget {
                             ),
                             SizedBox(width: 8),
                             Text(
-                              'Add Money',
+                              'Add Transaction',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -1203,11 +1215,38 @@ class Sidebar extends ConsumerWidget {
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.planner),
                   ),
+                  _buildMacOSItem(
+                    icon: LucideIcons.calculator,
+                    label: 'Falc',
+                    isSelected: navigation.currentRoute == AppRoute.falc,
+                    onTap: () => ref
+                        .read(navigationProvider.notifier)
+                        .setRoute(AppRoute.falc),
+                  ),
                 ] else if (navigation.currentModule == AppModule.social) ...[
                   _buildMacOSItem(
                     icon: LucideIcons.userCheck,
                     label: 'Partner Launch Desk',
                     isSelected: navigation.currentRoute == AppRoute.betaClub,
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: const Text(
+                        'Coming Soon',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.betaClub),
@@ -1272,7 +1311,7 @@ class Sidebar extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';
@@ -1397,9 +1436,11 @@ class Sidebar extends ConsumerWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
-                    ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.subscription);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const SubscriptionPage(),
+                      ),
+                    );
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1436,42 +1477,106 @@ class Sidebar extends ConsumerWidget {
 
           const SizedBox(height: 4),
 
-          // 3. Settings Item
-          _buildMacOSItem(
-            icon: LucideIcons.settings,
-            label: 'Settings',
-            isSelected: navigation.currentRoute == AppRoute.settings,
-            onTap: () {
-              ref
-                  .read(navigationProvider.notifier)
-                  .setModuleAndRoute(AppModule.books, AppRoute.settings);
-            },
-            trailing: const Icon(
-              LucideIcons.chevronRight,
-              size: 14,
-              color: Color(0xFF9CA3AF),
+          // 3 & 4. Side-by-side Settings and Help & Support buttons (Matching Screenshot)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildBottomSideButton(
+                    context: context,
+                    icon: LucideIcons.settings,
+                    label: 'Settings',
+                    isSelected: navigation.currentRoute == AppRoute.settings,
+                    onTap: () {
+                      ref
+                          .read(navigationProvider.notifier)
+                          .setModuleAndRoute(AppModule.books, AppRoute.settings);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildBottomSideButton(
+                    context: context,
+                    icon: LucideIcons.helpCircle,
+                    label: 'Help & Support',
+                    isSelected: navigation.currentRoute == AppRoute.help,
+                    onTap: () {
+                      ref
+                          .read(navigationProvider.notifier)
+                          .setModuleAndRoute(AppModule.books, AppRoute.help);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-
-          // 4. Help & Support Item
-          _buildMacOSItem(
-            icon: LucideIcons.helpCircle,
-            label: 'Help & Support',
-            isSelected: navigation.currentRoute == AppRoute.help,
-            onTap: () {
-              ref
-                  .read(navigationProvider.notifier)
-                  .setModuleAndRoute(AppModule.books, AppRoute.help);
-            },
-            trailing: const Icon(
-              LucideIcons.chevronRight,
-              size: 14,
-              color: Color(0xFF9CA3AF),
-            ),
-          ),
+          const SizedBox(height: 8),
 
           const SizedBox(height: 10),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBottomSideButton({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              width: isSelected ? 1.5 : 1.0,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x06000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF166534)
+                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2079,33 +2184,41 @@ class _SidebarBottomFixed extends ConsumerWidget {
           _buildSubscriptionBadgesCard(context, ref, navigation),
           const SizedBox(height: 8),
 
-          // 3. Settings Card
-          _buildActionCard(
-            context: context,
-            icon: LucideIcons.settings,
-            label: 'Settings',
-            onTap: () {
-              final scaffold = Scaffold.maybeOf(context);
-              if (scaffold != null && scaffold.isDrawerOpen) {
-                Navigator.pop(context);
-              }
-              ref.read(navigationProvider.notifier).setRoute(AppRoute.settings);
-            },
-          ),
-          const SizedBox(height: 8),
-
-          // 4. Help & Support Card
-          _buildActionCard(
-            context: context,
-            icon: LucideIcons.helpCircle,
-            label: 'Help & Support',
-            onTap: () {
-              final scaffold = Scaffold.maybeOf(context);
-              if (scaffold != null && scaffold.isDrawerOpen) {
-                Navigator.pop(context);
-              }
-              ref.read(navigationProvider.notifier).setRoute(AppRoute.help);
-            },
+          // 3 & 4. Side-by-side Settings and Help & Support (Matching Screenshot)
+          Row(
+            children: [
+              Expanded(
+                child: _buildBottomSideButton(
+                  context: context,
+                  icon: LucideIcons.settings,
+                  label: 'Settings',
+                  isSelected: navigation.currentRoute == AppRoute.settings,
+                  onTap: () {
+                    final scaffold = Scaffold.maybeOf(context);
+                    if (scaffold != null && scaffold.isDrawerOpen) {
+                      Navigator.pop(context);
+                    }
+                    ref.read(navigationProvider.notifier).setRoute(AppRoute.settings);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildBottomSideButton(
+                  context: context,
+                  icon: LucideIcons.helpCircle,
+                  label: 'Help & Support',
+                  isSelected: navigation.currentRoute == AppRoute.help,
+                  onTap: () {
+                    final scaffold = Scaffold.maybeOf(context);
+                    if (scaffold != null && scaffold.isDrawerOpen) {
+                      Navigator.pop(context);
+                    }
+                    ref.read(navigationProvider.notifier).setRoute(AppRoute.help);
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -2124,7 +2237,7 @@ class _SidebarBottomFixed extends ConsumerWidget {
         : StorageRepository.getCachedQuota(activeEmail);
     final storageUsageLabel = storageQuota != null
         ? '${storageQuota.usedFormatted} of ${storageQuota.limitFormatted} used'
-        : '0 B of 5 GB used';
+        : '0 B of 1 GB used';
     final storagePercentageLabel = storageQuota != null
         ? storageQuota.percentageFormatted
         : '0%';
@@ -2220,6 +2333,67 @@ class _SidebarBottomFixed extends ConsumerWidget {
     );
   }
 
+  Widget _buildBottomSideButton({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              width: isSelected ? 1.5 : 1.0,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x06000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF166534)
+                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSubscriptionBadgesCard(
     BuildContext context,
     WidgetRef ref,
@@ -2234,7 +2408,11 @@ class _SidebarBottomFixed extends ConsumerWidget {
           if (scaffold != null && scaffold.isDrawerOpen) {
             Navigator.pop(context);
           }
-          ref.read(navigationProvider.notifier).setRoute(AppRoute.subscription);
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const SubscriptionPage(),
+            ),
+          );
         },
         child: Container(
           padding: const EdgeInsets.all(8),

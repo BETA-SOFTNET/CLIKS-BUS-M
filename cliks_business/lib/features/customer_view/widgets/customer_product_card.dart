@@ -280,7 +280,7 @@ class CustomerProductCard extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.star_rounded, size: 12, color: Color(0xFFFBBF24)),
+                                const Icon(LucideIcons.star, size: 12, color: Color(0xFFFBBF24)),
                                 const SizedBox(width: 2),
                                 Text(
                                   product.rating.toStringAsFixed(1),

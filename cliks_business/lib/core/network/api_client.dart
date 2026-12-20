@@ -148,14 +148,9 @@ class ApiClient {
         TokenService.isValidJwt(_cachedCliksTokens[activeEmail])) {
       return _cachedCliksTokens[activeEmail];
     }
-    final storedToken = await TokenService.getCliksAccessToken(activeEmail);
-    if (storedToken != null && TokenService.isValidJwt(storedToken)) {
-      _cachedCliksTokens[activeEmail] = storedToken;
-      return storedToken;
-    }
-    final bnxToken = await TokenService.getTokenForAccount(activeEmail);
+    final bnxToken = await TokenService.getBnxToken(activeEmail);
     if (bnxToken == null || !TokenService.isValidJwt(bnxToken)) {
-      print('[CLIKS SSO] No valid BNX JWT for $activeEmail - skipping SSO');
+      print('[CLIKS PAYMENTS SSO] No valid BNX JWT for $activeEmail - skipping SSO');
       return null;
     }
 
@@ -167,7 +162,10 @@ class ApiClient {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
-            body: json.encode({'bnxToken': bnxToken}),
+            body: json.encode({
+              'bnxToken': bnxToken,
+              'appType': 'BUSINESS',
+            }),
           )
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
@@ -175,12 +173,11 @@ class ApiClient {
         final token = body['data']?['accessToken']?.toString();
         if (token != null && TokenService.isValidJwt(token)) {
           _cachedCliksTokens[activeEmail] = token;
-          await TokenService.saveCliksAccessToken(token, activeEmail);
           return token;
         }
       } else {
         print(
-          '[CLIKS SSO ERROR] SSO failed for $activeEmail (${res.statusCode}): ${res.body}',
+          '[CLIKS PAYMENTS SSO ERROR] SSO failed for $activeEmail (Status: ${res.statusCode})',
         );
       }
     } catch (e) {
@@ -244,9 +241,10 @@ class ApiClient {
         }
         return headers;
       }
+      // Strict separation: BNX Mail requests use BNX JWTs ONLY (never Cliks tokens)
       final token = (email != null && email.isNotEmpty)
-          ? await TokenService.getTokenForAccount(email)
-          : await TokenService.getAccessToken();
+          ? await TokenService.getBnxToken(email)
+          : await TokenService.getBnxToken();
       final effectiveToken = (token != null && token.isNotEmpty)
           ? token
           : await TokenService.getAccessToken();
@@ -289,7 +287,7 @@ class ApiClient {
   }
 
   static Future<bool> _tryRefresh() async {
-    final refresh = await TokenService.getRefreshToken();
+    final refresh = await TokenService.getBnxRefreshToken();
     if (refresh == null || refresh.isEmpty) return false;
     try {
       final base = await _resolveBaseUrl();
@@ -309,8 +307,8 @@ class ApiClient {
         final newAccess = data['accessToken']?.toString() ?? '';
         final newRefresh = data['refreshToken']?.toString() ?? refresh;
         if (newAccess.isNotEmpty) {
-          await TokenService.saveTokens(
-            accessToken: newAccess,
+          await TokenService.saveBnxToken(
+            newAccess,
             refreshToken: newRefresh,
           );
           return true;
@@ -369,7 +367,7 @@ class ApiClient {
     print('[API REQUEST] GET $uri (auth: $hasAuth)');
 
     if (_isPaymentsPath(path) && !headers.containsKey('Authorization')) {
-      final fallbackTok = await TokenService.getCliksAccessToken(email);
+      final fallbackTok = await _getCliksAuthToken(email);
       if (fallbackTok != null && fallbackTok.isNotEmpty) {
         headers['Authorization'] = 'Bearer $fallbackTok';
       } else {
@@ -446,16 +444,19 @@ class ApiClient {
       email: email,
     );
     final encodedBody = body != null ? json.encode(body) : null;
-    print('[API REQUEST] POST $uri | Body: $encodedBody');
+    final isSensitiveAuth = uri.path.contains('/auth/');
+    print(
+      isSensitiveAuth
+          ? '[API REQUEST] POST $uri (body redacted)'
+          : '[API REQUEST] POST $uri',
+    );
 
     http.Response r;
     try {
       r = await http
           .post(uri, headers: headers, body: encodedBody)
           .timeout(_timeout);
-      print(
-        '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${r.body}',
-      );
+      print('[API RESPONSE] POST $uri | Status: ${r.statusCode}');
     } on SocketException catch (_) {
       return await _postMockResponse(path, body, queryParams);
     } on TimeoutException catch (_) {
@@ -934,9 +935,12 @@ class ApiClient {
       final used = activeSettings['storageUsed'] is num
           ? (activeSettings['storageUsed'] as num).toInt()
           : 0;
-      final limit = activeSettings['storageLimit'] is num
+      var limit = activeSettings['storageLimit'] is num
           ? (activeSettings['storageLimit'] as num).toInt()
-          : 5368709120; // 5 GB default BNX Mail quota
+          : 1073741824; // 1 GB default BNX Mail quota
+      if (limit == 5368709120 || limit == 16106127360) {
+        limit = 1073741824;
+      }
       final pct = limit > 0 ? (used / limit * 100) : 0.0;
       return {
         'success': true,
@@ -994,7 +998,7 @@ class ApiClient {
           'backupPhone': activeSettings['backupPhone'] ?? '',
           'twoFactorEnabled': activeSettings['twoFactorEnabled'] ?? false,
           'language': activeSettings['language'] ?? 'English (US)',
-          'storageLimit': activeSettings['storageLimit'] ?? 16106127360,
+          'storageLimit': activeSettings['storageLimit'] ?? 1073741824,
           'storageUsed': activeSettings['storageUsed'] ?? 0,
           ...activeSettings,
         },

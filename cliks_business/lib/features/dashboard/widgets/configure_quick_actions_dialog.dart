@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../core/theme/app_colors.dart';
 
 class QuickActionItem {
   final String id;
@@ -290,9 +290,7 @@ class _ConfigureQuickActionsDialogState
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final isMobile = screenWidth < 600;
-    final isMacOS = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            Theme.of(context).platform == TargetPlatform.macOS);
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final isCompactMobile = isMobile && !isMacOS;
 
     if (!isCompactMobile) {

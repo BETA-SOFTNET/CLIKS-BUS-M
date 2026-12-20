@@ -229,6 +229,12 @@ class _AddMoneyDialogState extends State<AddMoneyDialog> {
               style: const TextStyle(fontSize: 14, color: AppColors.darkText, fontWeight: FontWeight.bold),
               decoration: const InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),

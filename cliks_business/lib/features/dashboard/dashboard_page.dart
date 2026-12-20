@@ -4,15 +4,229 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/navigation/navigation_provider.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_card.dart' as saas;
+import '../../core/widgets/safe_currency_text.dart';
+import '../../data/account_provider.dart';
+import '../../data/models/payment_models.dart';
+import '../../data/models/payment_transaction_models.dart';
+import '../../data/repositories/payment_transaction_repository.dart';
+import '../../data/repositories/payments_repository.dart';
+import '../../models/account_model.dart';
+import '../billing/providers/accounting_provider.dart';
+import '../navigation/widgets/macos_showroom_menu_card.dart';
 import '../../widgets/bento/bento.dart';
 import 'widgets/configure_quick_actions_dialog.dart';
 
-class DashboardPage extends ConsumerWidget {
+class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final screenWidth = MediaQuery.of(context).size.width;
+  ConsumerState<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends ConsumerState<DashboardPage> {
+  String _selectedTimeframe =
+      'fy_2026_27'; // 'today', 'this_month', 'fy_2026_27', 'all_time', 'calendar'
+  DateTime _fromDate = DateTime.now().subtract(const Duration(days: 12));
+  DateTime _toDate = DateTime.now();
+
+  List<CashFlowTransaction> _transactions = [];
+  List<PaymentTransaction> _reportReceivables = [];
+  List<PaymentTransaction> _reportPayables = [];
+  bool _isLoadingData = false;
+  int _loadVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboardData();
+  }
+
+  Future<void> _loadDashboardData() async {
+    final version = ++_loadVersion;
+    if (mounted) setState(() => _isLoadingData = true);
+    try {
+      final results = await Future.wait([
+        PaymentTransactionRepository.getTransactions().catchError(
+          (_) => <CashFlowTransaction>[],
+        ),
+        PaymentsRepository.getPaymentReports().catchError(
+          (_) => PaymentReports(
+            receivables: const [],
+            payables: const [],
+            accounts: const [],
+            overdueInvoices: const [],
+          ),
+        ),
+      ]);
+      if (version != _loadVersion || !mounted) return;
+      final txList = results[0] as List<CashFlowTransaction>;
+      final reports = results[1] as PaymentReports;
+      setState(() {
+        _transactions = txList;
+        _reportReceivables = reports.receivables;
+        _reportPayables = reports.payables;
+        _isLoadingData = false;
+      });
+    } catch (_) {
+      if (version == _loadVersion && mounted) {
+        setState(() => _isLoadingData = false);
+      }
+    }
+  }
+
+  String _fmtIso(DateTime d) {
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  String _fmtDisplayDate(DateTime d) {
+    final day = d.day.toString().padLeft(2, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final y = d.year.toString().padLeft(4, '0');
+    return '$day/$m/$y';
+  }
+
+  String get _periodLabel {
+    switch (_selectedTimeframe) {
+      case 'today':
+        return 'Today';
+      case 'this_month':
+        return 'This Month';
+      case 'all_time':
+        return 'All Time';
+      case 'calendar':
+        return '${_fmtIso(_fromDate)} to ${_fmtIso(_toDate)}';
+      case 'fy_2026_27':
+      default:
+        return 'FY 2026-27';
+    }
+  }
+
+  bool _isInTimeframe(DateTime? dt, String tf) {
+    if (tf == 'all_time') return true;
+    if (dt == null) return tf == 'fy_2026_27';
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    switch (tf) {
+      case 'today':
+        return local.year == now.year &&
+            local.month == now.month &&
+            local.day == now.day;
+      case 'this_month':
+        return local.year == now.year && local.month == now.month;
+      case 'fy_2026_27':
+        final fyStart = DateTime(2026, 4, 1);
+        final fyEnd = DateTime(2027, 3, 31, 23, 59, 59);
+        return !local.isBefore(fyStart) && !local.isAfter(fyEnd);
+      case 'calendar':
+        final start = DateTime(_fromDate.year, _fromDate.month, _fromDate.day);
+        final end = DateTime(
+          _toDate.year,
+          _toDate.month,
+          _toDate.day,
+          23,
+          59,
+          59,
+        );
+        return !local.isBefore(start) && !local.isAfter(end);
+      default:
+        return true;
+    }
+  }
+
+  DateTime? _parseAccountingDate(String raw) {
+    final parts = raw.split('-');
+    if (parts.length == 3) {
+      final d = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      final y = int.tryParse(parts[2]);
+      if (d != null && m != null && y != null) {
+        return y > 100 ? DateTime(y, m, d) : DateTime(d, m, y);
+      }
+    }
+    return DateTime.tryParse(raw);
+  }
+
+  ({double sales, double purchases, double expenses, double netProfit})
+  _computeMetrics(String tf, List<AccountingEntry> accountingEntries) {
+    double sales = 0.0;
+    double purchases = 0.0;
+    double expenses = 0.0;
+
+    if (_transactions.isNotEmpty) {
+      for (final tx in _transactions) {
+        final dt = tx.date ?? tx.createdAt;
+        if (!_isInTimeframe(dt, tf)) continue;
+        if (tx.isIncome) {
+          sales += tx.amount;
+        } else {
+          final cat = (tx.category ?? '').toLowerCase();
+          final title = (tx.title ?? '').toLowerCase();
+          final desc = (tx.description ?? '').toLowerCase();
+          if (cat.contains('purchase') ||
+              cat.contains('procurement') ||
+              cat.contains('vendor') ||
+              cat.contains('supplier') ||
+              title.contains('po ') ||
+              desc.contains('po ') ||
+              desc.contains('procurement')) {
+            purchases += tx.amount;
+          } else {
+            expenses += tx.amount;
+          }
+        }
+      }
+    } else {
+      for (final r in _reportReceivables) {
+        if (!_isInTimeframe(r.createdAt, tf)) continue;
+        sales += r.amount;
+      }
+      for (final p in _reportPayables) {
+        if (!_isInTimeframe(p.createdAt, tf)) continue;
+        purchases += p.amount;
+      }
+    }
+
+    for (final entry in accountingEntries) {
+      final dt = _parseAccountingDate(entry.date);
+      if (!_isInTimeframe(dt, tf)) continue;
+      if (entry.entryType == 'Income / Sales') {
+        sales += entry.amount;
+      } else if (entry.entryType == 'Expense') {
+        expenses += entry.amount;
+      }
+    }
+
+    return (
+      sales: sales,
+      purchases: purchases,
+      expenses: expenses,
+      netProfit: sales - purchases - expenses,
+    );
+  }
+
+  String _formatIndianCurrency(double val) {
+    return SafeCurrencyFormatter.formatIndian(val, withSymbol: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
+      if (prev?.email != next.email) {
+        _loadDashboardData();
+      }
+    });
+    ref.listen<String>(selectedShowroomScopeProvider, (prev, next) {
+      if (prev != next) {
+        _loadDashboardData();
+      }
+    });
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 700;
     final isTablet = screenWidth >= 700 && screenWidth < 1000;
     final isDesktop = screenWidth >= 1000;
@@ -22,9 +236,11 @@ class DashboardPage extends ConsumerWidget {
     final activeShortcuts = allDashboardShortcuts
         .where((s) => activeIds.contains(s.id))
         .toList();
+    final accountingEntries = ref.watch(accountingEntriesProvider);
+    final metrics = _computeMetrics(_selectedTimeframe, accountingEntries);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF9), // Subtle clean tint
+      backgroundColor: AppColors.scaffoldBackground, // #F8FAFC
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
@@ -58,11 +274,12 @@ class DashboardPage extends ConsumerWidget {
                 isTablet,
                 isDesktop,
                 isCompactMobile,
+                metrics,
               ),
             ),
           ),
 
-          // ─── SALES TIMEFRAME INFORMATION BAR (Reference 1) ───
+          // ─── SALES TIMEFRAME INFORMATION BAR (Images 2 & 3) ───
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -71,7 +288,7 @@ class DashboardPage extends ConsumerWidget {
                 isCompactMobile ? 12 : (isMobile ? 14 : 24),
                 0,
               ),
-              child: _buildSalesTimeframeInfoBar(isMobile),
+              child: _buildSalesTimeframeInfoBar(isMobile, accountingEntries),
             ),
           ),
 
@@ -85,110 +302,120 @@ class DashboardPage extends ConsumerWidget {
               horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
             ),
             sliver: SliverToBoxAdapter(
-              child: BentoCard(
-                title: 'Quick Action Center',
-                subtitle: isCompactMobile
-                    ? null
-                    : 'Rapid navigation to essential business tasks & workflows',
-                icon: LucideIcons.zap,
-                iconColor: const Color(0xFF166534),
-                iconBackgroundColor: const Color(0xFFDCF2E4),
-                padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
-                badge: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isCompactMobile ? 6 : 7,
-                    vertical: isCompactMobile ? 2 : 2.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCF2E4),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '1-CLICK ACCESS',
-                    style: GoogleFonts.inter(
-                      fontSize: isCompactMobile ? 8.5 : 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF166534),
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ),
-                trailing: InkWell(
-                  onTap: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) =>
-                          const ConfigureQuickActionsDialog(),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isCompactMobile ? 8 : 10,
-                      vertical: isCompactMobile ? 4 : 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.slidersHorizontal,
-                          size: isCompactMobile ? 11 : 13,
-                          color: const Color(0xFF475569),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Configure',
-                          style: GoogleFonts.inter(
-                            fontSize: isCompactMobile ? 10.5 : 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF334155),
+              child:
+                  BentoCard(
+                        title: 'Quick Action Center',
+                        subtitle: isCompactMobile
+                            ? null
+                            : 'Rapid navigation to essential business tasks & workflows',
+                        icon: LucideIcons.zap,
+                        iconColor: const Color(0xFF166534),
+                        iconBackgroundColor: const Color(0xFFDCF2E4),
+                        padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
+                        badge: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isCompactMobile ? 6 : 7,
+                            vertical: isCompactMobile ? 2 : 2.5,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                child: isCompactMobile
-                    ? _buildCompactMobileShortcutsGrid(
-                        context,
-                        ref,
-                        activeShortcuts,
-                      )
-                    : Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          ...activeShortcuts.map(
-                            (shortcut) => BentoActionCard(
-                              label: shortcut.label,
-                              icon: shortcut.icon,
-                              color: shortcut.color,
-                              onTap: () {
-                                ref
-                                    .read(navigationProvider.notifier)
-                                    .setRoute(shortcut.route);
-                              },
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCF2E4),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '1-CLICK ACCESS',
+                            style: GoogleFonts.inter(
+                              fontSize: isCompactMobile ? 8.5 : 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF166534),
+                              letterSpacing: 0.4,
                             ),
                           ),
-                          _ManageShortcutsDashedButton(
-                            onTap: () {
-                              showDialog(
-                                context: context,
-                                builder: (context) =>
-                                    const ConfigureQuickActionsDialog(),
-                              );
-                            },
+                        ),
+                        trailing: InkWell(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (context) =>
+                                  const ConfigureQuickActionsDialog(),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompactMobile ? 8 : 12,
+                              vertical: isCompactMobile ? 4 : 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFA7F3D0),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.plus,
+                                  size: isCompactMobile ? 11 : 13,
+                                  color: const Color(0xFF166534),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  isCompactMobile
+                                      ? 'Manage'
+                                      : 'Manage Shortcuts',
+                                  style: GoogleFonts.inter(
+                                    fontSize: isCompactMobile ? 10.5 : 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF166534),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-              )
-                  .animate()
-                  .fadeIn(duration: 400.ms, delay: 150.ms, curve: Curves.easeOut)
-                  .slideY(begin: 0.03, end: 0, curve: Curves.easeOut),
+                        ),
+                        child: isCompactMobile
+                            ? _buildCompactMobileShortcutsGrid(
+                                context,
+                                ref,
+                                activeShortcuts,
+                              )
+                            : Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  ...activeShortcuts.map(
+                                    (shortcut) => BentoActionCard(
+                                      label: shortcut.label,
+                                      icon: shortcut.icon,
+                                      color: shortcut.color,
+                                      onTap: () {
+                                        ref
+                                            .read(navigationProvider.notifier)
+                                            .setRoute(shortcut.route);
+                                      },
+                                    ),
+                                  ),
+                                  _ManageShortcutsDashedButton(
+                                    onTap: () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (context) =>
+                                            const ConfigureQuickActionsDialog(),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                      )
+                      .animate()
+                      .fadeIn(
+                        duration: 400.ms,
+                        delay: 150.ms,
+                        curve: Curves.easeOut,
+                      )
+                      .slideY(begin: 0.03, end: 0, curve: Curves.easeOut),
             ),
           ),
 
@@ -210,7 +437,10 @@ class DashboardPage extends ConsumerWidget {
                           children: [
                             Expanded(
                               flex: 3,
-                              child: _buildSalesPerformanceCard(context),
+                              child: _buildSalesPerformanceCard(
+                                context,
+                                metrics.sales,
+                              ),
                             ),
                             const SizedBox(width: 20),
                             Expanded(
@@ -233,7 +463,7 @@ class DashboardPage extends ConsumerWidget {
                     )
                   : Column(
                       children: [
-                        _buildSalesPerformanceCard(context),
+                        _buildSalesPerformanceCard(context, metrics.sales),
                         SizedBox(height: isCompactMobile ? 10 : 18),
                         _buildExpenseDistributionCard(
                           context,
@@ -251,9 +481,7 @@ class DashboardPage extends ConsumerWidget {
             ),
           ),
 
-          SliverToBoxAdapter(
-            child: SizedBox(height: isCompactMobile ? 60 : 36),
-          ),
+          SliverToBoxAdapter(child: SizedBox(height: isMobile ? 24 : 36)),
         ],
       ),
     );
@@ -267,7 +495,9 @@ class DashboardPage extends ConsumerWidget {
         vertical: isMobile ? 14 : 18,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4), // Mint/light green background (Reference 1)
+        color: const Color(
+          0xFFF0FDF4,
+        ), // Mint/light green background (Reference 1)
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFDCF2E4), width: 1.2),
         boxShadow: const [
@@ -278,202 +508,503 @@ class DashboardPage extends ConsumerWidget {
           ),
         ],
       ),
-      child: isMobile
-          ? Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (isMobile || constraints.maxWidth < 880) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeaderTitleSection(),
+                _buildHeaderTitleSection(isMobile: isMobile),
                 const SizedBox(height: 14),
-                _buildHeaderControlsSection(context),
+                _buildHeaderControlsSection(context, isMobile: isMobile),
               ],
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: _buildHeaderTitleSection()),
-                const SizedBox(width: 16),
-                _buildHeaderControlsSection(context),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildHeaderTitleSection() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: const Color(0xFF166534),
-            borderRadius: BorderRadius.circular(11),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x26166534),
-                blurRadius: 8,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: const Center(
-            child: Icon(
-              LucideIcons.layoutDashboard,
-              color: Colors.white,
-              size: 22,
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            );
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  const Text(
-                    'Business Overview',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCF2E4),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 5,
-                          height: 5,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF166534),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          'LIVE',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF166534),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              const Text(
-                'Monitor your enterprise performance, revenues, procurement and operational workflows.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Color(0xFF64748B),
-                  height: 1.25,
+              Expanded(child: _buildHeaderTitleSection()),
+              const SizedBox(width: 16),
+              Flexible(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildHeaderControlsSection(context),
                 ),
               ),
             ],
-          ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHeaderTitleSection({bool isMobile = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            const Text(
+              'Business Overview',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F5B2E),
+                letterSpacing: -0.4,
+              ),
+            ),
+            if (_isLoadingData)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Color(0xFF166534),
+                ),
+              ),
+          ],
         ),
+        if (!isMobile) ...[
+          const SizedBox(height: 3),
+          const Text(
+            'Monitor your enterprise performance and operations.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: Color(0xFF64748B),
+              height: 1.25,
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildHeaderControlsSection(BuildContext context) {
+  Widget _buildHeaderControlsSection(
+    BuildContext context, {
+    bool isMobile = false,
+  }) {
+    final timeframeItems = [
+      ('today', 'Today', null),
+      ('this_month', 'This Month', null),
+      ('fy_2026_27', 'FY 2026-27', null),
+      ('all_time', 'All Time', null),
+      ('calendar', 'Calendar', LucideIcons.calendar),
+    ];
+
     return Wrap(
       spacing: 10,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        // FY and Date Selector Pill (Reference 1)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFCBD5E1)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(LucideIcons.calendar, size: 14, color: Color(0xFF166534)),
-              SizedBox(width: 6),
-              Text(
-                'FY 2026-27',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1E293B),
-                ),
+        if (isMobile)
+          PopupMenuButton<String>(
+            tooltip: 'Dashboard timeframe',
+            initialValue: _selectedTimeframe,
+            onSelected: (value) => setState(() => _selectedTimeframe = value),
+            itemBuilder: (context) => timeframeItems
+                .map(
+                  (item) => PopupMenuItem(value: item.$1, child: Text(item.$2)),
+                )
+                .toList(),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFCCE6D8)),
               ),
-            ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    LucideIcons.calendarDays,
+                    size: 15,
+                    color: Color(0xFF166534),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    timeframeItems
+                        .firstWhere((item) => item.$1 == _selectedTimeframe)
+                        .$2,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(LucideIcons.chevronDown, size: 14),
+                ],
+              ),
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Wrap(
+              spacing: 2,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: timeframeItems.map((item) {
+                final key = item.$1;
+                final label = item.$2;
+                final icon = item.$3;
+                final isSelected = _selectedTimeframe == key;
+                return InkWell(
+                  onTap: () => setState(() => _selectedTimeframe = key),
+                  borderRadius: BorderRadius.circular(7),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xFF0F5B2E)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(
+                            icon,
+                            size: 13,
+                            color: isSelected
+                                ? Colors.white
+                                : const Color(0xFF475569),
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: isSelected
+                                ? Colors.white
+                                : const Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
-        ),
 
-        // Customize Dashboard Button (Reference 1)
-        OutlinedButton.icon(
+        // Custom Date Range Picker Bar when Calendar is active (Image 3)
+        if (_selectedTimeframe == 'calendar')
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+            ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _fromDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2030),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _fromDate = picked;
+                        if (_toDate.isBefore(_fromDate)) _toDate = _fromDate;
+                      });
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'From:',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _fmtDisplayDate(_fromDate),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              LucideIcons.calendar,
+                              size: 12,
+                              color: Color(0xFF475569),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _toDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2030),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _toDate = picked;
+                        if (_fromDate.isAfter(_toDate)) _fromDate = _toDate;
+                      });
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'To:',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _fmtDisplayDate(_toDate),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              LucideIcons.calendar,
+                              size: 12,
+                              color: Color(0xFF475569),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+        // Customise Dashboard Button (Images 2 & 3)
+        ElevatedButton.icon(
           onPressed: () {
             showDialog(
               context: context,
               builder: (context) => const ConfigureQuickActionsDialog(),
             );
           },
-          icon: const Icon(LucideIcons.slidersHorizontal, size: 14, color: Color(0xFF166534)),
+          icon: const Icon(
+            LucideIcons.slidersHorizontal,
+            size: 14,
+            color: Colors.white,
+          ),
           label: const Text(
-            'Customize Dashboard',
+            'Customise Dashboard',
             style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 12.5,
-              color: Color(0xFF166534),
+              color: Colors.white,
             ),
           ),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: Color(0xFF166534)),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF0F5B2E),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSalesTimeframeInfoBar(bool isMobile) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: const [
-          Icon(LucideIcons.info, size: 14, color: Color(0xFF475569)),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Consolidated Enterprise Analytics • Financial Period 2026-2027 • Real-time cloud sync active',
-              style: TextStyle(
+  Widget _buildSalesTimeframeInfoBar(
+    bool isMobile,
+    List<AccountingEntry> accountingEntries,
+  ) {
+    final todaySales = _computeMetrics('today', accountingEntries).sales;
+    final monthSales = _computeMetrics('this_month', accountingEntries).sales;
+    final fySales = _computeMetrics('fy_2026_27', accountingEntries).sales;
+    final allTimeSales = _computeMetrics('all_time', accountingEntries).sales;
+    final customSales = _computeMetrics('calendar', accountingEntries).sales;
+
+    Widget buildPair(String label, double amt) {
+      return Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(
                 fontSize: 11.5,
+                color: Color(0xFF64748B),
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF475569),
               ),
             ),
+            TextSpan(
+              text: '₹${_formatIndianCurrency(amt)}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 16,
+        vertical: 11,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Icon(LucideIcons.clock, size: 14, color: Color(0xFF64748B)),
+              const Text(
+                'Sales By Timeframe:',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Text(
+                  'Viewing: $_periodLabel',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F5B2E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              buildPair('Today', todaySales),
+              const Text('•', style: TextStyle(color: Color(0xFFCBD5E1))),
+              buildPair('This Month', monthSales),
+              const Text('•', style: TextStyle(color: Color(0xFFCBD5E1))),
+              buildPair('FY 2026-27', fySales),
+              const Text('•', style: TextStyle(color: Color(0xFFCBD5E1))),
+              buildPair('All Time', allTimeSales),
+              if (_selectedTimeframe == 'calendar') ...[
+                const Text('•', style: TextStyle(color: Color(0xFFCBD5E1))),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Custom: ',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF0F5B2E),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '₹${_formatIndianCurrency(customSales)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF0F5B2E),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -487,68 +1018,57 @@ class DashboardPage extends ConsumerWidget {
     bool isTablet,
     bool isDesktop,
     bool isCompactMobile,
+    ({double sales, double purchases, double expenses, double netProfit})
+    metrics,
   ) {
-    if (isCompactMobile) {
-      return _buildCompactMobileMetricCards(context, ref);
+    if (isMobile) {
+      return _buildCompactMobileMetricCards(ref, metrics);
     }
 
-    final revenueCard = BentoMetricCard(
-      label: 'Total Sales Revenue',
-      value: '₹10,21,25,50,71,294',
+    final period = _periodLabel;
+
+    final revenueCard = _buildOverviewKpiCard(
+      label: 'Sales Revenue ($period)',
+      value: '₹${_formatIndianCurrency(metrics.sales)}',
+      periodBadge: period,
       icon: LucideIcons.trendingUp,
-      iconColor: const Color(0xFF166534),
-      iconBg: const Color(0xFFDCF2E4),
-      hasLiveBadge: true,
-      footerText: 'Fiscal Year Cumulative Sales',
-      onTap: () {
-        ref.read(navigationProvider.notifier).setRoute(AppRoute.sales);
-      },
-      animationDelayMs: 50,
+      iconColor: const Color(0xFF059669),
+      iconBg: const Color(0xFFECFDF5),
+      onTap: () =>
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.sales),
     );
 
-    final purchasesCard = BentoMetricCard(
-      label: 'Total Purchases',
-      value: '₹13,84,791',
+    final purchasesCard = _buildOverviewKpiCard(
+      label: 'Purchases ($period)',
+      value: '₹${_formatIndianCurrency(metrics.purchases)}',
+      periodBadge: period,
       icon: LucideIcons.shoppingCart,
       iconColor: const Color(0xFF2563EB),
       iconBg: const Color(0xFFEFF6FF),
-      trendText: '+4.2%',
-      isTrendPositive: true,
-      footerText: 'Vendor Orders & Inward Goods',
-      onTap: () {
-        ref.read(navigationProvider.notifier).setRoute(AppRoute.purchase);
-      },
-      animationDelayMs: 100,
+      onTap: () =>
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.purchase),
     );
 
-    final expensesCard = BentoMetricCard(
-      label: 'Total Expenses',
-      value: '₹3,14,61,64,99,53,93,93,80,00,00,00,00,00,00,00,00,00,00,000',
-      icon: LucideIcons.banknote,
-      iconColor: const Color(0xFFEA580C),
-      iconBg: const Color(0xFFFFF7ED),
-      trendText: 'Overhead',
-      isTrendPositive: false,
-      footerText: 'Operating & Admin Expenses',
-      onTap: () {
-        ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses);
-      },
-      animationDelayMs: 150,
+    final expensesCard = _buildOverviewKpiCard(
+      label: 'Expenses ($period)',
+      value: '₹${_formatIndianCurrency(metrics.expenses)}',
+      periodBadge: period,
+      icon: LucideIcons.receipt,
+      iconColor: const Color(0xFFD97706),
+      iconBg: const Color(0xFFFEF3C7),
+      onTap: () =>
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses),
     );
 
-    final netProfitCard = BentoMetricCard(
-      label: 'Estimated Net Profit',
-      value: '₹0',
-      icon: LucideIcons.wallet,
-      iconColor: const Color(0xFF166534),
-      iconBg: const Color(0xFFDCF2E4),
-      trendText: 'Margin: 0.0%',
-      isTrendPositive: true,
-      footerText: 'Gross Operational Yield',
-      onTap: () {
-        ref.read(navigationProvider.notifier).setRoute(AppRoute.accounting);
-      },
-      animationDelayMs: 200,
+    final netProfitCard = _buildOverviewKpiCard(
+      label: 'Est. Net Profit ($period)',
+      value: '₹${_formatIndianCurrency(metrics.netProfit)}',
+      periodBadge: period,
+      icon: LucideIcons.arrowUpRight,
+      iconColor: const Color(0xFF059669),
+      iconBg: const Color(0xFFECFDF5),
+      onTap: () =>
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.accounting),
     );
 
     return LayoutBuilder(
@@ -609,159 +1129,131 @@ class DashboardPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildCompactMobileMetricCards(
-    BuildContext context,
-    WidgetRef ref,
-  ) {
-    return Column(
-      children: [
-        // Primary Revenue Card (Full Width Compact)
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
+  Widget _buildOverviewKpiCard({
+    required String label,
+    required String value,
+    required String periodBadge,
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+    required VoidCallback onTap,
+  }) {
+    return saas.AppCard(
+      topAccentColor: iconColor,
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, color: iconColor, size: 17),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.softRevenueTint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    periodBadge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F5B2E),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              onTap: () {
-                ref.read(navigationProvider.notifier).setRoute(AppRoute.sales);
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCF2E4),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        LucideIcons.trendingUp,
-                        color: Color(0xFF166534),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Total Sales Revenue',
-                            style: GoogleFonts.inter(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF4B5563),
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '₹10,21,25,50,71,294',
-                              style: GoogleFonts.inter(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: const Color(0xFF111827),
-                                letterSpacing: -0.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCF2E4),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 5,
-                            height: 5,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF166534),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Live',
-                            style: GoogleFonts.inter(
-                              color: const Color(0xFF166534),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      LucideIcons.arrowUpRight,
-                      size: 12,
-                      color: Color(0xFF9CA3AF),
-                    ),
-                  ],
-                ),
-              ),
+          const SizedBox(height: 14),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+              height: 1.25,
             ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 6),
+          SafeCurrencyText(
+            formattedText: value,
+            style: GoogleFonts.inter(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.6,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-        // Left and Right Compact Metrics: Purchases & Expenses
+  Widget _buildCompactMobileMetricCards(
+    WidgetRef ref,
+    ({double sales, double purchases, double expenses, double netProfit})
+    metrics,
+  ) {
+    return Column(
+      children: [
+        _buildMobileMetric(
+          label: 'Sales Revenue',
+          value: metrics.sales,
+          icon: LucideIcons.trendingUp,
+          iconColor: const Color(0xFF166534),
+          iconBackground: const Color(0xFFDCF2E4),
+          onTap: () =>
+              ref.read(navigationProvider.notifier).setRoute(AppRoute.sales),
+          primary: true,
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
-              child: _buildCompactMiniMetric(
-                label: 'Total Purchases',
-                value: '₹13,84,791',
+              child: _buildMobileMetric(
+                label: 'Purchases',
+                value: metrics.purchases,
                 icon: LucideIcons.shoppingCart,
                 iconColor: const Color(0xFF2563EB),
-                iconBg: const Color(0xFFEFF6FF),
-                trendText: '+4.2%',
-                isTrendPositive: true,
-                onTap: () {
-                  ref.read(navigationProvider.notifier).setRoute(AppRoute.purchase);
-                },
+                iconBackground: const Color(0xFFEFF6FF),
+                onTap: () => ref
+                    .read(navigationProvider.notifier)
+                    .setRoute(AppRoute.purchase),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
-              child: _buildCompactMiniMetric(
-                label: 'Total Expenses',
-                value: '₹3,14,61,64,...',
+              child: _buildMobileMetric(
+                label: 'Expenses',
+                value: metrics.expenses,
                 icon: LucideIcons.banknote,
-                iconColor: const Color(0xFFEA580C),
-                iconBg: const Color(0xFFFFF7ED),
-                trendText: 'Overhead',
-                isTrendPositive: false,
-                onTap: () {
-                  ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses);
-                },
+                iconColor: const Color(0xFFC2410C),
+                iconBackground: const Color(0xFFFFF7ED),
+                onTap: () => ref
+                    .read(navigationProvider.notifier)
+                    .setRoute(AppRoute.expenses),
               ),
             ),
           ],
@@ -770,104 +1262,92 @@ class DashboardPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildCompactMiniMetric({
+  Widget _buildMobileMetric({
     required String label,
-    required String value,
+    required double value,
     required IconData icon,
     required Color iconColor,
-    required Color iconBg,
-    required String trendText,
-    required bool isTrendPositive,
+    required Color iconBackground,
     required VoidCallback onTap,
+    bool primary = false,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    final foreground = primary ? Colors.white : AppColors.darkText;
+    return Material(
+      color: primary ? const Color(0xFF14532D) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: primary ? Colors.transparent : AppColors.border,
+        ),
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: iconBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Icon(icon, color: iconColor, size: 13),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: iconBackground,
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isTrendPositive
-                            ? const Color(0xFFEFF6FF)
-                            : const Color(0xFFFFF7ED),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                    child: Icon(icon, color: iconColor, size: 15),
+                  ),
+                  const SizedBox(width: 6),
+                  if (primary)
+                    Flexible(
                       child: Text(
-                        trendText,
-                        style: GoogleFonts.inter(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: isTrendPositive
-                              ? const Color(0xFF2563EB)
-                              : const Color(0xFFEA580C),
+                        _periodLabel,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFDCFCE7),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                  ],
+                  Icon(
+                    LucideIcons.arrowUpRight,
+                    size: 15,
+                    color: primary
+                        ? const Color(0xFFDCFCE7)
+                        : AppColors.secondaryText,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: primary
+                      ? const Color(0xFFDCFCE7)
+                      : AppColors.secondaryText,
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '₹${_formatIndianCurrency(value)}',
                   style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF4B5563),
+                    color: foreground,
+                    fontSize: primary ? 28 : 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
                   ),
                 ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: GoogleFonts.inter(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827),
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -914,9 +1394,7 @@ class DashboardPage extends ConsumerWidget {
           children: [
             Expanded(child: left),
             const SizedBox(width: 8),
-            Expanded(
-              child: right ?? const SizedBox.shrink(),
-            ),
+            Expanded(child: right ?? const SizedBox.shrink()),
           ],
         ),
       );
@@ -925,13 +1403,13 @@ class DashboardPage extends ConsumerWidget {
       }
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: rows,
-    );
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
   }
 
-  Widget _buildSalesPerformanceCard(BuildContext context) {
+  Widget _buildSalesPerformanceCard(
+    BuildContext context,
+    double aggregatedSales,
+  ) {
     const months = [
       'Jan',
       'Feb',
@@ -944,34 +1422,39 @@ class DashboardPage extends ConsumerWidget {
       'Sep',
       'Oct',
       'Nov',
-      'Dec'
+      'Dec',
     ];
-    const salesValues = [
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ];
+    final monthlyValues = List<double>.filled(12, 0.0);
+    if (_transactions.isNotEmpty) {
+      for (final tx in _transactions) {
+        if (!tx.isIncome) continue;
+        final dt = tx.date ?? tx.createdAt;
+        if (dt != null) {
+          monthlyValues[dt.month - 1] += tx.amount;
+        }
+      }
+    } else {
+      for (final r in _reportReceivables) {
+        final dt = r.createdAt;
+        if (dt != null) {
+          monthlyValues[dt.month - 1] += r.amount;
+        }
+      }
+    }
+    final peak = monthlyValues.reduce((a, b) => a > b ? a : b);
+    final maxY = peak > 0 ? peak * 1.2 : 1000.0;
 
-    return const BentoChartCard(
+    return BentoChartCard(
       title: 'Sales Performance Analytics',
       subtitle: 'Interactive monthly sales aggregation graph & revenue trends',
       metricLabel: 'Aggregated Turnover',
-      metricValue: '₹10,21,25,50,71,294',
-      changePercentage: '+18.4%',
+      metricValue: '₹${_formatIndianCurrency(aggregatedSales)}',
+      changePercentage: _periodLabel,
       xLabels: months,
-      values: salesValues,
-      maxY: 1000.0,
-      lineColor: Color(0xFF166534),
-      gradientStartColor: Color(0xFFDCF2E4),
+      values: monthlyValues,
+      maxY: maxY,
+      lineColor: const Color(0xFF166534),
+      gradientStartColor: const Color(0xFFDCF2E4),
     );
   }
 
@@ -1056,7 +1539,9 @@ class DashboardPage extends ConsumerWidget {
             SizedBox(height: isCompactMobile ? 12 : 16),
             OutlinedButton.icon(
               onPressed: () {
-                ref.read(navigationProvider.notifier).setRoute(AppRoute.recordExpense);
+                ref
+                    .read(navigationProvider.notifier)
+                    .setRoute(AppRoute.recordExpense);
               },
               icon: Icon(LucideIcons.plus, size: isCompactMobile ? 12 : 14),
               label: Text(
@@ -1178,7 +1663,9 @@ class DashboardPage extends ConsumerWidget {
             SizedBox(height: isCompactMobile ? 12 : 16),
             FilledButton.icon(
               onPressed: () {
-                ref.read(navigationProvider.notifier).setRoute(AppRoute.registerProduct);
+                ref
+                    .read(navigationProvider.notifier)
+                    .setRoute(AppRoute.registerProduct);
               },
               icon: Icon(LucideIcons.plus, size: isCompactMobile ? 12 : 14),
               label: Text(
@@ -1226,10 +1713,7 @@ class _CompactMobileShortcutButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: const Color(0xFFE5E7EB),
-          width: 1.0,
-        ),
+        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -1256,11 +1740,7 @@ class _CompactMobileShortcutButton extends StatelessWidget {
                     color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Icon(
-                    icon,
-                    color: color,
-                    size: 13,
-                  ),
+                  child: Icon(icon, color: color, size: 13),
                 ),
                 const SizedBox(width: 7),
                 Expanded(
@@ -1382,14 +1862,22 @@ class _ManageShortcutsDashedButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(LucideIcons.plus, color: Color(0xFF166534), size: 14),
+                const Icon(
+                  LucideIcons.plus,
+                  color: Color(0xFF166534),
+                  size: 14,
+                ),
                 const SizedBox(width: 6),
-                Text(
-                  '+ Manage Shortcuts',
-                  style: GoogleFonts.inter(
-                    color: const Color(0xFF166534),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    '+ Manage Shortcuts',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: const Color(0xFF166534),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],

@@ -13,7 +13,7 @@ class WalletPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 950 || AppColors.isDesktopPlatform(context);
     final paddingVal = isMobile ? 16.0 : 32.0;
 
     return Scaffold(
@@ -283,6 +283,12 @@ class WalletPage extends StatelessWidget {
                             hintText: 'Search descriptions or IDs...',
                             hintStyle: TextStyle(color: AppColors.secondaryText, fontSize: 13),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             isDense: true,
                           ),
                           style: TextStyle(fontSize: 13),

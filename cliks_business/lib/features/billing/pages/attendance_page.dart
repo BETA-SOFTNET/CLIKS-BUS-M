@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../widgets/roster_shift_dialog.dart';
 import '../../../widgets/bento/bento.dart';
+import '../hr_staff/providers/hr_staff_state_provider.dart';
 
 class _TabItem {
   final String label;
@@ -98,77 +99,66 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
     _TabItem('Calendar View', LucideIcons.calendarRange),
   ];
 
-  // Dummy Attendance Logs
-  final List<_AttendanceLog> _logs = [
-    _AttendanceLog(
-      logId: 'LOG-8801',
-      empName: 'Ravi Kumar',
-      empId: 'EMP-001',
-      checkIn: '09:05 AM',
-      checkOut: '06:12 PM',
-      productiveHours: '9h 07m',
-      location: 'Bangalore HQ',
-      status: 'PRESENT (ON-TIME)',
-      statusColor: const Color(0xFF166534),
-    ),
-    _AttendanceLog(
-      logId: 'LOG-8802',
-      empName: 'Ananya Sharma',
-      empId: 'EMP-002',
-      checkIn: '09:18 AM',
-      checkOut: '06:05 PM',
-      productiveHours: '8h 47m',
-      location: 'Bangalore HQ',
-      status: 'LATE ENTRY (18m)',
-      statusColor: const Color(0xFFC2410C),
-    ),
-    _AttendanceLog(
-      logId: 'LOG-8803',
-      empName: 'Rajesh Patel',
-      empId: 'EMP-003',
-      checkIn: '07:02 AM',
-      checkOut: '04:08 PM',
-      productiveHours: '9h 06m',
-      location: 'Main Warehouse',
-      status: 'PRESENT (ON-TIME)',
-      statusColor: const Color(0xFF166534),
-    ),
-    _AttendanceLog(
-      logId: 'LOG-8804',
-      empName: 'Sneha Reddy',
-      empId: 'EMP-004',
-      checkIn: '08:58 AM',
-      checkOut: '06:00 PM',
-      productiveHours: '9h 02m',
-      location: 'Bangalore HQ',
-      status: 'PRESENT (ON-TIME)',
-      statusColor: const Color(0xFF166534),
-    ),
-    _AttendanceLog(
-      logId: 'LOG-8805',
-      empName: 'Vikram Singh',
-      empId: 'EMP-005',
-      checkIn: '01:00 PM',
-      checkOut: '10:00 PM',
-      productiveHours: '9h 00m',
-      location: 'Retail Outlet',
-      status: 'PRESENT (ON-TIME)',
-      statusColor: const Color(0xFF166534),
-    ),
-  ];
+  List<_AttendanceLog> get _logs {
+    final hr = ref.read(hrStaffStateProvider);
+    final empById = {for (final e in hr.employees.data) e.id: e};
+    return hr.attendanceLogs.data.map((log) {
+      final emp = empById[log.employeeId];
+      final statusLower = log.status.trim().toLowerCase();
+      final statusColor = statusLower.contains('absent')
+          ? const Color(0xFFDC2626)
+          : (statusLower.contains('late')
+              ? const Color(0xFFC2410C)
+              : const Color(0xFF166534));
+      return _AttendanceLog(
+        logId: log.id.isNotEmpty ? log.id : 'LOG-${log.employeeId}',
+        empName: log.employeeName.isNotEmpty
+            ? log.employeeName
+            : (emp?.name ?? 'Employee ${log.employeeId}'),
+        empId: emp?.empId ?? log.employeeId,
+        checkIn: log.punchIn.isNotEmpty ? log.punchIn : '—',
+        checkOut: log.punchOut.isNotEmpty ? log.punchOut : '—',
+        productiveHours: log.date.isNotEmpty ? log.date : '—',
+        location: hr.branchScope,
+        status: log.status.isNotEmpty ? log.status.toUpperCase() : 'PRESENT',
+        statusColor: statusColor,
+      );
+    }).toList();
+  }
 
-  // Dummy Shift Configs
-  final List<_ShiftConfig> _shifts = [
-    _ShiftConfig(shiftId: 'SHIFT-01', shiftName: 'General Corporate Shift', timing: '09:00 AM - 06:00 PM', shiftType: 'Regular Day', graceTime: '15 Mins'),
-    _ShiftConfig(shiftId: 'SHIFT-02', shiftName: 'Morning Warehouse Shift', timing: '07:00 AM - 04:00 PM', shiftType: 'Early Morning', graceTime: '10 Mins'),
-    _ShiftConfig(shiftId: 'SHIFT-03', shiftName: 'Evening Retail Shift', timing: '01:00 PM - 10:00 PM', shiftType: 'Second Shift', graceTime: '15 Mins'),
-  ];
+  List<_ShiftConfig> get _shifts {
+    final employees = ref.read(hrStaffStateProvider).employees.data;
+    final seen = <String>{};
+    final list = <_ShiftConfig>[];
+    var idx = 1;
+    for (final e in employees) {
+      final s = e.shift.trim();
+      if (s.isNotEmpty && seen.add(s)) {
+        list.add(
+          _ShiftConfig(
+            shiftId: 'SHIFT-${idx.toString().padLeft(2, '0')}',
+            shiftName: s,
+            timing: s,
+            shiftType: 'Assigned Roster',
+            graceTime: 'Configured in Staff',
+          ),
+        );
+        idx++;
+      }
+    }
+    return list;
+  }
 
-  // Dummy Correction Claims
-  final List<_CorrectionClaim> _claims = [
-    _CorrectionClaim(claimId: 'CLM-101', empName: 'Ananya Sharma', reason: 'Missed Punch Out (Biometric Error)', date: '10-Aug-2026', status: 'APPROVED', statusColor: const Color(0xFF166534)),
-    _CorrectionClaim(claimId: 'CLM-102', empName: 'Vikram Singh', reason: 'GPS Sync Timeout at Client Location', date: '08-Aug-2026', status: 'PENDING APPROVAL', statusColor: const Color(0xFFC2410C)),
-  ];
+  final List<_CorrectionClaim> _claims = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(hrStaffStateProvider.notifier).initializeIfNeeded();
+    });
+  }
 
   List<_AttendanceLog> get _filteredLogs {
     if (_searchQuery.isEmpty) return _logs;
@@ -192,9 +182,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(hrStaffStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 950 || AppColors.isDesktopPlatform(context);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
@@ -555,7 +546,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
             child: GestureDetector(
               onTap: () => setState(() => _activeTab = index),
               child: AnimatedContainer(
-                duration: Theme.of(context).platform == TargetPlatform.macOS ? Duration.zero : const Duration(milliseconds: 220),
+                duration: AppColors.isDesktopPlatform(context) ? Duration.zero : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 padding: EdgeInsets.symmetric(
                   horizontal: isMobile ? 12 : 18,
@@ -704,6 +695,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
                   hintText: 'Search today\'s logs by employee...',
                   hintStyle: TextStyle(fontSize: 12, color: AppColors.secondaryText),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  filled: false,
                   isDense: true,
                 ),
               ),
@@ -774,7 +771,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
                       radius: 16,
                       backgroundColor: const Color(0xFF166534).withValues(alpha: 0.12),
                       child: Text(
-                        log.empName.substring(0, 2).toUpperCase(),
+                        log.empName.trim().length >= 2
+                            ? log.empName.trim().substring(0, 2).toUpperCase()
+                            : (log.empName.trim().isNotEmpty
+                                ? log.empName.trim().toUpperCase()
+                                : 'ST'),
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
                       ),
                     ),

@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../../core/navigation/navigation_provider.dart';
-import '../widgets/quick_register_item_dialog.dart';
+import '../pos/models/pos_models.dart'
+    show PosHeldCartModel, PosOrderModel, PosProductModel;
+import '../pos/providers/pos_state_provider.dart';
+import '../widgets/pos_barcode_scanner_dialog.dart';
+import '../widgets/pos_modals.dart';
+import '../widgets/pos_settings_dialog.dart';
 import '../../customer_view/pages/customer_home_page.dart';
 
 class _PosProductItem {
@@ -13,7 +17,9 @@ class _PosProductItem {
   String category;
   double price;
   int stock;
-  final String unit = 'PCS';
+  String? imageUrl;
+  final String unit;
+  final PosProductModel? model;
 
   _PosProductItem({
     required this.id,
@@ -22,7 +28,24 @@ class _PosProductItem {
     required this.category,
     required this.price,
     required this.stock,
+    this.imageUrl,
+    this.unit = 'PCS',
+    this.model,
   });
+
+  factory _PosProductItem.fromModel(PosProductModel m) => _PosProductItem(
+        id: m.id,
+        name: m.name,
+        sku: m.sku.isNotEmpty
+            ? m.sku
+            : (m.barcode.isNotEmpty ? m.barcode : 'SKU: ${m.id}'),
+        category: m.category,
+        price: m.sellingPrice,
+        stock: m.stockQuantity,
+        imageUrl: m.imageUrl,
+        unit: m.unit,
+        model: m,
+      );
 }
 
 class _PosCartLine {
@@ -58,223 +81,134 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   OverlayEntry? _filterOverlayEntry;
 
   // Customer state
-  bool _hasCustomer = true;
-  final String _customerName = 'Varshini';
-  final String _customerContact = 'chandran12...';
-  final int _loyaltyPoints = 0;
+  final TextEditingController _customerSearchCtrl = TextEditingController();
+  bool _showCustomerDropdown = false;
+  bool _showHeldCartsDropdown = false;
 
   // Payment modifiers
-  final double _discountPercent = 0.0;
-  final double _gstRate = 0.18; // 18%
-  final double _ptsRedeemed = 0.0;
+  final TextEditingController _discountCtrl = TextEditingController();
+  final TextEditingController _redeemPtsCtrl = TextEditingController();
+  bool _paymentSummaryExpanded = true;
 
-  // Product Catalog matching screenshot
-  late List<_PosProductItem> _products;
+  PosState get _posState => ref.read(posStateProvider);
 
-  // Active Cart
-  late List<_PosCartLine> _cart;
+  List<PosRegisteredCustomer> get _customers => _posState.customers
+      .map(
+        (c) => PosRegisteredCustomer(
+          id: c.id,
+          custCode: c.custCode,
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+          gstin: c.gstin,
+          points: c.pointsBalance,
+          creditHeld: c.outstandingBalance,
+          creditLimit: c.creditLimit,
+        ),
+      )
+      .toList();
+
+  PosRegisteredCustomer? get _selectedCustomer {
+    final c = _posState.selectedCustomer;
+    if (c == null) return null;
+    return PosRegisteredCustomer(
+      id: c.id,
+      custCode: c.custCode,
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      gstin: c.gstin,
+      points: c.pointsBalance,
+      creditHeld: c.outstandingBalance,
+      creditLimit: c.creditLimit,
+    );
+  }
+
+  bool get _isDiscountPercent => _posState.isDiscountPercent;
+  double get _discountValue => _posState.discountValue;
+  double get _gstRate => (_posState.customGstRatePercent ?? 18.0) / 100.0;
+  double get _ptsRedeemed => _posState.loyaltyPointsRedeemed.toDouble();
+  PosSystemSettings get _posSettings => _posState.settings;
+  bool get _hasHeldCart => _posState.heldCarts.isNotEmpty;
+
+  List<_PosProductItem> get _products => _posState.products
+      .map(
+        (m) => _PosProductItem(
+          id: m.id,
+          name: m.name,
+          sku: m.sku.isNotEmpty
+              ? m.sku
+              : (m.barcode.isNotEmpty ? m.barcode : 'SKU: ${m.id}'),
+          category: m.category,
+          price: m.sellingPrice,
+          stock: _posState.effectiveStock(m),
+          imageUrl: m.imageUrl,
+          unit: m.unit,
+          model: m,
+        ),
+      )
+      .toList();
+
+  List<_PosCartLine> get _cart => _posState.cart
+      .map(
+        (line) => _PosCartLine(
+          product: _PosProductItem.fromModel(line.product),
+          quantity: line.quantity,
+        ),
+      )
+      .toList();
+
+  PosOrderRecord _toOrderRecord(PosOrderModel o) {
+    final raw = o.subtotal - o.discountAmount + o.taxTotal;
+    return PosOrderRecord(
+      billNo: o.orderNumber.isNotEmpty ? o.orderNumber : o.id,
+      createdAt: o.createdAt,
+      customerName: o.customerName,
+      billedBy: _posState.accountKey.isNotEmpty ? _posState.accountKey : 'Cashier',
+      paymentMode: o.paymentMode,
+      subtotal: o.subtotal,
+      gstAmount: o.taxTotal,
+      roundOff: o.grandTotal - raw,
+      totalAmount: o.grandTotal,
+      items: o.items
+          .map(
+            (item) => PosOrderLine(
+              name: item.name,
+              qty: item.qty,
+              unit: 'PCS',
+              price: item.rate,
+              gstPercent: item.gstRate,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  List<PosOrderRecord> get _orderHistory =>
+      _posState.orders.map(_toOrderRecord).toList();
 
   @override
   void initState() {
     super.initState();
-
-    _products = [
-      _PosProductItem(
-        id: '1',
-        name: 'a new digit product',
-        sku: 'SKU: SKU-3752',
-        category: 'General',
-        price: 10004399.00,
-        stock: 416,
-      ),
-      _PosProductItem(
-        id: '2',
-        name: 'apple',
-        sku: 'SKU: app',
-        category: 'Electronics',
-        price: 500.00,
-        stock: 8,
-      ),
-      _PosProductItem(
-        id: '3',
-        name: 'BMW car',
-        sku: 'SKU: BMW-788',
-        category: 'vehicles',
-        price: 80000.00,
-        stock: 35,
-      ),
-      _PosProductItem(
-        id: '4',
-        name: 'car',
-        sku: 'SKU: 54',
-        category: 'Electronics',
-        price: 545.00,
-        stock: 29,
-      ),
-      _PosProductItem(
-        id: '5',
-        name: 'carrot',
-        sku: 'SKU: SKU-746095',
-        category: 'General',
-        price: 526.00,
-        stock: 1180,
-      ),
-      _PosProductItem(
-        id: '6',
-        name: 'erferfa',
-        sku: 'SKU: n rcn',
-        category: 'General',
-        price: 0.00,
-        stock: 0,
-      ),
-      _PosProductItem(
-        id: '7',
-        name: 'esrdfg',
-        sku: 'SKU: rvs',
-        category: 'Electronics',
-        price: 5465.00,
-        stock: 47,
-      ),
-      _PosProductItem(
-        id: '8',
-        name: 'laptop',
-        sku: 'SKU: j- rcn',
-        category: 'Electronics',
-        price: 54000.00,
-        stock: 72,
-      ),
-      _PosProductItem(
-        id: '9',
-        name: 'macbook',
-        sku: 'SKU: MAC-02',
-        category: 'Electronics',
-        price: 124999.00,
-        stock: 15,
-      ),
-      _PosProductItem(
-        id: '10',
-        name: 'milk',
-        sku: 'SKU: MILK-101',
-        category: 'General',
-        price: 65.00,
-        stock: 140,
-      ),
-      _PosProductItem(
-        id: '11',
-        name: 'new bottle',
-        sku: 'SKU: BOT-99',
-        category: 'Electronics',
-        price: 799.00,
-        stock: 55,
-      ),
-      _PosProductItem(
-        id: '12',
-        name: 'new product',
-        sku: 'SKU: FW-11',
-        category: 'Footwear',
-        price: 1899.00,
-        stock: 20,
-      ),
-      _PosProductItem(
-        id: '13',
-        name: 'curd aarokya',
-        sku: 'SKU: wijdhedh',
-        category: 'Electronics',
-        price: 45.00,
-        stock: 45,
-      ),
-      _PosProductItem(
-        id: '14',
-        name: 'gulob jamun',
-        sku: 'SKU: GUL-01',
-        category: 'Food',
-        price: 120.00,
-        stock: 50,
-      ),
-      _PosProductItem(
-        id: '15',
-        name: 'orange juice',
-        sku: 'SKU: BEV-03',
-        category: 'Food',
-        price: 90.00,
-        stock: 30,
-      ),
-      _PosProductItem(
-        id: '16',
-        name: 'pizza',
-        sku: 'SKU: PIZ-01',
-        category: 'Food',
-        price: 299.00,
-        stock: 25,
-      ),
-      _PosProductItem(
-        id: '17',
-        name: 'redmi note',
-        sku: 'SKU: MOB-88',
-        category: 'Electronics',
-        price: 14999.00,
-        stock: 40,
-      ),
-      _PosProductItem(
-        id: '18',
-        name: 'samsung s24',
-        sku: 'SKU: SAM-24',
-        category: 'Electronics',
-        price: 79999.00,
-        stock: 18,
-      ),
-      _PosProductItem(
-        id: '19',
-        name: 'tomato',
-        sku: 'SKU: VEG-02',
-        category: 'General',
-        price: 40.00,
-        stock: 200,
-      ),
-      _PosProductItem(
-        id: '20',
-        name: 'usb cable',
-        sku: 'SKU: ACC-10',
-        category: 'Electronics',
-        price: 199.00,
-        stock: 95,
-      ),
-      _PosProductItem(
-        id: '21',
-        name: 'vanilla ice cream',
-        sku: 'SKU: DES-05',
-        category: 'Food',
-        price: 80.00,
-        stock: 60,
-      ),
-      _PosProductItem(
-        id: '22',
-        name: 'wireless mouse',
-        sku: 'SKU: ACC-55',
-        category: 'Electronics',
-        price: 699.00,
-        stock: 42,
-      ),
-    ];
-
-    // Initial Cart items (starts empty matching screenshot)
-    _cart = [];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(posStateProvider.notifier).initializeIfNeeded();
+      }
+    });
   }
 
   @override
   void dispose() {
     _closeFilterPopup();
     _searchController.dispose();
+    _customerSearchCtrl.dispose();
+    _discountCtrl.dispose();
+    _redeemPtsCtrl.dispose();
     super.dispose();
   }
 
   int _getCartQuantity(String productId) {
-    for (final item in _cart) {
-      if (item.product.id == productId) {
-        return item.quantity;
-      }
-    }
-    return 0;
+    return _posState.cartQuantityFor(productId);
   }
 
   int _getAvailableStock(_PosProductItem product) {
@@ -284,70 +218,46 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _addToCart(_PosProductItem product) {
-    final available = _getAvailableStock(product);
-    if (available <= 0) {
+    final model = product.model;
+    if (model == null) return;
+    final err = ref.read(posStateProvider.notifier).addToCart(model);
+    if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${product.name} is out of available stock!', style: GoogleFonts.inter()),
+          content: Text(err, style: GoogleFonts.inter()),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
           width: 380,
         ),
       );
-      return;
     }
-
-    setState(() {
-      final index = _cart.indexWhere((line) => line.product.id == product.id);
-      if (index >= 0) {
-        _cart[index].quantity++;
-      } else {
-        _cart.add(_PosCartLine(product: product, quantity: 1));
-      }
-    });
   }
 
   void _incrementCartItem(int index) {
-    final line = _cart[index];
-    if (line.quantity >= line.product.stock) {
+    final err = ref.read(posStateProvider.notifier).incrementCart(index);
+    if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Cannot add more. Only ${line.product.stock} ${line.product.unit} available in stock!',
-            style: GoogleFonts.inter(),
-          ),
+          content: Text(err, style: GoogleFonts.inter()),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
           width: 380,
         ),
       );
-      return;
     }
-    setState(() {
-      line.quantity++;
-    });
   }
 
   void _decrementCartItem(int index) {
-    setState(() {
-      if (_cart[index].quantity > 1) {
-        _cart[index].quantity--;
-      } else {
-        _cart.removeAt(index);
-      }
-    });
+    ref.read(posStateProvider.notifier).decrementCart(index);
   }
 
   void _removeCartItem(int index) {
-    setState(() {
-      _cart.removeAt(index);
-    });
+    ref.read(posStateProvider.notifier).removeCartItem(index);
   }
 
   void _clearCart() {
-    setState(() {
-      _cart.clear();
-    });
+    ref.read(posStateProvider.notifier).clearCart();
+    _discountCtrl.clear();
   }
 
   // ─── INCREASE STOCK MODAL (Matching Screenshot) ───
@@ -481,6 +391,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                             hintText: 'e.g. 20',
                             hintStyle: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF9CA3AF)),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -548,7 +464,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final addQty = int.tryParse(qtyCtrl.text.trim());
                         if (addQty == null || addQty <= 0) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -564,22 +480,39 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           );
                           return;
                         }
-                        setState(() {
-                          product.stock += addQty;
-                        });
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Added $addQty PCS to "${product.name}". Total stock is now ${product.stock} PCS.',
-                              style: GoogleFonts.inter(),
+                        final model = product.model;
+                        if (model == null) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nav = Navigator.of(ctx);
+                        try {
+                          await ref.read(posStateProvider.notifier).adjustProductStock(
+                                product: model,
+                                adjustmentType: 'IN',
+                                quantity: addQty,
+                              );
+                          if (ctx.mounted) nav.pop();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Added $addQty ${product.unit} to "${product.name}".',
+                                style: GoogleFonts.inter(),
+                              ),
+                              backgroundColor: const Color(0xFF16A34A),
+                              duration: const Duration(milliseconds: 1800),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
                             ),
-                            backgroundColor: const Color(0xFF16A34A),
-                            duration: const Duration(milliseconds: 1800),
-                            behavior: SnackBarBehavior.floating,
-                            width: 400,
-                          ),
-                        );
+                          );
+                        } catch (e) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Stock update failed: $e', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFDC2626),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF16A34A),
@@ -737,6 +670,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                             hintText: 'e.g. 5',
                             hintStyle: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF9CA3AF)),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -804,7 +743,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final deductQty = int.tryParse(qtyCtrl.text.trim());
                         if (deductQty == null || deductQty <= 0) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -820,7 +759,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         if (deductQty > product.stock) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Cannot deduct $deductQty PCS. Current stock is only ${product.stock} PCS.', style: GoogleFonts.inter()),
+                              content: Text('Cannot deduct $deductQty ${product.unit}. Current stock is only ${product.stock} ${product.unit}.', style: GoogleFonts.inter()),
                               backgroundColor: const Color(0xFFDC2626),
                               behavior: SnackBarBehavior.floating,
                               width: 380,
@@ -828,19 +767,36 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           );
                           return;
                         }
-                        setState(() {
-                          product.stock -= deductQty;
-                        });
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Deducted $deductQty PCS from "${product.name}". Total stock is now ${product.stock} PCS.', style: GoogleFonts.inter()),
-                            backgroundColor: const Color(0xFFEA580C),
-                            duration: const Duration(milliseconds: 1800),
-                            behavior: SnackBarBehavior.floating,
-                            width: 400,
-                          ),
-                        );
+                        final model = product.model;
+                        if (model == null) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nav = Navigator.of(ctx);
+                        try {
+                          await ref.read(posStateProvider.notifier).adjustProductStock(
+                                product: model,
+                                adjustmentType: 'OUT',
+                                quantity: deductQty,
+                              );
+                          if (ctx.mounted) nav.pop();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Deducted $deductQty ${product.unit} from "${product.name}".', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFEA580C),
+                              duration: const Duration(milliseconds: 1800),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        } catch (e) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Stock update failed: $e', style: GoogleFonts.inter()),
+                              backgroundColor: const Color(0xFFDC2626),
+                              behavior: SnackBarBehavior.floating,
+                              width: 400,
+                            ),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFEA580C),
@@ -865,16 +821,16 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _deleteProduct(_PosProductItem product) {
-    setState(() {
-      _products.removeWhere((p) => p.id == product.id);
-      _cart.removeWhere((line) => line.product.id == product.id);
-    });
+    final idx = _cart.indexWhere((line) => line.product.id == product.id);
+    if (idx >= 0) {
+      ref.read(posStateProvider.notifier).removeCartItem(idx);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Item "${product.name}" deleted from catalog'),
-        duration: const Duration(milliseconds: 1500),
+        content: Text('Removed "${product.name}" from active cart. Manage catalog deletion in Inventory → Products.'),
+        duration: const Duration(milliseconds: 2200),
         behavior: SnackBarBehavior.floating,
-        width: 380,
+        width: 420,
       ),
     );
   }
@@ -985,13 +941,41 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          product.name = nameCtrl.text.trim();
-                          product.price = double.tryParse(priceCtrl.text.trim()) ?? product.price;
-                          product.stock = int.tryParse(stockCtrl.text.trim()) ?? product.stock;
-                        });
-                        Navigator.of(ctx).pop();
+                      onPressed: () async {
+                        final newStock = int.tryParse(stockCtrl.text.trim());
+                        final model = product.model;
+                        if (newStock != null && newStock != product.stock && model != null) {
+                          final diff = newStock - product.stock;
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await ref.read(posStateProvider.notifier).adjustProductStock(
+                                  product: model,
+                                  adjustmentType: diff > 0 ? 'IN' : 'OUT',
+                                  quantity: diff.abs(),
+                                  reason: 'POS quick stock edit',
+                                );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Stock updated via backend.'),
+                                backgroundColor: Color(0xFF059669),
+                                behavior: SnackBarBehavior.floating,
+                                width: 300,
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to update stock: $e'),
+                                backgroundColor: const Color(0xFFDC2626),
+                                behavior: SnackBarBehavior.floating,
+                                width: 340,
+                              ),
+                            );
+                          }
+                        } else {
+                          Navigator.of(ctx).pop();
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF135029),
@@ -1010,13 +994,704 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     );
   }
 
-  double get _subtotal => _cart.fold(0.0, (sum, line) => sum + line.total);
-  double get _discountAmount => _subtotal * (_discountPercent / 100);
-  double get _taxableAmount => _subtotal - _discountAmount;
-  double get _gstAmount => _taxableAmount * _gstRate;
-  double get _rawTotal => _taxableAmount + _gstAmount - _ptsRedeemed;
-  double get _roundOff => (_rawTotal.roundToDouble() - _rawTotal);
-  double get _payableAmount => _rawTotal.roundToDouble();
+  void _showQuickAddProductDialog() {
+    final nameCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final costCtrl = TextEditingController();
+    final stockCtrl = TextEditingController(text: '10');
+    String selectedCategory = _posState.categories.isNotEmpty
+        ? _posState.categories.first.name
+        : 'General';
+    double selectedGst = 18.0;
+    bool isSaving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final categoryNames = {
+            selectedCategory,
+            ..._posState.categories.map((c) => c.name),
+            'General',
+          }.where((e) => e.trim().isNotEmpty).toList();
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(LucideIcons.packagePlus, color: Color(0xFF059669), size: 18),
+                        ),
+                        const SizedBox(width: 10),
+                        const Text(
+                          'Quick Register Product',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF64748B)),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Product Name *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: barcodeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'SKU / Barcode',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: selectedCategory,
+                            decoration: const InputDecoration(
+                              labelText: 'Category',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: categoryNames
+                                .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setDialogState(() => selectedCategory = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Selling Price (₹) *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: costCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Purchase Price (₹)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: stockCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Opening Stock',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<double>(
+                            initialValue: selectedGst,
+                            decoration: const InputDecoration(
+                              labelText: 'GST %',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: const [0.0, 5.0, 12.0, 18.0, 28.0]
+                                .map((g) => DropdownMenuItem(value: g, child: Text('${g.toInt()}% GST')))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setDialogState(() => selectedGst = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final name = nameCtrl.text.trim();
+                                  final price = double.tryParse(priceCtrl.text.trim());
+                                  if (name.isEmpty || price == null || price < 0) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Enter a valid product name and selling price.'),
+                                        backgroundColor: Color(0xFFDC2626),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  setDialogState(() => isSaving = true);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref.read(posStateProvider.notifier).quickRegisterProduct(
+                                          name: name,
+                                          barcode: barcodeCtrl.text.trim(),
+                                          category: selectedCategory,
+                                          sellingPrice: price,
+                                          purchasePrice: double.tryParse(costCtrl.text.trim()) ?? price * 0.8,
+                                          gstRate: selectedGst,
+                                          stockQuantity: int.tryParse(stockCtrl.text.trim()) ?? 0,
+                                        );
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Product "$name" registered.'),
+                                        backgroundColor: const Color(0xFF059669),
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    setDialogState(() => isSaving = false);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to register product: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                          ),
+                          child: Text(isSaving ? 'Saving...' : 'Save Product'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  double get _subtotal => _posState.subtotal;
+  double get _discountAmount => _posState.discountAmount;
+  double get _taxableAmount => _posState.taxableAmount;
+  double get _gstAmount => _posState.taxTotal;
+  double get _rawTotal => _posState.rawTotal;
+  double get _roundOff => _posState.roundOff;
+  double get _payableAmount => _posState.payableAmount;
+
+  int get _todayOrdersCount => _posState.todaySummary.orderCount;
+  double get _todaySalesTotal => _posState.todaySummary.totalSales;
+
+  void _openPosSettingsDialog() {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (_) => PosSystemSettingsDialog(
+        initialSettings: _posSettings,
+        onSave: (updated) async {
+          final messenger = ScaffoldMessenger.of(context);
+          await ref.read(posStateProvider.notifier).saveSettings(updated);
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('POS System Settings saved.'),
+              backgroundColor: Color(0xFF2563EB),
+              behavior: SnackBarBehavior.floating,
+              width: 300,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openBarcodeScannerDialog() {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => PosBarcodeScannerDialog(
+        onCodeScanned: _handleBarcodeScanned,
+      ),
+    );
+  }
+
+  Future<void> _handleBarcodeScanned(String code) async {
+    final q = code.trim();
+    if (q.isEmpty) return;
+
+    final matchModel =
+        await ref.read(posStateProvider.notifier).findByBarcodeOrQuery(q);
+
+    if (!mounted) return;
+    if (matchModel != null) {
+      final err = ref.read(posStateProvider.notifier).addToCart(matchModel);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            err ?? 'Scanned "${matchModel.name}" — added to cart.',
+          ),
+          backgroundColor:
+              err != null ? const Color(0xFFDC2626) : const Color(0xFF059669),
+          behavior: SnackBarBehavior.floating,
+          width: 360,
+        ),
+      );
+    } else {
+      setState(() {
+        _searchQuery = q;
+        _searchController.text = q;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No exact product match for "$code". Filtered catalog.'),
+          backgroundColor: const Color(0xFFD97706),
+          behavior: SnackBarBehavior.floating,
+          width: 380,
+        ),
+      );
+    }
+  }
+
+  void _openAddCustomerDialog() {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (_) => PosAddCustomerDialog(
+        existingCustomers: _customers,
+        onSelectExisting: (c) {
+          final match = _posState.customers
+              .where((m) => m.id == c.id || m.phone == c.phone)
+              .firstOrNull;
+          ref.read(posStateProvider.notifier).selectCustomer(match);
+          setState(() => _showCustomerDropdown = false);
+        },
+        onRegisterNew: (c) async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await ref.read(posStateProvider.notifier).registerCustomer(
+                  name: c.name,
+                  phone: c.phone,
+                  email: c.email,
+                  gstin: c.gstin,
+                );
+            if (mounted) {
+              setState(() => _showCustomerDropdown = false);
+            }
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Customer "${c.name}" registered.'),
+                backgroundColor: const Color(0xFF059669),
+                behavior: SnackBarBehavior.floating,
+                width: 320,
+              ),
+            );
+          } catch (e) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Failed to register customer: $e'),
+                backgroundColor: const Color(0xFFDC2626),
+                behavior: SnackBarBehavior.floating,
+                width: 360,
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  Future<void> _toggleHoldCart() async {
+    if (_cart.isEmpty) {
+      if (_posState.heldCarts.isNotEmpty) {
+        setState(() => _showHeldCartsDropdown = !_showHeldCartsDropdown);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Add items to cart before placing on hold.'),
+            behavior: SnackBarBehavior.floating,
+            width: 340,
+          ),
+        );
+      }
+      return;
+    }
+
+    final defaultLabel = _posState.activeHeldCartLabel?.isNotEmpty == true
+        ? _posState.activeHeldCartLabel!
+        : 'Cart #${_posState.heldCarts.length + 1}';
+    final labelCtrl = TextEditingController(text: defaultLabel);
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          LucideIcons.penLine,
+                          size: 18,
+                          color: Color(0xFF16A34A),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: isSaving ? null : () => Navigator.of(ctx).pop(),
+                        borderRadius: BorderRadius.circular(12),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(LucideIcons.x, size: 17, color: Color(0xFF94A3B8)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Input Required',
+                    style: GoogleFonts.inter(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Assign a name/label to identify this held cart:',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: labelCtrl,
+                    autofocus: true,
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF0F172A),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Cart #1',
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.5),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.5),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(
+                            'Cancel',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF334155),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final label = labelCtrl.text.trim().isEmpty
+                                      ? defaultLabel
+                                      : labelCtrl.text.trim();
+                                  setDialogState(() => isSaving = true);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref
+                                        .read(posStateProvider.notifier)
+                                        .holdCurrentCart(label: label);
+                                    _discountCtrl.clear();
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    if (mounted) {
+                                      setState(() => _showHeldCartsDropdown = false);
+                                    }
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Cart "$label" saved to Held Carts.'),
+                                        backgroundColor: const Color(0xFF16A34A),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 340,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    setDialogState(() => isSaving = false);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to hold cart: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 380,
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF16A34A),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(
+                            isSaving ? 'Saving...' : 'Confirm',
+                            style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRenameHeldCartDialog(PosHeldCartModel held) async {
+    final labelCtrl = TextEditingController(text: held.label);
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Rename Held Cart',
+                  style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: labelCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final newLabel = labelCtrl.text.trim();
+                        if (newLabel.isNotEmpty) {
+                          await ref
+                              .read(posStateProvider.notifier)
+                              .renameHeldCart(held, newLabel);
+                        }
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showEditGstDialog() {
+    final ctrl = TextEditingController(text: (_gstRate * 100).toStringAsFixed(0));
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit GST Rate (%)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(hintText: 'e.g. 18', suffixText: '%'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final pct = double.tryParse(ctrl.text.trim());
+              if (pct != null && pct >= 0 && pct <= 40) {
+                ref.read(posStateProvider.notifier).setCustomGstRate(pct);
+              }
+              Navigator.of(ctx).pop();
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProductInfoDialog(_PosProductItem product) {
+    final analyticsFuture =
+        ref.read(posStateProvider.notifier).getProductAnalytics(product.id);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(product.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Category: ${product.category}', style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 4),
+            Text(product.sku, style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 4),
+            Text('Unit Price: ₹${_formatIndianCurrency(product.price)} / ${product.unit}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text('Available Stock: ${_getAvailableStock(product)} ${product.unit}', style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            FutureBuilder(
+              future: analyticsFuture,
+              builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Text('Loading 30-day sales analytics...', style: TextStyle(fontSize: 12, color: Color(0xFF64748B)));
+                }
+                if (snap.hasError || !snap.hasData) {
+                  return const Text('No 30-day analytics available.', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)));
+                }
+                final a = snap.data!;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('30-Day Performance', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                    const SizedBox(height: 4),
+                    Text('Units Sold: ${a.unitsSold}', style: const TextStyle(fontSize: 12)),
+                    Text('Revenue: ₹${_formatIndianCurrency(a.revenue)}', style: const TextStyle(fontSize: 12)),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _addToCart(product);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+            child: const Text('Add to Cart'),
+          ),
+        ],
+      ),
+    );
+  }
 
   bool get _isFilterActive =>
       _sortMode != 'none' ||
@@ -1113,7 +1788,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     return '${isNegative ? '-' : ''}$whole$dec';
   }
 
-  void _showCheckoutSuccess(String method) {
+  Future<void> _showCheckoutSuccess(String method) async {
     if (_cart.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1126,137 +1801,57 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       return;
     }
 
+    if (method.toUpperCase().contains('CREDIT') && _selectedCustomer == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a customer for Credit billing.'),
+          backgroundColor: Color(0xFFEA580C),
+          behavior: SnackBarBehavior.floating,
+          width: 380,
+        ),
+      );
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final created = await ref.read(posStateProvider.notifier).checkout(
+            paymentMode: method.toUpperCase(),
+          );
+      _discountCtrl.clear();
+      if (!mounted) return;
+      _openReceiptDialog(_toOrderRecord(created), clearCartOnNewOrder: false);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Checkout failed: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+          width: 400,
+        ),
+      );
+    }
+  }
+
+  void _openReceiptDialog(PosOrderRecord order, {bool clearCartOnNewOrder = false}) {
     showDialog(
       context: context,
-      builder: (dialogCtx) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEAFAE3),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    LucideIcons.checkCircle2,
-                    color: Color(0xFF135029),
-                    size: 32,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Payment Completed!',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF111827),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Amount ₹${_formatIndianCurrency(_payableAmount)} received via $method.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13.5, color: Color(0xFF6B7280)),
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF9FAFB),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE5E7EB)),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Customer:', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12.5)),
-                          Text(_hasCustomer ? _customerName : 'Walk-in Customer',
-                              style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF111827), fontSize: 12.5)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Items Count:', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12.5)),
-                          Text('${_cart.length} Products', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Payment Mode:', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12.5)),
-                          Text(method, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF16A34A), fontSize: 12.5)),
-                        ],
-                      ),
-                      const Divider(height: 16, color: Color(0xFFE5E7EB)),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Total Paid:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          Text(
-                            '₹${_formatIndianCurrency(_payableAmount)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 17,
-                              color: Color(0xFF135029),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => Navigator.of(dialogCtx).pop(),
-                        icon: const Icon(LucideIcons.printer, size: 16),
-                        label: const Text('Print Receipt'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF374151),
-                          side: const BorderSide(color: Color(0xFFD1D5DB)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.of(dialogCtx).pop();
-                          _clearCart();
-                        },
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: const Text('New Sale'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF135029),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => PosThermalReceiptDialog(
+        order: order,
+        showroomName: _selectedWarehouse == 'Warehouse' ? 'MAIN SHOWROOM' : _selectedWarehouse.toUpperCase(),
+        showroomAddress: 'Main Business Hub',
+        businessEmail: _selectedCustomer?.email.isNotEmpty == true
+            ? _selectedCustomer!.email
+            : 'pos@cliksbusiness.com',
+        gstin: _selectedCustomer?.gstin.isNotEmpty == true
+            ? _selectedCustomer!.gstin
+            : 'Not provided',
+        onNewOrder: () {
+          if (clearCartOnNewOrder) {
+            _clearCart();
+          }
+        },
       ),
     );
   }
@@ -1273,101 +1868,29 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   }
 
   void _showSalesHistoryDialog() {
+    ref.read(posStateProvider.notifier).loadOrders();
     showDialog(
       context: context,
-      builder: (dialogCtx) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 540),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(LucideIcons.history, color: Color(0xFF135029), size: 20),
-                        SizedBox(width: 10),
-                        Text(
-                          'POS Sales Register',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF111827)),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
-                      onPressed: () => Navigator.of(dialogCtx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: Color(0xFFE5E7EB)),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      _buildHistoryItem('POS-BILL-9901', 'Walk-in Client', '₹6,497', 'UPI', '11:42 AM', 3),
-                      _buildHistoryItem('POS-BILL-9902', 'Rahul Sharma', '₹24,999', 'CARD', '11:15 AM', 1),
-                      _buildHistoryItem('POS-BILL-9903', 'Ananya Verma', '₹1,996', 'CASH', '10:30 AM', 4),
-                      _buildHistoryItem('POS-BILL-9904', 'Priya Nair', '₹11,498', 'UPI', '09:50 AM', 2),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHistoryItem(String billNo, String customer, String amount, String mode, String time, int items) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAFAE3),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(LucideIcons.receipt, color: Color(0xFF135029), size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(billNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF111827))),
-                Text('$customer • $items items', style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280))),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(amount, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF111827))),
-              Text('$mode • $time', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
-            ],
-          ),
-        ],
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (dialogCtx) => Consumer(
+        builder: (context, ref, _) {
+          final liveOrders =
+              ref.watch(posStateProvider).orders.map(_toOrderRecord).toList();
+          return PosBarcodeHistoryDialog(
+            orders: liveOrders,
+            onShowBill: (order) {
+              Navigator.of(dialogCtx).pop();
+              _openReceiptDialog(order);
+            },
+          );
+        },
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(posStateProvider);
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
       body: LayoutBuilder(
@@ -1462,185 +1985,144 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Row(
         children: [
-          // Green POS Identity Icon
           Container(
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: const Color(0xFF16A34A),
+              color: const Color(0xFF059669),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
               LucideIcons.shoppingBag,
               color: Colors.white,
-              size: 20,
+              size: 19,
             ),
           ),
           const SizedBox(width: 12),
-
-          // Title & Subtitle
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Retail POS System',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF111827),
-                  height: 1.15,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Speed Checkout Terminal #1',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF6B7280),
-                ),
-              ),
-            ],
+          const Text(
+            'POS System',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.2,
+            ),
           ),
-
-          const SizedBox(width: 14),
-
-          // + Add Product Emerald Button
+          const Spacer(),
           ElevatedButton.icon(
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => const QuickRegisterItemDialog(),
-              );
-            },
+            onPressed: _showQuickAddProductDialog,
             icon: const Icon(LucideIcons.plus, size: 14),
             label: const Text(
               'Add Product',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF16A34A),
+              backgroundColor: const Color(0xFF059669),
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
             ),
           ),
-
-          const Spacer(),
-
-          // Stats Pill: TODAY ORDERS & TOTAL SALES
+          const SizedBox(width: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
-              border: Border.all(color: const Color(0xFFBBF7D0)),
+              color: const Color(0xFFECFDF5),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                const Column(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'TODAY ORDERS',
-                      style: TextStyle(
-                        fontSize: 8,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF166534),
-                        letterSpacing: 0.5,
-                      ),
+                      style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFF047857), letterSpacing: 0.4),
                     ),
-                    SizedBox(height: 1),
                     Text(
-                      '1',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF166534),
-                      ),
+                      '$_todayOrdersCount',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
                     ),
                   ],
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'TOTAL SALES',
-                      style: TextStyle(
-                        fontSize: 8,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF166534),
-                        letterSpacing: 0.5,
-                      ),
+                      style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFF047857), letterSpacing: 0.4),
                     ),
-                    const SizedBox(height: 1),
                     Text(
-                      '₹2,36,00,10,382',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF166534),
-                      ),
+                      '₹${_formatIndianCurrency(_todaySalesTotal)}',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
                     ),
                   ],
                 ),
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
-          // History Button
-          OutlinedButton.icon(
-            onPressed: _showSalesHistoryDialog,
-            icon: const Icon(LucideIcons.history, size: 13, color: Color(0xFF4B5563)),
-            label: const Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF374151),
-              side: const BorderSide(color: Color(0xFFE5E7EB)),
-              backgroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // Small Sleek Icon: Launch Customer Self-Ordering Mode (macOS Kiosk)
           Tooltip(
-            message: 'Launch Customer Self-Ordering Kiosk',
+            message: 'POS Barcode History',
             child: InkWell(
-              onTap: _launchCustomerSelfOrderingMode,
+              onTap: _showSalesHistoryDialog,
               borderRadius: BorderRadius.circular(9),
               child: Container(
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  border: Border.all(color: const Color(0xFF86EFAC)),
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(
-                  LucideIcons.monitorSmartphone,
-                  size: 16,
-                  color: Color(0xFF16A34A),
-                ),
+                child: const Icon(LucideIcons.history, size: 16, color: Color(0xFF475569)),
               ),
             ),
           ),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: 'POS System Settings',
+            child: InkWell(
+              onTap: _openPosSettingsDialog,
+              borderRadius: BorderRadius.circular(9),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(LucideIcons.settings, size: 16, color: Color(0xFF475569)),
+              ),
+            ),
+          ),
+          if (_posSettings.kioskModeEnabled) ...[
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              onPressed: _launchCustomerSelfOrderingMode,
+              icon: const Icon(LucideIcons.monitor, size: 14),
+              label: const Text(
+                'Kiosk',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF6366F1),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1658,21 +2140,25 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Main Row: Warehouse, Search Bar, Alphabet/Code Filter Button, Categories Dropdown
+        // Main Row: Warehouse, Categories, Search Bar, Filter Button (Matching Screenshot)
         Row(
           children: [
             // 1. Warehouse Dropdown
             _buildWarehouseDropdown(),
             const SizedBox(width: 10),
 
-            // 2. Pill-shaped Search bar
+            // 2. Categories Dropdown
+            _buildCategoryDropdown(),
+            const SizedBox(width: 10),
+
+            // 3. Search bar
             Expanded(
               flex: 4,
               child: Container(
                 height: 40,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1685,13 +2171,15 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         controller: _searchController,
                         style: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF111827)),
                         decoration: InputDecoration(
-                          hintText: _searchField == 'code'
-                              ? 'Search by barcode...'
-                              : (_searchField == 'name'
-                                  ? 'Search by product name...'
-                                  : 'Search item name...'),
+                          hintText: 'Search name or scan barcode / QR...',
                           hintStyle: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF9CA3AF)),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          filled: false,
                           contentPadding: const EdgeInsets.symmetric(vertical: 11),
                         ),
                         onChanged: (val) {
@@ -1715,15 +2203,11 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             ),
             const SizedBox(width: 10),
 
-            // 3. Alphabet / Code Filter & Sort Button
+            // 4. Filter Button
             CompositedTransformTarget(
               link: _filterLayerLink,
               child: _buildAlphabetCodeFilterButton(),
             ),
-            const SizedBox(width: 10),
-
-            // 4. Curvy Categories Dropdown
-            _buildCategoryDropdown(),
           ],
         ),
 
@@ -1746,28 +2230,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     final bool isCodeActive = _sortMode == 'codeAsc' || _sortMode == 'codeDesc' || _searchField == 'code';
     final bool isFilterActive = isAlphabetActive || isCodeActive || _sortMode != 'none' || _searchField != 'all';
 
-    String label = 'Alphabet / Code';
-    IconData icon = LucideIcons.slidersHorizontal;
-
-    if (_sortMode == 'alphabetAZ') {
-      label = 'Alphabet (A-Z)';
-      icon = LucideIcons.arrowDownUp;
-    } else if (_sortMode == 'alphabetZA') {
-      label = 'Alphabet (Z-A)';
-      icon = LucideIcons.arrowDownUp;
-    } else if (isCodeActive) {
-      label = 'Code Filter';
-      icon = LucideIcons.slidersHorizontal;
-    } else if (_searchField == 'name') {
-      label = 'Name Filter';
-      icon = LucideIcons.arrowDownUp;
-    }
-
     return Container(
       height: 40,
+      width: 44,
       decoration: BoxDecoration(
         color: isFilterActive ? const Color(0xFFF0FDF4) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFFE5E7EB),
           width: isFilterActive ? 1.5 : 1.0,
@@ -1777,55 +2245,12 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         color: Colors.transparent,
         child: InkWell(
           onTap: _toggleFilterPopup,
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF1E293B),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: isFilterActive ? const Color(0xFF166534) : const Color(0xFF1E293B),
-                  ),
-                ),
-                if (isFilterActive) ...[
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        _sortMode = 'none';
-                        _searchField = 'all';
-                        _selectedLetter = 'All';
-                      });
-                      _closeFilterPopup();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFDCFCE7),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(LucideIcons.x, size: 11, color: Color(0xFF166534)),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 6),
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: 13,
-                  color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF64748B),
-                ),
-              ],
+          borderRadius: BorderRadius.circular(10),
+          child: Center(
+            child: Icon(
+              LucideIcons.slidersHorizontal,
+              size: 16,
+              color: isFilterActive ? const Color(0xFF16A34A) : const Color(0xFF4B5563),
             ),
           ),
         ),
@@ -1835,17 +2260,27 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   // Curvy Category Dropdown (Replacing old horizontal list)
   Widget _buildCategoryDropdown() {
-    final categories = ['All Categories', 'General', 'Electronics', 'vehicles', 'Footwear', 'Food'];
+    final dynamicNames = _posState.categories
+        .map((c) => c.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
+    final categories = ['All Categories', ...dynamicNames];
     final displayLabel = _selectedCategory == 'All' ? 'All Categories' : _selectedCategory;
     final bool isSelected = _selectedCategory != 'All';
 
     return PopupMenuButton<String>(
       onSelected: (val) {
+        final nextCat = val == 'All Categories' ? 'All' : val;
         setState(() {
-          _selectedCategory = val == 'All Categories' ? 'All' : val;
+          _selectedCategory = nextCat;
         });
+        ref.read(posStateProvider.notifier).loadCatalog(
+              search: _searchQuery,
+              category: nextCat == 'All' ? '' : nextCat,
+            );
       },
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       elevation: 8,
       itemBuilder: (context) => categories.map((cat) {
         final isItemActive = (_selectedCategory == 'All' && cat == 'All Categories') ||
@@ -1882,7 +2317,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected ? const Color(0xFF16A34A) : const Color(0xFFE5E7EB),
             width: isSelected ? 1.5 : 1.0,
@@ -2434,37 +2869,54 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
 
   // Pill-shaped Curvy Warehouse Dropdown (placed near left of search icon)
   Widget _buildWarehouseDropdown() {
+    final warehouses = _posState.warehouses;
+    final selectedId = _posState.selectedWarehouseId;
+    final selectedLabel = selectedId.isEmpty
+        ? 'Warehouse'
+        : warehouses
+                .where((w) => w.id == selectedId)
+                .map((w) => w.name)
+                .firstOrNull ??
+            _selectedWarehouse;
+
     return PopupMenuButton<String>(
       onSelected: (val) {
+        final label = val.isEmpty
+            ? 'Warehouse'
+            : warehouses
+                    .where((w) => w.id == val)
+                    .map((w) => w.name)
+                    .firstOrNull ??
+                'Warehouse';
         setState(() {
-          _selectedWarehouse = val;
+          _selectedWarehouse = label;
         });
+        ref.read(posStateProvider.notifier).selectWarehouse(val);
       },
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       itemBuilder: (context) => [
-        const PopupMenuItem(value: 'Warehouse', child: Text('All Warehouses')),
-        const PopupMenuItem(value: 'Main Hub', child: Text('Main Central Hub')),
-        const PopupMenuItem(value: 'Retail Store 1', child: Text('Retail Store #1')),
+        const PopupMenuItem(value: '', child: Text('All Warehouses')),
+        ...warehouses.map(
+          (w) => PopupMenuItem(value: w.id, child: Text(w.name)),
+        ),
       ],
       child: Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.warehouse, size: 14, color: Color(0xFF166534)),
-            const SizedBox(width: 6),
             Text(
-              _selectedWarehouse,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+              selectedLabel,
+              style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
             ),
-            const SizedBox(width: 4),
-            const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+            const SizedBox(width: 6),
+            const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
           ],
         ),
       ),
@@ -2475,6 +2927,68 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   // 3. PRODUCT CATALOG GRID (Modern Curvy Cards)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildProductCatalogGrid(double availableWidth) {
+    final pos = _posState;
+    if (pos.isLoadingCatalog && _products.isEmpty) {
+      return Container(
+        height: 240,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF059669)),
+            SizedBox(height: 12),
+            Text(
+              'Loading POS catalog...',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (pos.catalogError != null && _products.isEmpty) {
+      return Container(
+        height: 220,
+        padding: const EdgeInsets.all(20),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(LucideIcons.circleAlert, size: 32, color: Color(0xFFDC2626)),
+            const SizedBox(height: 8),
+            Text(
+              pos.catalogError!,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF991B1B)),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => ref.read(posStateProvider.notifier).refreshAll(),
+              icon: const Icon(LucideIcons.refreshCw, size: 13),
+              label: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final filtered = _filteredProducts;
 
     if (filtered.isEmpty) {
@@ -2486,14 +3000,14 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE5E7EB)),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(LucideIcons.box, size: 36, color: Color(0xFF9CA3AF)),
-            SizedBox(height: 10),
+            const Icon(LucideIcons.box, size: 36, color: Color(0xFF9CA3AF)),
+            const SizedBox(height: 10),
             Text(
-              'No matching products found',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
+              _products.isEmpty ? 'No products available in this account' : 'No matching products found',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF4B5563)),
             ),
           ],
         ),
@@ -2515,7 +3029,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         crossAxisCount: crossAxisCount,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 1.22,
+        childAspectRatio: _posSettings.showInternalPosPictures ? 0.72 : 1.22,
       ),
       itemBuilder: (context, index) {
         final product = filtered[index];
@@ -2548,22 +3062,56 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Top Row: Category tag + 3-Dots Action Popup
+                // Top Row: Category tag + (i) info + In Cart pill / 3-Dots Action Popup
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      product.category.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF6B7280),
-                        letterSpacing: 0.5,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          product.category.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF475569),
+                            letterSpacing: 0.4,
+                          ),
+                        ),
                       ),
                     ),
-
-                    // Custom 3-dots popup menu matching reference screenshot
-                    Theme(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isInCart)
+                          Container(
+                            margin: const EdgeInsets.only(right: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEA580C),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '$cartQty In Cart',
+                              style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ),
+                        InkWell(
+                          onTap: () => _showProductInfoDialog(product),
+                          borderRadius: BorderRadius.circular(10),
+                          child: const Padding(
+                            padding: EdgeInsets.all(2),
+                            child: Icon(LucideIcons.info, size: 13, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Theme(
                       data: Theme.of(context).copyWith(cardColor: Colors.white),
                       child: PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
@@ -2644,8 +3192,34 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                     ),
                   ],
                 ),
+                  ],
+                ),
 
-                // Product Name + In-Cart Badge
+                if (_posSettings.showInternalPosPictures) ...[
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: (product.imageUrl != null &&
+                              product.imageUrl!.trim().isNotEmpty)
+                          ? Image.network(
+                              product.imageUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  _buildProductImagePlaceholder(product.category),
+                            )
+                          : _buildProductImagePlaceholder(product.category),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
+                // Product Name + SKU
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2666,27 +3240,13 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                           const SizedBox(height: 2),
                           Text(
                             product.sku,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF9CA3AF)),
                           ),
                         ],
                       ),
                     ),
-                    if (isInCart)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEA580C),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$cartQty In Cart',
-                          style: GoogleFonts.inter(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
 
@@ -2695,8 +3255,11 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    RichText(
-                      text: TextSpan(
+                    Flexible(
+                      child: RichText(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
                         children: [
                           TextSpan(
                             text: '₹${_formatIndianCurrency(product.price)} ',
@@ -2713,7 +3276,8 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         ],
                       ),
                     ),
-
+                    ),
+                    const SizedBox(width: 4),
                     // Dynamic Stock badge: Automatically reflects stock minus cart quantity
                     Builder(
                       builder: (context) {
@@ -2784,141 +3348,257 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
     );
   }
 
+  Widget _buildProductImagePlaceholder(String category) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(LucideIcons.box, size: 28, color: Color(0xFF94A3B8)),
+        const SizedBox(height: 6),
+        Text(
+          category.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 8.5,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF94A3B8),
+            letterSpacing: 0.4,
+          ),
+        ),
+      ],
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════
   // 4. RIGHT CHECKOUT & CART PANEL
   // ═══════════════════════════════════════════════════════════════
   Widget _buildRightCheckoutPanel({bool isFixedBottom = true}) {
+    final custQuery = _customerSearchCtrl.text.trim().toLowerCase();
+    final filteredCustomers = _customers.where((c) {
+      if (custQuery.isEmpty) return true;
+      return c.name.toLowerCase().contains(custQuery) ||
+          c.phone.toLowerCase().contains(custQuery) ||
+          c.custCode.toLowerCase().contains(custQuery);
+    }).toList();
+
     final topSection = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // ─── A. CUSTOMER INFORMATION ───
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Top Customer Search + List (N) + Add + Barcode Scanner (Images 1 & 4)
+          Row(
             children: [
-              Text(
-                'CUSTOMER INFORMATION',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF4B5563),
-                  letterSpacing: 0.5,
-                ),
-              ),
-              Icon(LucideIcons.chevronUp, size: 16, color: Color(0xFF6B7280)),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // Customer search / input
-          Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-            ),
-            child: Row(
-              children: [
-                const Icon(LucideIcons.user, size: 15, color: Color(0xFF9CA3AF)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _hasCustomer ? _customerName : 'Select Customer',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF111827)),
+              Expanded(
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                ),
-                if (_hasCustomer)
-                  InkWell(
-                    onTap: () {
-                      setState(() => _hasCustomer = false);
-                    },
-                    child: const Icon(LucideIcons.x, size: 14, color: Color(0xFF9CA3AF)),
-                  ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () {
-                    ref.read(navigationProvider.notifier).setRoute(AppRoute.addCustomer);
-                  },
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Row(
                     children: [
-                      Icon(LucideIcons.userPlus, size: 13, color: Color(0xFF16A34A)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Add Customer',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                      const Icon(LucideIcons.user, size: 14, color: Color(0xFF94A3B8)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _customerSearchCtrl,
+                          onTap: () => setState(() => _showCustomerDropdown = true),
+                          onChanged: (_) => setState(() => _showCustomerDropdown = true),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            hintText: _selectedCustomer != null
+                                ? _selectedCustomer!.name
+                                : 'Search customer (name, phone...',
+                            hintStyle: TextStyle(
+                              fontSize: 11.5,
+                              color: _selectedCustomer != null
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFF94A3B8),
+                              fontWeight: _selectedCustomer != null
+                                  ? FontWeight.w700
+                                  : FontWeight.normal,
+                            ),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                      if (_selectedCustomer != null)
+                        InkWell(
+                          onTap: () {
+                            ref.read(posStateProvider.notifier).selectCustomer(null);
+                            setState(() {
+                              _customerSearchCtrl.clear();
+                            });
+                          },
+                          child: const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(LucideIcons.x, size: 13, color: Color(0xFF94A3B8)),
+                          ),
+                        ),
+                      InkWell(
+                        onTap: () => setState(() => _showCustomerDropdown = !_showCustomerDropdown),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'List (${_customers.length})',
+                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                _showCustomerDropdown ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                                size: 11,
+                                color: const Color(0xFF475569),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                onPressed: _openAddCustomerDialog,
+                icon: const Icon(LucideIcons.userPlus, size: 13, color: Color(0xFF059669)),
+                label: const Text('Add', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF059669))),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  minimumSize: const Size(0, 38),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Open Camera / Barcode Scanner',
+                child: InkWell(
+                  onTap: _openBarcodeScannerDialog,
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: const Icon(LucideIcons.scanBarcode, size: 17, color: Color(0xFF059669)),
+                  ),
+                ),
+              ),
+            ],
           ),
 
-          if (_hasCustomer) ...[
-            const SizedBox(height: 10),
-            // Selected Customer card
+          // Registered Customers Dropdown Card (Image 4)
+          if (_showCustomerDropdown) ...[
+            const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              constraints: const BoxConstraints(maxHeight: 220),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFF86EFAC)),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Name: $_customerName',
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _customerContact,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF4B5563)),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      border: Border.all(color: const Color(0xFFFCD34D)),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'LTP: $_loyaltyPoints',
-                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
-                    ),
-                  ),
-                  const Spacer(),
-                  const Icon(LucideIcons.pencil, size: 13, color: Color(0xFF16A34A)),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () => setState(() => _hasCustomer = false),
-                    child: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(LucideIcons.history, size: 10, color: Color(0xFF2563EB)),
-                        SizedBox(width: 3),
                         Text(
-                          'History',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                          'Registered Customers (${filteredCustomers.length})',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
+                        ),
+                        InkWell(
+                          onTap: () => setState(() => _showCustomerDropdown = false),
+                          child: const Text('Close', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
                         ),
                       ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: filteredCustomers.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      itemBuilder: (_, idx) {
+                        final c = filteredCustomers[idx];
+                        return InkWell(
+                          onTap: () {
+                            final model = _posState.customers
+                                .where((m) => m.id == c.id || m.phone == c.phone)
+                                .firstOrNull;
+                            ref.read(posStateProvider.notifier).selectCustomer(model);
+                            setState(() {
+                              _showCustomerDropdown = false;
+                              _customerSearchCtrl.clear();
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(c.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                            decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(4)),
+                                            child: Text(c.custCode, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Phone: ${c.phone.isNotEmpty ? c.phone : '—'}  Email: ${c.email.isNotEmpty ? c.email : '—'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(6)),
+                                  child: Text('${c.points} pts', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -2926,50 +3606,164 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             ),
           ],
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           // ─── B. CART HEADER ───
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              Text(
-                'CART (${_cart.length})',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF374151),
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Cart marked as ON HOLD.'),
-                      behavior: SnackBarBehavior.floating,
-                      width: 300,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'CART${_cart.isNotEmpty ? ' (${_cart.length})' : ''}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF475569),
+                      letterSpacing: 0.4,
                     ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFD1D5DB)),
                   ),
-                  child: const Text(
-                    'Hold Cart',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF4B5563)),
-                  ),
-                ),
+                  if (_posState.activeHeldCartLabel != null &&
+                      _posState.activeHeldCartLabel!.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF16A34A),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _posState.activeHeldCartLabel!,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: _clearCart,
-                child: const Text(
-                  'Clear Cart',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFEF4444)),
-                ),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  InkWell(
+                    onTap: () {
+                      ref.read(posStateProvider.notifier).startNewEmptyCart();
+                      _discountCtrl.clear();
+                      setState(() => _showHeldCartsDropdown = false);
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Text(
+                        '+ New Cart',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: _toggleHoldCart,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _posState.activeHeldCartId != null
+                            ? const Color(0xFFDCFCE7)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _posState.activeHeldCartId != null
+                              ? const Color(0xFF86EFAC)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Text(
+                        _posState.activeHeldCartId != null ? 'Held (Update)' : 'Hold Cart',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: _posState.activeHeldCartId != null
+                              ? const Color(0xFF166534)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_hasHeldCart)
+                    InkWell(
+                      onTap: () => setState(() => _showHeldCartsDropdown = !_showHeldCartsDropdown),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFCD34D)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.shoppingCart, size: 11, color: Color(0xFFD97706)),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Carts (${_posState.heldCarts.length})',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              _showHeldCartsDropdown ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                              size: 11,
+                              color: const Color(0xFFB45309),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  InkWell(
+                    onTap: () {
+                      _clearCart();
+                      setState(() => _showHeldCartsDropdown = false);
+                    },
+                    child: const Text(
+                      'Clear Cart',
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFEF4444)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -2979,14 +3773,204 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       ),
     );
 
+    final Widget? heldCartsPopover = (_showHeldCartsDropdown && _hasHeldCart)
+        ? Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Held Carts (${_posState.heldCarts.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const Text(
+                              'Select a cart to resume editing',
+                              style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _showHeldCartsDropdown = false),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(LucideIcons.x, size: 14, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _posState.heldCarts.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, idx) {
+                      final held = _posState.heldCarts[idx];
+                      final isActive = _posState.activeHeldCartId == held.id;
+                      return InkWell(
+                        onTap: () async {
+                          await ref.read(posStateProvider.notifier).restoreHeldCart(held);
+                          if (mounted) {
+                            setState(() => _showHeldCartsDropdown = false);
+                          }
+                        },
+                        child: Container(
+                          color: isActive ? const Color(0xFFECFDF5) : Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (isActive) ...[
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            margin: const EdgeInsets.only(right: 5),
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFF16A34A),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            held.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isActive ? const Color(0xFF166534) : const Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${held.totalQty} items • ₹${_formatIndianCurrency(held.estimatedTotal)}',
+                                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(LucideIcons.penLine, size: 13, color: Color(0xFF64748B)),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                onPressed: () => _showRenameHeldCartDialog(held),
+                              ),
+                              IconButton(
+                                icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    await ref.read(posStateProvider.notifier).deleteHeldCart(held.id);
+                                  } catch (e) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to delete held cart: $e'),
+                                        backgroundColor: const Color(0xFFDC2626),
+                                        behavior: SnackBarBehavior.floating,
+                                        width: 360,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                InkWell(
+                  onTap: () {
+                    ref.read(posStateProvider.notifier).startNewEmptyCart();
+                    _discountCtrl.clear();
+                    setState(() => _showHeldCartsDropdown = false);
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      '+ Start New Empty Cart',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
     final cartListWidget = _cart.isEmpty
         ? Container(
-            padding: const EdgeInsets.symmetric(vertical: 28),
+            padding: const EdgeInsets.symmetric(vertical: 36),
             alignment: Alignment.center,
-            child: const Text(
-              'Your cart is empty.\nTap products on the left to add items.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(LucideIcons.receiptText, size: 22, color: Color(0xFF94A3B8)),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Cart is Empty',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Select products from catalog to\nbegin billing.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                ),
+              ],
             ),
           )
         : ListView.separated(
@@ -3080,265 +4064,467 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
             },
           );
 
+    final allocatedPts = _posState.allocatedPointsPreview;
+
     final bottomPaymentSection = Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE5E7EB), width: 1)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 6,
-            offset: Offset(0, -2),
-          ),
-        ],
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ─── C. PAYMENT SUMMARY ───
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'PAYMENT SUMMARY',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF4B5563),
-                  letterSpacing: 0.5,
+          InkWell(
+            onTap: () => setState(() => _paymentSummaryExpanded = !_paymentSummaryExpanded),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'PAYMENT SUMMARY',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569), letterSpacing: 0.4),
                 ),
-              ),
-              Icon(LucideIcons.chevronUp, size: 16, color: Color(0xFF6B7280)),
-            ],
+                Icon(
+                  _paymentSummaryExpanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  size: 15,
+                  color: const Color(0xFF64748B),
+                ),
+              ],
+            ),
           ),
 
-          const SizedBox(height: 8),
-
-          // Four input columns: DISCOUNT, GST TAX, PTS REDEEMED, PTS EARNED
-          Row(
-            children: [
-              // DISCOUNT
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Text('DISCOUNT', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Color(0xFF6B7280))),
-                        Spacer(),
-                        Text('%', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
-                        Text(' | ', style: TextStyle(fontSize: 7.5, color: Color(0xFFD1D5DB))),
-                        Text('Flat', style: TextStyle(fontSize: 8, color: Color(0xFF9CA3AF))),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      height: 30,
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                        borderRadius: BorderRadius.circular(6),
+          if (_paymentSummaryExpanded) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Left: Discount Box + Points Allocation
+                Expanded(
+                  flex: 11,
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'DISCOUNT (${_isDiscountPercent ? '%' : '₹'})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                InkWell(
+                                  onTap: () => ref
+                                      .read(posStateProvider.notifier)
+                                      .setDiscount(isPercent: true, value: _discountValue),
+                                  child: Text(
+                                    '%',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: _isDiscountPercent ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ),
+                                const Text(' | ', style: TextStyle(fontSize: 8.5, color: Color(0xFFCBD5E1))),
+                                InkWell(
+                                  onTap: () => ref
+                                      .read(posStateProvider.notifier)
+                                      .setDiscount(isPercent: false, value: _discountValue),
+                                  child: Text(
+                                    'Flat',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: !_isDiscountPercent ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              height: 28,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: TextField(
+                                controller: _discountCtrl,
+                                enabled: _cart.isNotEmpty,
+                                keyboardType: TextInputType.number,
+                                onChanged: (v) => ref.read(posStateProvider.notifier).setDiscount(
+                                      isPercent: _isDiscountPercent,
+                                      value: double.tryParse(v.trim()) ?? 0,
+                                    ),
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                decoration: InputDecoration(
+                                  hintText: _cart.isEmpty ? 'Cart is empty' : '0',
+                                  hintStyle: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _isDiscountPercent ? 'Max: 100%' : 'Max: ₹${_formatIndianCurrency(_subtotal)}',
+                              style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+                            ),
+                          ],
+                        ),
                       ),
-                      child: const Text('0', style: TextStyle(fontSize: 11.5, color: Color(0xFF111827))),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.award, size: 11, color: Color(0xFF059669)),
+                                    SizedBox(width: 4),
+                                    Text('POINTS ALLOCATION', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                                  ],
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: _selectedCustomer != null ? Colors.transparent : const Color(0xFFFEF3C7),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      _selectedCustomer != null ? _selectedCustomer!.name : 'Walk-in (Not Allocated)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: _selectedCustomer != null ? const Color(0xFF166534) : const Color(0xFFD97706),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                Expanded(child: _miniPts('AVAILABLE', '${_selectedCustomer?.points ?? 0} pts')),
+                                Expanded(child: _miniPts('REDEEMED', '${_ptsRedeemed.toInt()} pts')),
+                                Expanded(child: _miniPts('ALLOCATED', '+$allocatedPts pts', isGreen: true)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            if (_selectedCustomer == null)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '+$allocatedPts pts available on this bill',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Color(0xFF047857)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () => setState(() => _showCustomerDropdown = true),
+                                    child: const Text(
+                                      'Select customer',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      height: 26,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                                      ),
+                                      child: TextField(
+                                        controller: _redeemPtsCtrl,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (v) {
+                                          final pts = int.tryParse(v.trim()) ?? 0;
+                                          ref.read(posStateProvider.notifier).setLoyaltyPointsRedeemed(pts);
+                                        },
+                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                        decoration: InputDecoration(
+                                          hintText: 'Redeem (Max ${_posState.maxRedeemablePoints} pts)',
+                                          hintStyle: const TextStyle(fontSize: 9.5, color: Color(0xFF94A3B8)),
+                                          border: InputBorder.none,
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(vertical: 5),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: _posState.maxRedeemablePoints > 0
+                                        ? () {
+                                            final maxPts = _posState.maxRedeemablePoints;
+                                            _redeemPtsCtrl.text = '$maxPts';
+                                            ref.read(posStateProvider.notifier).setLoyaltyPointsRedeemed(maxPts);
+                                          }
+                                        : null,
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Container(
+                                      height: 26,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: _posState.maxRedeemablePoints > 0
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFFCBD5E1),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Max',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
 
-              const SizedBox(width: 6),
+                const SizedBox(width: 10),
 
-              // GST TAX (%)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('GST TAX (%)', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Color(0xFF6B7280))),
-                    const SizedBox(height: 4),
-                    Container(
-                      height: 30,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
+                // Right: Subtotal, GST Edit, Round Off, PAYABLE
+                Expanded(
+                  flex: 9,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('18%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
-                          Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF6B7280)),
+                          const Text('Subtotal', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              '₹${_formatIndianCurrency(_subtotal)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(width: 6),
-
-              // PTS REDEEMED
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('PTS REDEEMED', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Color(0xFFEF4444))),
-                    const SizedBox(height: 4),
-                    Container(
-                      height: 30,
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
-                        border: Border.all(color: const Color(0xFFFECACA)),
-                        borderRadius: BorderRadius.circular(6),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Text('Total GST', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              '₹${_gstAmount.toStringAsFixed(2)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          InkWell(
+                            onTap: _showEditGstDialog,
+                            child: const Text('Edit', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                          ),
+                        ],
                       ),
-                      child: const Text('0', style: TextStyle(fontSize: 11.5, color: Color(0xFF111827))),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(width: 6),
-
-              // PTS EARNED
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('PTS EARNED', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
-                    const SizedBox(height: 4),
-                    Container(
-                      height: 30,
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFBEB),
-                        border: Border.all(color: const Color(0xFFFDE68A)),
-                        borderRadius: BorderRadius.circular(6),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Round Off', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              '${_roundOff >= 0 ? '+' : ''}₹${_roundOff.toStringAsFixed(2)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Text('0', style: TextStyle(fontSize: 11.5, color: Color(0xFF111827))),
+                      const Divider(height: 16, color: Color(0xFFE2E8F0)),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          const Text('PAYABLE', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '₹${_formatIndianCurrency(_payableAmount)}',
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F172A), letterSpacing: -0.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (_selectedCustomer != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('CREDIT HELD', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+                    Text(
+                      '₹${formatPosInr(_selectedCustomer!.creditHeld)} (Limit: ₹${formatPosInr(_selectedCustomer!.creditLimit)})',
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                     ),
                   ],
                 ),
               ),
             ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // Subtotal lines
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Subtotal', style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280))),
-              Text('₹${_formatIndianCurrency(_subtotal)}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('GST (18%)', style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280))),
-              Text('₹${_formatIndianCurrency(_gstAmount)}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Round Off', style: TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF))),
-              Text(
-                '${_roundOff >= 0 ? '+' : ''}₹${_roundOff.toStringAsFixed(2)}',
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
-              ),
-            ],
-          ),
+          ],
 
           const SizedBox(height: 10),
 
-          // Payable Amount row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const Text(
-                'Payable Amount',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF111827)),
-              ),
-              Text(
-                '₹${_formatIndianCurrency(_payableAmount)}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF111827),
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // 3 Quick Payment Buttons: Cash (F1), UPI (F2), Card (F3)
+          // 4 Payment Buttons: Cash, UPI, Card, Credit (Images 1 & 4)
           Row(
             children: [
-              // $ Cash (F1)
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('Cash (F1)'),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Cash'),
                   icon: const Icon(LucideIcons.dollarSign, size: 13),
-                  label: const Text('Cash (F1)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: const Text('Cash', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
+                    backgroundColor: const Color(0xFF10B981),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ),
-
-              const SizedBox(width: 8),
-
-              // UPI (F2)
+              const SizedBox(width: 6),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('UPI (F2)'),
-                  icon: const Icon(LucideIcons.qrCode, size: 13),
-                  label: const Text('UPI (F2)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('UPI'),
+                  icon: const Icon(LucideIcons.smartphone, size: 13),
+                  label: const Text('UPI', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
+                    backgroundColor: const Color(0xFF6366F1),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ),
-
-              const SizedBox(width: 8),
-
-              // Card (F3)
+              const SizedBox(width: 6),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _showCheckoutSuccess('Card (F3)'),
+                  onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Card'),
                   icon: const Icon(LucideIcons.creditCard, size: 13),
-                  label: const Text('Card (F3)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: const Text('Card', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD97706),
+                    backgroundColor: const Color(0xFFF59E0B),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ),
+              if (_posSettings.allowCreditSales) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _posState.isCheckingOut ? null : () => _showCheckoutSuccess('Credit'),
+                    icon: const Icon(LucideIcons.receiptText, size: 13),
+                    label: const Text('Credit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFEA580C),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ],
       ),
+    );
+
+    final cartArea = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        cartListWidget,
+        if (heldCartsPopover != null)
+          Positioned(
+            top: 2,
+            right: 14,
+            width: 288,
+            child: heldCartsPopover,
+          ),
+      ],
     );
 
     if (isFixedBottom) {
@@ -3346,7 +4532,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           topSection,
-          Expanded(child: cartListWidget),
+          Expanded(child: cartArea),
           bottomPaymentSection,
         ],
       );
@@ -3355,11 +4541,35 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           topSection,
-          cartListWidget,
+          cartArea,
           bottomPaymentSection,
         ],
       );
     }
+  }
+
+  Widget _miniPts(String label, String val, {bool isGreen = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+        ),
+        Text(
+          val,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            color: isGreen ? const Color(0xFF059669) : const Color(0xFF0F172A),
+          ),
+        ),
+      ],
+    );
   }
 }
 

@@ -28,9 +28,11 @@
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>NSHumanReadableCopyright</key>
     <string>$(PRODUCT_COPYRIGHT)</string>
-    <key>NSMainNibFile</key>
-    <string>MainMenu</string>
-    <key>NSPrincipalClass</key>
+	<key>NSMainNibFile</key>
+	<string>MainMenu</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Camera access is required to scan product barcodes and QR codes in POS Billing.</string>
+	<key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>
 </plist>

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -49,7 +48,7 @@ class _BentoChartCardState extends State<BentoChartCard> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final isCompact = screenWidth < 700 && defaultTargetPlatform != TargetPlatform.macOS;
+    final isCompact = screenWidth < 700 && !AppColors.isDesktopPlatform(context);
 
     return BentoCard(
       title: widget.title,

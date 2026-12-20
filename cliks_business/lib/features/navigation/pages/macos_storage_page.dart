@@ -894,8 +894,8 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
               final double progress = quota?.fraction ?? 0.0;
               final String pctText = quota?.percentageFormatted ?? '0%';
               final String usedText = quota?.usedFormatted ?? '0 B';
-              final String availableText = quota?.availableFormatted ?? '5 GB';
-              final String limitText = quota?.limitFormatted ?? '5 GB';
+              final String availableText = quota?.availableFormatted ?? '1 GB';
+              final String limitText = quota?.limitFormatted ?? '1 GB';
               final String statusText = quota?.status ?? 'Normal';
               final Color statusColor = quota?.statusColor ?? const Color(0xFF10B981);
               final String statusDesc = quota?.statusDescription ?? 'STORAGE HEALTHY.\nWITHIN ALLOCATED QUOTA.';
@@ -1577,7 +1577,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _effectiveQuota?.limitFormatted ?? '5.00 GB',
+                      _effectiveQuota?.limitFormatted ?? '1.00 GB',
                       style: GoogleFonts.inter(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
@@ -1611,7 +1611,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _effectiveQuota?.availableFormatted ?? '5.00 GB',
+                      _effectiveQuota?.availableFormatted ?? '1.00 GB',
                       style: GoogleFonts.inter(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
@@ -1767,7 +1767,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
               title: 'BNX Mail',
               iconWidget: _buildBnxMailLogo(size: 24),
               used: _effectiveQuota?.usedFormatted ?? '0 B',
-              total: '${_effectiveQuota?.limitFormatted ?? "5.00 GB"} Pool',
+              total: '${_effectiveQuota?.limitFormatted ?? "1.00 GB"} Pool',
               color: const Color(0xFF2563EB),
               onTap: () => setState(() => _activeTab = _StorageTab.bnxMail),
             ),
@@ -1786,7 +1786,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
               title: 'Cliks',
               iconWidget: _buildCliksLogo(size: 22),
               used: '570.00 MB',
-              total: '5.00 GB Pool',
+              total: '1.00 GB Pool',
               color: const Color(0xFF0D9488),
               onTap: () => setState(() => _activeTab = _StorageTab.cliks),
             ),
@@ -2077,7 +2077,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _effectiveQuota?.availableFormatted ?? '5.00 GB',
+                          _effectiveQuota?.availableFormatted ?? '1.00 GB',
                           style: GoogleFonts.inter(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
@@ -2105,7 +2105,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _effectiveQuota?.limitFormatted ?? '5.00 GB',
+                          _effectiveQuota?.limitFormatted ?? '1.00 GB',
                           style: GoogleFonts.inter(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
@@ -3179,6 +3179,12 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                           color: const Color(0xFF94A3B8),
                         ),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        filled: false,
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
                       ),
@@ -4576,6 +4582,12 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                       ),
                       decoration: const InputDecoration(
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        filled: false,
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
                       ),

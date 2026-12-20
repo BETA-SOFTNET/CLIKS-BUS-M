@@ -661,7 +661,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
                       ),
                     ),
                     Text(
-                      'Track how your ${_effectiveQuota?.limitFormatted ?? "5.00 GB"} storage is used',
+                      'Track how your ${_effectiveQuota?.limitFormatted ?? "1.00 GB"} storage is used',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: Color(0xFF64748B),
@@ -686,7 +686,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
               const SizedBox(width: 8),
               Expanded(
                 child: _statCard(
-                  _effectiveQuota?.availableFormatted ?? '5.00 GB',
+                  _effectiveQuota?.availableFormatted ?? '1.00 GB',
                   'FREE',
                   const Color(0xFF10B981),
                 ),
@@ -694,7 +694,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
               const SizedBox(width: 8),
               Expanded(
                 child: _statCard(
-                  _effectiveQuota?.limitFormatted ?? '5.00 GB',
+                  _effectiveQuota?.limitFormatted ?? '1.00 GB',
                   'TOTAL',
                   const Color(0xFF0F172A),
                 ),
@@ -760,7 +760,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
                       const SizedBox(height: 6),
                       _dotLegend(
                         const Color(0xFF10B981),
-                        '${_effectiveQuota?.availableFormatted ?? "5 GB"} free',
+                        '${_effectiveQuota?.availableFormatted ?? "1 GB"} free',
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -1033,7 +1033,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
                     Text(
                       _effectiveQuota != null
                           ? '${_effectiveQuota!.limitFormatted} Total'
-                          : '5.00 GB Total',
+                          : '1.00 GB Total',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -1043,7 +1043,7 @@ class _MobileStoragePageState extends ConsumerState<MobileStoragePage>
                     Text(
                       _effectiveQuota != null
                           ? '${_effectiveQuota!.availableFormatted} Free'
-                          : '5.00 GB Free',
+                          : '1.00 GB Free',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF64748B),

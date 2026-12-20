@@ -20,10 +20,7 @@ class SettingsSectionCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            if (icon != null) ...[
-              icon!,
-              const SizedBox(width: 8),
-            ],
+            if (icon != null) ...[icon!, const SizedBox(width: 8)],
             Text(
               title,
               style: const TextStyle(
@@ -97,12 +94,18 @@ class SettingsTextField extends StatelessWidget {
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: AppColors.secondaryText, fontSize: 13),
+            hintStyle: const TextStyle(
+              color: AppColors.secondaryText,
+              fontSize: 13,
+            ),
             prefixIcon: prefixIcon != null
                 ? Icon(prefixIcon, size: 18, color: AppColors.secondaryText)
                 : null,
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
           ),
         ),
       ],
@@ -114,6 +117,7 @@ class SettingsDropdown extends StatelessWidget {
   final String label;
   final List<String> items;
   final String? value;
+  final String Function(String)? itemLabel;
   final ValueChanged<String?>? onChanged;
   final bool isRequired;
 
@@ -122,12 +126,14 @@ class SettingsDropdown extends StatelessWidget {
     required this.label,
     required this.items,
     this.value,
+    this.itemLabel,
     this.onChanged,
     this.isRequired = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final selectedValue = value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -160,10 +166,13 @@ class SettingsDropdown extends StatelessWidget {
             child: DropdownButton<String>(
               value: value,
               isExpanded: true,
-              items: items.map((String item) {
+              items: {...items, ?selectedValue}.map((String item) {
                 return DropdownMenuItem<String>(
                   value: item,
-                  child: Text(item, style: const TextStyle(fontSize: 14)),
+                  child: Text(
+                    itemLabel?.call(item) ?? item,
+                    style: const TextStyle(fontSize: 14),
+                  ),
                 );
               }).toList(),
               onChanged: onChanged,
@@ -178,7 +187,7 @@ class SettingsDropdown extends StatelessWidget {
 class SettingsSwitchTile extends StatelessWidget {
   final String title;
   final String? subtitle;
-  final bool value;
+  final bool? value;
   final ValueChanged<bool> onChanged;
 
   const SettingsSwitchTile({
@@ -207,6 +216,8 @@ class SettingsSwitchTile extends StatelessWidget {
                     color: AppColors.darkText,
                   ),
                 ),
+                if (value == null)
+                  const Text('Unset', style: TextStyle(fontSize: 10)),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -223,7 +234,7 @@ class SettingsSwitchTile extends StatelessWidget {
           Transform.scale(
             scale: 0.8,
             child: Switch(
-              value: value,
+              value: value ?? false,
               onChanged: onChanged,
               activeThumbColor: Colors.white,
               activeTrackColor: AppColors.primaryGreen,
@@ -240,7 +251,7 @@ class SettingsSwitchTile extends StatelessWidget {
 
 class SettingsCheckbox extends StatelessWidget {
   final String label;
-  final bool value;
+  final bool? value;
   final ValueChanged<bool?> onChanged;
 
   const SettingsCheckbox({
@@ -260,7 +271,8 @@ class SettingsCheckbox extends StatelessWidget {
           width: 24,
           child: Checkbox(
             value: value,
-            onChanged: onChanged,
+            tristate: true,
+            onChanged: (_) => onChanged(value != true),
             activeColor: AppColors.primaryGreen,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(4),
@@ -285,7 +297,7 @@ class SettingsCheckbox extends StatelessWidget {
 class SettingsRadioTile<T> extends StatelessWidget {
   final String label;
   final T value;
-  final T groupValue;
+  final T? groupValue;
   final ValueChanged<T?> onChanged;
 
   const SettingsRadioTile({
@@ -357,9 +369,15 @@ class SmallSettingsTextField extends StatelessWidget {
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: const TextStyle(color: AppColors.secondaryText, fontSize: 11),
+              hintStyle: const TextStyle(
+                color: AppColors.secondaryText,
+                fontSize: 11,
+              ),
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
               fillColor: AppColors.background,
               filled: true,
               border: OutlineInputBorder(
@@ -372,7 +390,10 @@ class SmallSettingsTextField extends StatelessWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: AppColors.primaryGreen, width: 1),
+                borderSide: const BorderSide(
+                  color: AppColors.primaryGreen,
+                  width: 1,
+                ),
               ),
             ),
           ),

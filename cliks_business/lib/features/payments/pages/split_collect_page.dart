@@ -1869,47 +1869,65 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
                     const SizedBox(height: 10),
 
                     // 3 Permission Cards
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildPermissionCard(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isNarrow = constraints.maxWidth < 380;
+                        final cards = [
+                          _buildPermissionCard(
                             title: 'Edit Access',
                             icon: LucideIcons.pencil,
                             subtitle:
                                 'Can add expenses, edit details & record settlements',
                             isSelected: selectedPermission == 'Edit Access',
+                            compactHeight: isNarrow,
                             onTap: () => setDialogState(
                               () => selectedPermission = 'Edit Access',
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildPermissionCard(
+                          _buildPermissionCard(
                             title: 'View Only',
                             icon: LucideIcons.eye,
                             subtitle:
                                 'Can only view expenses and their own balances',
                             isSelected: selectedPermission == 'View Only',
+                            compactHeight: isNarrow,
                             onTap: () => setDialogState(
                               () => selectedPermission = 'View Only',
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildPermissionCard(
+                          _buildPermissionCard(
                             title: 'Admin',
                             icon: LucideIcons.crown,
                             subtitle:
                                 'Full control over members, expenses and settings',
                             isSelected: selectedPermission == 'Admin',
+                            compactHeight: isNarrow,
                             onTap: () => setDialogState(
                               () => selectedPermission = 'Admin',
                             ),
                           ),
-                        ),
-                      ],
+                        ];
+                        if (isNarrow) {
+                          return Column(
+                            children: [
+                              cards[0],
+                              const SizedBox(height: 8),
+                              cards[1],
+                              const SizedBox(height: 8),
+                              cards[2],
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: cards[0]),
+                            const SizedBox(width: 8),
+                            Expanded(child: cards[1]),
+                            const SizedBox(width: 8),
+                            Expanded(child: cards[2]),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 18),
 
@@ -3184,6 +3202,12 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                   ),
                   style: const TextStyle(
@@ -4259,6 +4283,12 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
                 hintText: 'Filter logged expenses...',
                 hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
               ),
               style: const TextStyle(fontSize: 12),
@@ -5826,13 +5856,14 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
     required String subtitle,
     required bool isSelected,
     required VoidCallback onTap,
+    bool compactHeight = false,
   }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.all(12),
-        height: 110,
+        padding: const EdgeInsets.all(10),
+        height: compactHeight ? null : 112,
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
           borderRadius: BorderRadius.circular(10),
@@ -5845,31 +5876,31 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: 13,
+                Icon(
+                  icon,
+                  size: 13,
+                  color: isSelected
+                      ? const Color(0xFF2563EB)
+                      : const Color(0xFF475569),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
                       color: isSelected
-                          ? const Color(0xFF2563EB)
-                          : const Color(0xFF475569),
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFF0F172A),
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: isSelected
-                            ? const Color(0xFF1D4ED8)
-                            : const Color(0xFF0F172A),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 if (isSelected)
                   const Icon(
@@ -5880,7 +5911,19 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
               ],
             ),
             const SizedBox(height: 6),
-            Expanded(
+            if (compactHeight)
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: isSelected
+                      ? const Color(0xFF1E40AF)
+                      : const Color(0xFF64748B),
+                  height: 1.3,
+                ),
+              )
+            else
+              Expanded(
               child: Text(
                 subtitle,
                 style: TextStyle(

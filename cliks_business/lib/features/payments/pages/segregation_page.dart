@@ -109,10 +109,26 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
     }
   }
 
+  String _selectedFilterTab = 'all';
+
   List<GoalWallet> get _filteredWallets {
-    if (_searchQuery.trim().isEmpty) return _wallets;
+    Iterable<GoalWallet> list = _wallets;
+    switch (_selectedFilterTab) {
+      case 'in_progress':
+        list = list.where((w) => !w.isClaimed && !w.isTargetMet);
+        break;
+      case 'target_met':
+        list = list.where((w) => !w.isClaimed && w.isTargetMet);
+        break;
+      case 'claimed':
+        list = list.where((w) => w.isClaimed);
+        break;
+      default:
+        break;
+    }
+    if (_searchQuery.trim().isEmpty) return list.toList();
     final q = _searchQuery.trim().toLowerCase();
-    return _wallets.where((w) {
+    return list.where((w) {
       final nameMatch = w.name.toLowerCase().contains(q);
       final descMatch = w.description.toLowerCase().contains(q);
       return nameMatch || descMatch;
@@ -510,6 +526,12 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
                               fontWeight: FontWeight.normal,
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                           ),
                         ),
                       ),
@@ -1240,8 +1262,12 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
             ] else ...[
               // Top Section Header (matching screenshot)
               _buildPageHeader(context, isMobile, isRefreshing: isRefreshing),
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
+              _buildDesktopKpiRow(),
+              const SizedBox(height: 18),
             ],
+            _buildFilterTabsBar(isMobile),
+            const SizedBox(height: 16),
 
             // Optional Expandable Search Input
             if (_isSearchExpanded) ...[
@@ -1926,14 +1952,14 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: isClaimed
-                    ? const Color(0xFFEFF6FF)
+                    ? const Color(0xFFF1F5F9)
                     : (isTargetMet
                           ? const Color(0xFFFFF1F2)
                           : const Color(0xFFECFDF5)),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: isClaimed
-                      ? const Color(0xFFBFDBFE)
+                      ? const Color(0xFFE2E8F0)
                       : (isTargetMet
                             ? const Color(0xFFFECDD3)
                             : const Color(0xFFA7F3D0)),
@@ -1945,7 +1971,7 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
                     : (isTargetMet ? '🎯 TARGET MET' : '🌱 IN PROGRESS'),
                 style: TextStyle(
                   color: isClaimed
-                      ? const Color(0xFF2563EB)
+                      ? const Color(0xFF475569)
                       : (isTargetMet
                             ? const Color(0xFFE11D48)
                             : const Color(0xFF047857)),
@@ -1991,12 +2017,18 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
                           color: Color(0xFF64748B),
                         ),
                       ),
-                      Text(
-                        '₹${_formatCurrency(saved)}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          '₹${_formatCurrency(saved)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
@@ -2012,15 +2044,49 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
                           color: Color(0xFF64748B),
                         ),
                       ),
-                      Text(
-                        '₹${_formatCurrency(target)}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          '₹${_formatCurrency(target)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(LucideIcons.clock, size: 13, color: Color(0xFF94A3B8)),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'No Goal Timer Set',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -2197,6 +2263,210 @@ class _SegregationPageState extends ConsumerState<SegregationPage> {
               .toList(),
         );
       },
+    );
+  }
+
+  Widget _buildDesktopKpiRow() {
+    final activeCount = _wallets.where((w) => !w.isClaimed).length;
+    double totalIsolated = 0;
+    double totalTarget = 0;
+    for (final w in _wallets) {
+      totalIsolated += w.currentAmount;
+      totalTarget += w.targetAmount;
+    }
+    final accomplishment = totalTarget > 0
+        ? ((totalIsolated / totalTarget) * 100).clamp(0, 100).round()
+        : (_wallets.isNotEmpty ? 100 : 0);
+
+    final cards = [
+      _buildSegregationKpiCard(
+        title: 'TARGET WALLETS ACTIVE',
+        value: '$activeCount',
+        icon: LucideIcons.target,
+        iconBg: const Color(0xFFECFDF5),
+        iconColor: const Color(0xFF0F5B2E),
+      ),
+      _buildSegregationKpiCard(
+        title: 'TOTAL ISOLATED FUNDS',
+        value: '₹${_formatCurrency(totalIsolated)}',
+        icon: LucideIcons.indianRupee,
+        iconBg: const Color(0xFFECFDF5),
+        iconColor: const Color(0xFF059669),
+      ),
+      _buildSegregationKpiCard(
+        title: 'GOAL COMPLETION TARGET',
+        value: '₹${_formatCurrency(totalTarget)}',
+        icon: LucideIcons.trendingUp,
+        iconBg: const Color(0xFFEFF6FF),
+        iconColor: const Color(0xFF2563EB),
+      ),
+      _buildSegregationKpiCard(
+        title: 'TARGET ACCOMPLISHMENT',
+        value: '$accomplishment%',
+        icon: LucideIcons.sparkles,
+        iconBg: const Color(0xFFFEF3C7),
+        iconColor: const Color(0xFFD97706),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 860) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: 12),
+                  Expanded(child: cards[1]),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: cards[2]),
+                  const SizedBox(width: 12),
+                  Expanded(child: cards[3]),
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: cards[0]),
+            const SizedBox(width: 14),
+            Expanded(child: cards[1]),
+            const SizedBox(width: 14),
+            Expanded(child: cards[2]),
+            const SizedBox(width: 14),
+            Expanded(child: cards[3]),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSegregationKpiCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: iconColor),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterTabsBar(bool isMobile) {
+    final allCount = _wallets.length;
+    final inProgressCount = _wallets.where((w) => !w.isClaimed && !w.isTargetMet).length;
+    final targetMetCount = _wallets.where((w) => !w.isClaimed && w.isTargetMet).length;
+    final claimedCount = _wallets.where((w) => w.isClaimed).length;
+
+    final tabs = [
+      ('all', 'All Containers [$allCount]'),
+      ('in_progress', 'In Progress [$inProgressCount]'),
+      ('target_met', 'Target Met [$targetMetCount]'),
+      ('claimed', 'Claimed [$claimedCount]'),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: tabs.map((t) {
+          final isSelected = _selectedFilterTab == t.$1;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InkWell(
+              onTap: () => setState(() => _selectedFilterTab = t.$1),
+              borderRadius: BorderRadius.circular(20),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 16,
+                  vertical: isMobile ? 7 : 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF0F5B2E) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected ? const Color(0xFF0F5B2E) : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Text(
+                  t.$2,
+                  style: TextStyle(
+                    fontSize: isMobile ? 11.5 : 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? Colors.white : const Color(0xFF334155),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 

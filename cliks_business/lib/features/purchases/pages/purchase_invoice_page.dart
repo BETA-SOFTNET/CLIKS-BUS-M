@@ -5,56 +5,84 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../widgets/app_ui_kit.dart';
+import '../purchase_invoice/models/purchase_models.dart';
+import '../purchase_invoice/providers/purchase_state_provider.dart';
 
 // ─── Data Models ─────────────────────────────────────────────────────────────
 
 class _PurchaseBillItem {
+  final String id;
   final String poNumber;
   final String date;
   final String dueDate;
+  final String supplierId;
   final String supplier;
   final String gstin;
   final String itemName;
   final int qty;
+  final int receivedQty;
   final double rate;
   final double totalPayable;
+  final double paidAmount;
   final double cgst;
   final double sgst;
+  final double igst;
+  final String warehouseName;
+  final String paymentMode;
+  final String paymentStatus;
+  final bool supplierConfirmed;
   final String status;
   final bool isCompleted;
 
   _PurchaseBillItem({
+    this.id = '',
     required this.poNumber,
     required this.date,
     required this.dueDate,
+    this.supplierId = '',
     required this.supplier,
     required this.gstin,
     required this.itemName,
     required this.qty,
+    this.receivedQty = 0,
     required this.rate,
     required this.totalPayable,
+    this.paidAmount = 0.0,
     required this.cgst,
     required this.sgst,
+    this.igst = 0.0,
+    this.warehouseName = '',
+    this.paymentMode = '',
+    this.paymentStatus = 'pending',
+    this.supplierConfirmed = false,
     required this.status,
     this.isCompleted = false,
   });
+
+  double get outstandingAmount =>
+      (totalPayable - paidAmount) > 0 ? (totalPayable - paidAmount) : 0.0;
 }
 
 class _PurchaseReturnItem {
   final String refId;
+  final String originalBill;
   final String supplier;
   final String itemName;
   final int returnedQty;
   final double refundAmount;
   final String status;
+  final String returnDate;
 
   _PurchaseReturnItem({
     required this.refId,
+    this.originalBill = '',
     required this.supplier,
     required this.itemName,
     required this.returnedQty,
     required this.refundAmount,
     required this.status,
+    this.returnDate = '',
   });
 }
 
@@ -144,92 +172,93 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   DateTime? _poFilterDate;
   String _poFilterStatus = 'All Status';
 
-  // Seed Data matching the user's screenshots exactly
-  late final List<_PurchaseBillItem> _purchaseBills;
-  late final List<_PurchaseReturnItem> _purchaseReturns;
-  late final List<_PurchaseBillItem> _purchaseOrders;
+  _PurchaseBillItem _mapOrderToBillItem(PurchaseOrderModel m) {
+    final firstUnitPrice = m.items.isNotEmpty ? m.items.first.unitPrice : m.grandTotal;
+    return _PurchaseBillItem(
+      id: m.id,
+      poNumber: m.purchaseNumber,
+      date: m.purchaseDate,
+      dueDate: m.dueDate,
+      supplierId: m.supplierId,
+      supplier: m.supplierName,
+      gstin: m.supplierGstin,
+      itemName: m.primaryItemSummary,
+      qty: m.totalOrderedQuantity > 0 ? m.totalOrderedQuantity : 1,
+      receivedQty: m.totalReceivedQuantity,
+      rate: firstUnitPrice,
+      totalPayable: m.grandTotal,
+      paidAmount: m.paidAmount,
+      cgst: m.cgst,
+      sgst: m.sgst,
+      igst: m.igst,
+      warehouseName: m.warehouseName,
+      paymentMode: m.paymentMode,
+      paymentStatus: m.paymentStatus,
+      supplierConfirmed: m.supplierConfirmed,
+      status: m.status,
+      isCompleted: m.isCompleted,
+    );
+  }
+
+  List<_PurchaseBillItem> get _purchaseBills =>
+      ref.read(purchaseStateProvider).purchaseBills.map(_mapOrderToBillItem).toList();
+
+  List<_PurchaseReturnItem> get _purchaseReturns => ref
+      .read(purchaseStateProvider)
+      .returns
+      .data
+      .map(
+        (r) => _PurchaseReturnItem(
+          refId: r.returnNumber,
+          originalBill: r.originalPurchaseNumber,
+          supplier: r.supplierName,
+          itemName: r.itemName,
+          returnedQty: r.returnedQuantity,
+          refundAmount: r.refundAmount,
+          status: r.status,
+          returnDate: r.returnDate,
+        ),
+      )
+      .toList();
+
+  List<_PurchaseBillItem> get _purchaseOrders =>
+      ref.read(purchaseStateProvider).purchaseOrders.map(_mapOrderToBillItem).toList();
+
+  List<Map<String, dynamic>> get _incomingOrders => ref
+      .read(purchaseStateProvider)
+      .incomingOrders
+      .map(
+        (m) => <String, dynamic>{
+          'id': m.id,
+          'poNumber': m.purchaseNumber,
+          'date': m.purchaseDate,
+          'buyer': m.buyerName.isNotEmpty ? m.buyerName : m.supplierName,
+          'buyerEmail': m.buyerEmail.isNotEmpty ? m.buyerEmail : m.supplierEmail,
+          'supplier': m.supplierName,
+          'items': m.items
+              .map((i) => <String, dynamic>{
+                    'name': i.name,
+                    'qty': i.quantity,
+                    'unit': 'pcs',
+                    'price': i.unitPrice,
+                  })
+              .toList(),
+          'amount': m.grandTotal,
+          'advance': m.advanceAmount,
+          'status': m.status,
+          'supplierConfirmed': m.supplierConfirmed,
+        },
+      )
+      .toList();
 
   @override
   void initState() {
     super.initState();
-
-    _purchaseBills = [
-      _PurchaseBillItem(
-        poNumber: 'PO-9348',
-        date: '2026-08-29',
-        dueDate: '2026-09-28',
-        supplier: 'jeni fancy 5050',
-        gstin: 'JDHGSRETHY15265',
-        itemName: 'VIVO',
-        qty: 20,
-        rate: 50000,
-        totalPayable: 1180000,
-        cgst: 90000,
-        sgst: 90000,
-        status: 'CONFIRMED BY SUPPLIER',
-        isCompleted: false,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'PO-0861',
-        date: '2026-08-29',
-        dueDate: '2026-09-28',
-        supplier: 'jeni fancy 5050',
-        gstin: 'JDHGSRETHY15265',
-        itemName: 'VIVO',
-        qty: 1,
-        rate: 50000,
-        totalPayable: 59000,
-        cgst: 4500,
-        sgst: 4500,
-        status: 'Completed',
-        isCompleted: true,
-      ),
-      _PurchaseBillItem(
-        poNumber: 'PO-6193',
-        date: '2026-08-21',
-        dueDate: '2026-09-20',
-        supplier: 'santo',
-        gstin: 'Unregistered',
-        itemName: 'carrot',
-        qty: 1000,
-        rate: 45,
-        totalPayable: 53100,
-        cgst: 4050,
-        sgst: 4050,
-        status: 'Completed',
-        isCompleted: true,
-      ),
-    ];
-
-    _purchaseReturns = [
-      _PurchaseReturnItem(
-        refId: 'RET-8943',
-        supplier: 'ashwin',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-      _PurchaseReturnItem(
-        refId: 'RET-2743',
-        supplier: 'scjkhe vj',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-      _PurchaseReturnItem(
-        refId: 'RET-3992',
-        supplier: 'srgfsg',
-        itemName: 'erferfa',
-        returnedQty: 1,
-        refundAmount: 0,
-        status: 'COMPLETED',
-      ),
-    ];
-
-    // Purchase orders initially empty or seeded
-    _purchaseOrders = [];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(purchaseStateProvider.notifier).initializeIfNeeded();
+      }
+    });
   }
 
   @override
@@ -261,9 +290,10 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(purchaseStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
-    final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 900 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(screenWidth, isMobile);
@@ -541,21 +571,26 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
           const SizedBox(height: 12),
 
-          // 4 Stat Chips inside hero card
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildHeroChip('OUTWARD PROCUREMENT', '₹13,84,608', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('ACTIVE PO CYCLES', '${_purchaseOrders.length}', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('CLAIMABLE ITC', '₹2,03,584.11', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('REFUND ADJUSTMENTS', '₹0', isMobile),
-              ],
-            ),
+          // 4 Stat Chips inside hero card (live API data)
+          Builder(
+            builder: (context) {
+              final pState = ref.read(purchaseStateProvider);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    _buildHeroChip('OUTWARD PROCUREMENT', _formatIndianCurrency(pState.outwardProcurement), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('ACTIVE PO CYCLES', '${pState.activePoCycles}', isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('CLAIMABLE ITC', _formatIndianCurrency(pState.claimableItc), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('REFUND ADJUSTMENTS', _formatIndianCurrency(pState.refundAdjustments), isMobile),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -602,8 +637,10 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // MOBILE STICKY TAB NAVIGATION (Matching Reports / Barcode / Marketing)
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildMobileTabNav() {
+    final incomingCount = _incomingOrders.length;
     final tabs = [
       (label: 'Purchase Orders (PO)', icon: LucideIcons.shoppingCart),
+      (label: 'Incoming Orders (Supplier) ($incomingCount)', icon: LucideIcons.packageCheck),
       (label: 'Purchase Bills & Invoices', icon: LucideIcons.fileText),
       (label: 'Purchase Returns (Suppliers)', icon: LucideIcons.rotateCcw),
     ];
@@ -780,25 +817,52 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           runSpacing: 8,
           children: [
             _buildHeaderActionBtn(
-              label: '+ New PO',
-              icon: LucideIcons.plus,
-              color: const Color(0xFFE11D48),
-              borderColor: const Color(0xFFFECDD3),
-              onTap: _showNewPODialog,
+              label: 'Request Stock',
+              icon: LucideIcons.arrowLeftRight,
+              color: const Color(0xFF334155),
+              borderColor: const Color(0xFFE2E8F0),
+              onTap: _openStockRequisitionModal,
             ),
             _buildHeaderActionBtn(
-              label: '+ New Purchase Bill',
-              icon: LucideIcons.plus,
+              label: 'Download Purchases (CSV)',
+              icon: LucideIcons.download,
               color: const Color(0xFF2563EB),
               borderColor: const Color(0xFFBFDBFE),
-              onTap: _showNewPurchaseBillDialog,
+              onTap: () async {
+                try {
+                  final csv = await ref.read(purchaseStateProvider.notifier).exportPurchases();
+                  if (!mounted) return;
+                  AppSnackbar.show(
+                    context,
+                    csv.isNotEmpty
+                        ? 'Purchases CSV exported (${csv.length} bytes).'
+                        : 'Purchases CSV export completed.',
+                    type: SnackType.success,
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  AppSnackbar.show(context, 'Export failed: $e', type: SnackType.error);
+                }
+              },
             ),
             _buildHeaderActionBtn(
-              label: '+ Purchase Return',
+              label: '+ New PO',
               icon: LucideIcons.plus,
-              color: const Color(0xFF7C3AED),
-              borderColor: const Color(0xFFDDD6FE),
-              onTap: _showPurchaseReturnDialog,
+              color: const Color(0xFF0F172A),
+              borderColor: const Color(0xFFE2E8F0),
+              onTap: _showNewPODialog,
+            ),
+            ElevatedButton.icon(
+              onPressed: _showNewPurchaseBillDialog,
+              icon: const Icon(LucideIcons.plus, size: 14),
+              label: const Text('New Purchase Bill', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF15803D),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
             ),
           ],
         ),
@@ -811,7 +875,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        color: const Color(0xFFE11D48), // Deep Pink / Raspberry
+        color: const Color(0xFF15803D),
         borderRadius: BorderRadius.circular(13),
         boxShadow: [
           BoxShadow(
@@ -875,10 +939,10 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildMetricCards(double screenWidth) {
-    // 4 metric cards exactly matching Image 1/2/3
+    final pState = ref.read(purchaseStateProvider);
     final card1 = _buildSingleMetricCard(
       title: 'OUTWARD PROCUREMENT (AT COST)',
-      value: '₹13,84,608',
+      value: _formatIndianCurrency(pState.outwardProcurement),
       icon: LucideIcons.trendingUp,
       iconColor: const Color(0xFFE11D48),
       iconBg: const Color(0xFFFFE4E6),
@@ -886,7 +950,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card2 = _buildSingleMetricCard(
       title: 'ACTIVE PO CYCLES',
-      value: '${_purchaseOrders.length}',
+      value: '${pState.activePoCycles}',
       icon: LucideIcons.shoppingCart,
       iconColor: const Color(0xFF2563EB),
       iconBg: const Color(0xFFDBEAFE),
@@ -894,7 +958,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card3 = _buildSingleMetricCard(
       title: 'CLAIMABLE INPUT TAX CREDIT (ITC)',
-      value: '₹2,03,584.11',
+      value: _formatIndianCurrency(pState.claimableItc),
       icon: LucideIcons.percent,
       iconColor: const Color(0xFF7C3AED),
       iconBg: const Color(0xFFF3E8FF),
@@ -902,7 +966,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
     final card4 = _buildSingleMetricCard(
       title: 'REFUND ADJUSTMENTS',
-      value: '₹0',
+      value: _formatIndianCurrency(pState.refundAdjustments),
       icon: LucideIcons.refreshCw,
       iconColor: const Color(0xFF16A34A),
       iconBg: const Color(0xFFDCFCE7),
@@ -1062,21 +1126,28 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
             index: 0,
             label: 'Purchase Orders (PO)',
             icon: LucideIcons.shoppingCart,
-            activeColor: const Color(0xFFE11D48), // Pink for PO
+            activeColor: const Color(0xFF15803D),
           ),
           const SizedBox(width: 8),
           _buildTabPill(
             index: 1,
-            label: 'Purchase Bills & Invoices',
-            icon: LucideIcons.fileText,
-            activeColor: const Color(0xFF2563EB), // Blue for Bills
+            label: 'Incoming Orders (Supplier) (${_incomingOrders.length})',
+            icon: LucideIcons.packageCheck,
+            activeColor: const Color(0xFF15803D),
           ),
           const SizedBox(width: 8),
           _buildTabPill(
             index: 2,
+            label: 'Purchase Bills & Invoices',
+            icon: LucideIcons.fileText,
+            activeColor: const Color(0xFF2563EB),
+          ),
+          const SizedBox(width: 8),
+          _buildTabPill(
+            index: 3,
             label: 'Purchase Returns (Suppliers)',
             icon: LucideIcons.rotateCcw,
-            activeColor: const Color(0xFF059669), // Green for Returns
+            activeColor: const Color(0xFF059669),
           ),
         ],
       ),
@@ -1146,16 +1217,918 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildActiveTabContent(double screenWidth) {
+    final incomingBanner = Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFA7F3D0)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 640;
+          final infoRow = Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(LucideIcons.package, size: 18, color: Color(0xFF15803D)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'You have ${_incomingOrders.length} incoming Purchase Orders from connected buyers awaiting review!',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Confirm incoming orders to notify the buyer and enable goods delivery.',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF047857)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final reviewBtn = ElevatedButton(
+            onPressed: () => setState(() => _activeTab = 1),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF14532D),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: Text('Review & Confirm (${_incomingOrders.length}) →', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          );
+          if (isNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                infoRow,
+                const SizedBox(height: 10),
+                reviewBtn,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: infoRow),
+              const SizedBox(width: 12),
+              reviewBtn,
+            ],
+          );
+        },
+      ),
+    );
+
     switch (_activeTab) {
       case 0:
-        return _buildPurchaseOrdersTab(screenWidth);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            incomingBanner,
+            _buildPurchaseOrdersTab(screenWidth),
+          ],
+        );
       case 1:
-        return _buildPurchaseBillsTab(screenWidth);
+        return _buildIncomingOrdersTab(screenWidth);
       case 2:
+        return _buildPurchaseBillsTab(screenWidth);
+      case 3:
         return _buildPurchaseReturnsTab(screenWidth);
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _buildIncomingOrdersTab(double screenWidth) {
+    final isMobile = screenWidth < 768 && !AppColors.isDesktopPlatform(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Incoming Orders from Buyers',
+                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  'Review and confirm purchase orders sent to you by registered business buyers.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+          if (isMobile)
+            ..._incomingOrders.map((order) {
+              final items = (order['items'] as List).cast<Map<String, dynamic>>();
+              final isConfirmed = (order['supplierConfirmed'] == true) ||
+                  order['status'].toString().toLowerCase().contains('confirm');
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${order['poNumber']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isConfirmed ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${order['status']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isConfirmed ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${order['buyer']} (${order['buyerEmail']})', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569))),
+                    const SizedBox(height: 6),
+                    Text(
+                      items.isEmpty
+                          ? 'Itemized Order'
+                          : items.map((i) => '${i['name']} (${i['qty']} ${i['unit']})').join(', '),
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _formatIndianCurrency((order['amount'] as num).toDouble()),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: () => _openSupplierOrderConfirmationModal(order),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isConfirmed ? Colors.white : const Color(0xFF15803D),
+                            foregroundColor: isConfirmed ? const Color(0xFF0F172A) : Colors.white,
+                            side: isConfirmed ? const BorderSide(color: Color(0xFFCBD5E1)) : null,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: Text(
+                            isConfirmed ? 'Review Details' : 'Review & Confirm',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            })
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final tableWidth = math.max(constraints.maxWidth, 980.0);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF8FAFC),
+                            border: Border(
+                              top: BorderSide(color: Color(0xFFE5E7EB)),
+                              bottom: BorderSide(color: Color(0xFFE5E7EB)),
+                            ),
+                          ),
+                          child: const Row(
+                            children: [
+                              Expanded(flex: 16, child: Text('PO DETAILS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                              Expanded(flex: 22, child: Text('BUYER / CLIENT', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                              Expanded(flex: 20, child: Text('ITEMS ORDERED', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                              Expanded(flex: 14, child: Text('AMOUNT', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                              Expanded(flex: 16, child: Text('STATUS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                              Expanded(flex: 16, child: Text('ACTIONS', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                            ],
+                          ),
+                        ),
+                        ..._incomingOrders.map((order) {
+                          final items = (order['items'] as List).cast<Map<String, dynamic>>();
+                          final adv = (order['advance'] as num?)?.toDouble() ?? 0.0;
+                          final isConfirmed = (order['supplierConfirmed'] == true) ||
+                              order['status'].toString().toLowerCase().contains('confirm');
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                            decoration: const BoxDecoration(
+                              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 16,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('${order['poNumber']}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                      const SizedBox(height: 2),
+                                      Text('Date: ${order['date']}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 22,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('${order['buyer']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                                      const SizedBox(height: 2),
+                                      Text('${order['buyerEmail']}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 20,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: items.take(2).map((i) {
+                                      return Container(
+                                        margin: const EdgeInsets.only(bottom: 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF8FAFC),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          '${i['name']} • Qty: ${i['qty']} ${i['unit']}',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 14,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _formatIndianCurrency((order['amount'] as num).toDouble()),
+                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                      ),
+                                      if (adv > 0)
+                                        Text(
+                                          'Adv: ${_formatIndianCurrency(adv)}',
+                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 16,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: isConfirmed ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '${order['status']}',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isConfirmed ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 16,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: ElevatedButton(
+                                      onPressed: () => _openSupplierOrderConfirmationModal(order),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: isConfirmed ? Colors.white : const Color(0xFF15803D),
+                                        foregroundColor: isConfirmed ? const Color(0xFF0F172A) : Colors.white,
+                                        side: isConfirmed ? const BorderSide(color: Color(0xFFCBD5E1)) : null,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      child: Text(
+                                        isConfirmed ? 'Review Details' : 'Review & Confirm',
+                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openReceiveGoodsModal(_PurchaseBillItem po) {
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
+    final remainingQty = (po.qty - po.receivedQty) > 0 ? (po.qty - po.receivedQty) : po.qty;
+    final qtyCtrl = TextEditingController(text: '$remainingQty');
+    final warehouses = ref.read(purchaseStateProvider).warehouses.data;
+    final warehouseNames = warehouses.map((w) => w.name).where((n) => n.isNotEmpty).toList();
+    if (po.warehouseName.isNotEmpty && !warehouseNames.contains(po.warehouseName)) {
+      warehouseNames.insert(0, po.warehouseName);
+    }
+    String selectedWarehouse = warehouseNames.isNotEmpty ? warehouseNames.first : '';
+    bool submitting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final liveWarehouses = ref.read(purchaseStateProvider).warehouses.data;
+            final options = <String>{
+              ...liveWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+              if (po.warehouseName.isNotEmpty) po.warehouseName,
+            }.toList();
+            if (selectedWarehouse.isEmpty && options.isNotEmpty) {
+              selectedWarehouse = options.first;
+            }
+            final recQty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(LucideIcons.packageCheck, size: 18, color: Color(0xFF15803D)),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Receive Goods & Warehouse Assignment',
+                                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Confirm stock arrival and select destination godown/warehouse.',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF64748B)),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Purchase Order #', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+                                  const SizedBox(height: 2),
+                                  Text(po.poNumber, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF15803D))),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Supplier Name', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+                                  const SizedBox(height: 2),
+                                  Text(po.supplier, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Flexible(
+                            child: Text(
+                              'Item Details to Receive',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Total Received: $recQty / ${po.qty} Units',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Expanded(flex: 2, child: Text('Product', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                  Expanded(flex: 2, child: Text('Ordered Qty', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                  Expanded(flex: 2, child: Text('Receiving Qty', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                  Expanded(flex: 1, child: Text('Price', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(flex: 2, child: Text(po.itemName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                                  Expanded(flex: 2, child: Text('${po.qty} pcs', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                  Expanded(
+                                    flex: 2,
+                                    child: SizedBox(
+                                      height: 34,
+                                      child: TextField(
+                                        controller: qtyCtrl,
+                                        textAlign: TextAlign.center,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (_) => setModalState(() {}),
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF86EFAC))),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    flex: 1,
+                                    child: Text(
+                                      _formatIndianCurrency(po.rate),
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text('Select Target Warehouse / Godown *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        value: options.contains(selectedWarehouse) ? selectedWarehouse : null,
+                        isExpanded: true,
+                        hint: const Text('-- Select Warehouse --', style: TextStyle(fontSize: 12.5)),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        ),
+                        items: options
+                            .map((w) => DropdownMenuItem(value: w, child: Text(w, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => selectedWarehouse = v);
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton(
+                            onPressed: submitting ? null : () => Navigator.pop(ctx),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF334155),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    if (recQty <= 0 || recQty > remainingQty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Receiving quantity must be between 1 and $remainingQty.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (selectedWarehouse.isEmpty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Please select a destination warehouse.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (po.id.isEmpty) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Purchase ID is missing.',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    setModalState(() => submitting = true);
+                                    try {
+                                      final matchedWh = liveWarehouses
+                                          .where((w) => w.name == selectedWarehouse)
+                                          .firstOrNull;
+                                      await ref.read(purchaseStateProvider.notifier).receiveGoods(
+                                        purchaseId: po.id,
+                                        payload: {
+                                          'received_quantity': recQty,
+                                          'warehouse_id': matchedWh?.id.isNotEmpty == true
+                                              ? matchedWh!.id
+                                              : selectedWarehouse,
+                                          'warehouse_name': selectedWarehouse,
+                                        },
+                                      );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Received $recQty units for ${po.poNumber} into $selectedWarehouse.',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (mounted) {
+                                        setModalState(() => submitting = false);
+                                        AppSnackbar.show(this.context, 'Receive failed: $e', type: SnackType.error);
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(LucideIcons.circleCheck, size: 15),
+                            label: Text(
+                              submitting ? 'Submitting...' : 'Submit & Receive Goods',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF14532D),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openSupplierOrderConfirmationModal(Map<String, dynamic> order) {
+    String selectedResponse = 'Confirm Order';
+    final items = (order['items'] as List).cast<Map<String, dynamic>>();
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      color: const Color(0xFF1D4ED8),
+                      child: Row(
+                        children: [
+                          const Icon(LucideIcons.globe, size: 18, color: Colors.white),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Cliks Website — Supplier Order Confirmation',
+                                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white),
+                                ),
+                                Text(
+                                  'Supplier View for Purchase Request #${order['poNumber']}',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFFDBEAFE)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.x, size: 17, color: Colors.white),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFBFDBFE)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(LucideIcons.info, size: 16, color: Color(0xFF1D4ED8)),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'THIS DEALER HAS REQUESTED THESE PRODUCTS FROM YOU.',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Wrap(
+                                spacing: 24,
+                                runSpacing: 8,
+                                children: [
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('DEALER / BUSINESS NAME', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                      Text('${order['buyer']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                    ],
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('SUPPLIER NAME', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                      Text('${order['supplier']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                    ],
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('ORDER DATE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                      Text('${order['date']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text('SELECT SUPPLIER RESPONSE OPTION', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                'Confirm Order',
+                                'Less Qty Available',
+                                'Product Not Available',
+                                'Available Later',
+                              ].map((opt) {
+                                final active = selectedResponse == opt;
+                                return ChoiceChip(
+                                  label: Text(opt, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                  selected: active,
+                                  selectedColor: const Color(0xFFDCFCE7),
+                                  onSelected: (_) => setModalState(() => selectedResponse = opt),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text('REQUESTED PRODUCTS & QUANTITIES', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+                            const SizedBox(height: 8),
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
+                                    ),
+                                    child: const Row(
+                                      children: [
+                                        Expanded(flex: 3, child: Text('Product Name', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                        Expanded(flex: 2, child: Text('Requested Qty', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                        Expanded(flex: 2, child: Text('Available Qty', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                        Expanded(flex: 1, child: Text('Unit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                        Expanded(flex: 2, child: Text('Unit Price', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                                      ],
+                                    ),
+                                  ),
+                                  ...items.map((item) {
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      decoration: const BoxDecoration(
+                                        border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(flex: 3, child: Text('${item['name']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                                          Expanded(flex: 2, child: Text('${item['qty']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)))),
+                                          Expanded(flex: 2, child: Text('${item['qty']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D)))),
+                                          Expanded(flex: 1, child: Text('${item['unit']}', style: const TextStyle(fontSize: 12))),
+                                          Expanded(flex: 2, child: Text('₹${(item['price'] as num).toStringAsFixed(0)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 10,
+                              children: [
+                                const Text(
+                                  'Status: PENDING SUPPLIER CONFIRMATION',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
+                                ),
+                                ElevatedButton.icon(
+                                  onPressed: () async {
+                                    final orderId = (order['id'] ?? '').toString().trim();
+                                    if (orderId.isEmpty) {
+                                      AppSnackbar.show(context, 'Order ID is missing.', type: SnackType.error);
+                                      return;
+                                    }
+                                    final isReject = selectedResponse.toLowerCase().contains('not available');
+                                    try {
+                                      await ref.read(purchaseStateProvider.notifier).supplierConfirm(
+                                            purchaseId: orderId,
+                                            payload: {
+                                              'confirmed': !isReject,
+                                              'response': selectedResponse,
+                                              'status': isReject ? 'Rejected' : 'Confirmed by You',
+                                            },
+                                          );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Updated order ${order['poNumber']} ($selectedResponse).',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (!mounted) return;
+                                      AppSnackbar.show(this.context, 'Action failed: $e', type: SnackType.error);
+                                    }
+                                  },
+                                  icon: const Icon(LucideIcons.circleCheck, size: 15),
+                                  label: const Text('CONFIRM ORDER', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF16A34A),
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -1326,7 +2299,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Table Structure (guaranteed NO horizontal overflow via SingleChildScrollView)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobilePoCardList(_purchaseOrders)
           else
             LayoutBuilder(
@@ -1550,12 +2523,23 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            flex: 14,
+            flex: 16,
             child: Align(
               alignment: Alignment.centerRight,
-              child: IconButton(
-                icon: const Icon(LucideIcons.moreVertical, size: 16, color: Color(0xFF64748B)),
-                onPressed: () => _showBillDetailsModal(po),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ElevatedButton.icon(
+                  onPressed: () => _openReceiveGoodsModal(po),
+                  icon: const Icon(LucideIcons.packageCheck, size: 13),
+                  label: const Text('Receive Goods', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF15803D),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1685,7 +2669,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Data Table wrapped in horizontal scroll view
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileBillsCardList(filteredBills)
           else
             LayoutBuilder(
@@ -1907,37 +2891,53 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
           const SizedBox(width: 8),
 
-          // ACTIONS (Image 2)
+          // ACTIONS (Image 6)
           Expanded(
             flex: 14,
             child: Align(
               alignment: Alignment.centerRight,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    _showBillDetailsModal(bill);
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      bill.isCompleted ? 'COMPLETED' : 'CONFIRMED BY SUPPLIER',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF475569),
+              child: bill.isCompleted
+                  ? Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => _showBillDetailsModal(bill),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'COMPLETED',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _openRecordBillPaymentModal(bill),
+                        icon: const Icon(LucideIcons.wallet, size: 13, color: Color(0xFF2563EB)),
+                        label: const Text(
+                          'Pay Balance',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFFEFF6FF),
+                          side: const BorderSide(color: Color(0xFFBFDBFE)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ],
@@ -2040,7 +3040,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ),
 
           // Table Structure (Image 3)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileReturnsCardList(filteredReturns)
           else
             LayoutBuilder(
@@ -2332,30 +3332,40 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               // Header: PO Number, Status, More Menu
               Row(
                 children: [
-                  Flexible(
-                    child: Text(
-                      po.poNumber,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Color(0xFF0F172A),
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            po.poNumber,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              po.status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      po.status,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
-                    ),
-                  ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   IconButton(
                     icon: const Icon(LucideIcons.moreVertical, size: 16, color: Color(0xFF64748B)),
                     onPressed: () => _showBillDetailsModal(po),
@@ -2769,10 +3779,14 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Credit Note Applied',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  const Flexible(
+                    child: Text(
+                      'Credit Note Applied',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     _formatIndianCurrency(ret.refundAmount),
                     style: const TextStyle(
@@ -2874,23 +3888,11 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
       builder: (context) {
         return _PurchaseReturnDialog(
           onReturnSaved: (newReturn) {
-            setState(() {
-              _purchaseReturns.insert(0, newReturn);
-              _activeTab = 2; // Jump to returns tab to show newly logged return
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase return ${newReturn.refId} logged successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFF166534),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
+            if (!mounted) return;
+            AppSnackbar.show(
+              this.context,
+              'Purchase return creation (POST /returns) is not available in the current backend API.',
+              type: SnackType.info,
             );
           },
         );
@@ -2902,31 +3904,641 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // DIALOG 2: NEW PURCHASE ORDER (PO)
   // ═══════════════════════════════════════════════════════════════════════════
 
+  void _openStockRequisitionModal() {
+    String selectedBranch = 'Main Showroom';
+    String selectedTaxMode = 'GST Tax Registered';
+    String selectedWarehouse = 'Chennai godown';
+    String paymentMode = 'Credit (Unpaid)';
+    final now = DateTime.now();
+    final due = now.add(const Duration(days: 30));
+    final purchaseDateCtrl = TextEditingController(
+      text: '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
+    );
+    final dueDateCtrl = TextEditingController(
+      text: '${due.day.toString().padLeft(2, '0')}/${due.month.toString().padLeft(2, '0')}/${due.year}',
+    );
+    final rows = <_ProductRowData>[_ProductRowData()];
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final isSmall = MediaQuery.of(context).size.width < 680;
+            double subtotal = 0;
+            double totalDiscount = 0;
+            double totalGst = 0;
+            for (final r in rows) {
+              final lineSub = r.subtotal;
+              final lineDisc = lineSub * (r.numericDiscount / 100.0);
+              final taxable = lineSub - lineDisc;
+              final lineGst = taxable * r.gstRate;
+              subtotal += lineSub;
+              totalDiscount += lineDisc;
+              totalGst += lineGst;
+            }
+            final grandTotal = (subtotal - totalDiscount) + totalGst;
+
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              insetPadding: EdgeInsets.symmetric(horizontal: isSmall ? 10 : 24, vertical: 18),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(isSmall ? 14 : 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'New Branch Stock Requisition (Internal PO)',
+                                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800, color: Color(0xFF4338CA)),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Requisition Reference: BILL-1434 • Requesting stock from Main Showroom',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF64748B)),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(LucideIcons.user, size: 14, color: Color(0xFF475569)),
+                                SizedBox(width: 6),
+                                Text('SUPPLIER METADATA', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            LayoutBuilder(
+                              builder: (context, c) {
+                                final w = c.maxWidth < 520 ? c.maxWidth : (c.maxWidth - 30) / 4;
+                                Widget metaBox(String label, Widget child) => SizedBox(
+                                      width: w,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                          const SizedBox(height: 5),
+                                          child,
+                                        ],
+                                      ),
+                                    );
+                                return Wrap(
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  children: [
+                                    metaBox(
+                                      'Supplier Name',
+                                      DropdownButtonFormField<String>(
+                                        value: selectedBranch,
+                                        isExpanded: true,
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                        ),
+                                        items: const ['Main Showroom', 'Central Warehouse', 'North Branch']
+                                            .map((b) => DropdownMenuItem(value: b, child: Text(b, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))))
+                                            .toList(),
+                                        onChanged: (v) {
+                                          if (v != null) setModalState(() => selectedBranch = v);
+                                        },
+                                      ),
+                                    ),
+                                    metaBox(
+                                      'GSTIN Number',
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                        ),
+                                        child: const Text('INTERNAL-TRANSFER', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                      ),
+                                    ),
+                                    metaBox(
+                                      'Billing Address',
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                        ),
+                                        child: Text('$selectedBranch / Central', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                                      ),
+                                    ),
+                                    metaBox(
+                                      'Contact Phone',
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                        ),
+                                        child: const Text('Internal Stock Deposit', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5)),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final w = c.maxWidth < 520 ? c.maxWidth : (c.maxWidth - 30) / 4;
+                          return Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              SizedBox(
+                                width: w,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Tax Mode', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                                    const SizedBox(height: 5),
+                                    DropdownButtonFormField<String>(
+                                      value: selectedTaxMode,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                      ),
+                                      items: const ['GST Tax Registered', 'Non-GST Internal Transfer']
+                                          .map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) setModalState(() => selectedTaxMode = v);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: w,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Purchase Date', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                                    const SizedBox(height: 5),
+                                    TextField(
+                                      controller: purchaseDateCtrl,
+                                      readOnly: true,
+                                      style: const TextStyle(fontSize: 12),
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        suffixIcon: const Icon(LucideIcons.calendar, size: 14),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: w,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Due Date', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                                    const SizedBox(height: 5),
+                                    TextField(
+                                      controller: dueDateCtrl,
+                                      readOnly: true,
+                                      style: const TextStyle(fontSize: 12),
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        suffixIcon: const Icon(LucideIcons.calendar, size: 14),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: w,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Target Warehouse', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                                    const SizedBox(height: 5),
+                                    DropdownButtonFormField<String>(
+                                      value: selectedWarehouse,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                      ),
+                                      items: const ['Chennai godown', 'Tiruvallur godown', 'Main Warehouse']
+                                          .map((w) => DropdownMenuItem(value: w, child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))))
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) setModalState(() => selectedWarehouse = v);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                const Text('ITEMIZED PRODUCTS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF15803D))),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: () {
+                                        AppSnackbar.show(context, 'Product catalog quick-create opened.', type: SnackType.info);
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFF15803D),
+                                        side: const BorderSide(color: Color(0xFFA7F3D0)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      child: const Text('+ Create Product', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                    ),
+                                    ElevatedButton(
+                                      onPressed: () => setModalState(() => rows.add(_ProductRowData())),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF14532D),
+                                        foregroundColor: Colors.white,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      child: const Text('+ Add Row', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            ...rows.asMap().entries.map((entry) {
+                              final idx = entry.key;
+                              final r = entry.value;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 170,
+                                      child: Builder(
+                                        builder: (context) {
+                                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                                          final productNames = <String>{
+                                            '-- Select Product --',
+                                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                                          }.toList();
+                                          final currentVal = productNames.contains(r.productName)
+                                              ? r.productName
+                                              : '-- Select Product --';
+                                          return DropdownButtonFormField<String>(
+                                            value: currentVal,
+                                            isExpanded: true,
+                                            decoration: InputDecoration(
+                                              isDense: true,
+                                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                                            ),
+                                            items: productNames
+                                                .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
+                                                .toList(),
+                                            onChanged: (v) {
+                                              if (v == null) return;
+                                              setModalState(() {
+                                                r.productName = v;
+                                                final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                                if (matched != null) {
+                                                  r.sku = matched.sku;
+                                                  if (matched.purchasePrice > 0) {
+                                                    r.cost = matched.purchasePrice.toStringAsFixed(0);
+                                                  }
+                                                }
+                                              });
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 78,
+                                      child: TextField(
+                                        controller: r.costController,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (_) => setModalState(() {}),
+                                        decoration: InputDecoration(
+                                          labelText: 'Cost',
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 62,
+                                      child: TextField(
+                                        controller: r.qtyController,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (_) => setModalState(() {}),
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty',
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 68,
+                                      child: TextField(
+                                        controller: r.discountController,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (_) => setModalState(() {}),
+                                        decoration: InputDecoration(
+                                          labelText: 'Disc%',
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 78,
+                                      child: DropdownButtonFormField<String>(
+                                        value: r.gst,
+                                        isExpanded: true,
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                        items: const ['0%', '5%', '12%', '18%', '28%']
+                                            .map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 12))))
+                                            .toList(),
+                                        onChanged: (v) {
+                                          if (v != null) setModalState(() => r.gst = v);
+                                        },
+                                      ),
+                                    ),
+                                    if (rows.length > 1)
+                                      IconButton(
+                                        icon: const Icon(LucideIcons.x, size: 15, color: Color(0xFFEF4444)),
+                                        onPressed: () => setModalState(() => rows.removeAt(idx)),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final stacked = c.maxWidth < 540;
+                          final modeWidget = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('PAYMENT MODE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: ['Credit (Unpaid)', 'Cash', 'UPI', 'Bank'].map((m) {
+                                  final active = paymentMode == m;
+                                  return ChoiceChip(
+                                    label: Text(m, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                    selected: active,
+                                    selectedColor: const Color(0xFFDCFCE7),
+                                    onSelected: (_) => setModalState(() => paymentMode = m),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          );
+                          final summaryWidget = Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Subtotal:', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                                    Text(_formatIndianCurrency(subtotal), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Total Discount:', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                                    Text('-${_formatIndianCurrency(totalDiscount)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Input Tax (GST):', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                                    Text(_formatIndianCurrency(totalGst), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
+                                const Divider(height: 14),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Grand Total Due:', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                    Text(_formatIndianCurrency(grandTotal), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF15803D))),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                          if (stacked) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [modeWidget, const SizedBox(height: 12), summaryWidget],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: modeWidget),
+                              const SizedBox(width: 14),
+                              Expanded(child: summaryWidget),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final reqNo = 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+                            try {
+                              await ref.read(purchaseStateProvider.notifier).createPurchase({
+                                'supplier_name': selectedBranch,
+                                'purchase_number': reqNo,
+                                'purchase_date': purchaseDateCtrl.text,
+                                'due_date': dueDateCtrl.text,
+                                'order_type': 'INTERNAL_REQUISITION',
+                                'items': rows
+                                    .map((r) => {
+                                          'name': r.productName == '-- Select Product --'
+                                              ? 'Internal Stock Request'
+                                              : r.productName,
+                                          'quantity': r.numericQty,
+                                          'unit_price': r.numericCost,
+                                          'tax_percentage': r.gstRate * 100,
+                                        })
+                                    .toList(),
+                                'grand_total': grandTotal,
+                                'paid_amount': 0,
+                                'payment_status': 'pending',
+                              });
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              if (!mounted) return;
+                              AppSnackbar.show(
+                                this.context,
+                                'Stock Requisition $reqNo created for $selectedWarehouse.',
+                                type: SnackType.success,
+                              );
+                            } catch (e) {
+                              if (mounted) {
+                                AppSnackbar.show(this.context, 'Request failed: $e', type: SnackType.error);
+                              }
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF14532D),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Save & Complete Purchase Document', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showNewPODialog() {
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) {
         return _NewPODialog(
-          onPOSaved: (newPO) {
-            setState(() {
-              _purchaseOrders.insert(0, newPO);
-              _activeTab = 0; // Jump to PO tab
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase Order ${newPO.poNumber} created successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFFE11D48),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            );
+          onPOSaved: (newPO) async {
+            try {
+              final created = await ref.read(purchaseStateProvider.notifier).createPurchase({
+                'supplier_name': newPO.supplier,
+                'supplier_gstin': newPO.gstin,
+                'purchase_number': newPO.poNumber,
+                'purchase_date': newPO.date,
+                'due_date': newPO.dueDate,
+                'order_type': 'PO',
+                'items': [
+                  {
+                    'name': newPO.itemName,
+                    'quantity': newPO.qty,
+                    'unit_price': newPO.rate,
+                    'tax_percentage': newPO.totalPayable > 0 && (newPO.cgst + newPO.sgst) > 0
+                        ? (((newPO.cgst + newPO.sgst) / (newPO.totalPayable - newPO.cgst - newPO.sgst)) * 100).round()
+                        : 18,
+                  }
+                ],
+                'grand_total': newPO.totalPayable,
+                'paid_amount': newPO.paidAmount,
+                'payment_status': newPO.paidAmount >= newPO.totalPayable && newPO.totalPayable > 0
+                    ? 'paid'
+                    : 'pending',
+              });
+              if (!mounted) return;
+              setState(() => _activeTab = 0);
+              AppSnackbar.show(
+                this.context,
+                'Purchase Order ${created.purchaseNumber} created successfully!',
+                type: SnackType.success,
+              );
+            } catch (e) {
+              if (!mounted) return;
+              AppSnackbar.show(this.context, 'Failed to create PO: $e', type: SnackType.error);
+            }
           },
         );
       },
@@ -2938,30 +4550,48 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   void _showNewPurchaseBillDialog() {
+    ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) {
         return _NewPurchaseBillDialog(
-          onBillSaved: (newBill) {
-            setState(() {
-              _purchaseBills.insert(0, newBill);
-              _activeTab = 1; // Jump to bills tab
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Purchase Bill ${newBill.poNumber} registered successfully!'),
-                  ],
-                ),
-                backgroundColor: const Color(0xFF2563EB),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            );
+          onBillSaved: (newBill) async {
+            try {
+              final created = await ref.read(purchaseStateProvider.notifier).createPurchase({
+                'supplier_name': newBill.supplier,
+                'supplier_gstin': newBill.gstin,
+                'purchase_number': newBill.poNumber,
+                'purchase_date': newBill.date,
+                'due_date': newBill.dueDate,
+                'order_type': 'BILL',
+                'items': [
+                  {
+                    'name': newBill.itemName,
+                    'quantity': newBill.qty,
+                    'unit_price': newBill.rate,
+                    'tax_percentage': newBill.totalPayable > 0 && (newBill.cgst + newBill.sgst) > 0
+                        ? (((newBill.cgst + newBill.sgst) / (newBill.totalPayable - newBill.cgst - newBill.sgst)) * 100).round()
+                        : 18,
+                  }
+                ],
+                'grand_total': newBill.totalPayable,
+                'paid_amount': newBill.paidAmount,
+                'payment_status': newBill.paidAmount >= newBill.totalPayable && newBill.totalPayable > 0
+                    ? 'paid'
+                    : 'pending',
+              });
+              if (!mounted) return;
+              setState(() => _activeTab = 1);
+              AppSnackbar.show(
+                this.context,
+                'Purchase Bill ${created.purchaseNumber} registered successfully!',
+                type: SnackType.success,
+              );
+            } catch (e) {
+              if (!mounted) return;
+              AppSnackbar.show(this.context, 'Failed to register bill: $e', type: SnackType.error);
+            }
           },
         );
       },
@@ -2971,6 +4601,263 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // ═══════════════════════════════════════════════════════════════════════════
   // DETAIL SHEET
   // ═══════════════════════════════════════════════════════════════════════════
+
+  void _openRecordBillPaymentModal(_PurchaseBillItem bill) {
+    final dueAmt = bill.outstandingAmount > 0 ? bill.outstandingAmount : bill.totalPayable;
+    final amountCtrl = TextEditingController(text: dueAmt.toStringAsFixed(0));
+    String paymentMode = 'Cash';
+    String selectedBankAccount = '-- Default Account --';
+    bool submitting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(LucideIcons.wallet, size: 18, color: Color(0xFF2563EB)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Record Payment',
+                                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                                Text(
+                                  '${bill.poNumber} • ${bill.supplier}',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF64748B)),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final cols = c.maxWidth < 340 ? 1 : 3;
+                          const sp = 8.0;
+                          final w = (c.maxWidth - sp * (cols - 1)) / cols;
+                          Widget box(String label, String val, Color bg, Color fg) => SizedBox(
+                                width: w,
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: bg,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                                      const SizedBox(height: 3),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(val, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: fg)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                          return Wrap(
+                            spacing: sp,
+                            runSpacing: sp,
+                            children: [
+                              box('Bill Amount', _formatIndianCurrency(bill.totalPayable), const Color(0xFFF8FAFC), const Color(0xFF0F172A)),
+                              box('Already Paid', _formatIndianCurrency(bill.paidAmount), const Color(0xFFECFDF5), const Color(0xFF15803D)),
+                              box('Pending Due', _formatIndianCurrency(bill.outstandingAmount), const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      const Text('Payment Amount (₹)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: amountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text('Payment Mode', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: ['Cash', 'Bank', 'UPI'].map((mode) {
+                          final active = paymentMode == mode;
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(right: mode == 'UPI' ? 0 : 8),
+                              child: InkWell(
+                                onTap: () => setModalState(() => paymentMode = mode),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: active ? const Color(0xFFECFDF5) : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: active ? const Color(0xFF15803D) : const Color(0xFFE2E8F0),
+                                      width: active ? 1.4 : 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    mode,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: active ? const Color(0xFF15803D) : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      if (paymentMode == 'Bank' || paymentMode == 'UPI') ...[
+                        const SizedBox(height: 14),
+                        const Text('Select Bank Account', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<String>(
+                          value: selectedBankAccount,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                          ),
+                          items: const [
+                            '-- Default Account --',
+                            'Main Business Bank',
+                            'Petty Cash / UPI',
+                          ].map((a) => DropdownMenuItem(value: a, child: Text(a, style: const TextStyle(fontSize: 12.5)))).toList(),
+                          onChanged: (v) {
+                            if (v != null) setModalState(() => selectedBankAccount = v);
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF334155),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    final amt = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+                                    if (amt <= 0) {
+                                      AppSnackbar.show(context, 'Enter a valid payment amount.', type: SnackType.info);
+                                      return;
+                                    }
+                                    if (bill.outstandingAmount > 0 && amt > bill.outstandingAmount) {
+                                      AppSnackbar.show(
+                                        context,
+                                        'Payment cannot exceed pending due (${_formatIndianCurrency(bill.outstandingAmount)}).',
+                                        type: SnackType.error,
+                                      );
+                                      return;
+                                    }
+                                    if (bill.id.isEmpty) {
+                                      AppSnackbar.show(context, 'Purchase ID is missing.', type: SnackType.error);
+                                      return;
+                                    }
+                                    setModalState(() => submitting = true);
+                                    try {
+                                      await ref.read(purchaseStateProvider.notifier).recordPayment(
+                                        purchaseId: bill.id,
+                                        payload: {
+                                          'amount': amt,
+                                          'payment_mode': paymentMode,
+                                          'notes': selectedBankAccount != '-- Default Account --'
+                                              ? 'Account: $selectedBankAccount'
+                                              : 'Purchase bill payment',
+                                        },
+                                      );
+                                      if (!ctx.mounted) return;
+                                      Navigator.pop(ctx);
+                                      if (!mounted) return;
+                                      AppSnackbar.show(
+                                        this.context,
+                                        'Recorded ${_formatIndianCurrency(amt)} ($paymentMode) for ${bill.poNumber}.',
+                                        type: SnackType.success,
+                                      );
+                                    } catch (e) {
+                                      if (mounted) {
+                                        setModalState(() => submitting = false);
+                                        AppSnackbar.show(this.context, 'Payment failed: $e', type: SnackType.error);
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(LucideIcons.circleCheck, size: 15),
+                            label: Text(
+                              submitting ? 'Saving...' : 'Confirm Payment',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF15803D),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   void _showBillDetailsModal(_PurchaseBillItem bill) {
     showModalBottomSheet(
@@ -3073,21 +4960,21 @@ class _PurchaseReturnDialog extends StatefulWidget {
 
 class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  final TextEditingController _targetWarehouseController = TextEditingController(text: 'Main Godown');
-  String _warehouseDropdown = '-- Select Product First --';
-  final TextEditingController _reasonController = TextEditingController(text: 'Damaged Goods');
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  final TextEditingController _targetWarehouseController = TextEditingController();
+  String _warehouseDropdown = '-- Select Warehouse --';
+  final TextEditingController _reasonController = TextEditingController();
   String _paymentMode = 'Cash';
 
   final List<_ProductRowData> _rows = [
     _ProductRowData(
-      productName: '-- Select Supplier First --',
-      sku: 'IPH-15',
+      productName: '-- Select Product --',
+      sku: '',
       cost: '0',
       qty: '1',
       discount: '0',
@@ -3307,23 +5194,42 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -3355,13 +5261,13 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -3461,7 +5367,51 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               final col4 = _buildFormField(
                 label: 'Target Warehouse',
-                child: _buildInput(_targetWarehouseController, 'Main Godown'),
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final selected = _targetWarehouseController.text.trim();
+                      final currentWh = whNames.contains(selected)
+                          ? selected
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _targetWarehouseController.text =
+                                    v == '-- Select Warehouse --' ? '' : v;
+                              });
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
               );
 
               if (isNarrow) {
@@ -3476,13 +5426,13 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -3540,7 +5490,7 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Colors.white),
                       SizedBox(width: 4),
-                      Text('+ Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text('Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                     ],
                   ),
                 ),
@@ -3569,21 +5519,52 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: item.productName,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: const [
-                            DropdownMenuItem(value: '-- Select Supplier First --', child: Text('-- Select Supplier First --', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'erferfa', child: Text('erferfa', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'VIVO', child: Text('VIVO', style: TextStyle(fontSize: 11))),
-                            DropdownMenuItem(value: 'carrot', child: Text('carrot', style: TextStyle(fontSize: 11))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => item.productName = v);
-                          },
-                        ),
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            '-- Select Product --',
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : '-- Select Product --';
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames
+                                  .map(
+                                    (p) => DropdownMenuItem(
+                                      value: p,
+                                      child: Text(
+                                        p,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v == null) return;
+                                setState(() {
+                                  item.productName = v;
+                                  final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                  if (matched != null) {
+                                    item.sku = matched.sku;
+                                    if (matched.purchasePrice > 0) {
+                                      item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                    }
+                                    if (matched.taxPercentage > 0) {
+                                      item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                    }
+                                  }
+                                });
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -3704,20 +5685,33 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _warehouseDropdown,
-                isExpanded: true,
-                icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
-                items: const [
-                  DropdownMenuItem(value: '-- Select Product First --', child: Text('-- Select Product First --', style: TextStyle(fontSize: 12.5))),
-                  DropdownMenuItem(value: 'Main Godown', child: Text('Main Godown', style: TextStyle(fontSize: 12.5))),
-                  DropdownMenuItem(value: 'Secondary Godown', child: Text('Secondary Godown', style: TextStyle(fontSize: 12.5))),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _warehouseDropdown = v);
-                },
-              ),
+            child: Consumer(
+              builder: (context, ref, _) {
+                final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                final whNames = <String>{
+                  '-- Select Warehouse --',
+                  ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                }.toList();
+                final currentWh = whNames.contains(_warehouseDropdown)
+                    ? _warehouseDropdown
+                    : '-- Select Warehouse --';
+                return DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: currentWh,
+                    isExpanded: true,
+                    icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
+                    items: whNames
+                        .map((w) => DropdownMenuItem(
+                              value: w,
+                              child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _warehouseDropdown = v);
+                    },
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -3786,10 +5780,10 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
       ],
@@ -3901,7 +5895,8 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -3939,21 +5934,18 @@ class _NewPODialog extends StatefulWidget {
 
 class _NewPODialogState extends State<_NewPODialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  String _paymentMode = 'Cash';
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  String _targetWarehouse = '-- Select Warehouse --';
+  String _paymentMode = 'Credit (Unpaid)';
   final TextEditingController _advancePaymentController = TextEditingController(text: '0');
 
   final List<String> _availableProducts = [
     '-- Select Product --',
-    'IPH-15',
-    'VIVO',
-    'carrot',
-    'erferfa',
   ];
 
   late final List<_ProductRowData> _rows;
@@ -3961,10 +5953,18 @@ class _NewPODialogState extends State<_NewPODialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final notifier = ProviderScope.containerOf(context).read(purchaseStateProvider.notifier);
+        notifier.fetchWarehouses();
+        notifier.fetchSuppliers();
+        notifier.fetchProducts();
+      }
+    });
     _rows = [
       _ProductRowData(
         productName: '-- Select Product --',
-        sku: 'IPH-15',
+        sku: '',
         cost: '0',
         qty: '1',
         discount: '0',
@@ -4060,11 +6060,11 @@ class _NewPODialogState extends State<_NewPODialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
         constraints: BoxConstraints(
           maxWidth: 820,
-          maxHeight: MediaQuery.of(context).size.height * 0.92,
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -4160,25 +6160,32 @@ class _NewPODialogState extends State<_NewPODialog> {
                           onPressed: () {
                             final itemDesc = (_rows.isNotEmpty && _rows.first.productName != '-- Select Product --')
                                 ? _rows.first.productName
-                                : 'IPH-15';
+                                : '';
                             final totalQty = _rows.fold<int>(0, (sum, r) => sum + r.numericQty);
                             final avgRate = _rows.isNotEmpty ? _rows.first.numericCost : 0.0;
                             final supplier = _supplierName == '-- Select Active Supplier --'
-                                ? 'jeni fancy 5050'
+                                ? ''
                                 : _supplierName;
+                            if (supplier.isEmpty) {
+                              AppSnackbar.show(context, 'Please select an active supplier.', type: SnackType.warning);
+                              return;
+                            }
 
                             final po = _PurchaseBillItem(
-                              poNumber: 'PO-3181',
+                              poNumber: 'PO-${DateTime.now().millisecondsSinceEpoch % 10000}',
                               date: '${_purchaseDate.year}-${_purchaseDate.month.toString().padLeft(2, '0')}-${_purchaseDate.day.toString().padLeft(2, '0')}',
                               dueDate: '${_dueDate.year}-${_dueDate.month.toString().padLeft(2, '0')}-${_dueDate.day.toString().padLeft(2, '0')}',
                               supplier: supplier,
-                              gstin: _gstinController.text.trim().isEmpty ? '27AAAAA1111A1Z1' : _gstinController.text.trim(),
-                              itemName: itemDesc,
+                              gstin: _gstinController.text.trim().isEmpty ? 'Unregistered' : _gstinController.text.trim(),
+                              itemName: itemDesc.isEmpty ? 'Itemized Order' : itemDesc,
                               qty: totalQty == 0 ? 1 : totalQty,
                               rate: avgRate,
                               totalPayable: _grandTotal,
+                              paidAmount: double.tryParse(_advancePaymentController.text.trim()) ?? 0.0,
                               cgst: _inputTaxGst / 2,
                               sgst: _inputTaxGst / 2,
+                              warehouseName: _targetWarehouse == '-- Select Warehouse --' ? '' : _targetWarehouse,
+                              paymentMode: _paymentMode,
                               status: 'Active',
                             );
 
@@ -4252,23 +6259,42 @@ class _NewPODialogState extends State<_NewPODialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -4314,13 +6340,13 @@ class _NewPODialogState extends State<_NewPODialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -4417,6 +6443,49 @@ class _NewPODialogState extends State<_NewPODialog> {
                 ),
               );
 
+              final col4 = _buildFormField(
+                label: 'Target Warehouse',
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentWh = whNames.contains(_targetWarehouse)
+                          ? _targetWarehouse
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) setState(() => _targetWarehouse = v);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+
               if (isNarrow) {
                 if (constraints.maxWidth < 420) {
                   return Column(
@@ -4426,25 +6495,29 @@ class _NewPODialogState extends State<_NewPODialog> {
                       col2,
                       const SizedBox(height: 10),
                       col3,
+                      const SizedBox(height: 10),
+                      col4,
                     ],
                   );
                 }
                 return Column(
                   children: [
-                    col1,
+                    Row(children: [Expanded(child: col1), const SizedBox(width: 8), Expanded(child: col2)]),
                     const SizedBox(height: 10),
-                    Row(children: [Expanded(child: col2), const SizedBox(width: 8), Expanded(child: col3)]),
+                    Row(children: [Expanded(child: col3), const SizedBox(width: 8), Expanded(child: col4)]),
                   ],
                 );
               }
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -4501,7 +6574,7 @@ class _NewPODialogState extends State<_NewPODialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Color(0xFF166534)),
                       SizedBox(width: 4),
-                      Text('+ Create Product', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
+                      Text('Create Product', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534))),
                     ],
                   ),
                 ),
@@ -4525,7 +6598,7 @@ class _NewPODialogState extends State<_NewPODialog> {
                     children: [
                       Icon(LucideIcons.plus, size: 12, color: Colors.white),
                       SizedBox(width: 4),
-                      Text('+ Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text('Add Row', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                     ],
                   ),
                 ),
@@ -4584,28 +6657,47 @@ class _NewPODialogState extends State<_NewPODialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _availableProducts.contains(item.productName) ? item.productName : _availableProducts.first,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: _availableProducts.map((p) {
-                            return DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)));
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() {
-                                item.productName = v;
-                                if (v == 'IPH-15') {
-                                  item.sku = 'IPH-15';
-                                } else if (v == 'VIVO') {
-                                  item.sku = 'VIVO-X100';
-                                  item.cost = '50000';
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            ..._availableProducts,
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : productNames.first;
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames.map((p) {
+                                return DropdownMenuItem(
+                                  value: p,
+                                  child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() {
+                                    item.productName = v;
+                                    final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                    if (matched != null) {
+                                      item.sku = matched.sku;
+                                      if (matched.purchasePrice > 0) {
+                                        item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                      }
+                                      if (matched.taxPercentage > 0) {
+                                        item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                      }
+                                    }
+                                  });
                                 }
-                              });
-                            }
-                          },
-                        ),
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -4619,7 +6711,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (val) => item.sku = val,
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -4638,7 +6731,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -4657,7 +6751,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -4676,7 +6771,8 @@ class _NewPODialogState extends State<_NewPODialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -4852,10 +6948,10 @@ class _NewPODialogState extends State<_NewPODialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
         const SizedBox(height: 14),
@@ -5011,7 +7107,8 @@ class _NewPODialogState extends State<_NewPODialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -5035,22 +7132,18 @@ class _NewPurchaseBillDialog extends StatefulWidget {
 
 class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   String _supplierName = '-- Select Active Supplier --';
-  final TextEditingController _gstinController = TextEditingController(text: '27AAAAA1111A1Z1');
-  final TextEditingController _addressController = TextEditingController(text: 'Supplier HQ Address');
-  final TextEditingController _phoneController = TextEditingController(text: '+91 99881...');
+  final TextEditingController _gstinController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   String _taxMode = 'GST Tax Registered';
-  DateTime _purchaseDate = DateTime(2026, 10, 13);
-  DateTime _dueDate = DateTime(2026, 11, 12);
-  final TextEditingController _targetWarehouseController = TextEditingController(text: 'Main Godown');
+  DateTime _purchaseDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
+  final TextEditingController _targetWarehouseController = TextEditingController();
   String _paymentMode = 'Cash';
   final TextEditingController _paidAmountController = TextEditingController(text: '0');
 
   final List<String> _availableProducts = [
     '-- Select Product --',
-    'IPH-15',
-    'VIVO',
-    'carrot',
-    'erferfa',
   ];
 
   late final List<_ProductRowData> _rows;
@@ -5058,10 +7151,18 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final notifier = ProviderScope.containerOf(context).read(purchaseStateProvider.notifier);
+        notifier.fetchWarehouses();
+        notifier.fetchSuppliers();
+        notifier.fetchProducts();
+      }
+    });
     _rows = [
       _ProductRowData(
         productName: '-- Select Product --',
-        sku: 'IPH-15',
+        sku: '',
         cost: '0',
         qty: '1',
         discount: '0',
@@ -5158,11 +7259,11 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
         constraints: BoxConstraints(
           maxWidth: 820,
-          maxHeight: MediaQuery.of(context).size.height * 0.92,
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -5351,23 +7452,42 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _supplierName,
-                      isExpanded: true,
-                      icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
-                      items: const [
-                        DropdownMenuItem(value: '-- Select Active Supplier --', child: Text('-- Select Active Supplier --', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'jeni fancy 5050', child: Text('jeni fancy 5050', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'ashwin', child: Text('ashwin', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'santo', child: Text('santo', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'scjkhe vj', child: Text('scjkhe vj', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'srgfsg', child: Text('srgfsg', style: TextStyle(fontSize: 12))),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _supplierName = v);
-                      },
-                    ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiSuppliers = ref.watch(purchaseStateProvider).suppliers.data;
+                      final names = <String>{
+                        '-- Select Active Supplier --',
+                        ...apiSuppliers.map((s) => s.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final currentVal = names.contains(_supplierName)
+                          ? _supplierName
+                          : '-- Select Active Supplier --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentVal,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: names
+                              .map((n) => DropdownMenuItem(
+                                    value: n,
+                                    child: Text(n, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() {
+                              _supplierName = v;
+                              final matched = apiSuppliers.where((s) => s.name == v).firstOrNull;
+                              if (matched != null) {
+                                _gstinController.text = matched.gstin;
+                                _addressController.text = matched.address;
+                                _phoneController.text = matched.phone;
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -5399,13 +7519,13 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -5504,7 +7624,51 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               final col4 = _buildFormField(
                 label: 'Target Warehouse',
-                child: _buildInput(_targetWarehouseController, 'Main Godown'),
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final apiWarehouses = ref.watch(purchaseStateProvider).warehouses.data;
+                      final whNames = <String>{
+                        '-- Select Warehouse --',
+                        ...apiWarehouses.map((w) => w.name).where((n) => n.isNotEmpty),
+                      }.toList();
+                      final selected = _targetWarehouseController.text.trim();
+                      final currentWh = whNames.contains(selected)
+                          ? selected
+                          : '-- Select Warehouse --';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: currentWh,
+                          isExpanded: true,
+                          icon: const Icon(LucideIcons.chevronDown, size: 13, color: Color(0xFF64748B)),
+                          items: whNames
+                              .map((w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(w, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onTap: () {
+                            ref.read(purchaseStateProvider.notifier).fetchWarehouses();
+                          },
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _targetWarehouseController.text =
+                                    v == '-- Select Warehouse --' ? '' : v;
+                              });
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
               );
 
               if (isNarrow) {
@@ -5519,13 +7683,13 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 
               return Row(
                 children: [
-                  Expanded(child: col1),
+                  Expanded(flex: 13, child: col1),
                   const SizedBox(width: 8),
-                  Expanded(child: col2),
+                  Expanded(flex: 10, child: col2),
                   const SizedBox(width: 8),
-                  Expanded(child: col3),
+                  Expanded(flex: 11, child: col3),
                   const SizedBox(width: 8),
-                  Expanded(child: col4),
+                  Expanded(flex: 10, child: col4),
                 ],
               );
             },
@@ -5665,28 +7829,47 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _availableProducts.contains(item.productName) ? item.productName : _availableProducts.first,
-                          isExpanded: true,
-                          icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                          items: _availableProducts.map((p) {
-                            return DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)));
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() {
-                                item.productName = v;
-                                if (v == 'IPH-15') {
-                                  item.sku = 'IPH-15';
-                                } else if (v == 'VIVO') {
-                                  item.sku = 'VIVO-X100';
-                                  item.cost = '50000';
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final apiProducts = ref.watch(purchaseStateProvider).products.data;
+                          final productNames = <String>{
+                            ..._availableProducts,
+                            ...apiProducts.map((p) => p.name).where((n) => n.isNotEmpty),
+                          }.toList();
+                          final currentVal = productNames.contains(item.productName)
+                              ? item.productName
+                              : productNames.first;
+                          return DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: currentVal,
+                              isExpanded: true,
+                              icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                              items: productNames.map((p) {
+                                return DropdownMenuItem(
+                                  value: p,
+                                  child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() {
+                                    item.productName = v;
+                                    final matched = apiProducts.where((p) => p.name == v).firstOrNull;
+                                    if (matched != null) {
+                                      item.sku = matched.sku;
+                                      if (matched.purchasePrice > 0) {
+                                        item.cost = matched.purchasePrice.toStringAsFixed(0);
+                                      }
+                                      if (matched.taxPercentage > 0) {
+                                        item.gst = '${matched.taxPercentage.toStringAsFixed(0)}%';
+                                      }
+                                    }
+                                  });
                                 }
-                              });
-                            }
-                          },
-                        ),
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );
@@ -5700,7 +7883,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (val) => item.sku = val,
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -5719,7 +7903,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -5738,7 +7923,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -5757,7 +7943,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),
@@ -5887,10 +8074,10 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _buildPayModeBtn('Credit (Unpaid)'),
             _buildPayModeBtn('Cash'),
             _buildPayModeBtn('UPI'),
             _buildPayModeBtn('Bank'),
-            _buildPayModeBtn('Credit'),
           ],
         ),
         const SizedBox(height: 14),
@@ -6041,7 +8228,8 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF166534))),

@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../widgets/modals/finance_modals.dart';
 import '../../billing/providers/expenses_provider.dart';
 import '../../billing/providers/mobile_pos_header_provider.dart';
+import '../providers/bit_tool_provider.dart';
 import 'macos_right_utility_rail.dart';
 import 'macos_account_menu_card.dart';
 import 'macos_showroom_menu_card.dart';
@@ -104,6 +106,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     filled: false,
@@ -349,6 +354,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     return 'Human Resources';
                                   case AppRoute.betaClub:
                                     return 'Partner Launch Desk';
+                                  case AppRoute.tradingDocs:
+                                    return 'Trading Docs';
                                   case AppRoute.storage:
                                     return 'Storage';
                                   default:
@@ -431,6 +438,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   setState(() => _isSearchExpanded = false),
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(
                               vertical: 10,
                             ),
@@ -498,10 +511,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                 _buildExpenseHeaderActionButton(context, ref),
               ] else ...[
                 if (!_isSearchExpanded) ...[
-                  // FIN PRO capsule tab - small & sleek, only on Dashboard
+                  // FIN PRO capsule tab - hidden on mobile
                   if (ref.watch(finProTopButtonVisibleProvider) &&
                       navigation.currentRoute == AppRoute.dashboard) ...[
-                    Material(
+                    Visibility(
+                      visible: false,
+                      child: Material(
                       color: Colors.transparent,
                       child: InkWell(
                         onTap: () {
@@ -543,6 +558,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                     const SizedBox(width: 3),
                   ],
@@ -606,63 +622,11 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   AppRoute.staff,
                   AppRoute.hr,
                 ].contains(navigation.currentRoute))
-                  PopupMenuButton<String>(
-                    offset: const Offset(0, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: EdgeInsets.all(isDesktop ? 8 : 4),
-                    constraints: isDesktop
-                        ? const BoxConstraints()
-                        : const BoxConstraints(minWidth: 34, minHeight: 34),
-                    icon: Stack(
-                      alignment: Alignment.topRight,
-                      children: [
-                        Icon(
-                          LucideIcons.bell,
-                          color: Colors.white,
-                          size: isDesktop ? 22 : 20,
-                        ),
-                        Positioned(
-                          right: 1,
-                          top: 1,
-                          child: Container(
-                            padding: const EdgeInsets.all(2.5),
-                            decoration: const BoxDecoration(
-                              color: Colors.redAccent,
-                              shape: BoxShape.circle,
-                            ),
-                            constraints: const BoxConstraints(
-                              minWidth: 7,
-                              minHeight: 7,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    itemBuilder: (context) => [
-                      _buildNotificationItem(
-                        title: 'New Invoice Created',
-                        subtitle: 'INV-158091 was saved successfully.',
-                        time: '2 mins ago',
-                        icon: LucideIcons.fileCheck,
-                        iconColor: AppColors.primaryGreen,
-                      ),
-                      _buildNotificationItem(
-                        title: 'Points Updated',
-                        subtitle: 'You collected 500 referral points!',
-                        time: '1 hour ago',
-                        icon: LucideIcons.sparkles,
-                        iconColor: const Color(0xFFF2C94C),
-                      ),
-                      _buildNotificationItem(
-                        title: 'Backup Successful',
-                        subtitle: 'Cloud reconciliation database synced.',
-                        time: 'Yesterday',
-                        icon: LucideIcons.database,
-                        iconColor: const Color(0xFF2F80ED),
-                      ),
-                    ],
+                  _buildNotificationsPopupMenu(
+                    context,
+                    ref,
+                    iconSize: 18.0,
+                    buttonSize: 34.0,
                   ),
               ],
               const SizedBox(width: 4),
@@ -753,6 +717,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -811,82 +781,6 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                 ),
               ),
 
-              // Showroom selector dropdown pill matching reference screenshot
-              SizedBox(width: isCompact ? 8 : 14),
-              Consumer(
-                builder: (context, ref, _) {
-                  final isShowroomMenuOpen =
-                      ref.watch(macosShowroomMenuVisibleProvider);
-                  final selectedScope =
-                      ref.watch(selectedShowroomScopeProvider);
-                  final label = selectedScope == 'All Showrooms'
-                      ? 'All Showrooms (Consoli...'
-                      : '$selectedScope (MAIN-01)';
-
-                  return MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () {
-                        ref.read(macosAccountMenuVisibleProvider.notifier).state =
-                            false;
-                        ref
-                            .read(macosShowroomMenuVisibleProvider.notifier)
-                            .update((v) => !v);
-                      },
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isCompact ? 7 : 10,
-                          vertical: 5,
-                        ),
-                        constraints: BoxConstraints(maxWidth: maxShowroomWidth),
-                        decoration: BoxDecoration(
-                          color: isShowroomMenuOpen
-                              ? Colors.white.withValues(alpha: 0.22)
-                              : Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isShowroomMenuOpen
-                                ? Colors.white.withValues(alpha: 0.35)
-                                : Colors.white.withValues(alpha: 0.2),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.circle,
-                              size: 8,
-                              color: Color(0xFF34D399),
-                            ),
-                            SizedBox(width: isCompact ? 4 : 6),
-                            Flexible(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: isCompact ? 11 : 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              isShowroomMenuOpen
-                                  ? LucideIcons.chevronUp
-                                  : LucideIcons.chevronDown,
-                              color: Colors.white70,
-                              size: 13,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
               const Spacer(),
 
               // Right: Action items matching reference image
@@ -904,41 +798,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   ),
                   SizedBox(width: actionSpacing),
 
-                  // 2. Notifications Bell button
-                  PopupMenuButton<String>(
-                    offset: const Offset(0, 46),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    itemBuilder: (context) => [
-                      _buildNotificationItem(
-                        title: 'New Invoice Created',
-                        subtitle: 'INV-158091 was saved successfully.',
-                        time: '2 mins ago',
-                        icon: LucideIcons.fileCheck,
-                        iconColor: const Color(0xFF166534),
-                      ),
-                      _buildNotificationItem(
-                        title: 'Points Updated',
-                        subtitle: 'You collected 500 referral points!',
-                        time: '1 hour ago',
-                        icon: LucideIcons.sparkles,
-                        iconColor: const Color(0xFFF2C94C),
-                      ),
-                      _buildNotificationItem(
-                        title: 'Backup Successful',
-                        subtitle: 'Cloud reconciliation database synced.',
-                        time: 'Yesterday',
-                        icon: LucideIcons.database,
-                        iconColor: const Color(0xFF2F80ED),
-                      ),
-                    ],
-                    child: _buildMacOSCircleButton(
-                      icon: LucideIcons.bell,
-                      tooltip: 'Notifications',
-                      size: (screenWidth < 1250) ? 32.0 : 36.0,
-                      iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
-                    ),
+                  // 2. Notifications Bell button connected live to API
+                  _buildNotificationsPopupMenu(
+                    context,
+                    ref,
+                    iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
+                    buttonSize: (screenWidth < 1250) ? 32.0 : 36.0,
                   ),
                   SizedBox(width: actionSpacing),
 
@@ -965,14 +830,14 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               color: Colors.white,
                               size: 15,
                             ),
-                            SizedBox(width: 5),
+                            SizedBox(width: 6),
                             Text(
-                              'FIN PRO',
+                              'FIN-PRO',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.3,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.2,
                               ),
                             ),
                           ],
@@ -1011,10 +876,28 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          LucideIcons.circleUser,
-                          color: Colors.white,
-                          size: 16,
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF0F291A),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                              width: 1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            userDisplayName.isNotEmpty
+                                ? userDisplayName[0].toUpperCase()
+                                : 'U',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                         if (!isTiny) ...[
                           const SizedBox(width: 6),
@@ -1048,17 +931,15 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     ),
                   ),
 
-                  // 5. Beta Apps View Button (only rendered when full desktop where right toolbar exists)
+                  // 5. Bit Tool Utility Rail Button (Squircle matching Image 1 & Image 2)
                   if (isFullDesktop) ...[
                     SizedBox(width: actionSpacing),
-                    _buildMacOSCircleButton(
-                      icon: LucideIcons.slidersHorizontal,
+                    _buildMacOSSquircleButton(
                       tooltip: ref.watch(macosBetaAppsVisibleProvider)
                           ? 'Close Toolbar'
                           : 'Open Toolbar',
                       isActive: ref.watch(macosBetaAppsVisibleProvider),
                       size: (screenWidth < 1250) ? 32.0 : 36.0,
-                      iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
                       onTap: () {
                         ref.read(macosAccountMenuVisibleProvider.notifier).state =
                             false;
@@ -1068,6 +949,10 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                             .read(macosBetaAppsVisibleProvider.notifier)
                             .update((v) => !v);
                       },
+                      child: BitToolIconWidget(
+                        size: (screenWidth < 1250) ? 16.0 : 18.0,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ],
@@ -1126,6 +1011,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               },
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
                             contentPadding: const EdgeInsets.symmetric(
                               vertical: 10,
                             ),
@@ -1208,11 +1099,11 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             shape: BoxShape.circle,
             color: isActive
                 ? Colors.white
-                : Colors.black.withValues(alpha: 0.2),
+                : Colors.white.withValues(alpha: 0.12),
             border: Border.all(
               color: isActive
                   ? Colors.white
-                  : Colors.white.withValues(alpha: 0.22),
+                  : Colors.white.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
@@ -1221,6 +1112,46 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             color: isActive ? const Color(0xFF166534) : Colors.white,
             size: iconSize,
           ),
+        ),
+      ),
+    );
+
+    if (tooltip != null) {
+      return Tooltip(message: tooltip, child: button);
+    }
+    return button;
+  }
+
+  Widget _buildMacOSSquircleButton({
+    required Widget child,
+    String? tooltip,
+    VoidCallback? onTap,
+    bool isActive = false,
+    double size = 36,
+  }) {
+    final button = Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: isActive
+                ? Colors.white.withValues(alpha: 0.25)
+                : Colors.white.withValues(alpha: 0.14),
+            border: Border.all(
+              color: isActive
+                  ? const Color(0xFF86EFAC)
+                  : Colors.white.withValues(alpha: 0.35),
+              width: 1.5,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: child,
         ),
       ),
     );
@@ -1249,9 +1180,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
           padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            color: Colors.black.withValues(alpha: 0.2),
+            color: Colors.white.withValues(alpha: 0.12),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
+              color: Colors.white.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
@@ -1391,63 +1322,311 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
     );
   }
 
-  PopupMenuItem<String> _buildNotificationItem({
-    required String title,
-    required String subtitle,
-    required String time,
-    required IconData icon,
-    required Color iconColor,
+  Widget _buildNotificationsPopupMenu(
+    BuildContext context,
+    WidgetRef ref, {
+    required double iconSize,
+    double buttonSize = 36,
   }) {
-    return PopupMenuItem<String>(
-      enabled: false,
-      child: Container(
-        width: 280,
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: iconColor, size: 16),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: AppColors.darkText,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    time,
-                    style: const TextStyle(fontSize: 8, color: Colors.grey),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    final notifState = ref.watch(bitToolNotificationsProvider);
+    final notifNotifier = ref.read(bitToolNotificationsProvider.notifier);
+    final notifications = notifState.notifications;
+    final unreadCount = notifState.unreadCount;
+    final displayBadgeCount = unreadCount > 0 ? unreadCount : notifications.length;
+
+    return PopupMenuButton<String>(
+      offset: const Offset(0, 46),
+      elevation: 12,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      color: Colors.white,
+      onOpened: () {
+        notifNotifier.loadNotifications();
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          padding: EdgeInsets.zero,
+          child: _buildNotificationHeader(
+            context: context,
+            unreadCount: displayBadgeCount,
+            onMarkAllRead: () {
+              notifNotifier.markAllAsRead();
+              Navigator.of(context).maybePop();
+            },
+          ),
         ),
+        if (notifications.isEmpty)
+          PopupMenuItem<String>(
+            enabled: false,
+            child: Container(
+              width: 340,
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              alignment: Alignment.center,
+              child: Text(
+                notifState.isLoading
+                    ? 'Loading notifications...'
+                    : 'No notifications available',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: const Color(0xFF6B7280),
+                ),
+              ),
+            ),
+          )
+        else ...[
+          ...notifications.take(3).map((notif) {
+            return PopupMenuItem<String>(
+              value: notif.id,
+              onTap: () {
+                notifNotifier.markAsRead(notif.id);
+              },
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: _buildNotificationCardItem(notif: notif),
+            );
+          }),
+          if (notifications.length > 3)
+            PopupMenuItem<String>(
+              value: '__show_more__',
+              onTap: () {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!context.mounted) return;
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.white,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(18),
+                      ),
+                    ),
+                    builder: (sheetCtx) => DraggableScrollableSheet(
+                      initialChildSize: 0.65,
+                      minChildSize: 0.4,
+                      maxChildSize: 0.9,
+                      expand: false,
+                      builder: (_, scrollController) => Column(
+                        children: [
+                          _buildNotificationHeader(
+                            context: sheetCtx,
+                            unreadCount: displayBadgeCount,
+                            onMarkAllRead: () {
+                              notifNotifier.markAllAsRead();
+                              Navigator.of(sheetCtx).pop();
+                            },
+                          ),
+                          const Divider(height: 1),
+                          Expanded(
+                            child: ListView.separated(
+                              controller: scrollController,
+                              padding: const EdgeInsets.all(12),
+                              itemCount: notifications.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, idx) {
+                                final notif = notifications[idx];
+                                return InkWell(
+                                  onTap: () =>
+                                      notifNotifier.markAsRead(notif.id),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: _buildNotificationCardItem(
+                                    notif: notif,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                });
+              },
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Container(
+                width: 340,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Text(
+                  'Show more (${notifications.length - 3})',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF166534),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _buildMacOSCircleButton(
+            icon: LucideIcons.bell,
+            tooltip: 'Notifications',
+            size: buttonSize,
+            iconSize: iconSize,
+          ),
+          if (displayBadgeCount > 0)
+            Positioned(
+              top: -2,
+              right: -2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                constraints: const BoxConstraints(
+                  minWidth: 16,
+                  minHeight: 16,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEF4444),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$displayBadgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.bold,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
+  }
+
+  Widget _buildNotificationHeader({
+    required BuildContext context,
+    required int unreadCount,
+    required VoidCallback onMarkAllRead,
+  }) {
+    return Container(
+      width: 350,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFF3F4F6), width: 1)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Notifications',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: const Color(0xFF111827),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF166534),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$unreadCount',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          InkWell(
+            onTap: onMarkAllRead,
+            child: Text(
+              'Mark all read',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF166534),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotificationCardItem({required NotificationModel notif}) {
+    final bool isUnread = !notif.isRead;
+    final String timeStr = _formatNotifTimeString(notif.createdAt);
+
+    return Container(
+      width: 340,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isUnread ? const Color(0xFFF0FDF4) : const Color(0xFFF9FAFB),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isUnread ? const Color(0xFFDCFCE7) : const Color(0xFFF3F4F6),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            notif.message.isNotEmpty ? notif.message : notif.title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+              fontSize: 12.5,
+              color: const Color(0xFF111827),
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            timeStr,
+            style: GoogleFonts.inter(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: const Color(0xFF6B7280),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatNotifTimeString(DateTime? dt) {
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+    String relative;
+    if (diff.inSeconds < 60) {
+      relative = 'Just now';
+    } else if (diff.inMinutes < 60) {
+      relative = '${diff.inMinutes}m ago';
+    } else if (diff.inHours < 24) {
+      relative = '${diff.inHours}h ago';
+    } else {
+      relative = '${diff.inDays}d ago';
+    }
+
+    final hour = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'pm' : 'am';
+    final timeStr = '${hour.toString().padLeft(2, '0')}:$minute $period';
+
+    return '$relative · $timeStr';
   }
 
   Widget _buildPosMobileHeaderActions(WidgetRef ref) {
@@ -1740,4 +1919,79 @@ class _PointsChip extends ConsumerWidget {
       ),
     );
   }
+}
+
+class BitToolIconWidget extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const BitToolIconWidget({
+    super.key,
+    this.size = 20,
+    this.color = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: BitToolIconPainter(color: color),
+      ),
+    );
+  }
+}
+
+class BitToolIconPainter extends CustomPainter {
+  final Color color;
+  const BitToolIconPainter({this.color = Colors.white});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final w = size.width;
+    final h = size.height;
+
+    final radius = w * 0.095;
+    final col1X = w * 0.22;
+    final col2X = w * 0.50;
+    final col3X = w * 0.78;
+
+    // Col 1 (left): Dot top, Bar bottom
+    canvas.drawCircle(Offset(col1X, h * 0.18), radius, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col1X - radius, h * 0.38, col1X + radius, h * 0.82),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+
+    // Col 2 (center): Center vertical bar
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col2X - radius, h * 0.18, col2X + radius, h * 0.82),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+
+    // Col 3 (right): Bar top, Dot bottom
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(col3X - radius, h * 0.18, col3X + radius, h * 0.62),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+    canvas.drawCircle(Offset(col3X, h * 0.82), radius, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant BitToolIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

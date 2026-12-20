@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/neumorphic.dart';
@@ -131,9 +132,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         children: [
                           IconButton(
                             icon: const Icon(
-                              Icons.settings_outlined,
+                              LucideIcons.settings,
                               color: Colors.white,
-                              size: 22,
+                              size: 20,
                             ),
                             onPressed: () {
                               ref.read(navigationProvider.notifier).setRoute(AppRoute.settings);
@@ -192,7 +193,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ],
                                 ),
                                 child: const Icon(
-                                  Icons.camera_alt_rounded,
+                                  LucideIcons.camera,
                                   color: Color(0xFF195BAC),
                                   size: 16,
                                 ),
@@ -224,9 +225,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               turns: _isExpanded ? 0.5 : 0,
                               duration: const Duration(milliseconds: 250),
                               child: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
+                                LucideIcons.chevronDown,
                                 color: Colors.white,
-                                size: 22,
+                                size: 20,
                               ),
                             ),
                           ],
@@ -347,7 +348,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         ),
                                         if (isSelected)
                                           const Icon(
-                                            Icons.check_circle_rounded,
+                                            LucideIcons.circleCheck,
                                             color: Colors.white,
                                             size: 18,
                                           ),
@@ -388,7 +389,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           ),
                                         ),
                                         child: const Icon(
-                                          Icons.add_rounded,
+                                          LucideIcons.plus,
                                           color: Colors.white,
                                           size: 16,
                                         ),
@@ -430,7 +431,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                Icons.location_on_outlined,
+                                LucideIcons.mapPin,
                                 color: Colors.white,
                                 size: 14,
                               ),
@@ -462,7 +463,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   delegate: SliverChildListDelegate([
                     // Manage Account
                     _buildActionTile(
-                      icon: Icons.manage_accounts_outlined,
+                      icon: LucideIcons.userCog,
                       title: 'Manage Account',
                       isDark: isDark,
                       onTap: () {
@@ -477,7 +478,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                     // Add another account
                     _buildActionTile(
-                      icon: Icons.person_add_alt_1_outlined,
+                      icon: LucideIcons.userPlus,
                       title: 'Add another account',
                       isDark: isDark,
                       onTap: () {
@@ -491,7 +492,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                     // Sign out of this account
                     _buildActionTile(
-                      icon: Icons.logout_rounded,
+                      icon: LucideIcons.logOut,
                       title: 'Sign out of this account',
                       color: Colors.orangeAccent,
                       isDark: isDark,
@@ -511,7 +512,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                     // Sign out of all accounts
                     _buildActionTile(
-                      icon: Icons.power_settings_new_rounded,
+                      icon: LucideIcons.power,
                       title: 'Sign out of all accounts',
                       color: Colors.redAccent,
                       isDark: isDark,
@@ -586,7 +587,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         trailing:
             trailing ??
-            Icon(Icons.chevron_right_rounded, color: color ?? Colors.grey),
+            Icon(LucideIcons.chevronRight, color: color ?? Colors.grey),
       ),
     );
   }

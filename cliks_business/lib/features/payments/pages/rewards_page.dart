@@ -1,288 +1,414 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_ui_kit.dart';
-import '../../../widgets/bento/bento.dart';
+import '../../billing/loyalty/models/loyalty_models.dart';
+import '../../billing/loyalty/providers/loyalty_state_provider.dart';
+import '../../billing/loyalty/widgets/adjust_points_dialog.dart';
 
-class RewardsPage extends StatelessWidget {
+/// Books -> Sales -> Loyalty Points & Rewards (`/sales/loyalty`).
+class RewardsPage extends ConsumerStatefulWidget {
   const RewardsPage({super.key});
 
   @override
+  ConsumerState<RewardsPage> createState() => _RewardsPageState();
+}
+
+class _RewardsPageState extends ConsumerState<RewardsPage> {
+  int _activeTab = 0;
+
+  // Editable form state synced from GET /loyalty/program-settings
+  bool _programActive = false;
+  bool _excludeTaxFromPoints = true;
+  bool _enableTiers = false;
+  final TextEditingController _programNameCtrl = TextEditingController();
+  final TextEditingController _spendPerPointCtrl = TextEditingController();
+  final TextEditingController _birthdayBonusCtrl = TextEditingController();
+
+  final TextEditingController _pointValueCtrl = TextEditingController();
+  final TextEditingController _minPointsRedeemCtrl = TextEditingController();
+  final TextEditingController _maxClaimPctCtrl = TextEditingController();
+  final TextEditingController _maxPointsCapCtrl = TextEditingController();
+  String _expiryPolicy = 'Never Expire (Lifetime validity)';
+
+  static const List<String> _expiryOptions = [
+    'Never Expire (Lifetime validity)',
+    '3 Months from invoice date',
+    '6 Months from invoice date',
+    '1 Year (12 Months)',
+    '2 Years (24 Months)',
+  ];
+
+  final TextEditingController _customerSearchCtrl = TextEditingController();
+
+  bool _hydratedOnce = false;
+  LoyaltyProgramSettingsModel? _lastHydratedSettings;
+
+  @override
+  void dispose() {
+    _programNameCtrl.dispose();
+    _spendPerPointCtrl.dispose();
+    _birthdayBonusCtrl.dispose();
+    _pointValueCtrl.dispose();
+    _minPointsRedeemCtrl.dispose();
+    _maxClaimPctCtrl.dispose();
+    _maxPointsCapCtrl.dispose();
+    _customerSearchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _hydrateFormFromSettings(LoyaltyProgramSettingsModel s) {
+    _lastHydratedSettings = s;
+    _hydratedOnce = true;
+    _programActive = s.loyaltyEnabled;
+    _excludeTaxFromPoints = s.excludeTaxFromPoints;
+    _enableTiers = s.enableTiers;
+    _programNameCtrl.text = s.customProgramName;
+    _spendPerPointCtrl.text = s.loyaltyRsPer1Point == s.loyaltyRsPer1Point.roundToDouble()
+        ? s.loyaltyRsPer1Point.round().toString()
+        : s.loyaltyRsPer1Point.toString();
+    _birthdayBonusCtrl.text = s.birthdayBonusPoints.toString();
+    _pointValueCtrl.text = s.pointValueCurrency.toString();
+    _minPointsRedeemCtrl.text = s.minPointsToRedeem.toString();
+    _maxClaimPctCtrl.text = s.loyaltyMaxClaimPercent == s.loyaltyMaxClaimPercent.roundToDouble()
+        ? s.loyaltyMaxClaimPercent.round().toString()
+        : s.loyaltyMaxClaimPercent.toString();
+    _maxPointsCapCtrl.text = s.maxPointsPerOrder.toString();
+  }
+
+  double get _pointValue {
+    final v = double.tryParse(_pointValueCtrl.text.trim()) ??
+        (_lastHydratedSettings?.pointValueCurrency ?? 0.0);
+    return v >= 0 ? v : 0.0;
+  }
+
+  double get _spendPerPoint {
+    final v = double.tryParse(_spendPerPointCtrl.text.trim()) ??
+        (_lastHydratedSettings?.loyaltyRsPer1Point ?? 0.0);
+    return v > 0 ? v : 0.0;
+  }
+
+  Future<void> _saveCustomizations(LoyaltyState state) async {
+    final base = state.settings ?? const LoyaltyProgramSettingsModel();
+    final draft = base.copyWith(
+      loyaltyEnabled: _programActive,
+      customProgramName: _programNameCtrl.text.trim(),
+      loyaltyRsPer1Point: double.tryParse(_spendPerPointCtrl.text.trim()) ?? -1,
+      pointValueCurrency: double.tryParse(_pointValueCtrl.text.trim()) ?? -1,
+      minPointsToRedeem: int.tryParse(_minPointsRedeemCtrl.text.trim()) ?? 0,
+      maxPointsPerOrder: int.tryParse(_maxPointsCapCtrl.text.trim()) ?? 0,
+      loyaltyMaxClaimPercent: double.tryParse(_maxClaimPctCtrl.text.trim()) ?? 0,
+      enableTiers: _enableTiers,
+      excludeTaxFromPoints: _excludeTaxFromPoints,
+      birthdayBonusPoints: int.tryParse(_birthdayBonusCtrl.text.trim()) ?? 0,
+    );
+
+    try {
+      final saved = await ref.read(loyaltyStateProvider.notifier).saveSettings(draft);
+      if (!mounted) return;
+      setState(() => _hydrateFormFromSettings(saved));
+      AppSnackbar.show(
+        context,
+        'Loyalty program settings saved and verified with server.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.toString(), type: SnackType.error);
+    }
+  }
+
+  Future<void> _confirmResetReload() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reload Saved Settings?'),
+        content: const Text(
+          'A dedicated server reset-defaults endpoint is not exposed by the backend. Reloading will discard unsaved edits and restore the latest persisted configuration from GET /loyalty/program-settings without modifying customer balances or audit history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF14532D),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Reload from Server'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _hydratedOnce = false;
+    await ref.read(loyaltyStateProvider.notifier).loadSettings();
+    if (!mounted) return;
+    final s = ref.read(loyaltyStateProvider).settings;
+    if (s != null) {
+      setState(() => _hydrateFormFromSettings(s));
+      AppSnackbar.show(
+        context,
+        'Restored persisted loyalty configuration from server.',
+        type: SnackType.info,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = ref.watch(loyaltyStateProvider);
+
+    if (state.settings != null &&
+        (!_hydratedOnce ||
+            (!state.isSavingSettings && state.settings != _lastHydratedSettings))) {
+      _hydrateFormFromSettings(state.settings!);
+    }
+
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 950;
-    final isDesktop = !isMobile || screenWidth >= 950 || Theme.of(context).platform == TargetPlatform.macOS;
-    final paddingVal = isMobile ? 16.0 : 32.0;
+    final isMobile = screenWidth < 760;
+    final paddingVal = isMobile ? 14.0 : 28.0;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       body: SingleChildScrollView(
         padding: EdgeInsets.all(paddingVal),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isDesktop) ...[
-              _buildMacOsBentoHero(context, isMobile),
-              const SizedBox(height: 28),
-            ] else ...[
-              // Header Section
-              _buildHeader(isMobile).animate().fadeIn(duration: 400.ms).slideY(begin: -0.1, end: 0),
-              const SizedBox(height: 32),
-
-              // Active Plan Banner Card
-              _buildActivePlanBanner(context, isMobile).animate().fadeIn(duration: 500.ms, delay: 100.ms),
-              const SizedBox(height: 40),
-            ],
-
-            // Section Header
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text(
-                  'Exclusive Offers & Boosters',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(LucideIcons.clock, size: 14, color: AppColors.secondaryText),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Updated Hourly',
-                      style: TextStyle(fontSize: 12, color: AppColors.secondaryText, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ],
-            ).animate().fadeIn(duration: 400.ms, delay: 200.ms),
-            const SizedBox(height: 24),
-
-            // Booster Cards Grid/List
-            _buildOffersGrid(context, isMobile).animate().fadeIn(duration: 500.ms, delay: 300.ms),
+            _buildHeader(isMobile, state),
+            const SizedBox(height: 18),
+            _buildProgramBanner(isMobile, state),
+            const SizedBox(height: 18),
+            _buildKpiGrid(isMobile, state),
+            const SizedBox(height: 22),
+            _buildTabBar(isMobile, state),
+            const SizedBox(height: 20),
+            _buildActiveTabContent(isMobile, state),
+            const SizedBox(height: 28),
           ],
         ),
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // MACOS SOFT UI BENTO HERO
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildMacOsBentoHero(BuildContext context, bool isMobile) {
-    return MacOsSoftUiBentoHero(
-      margin: EdgeInsets.zero,
-      title: 'Loyalty Rewards & Booster Perks',
-      mainValue: '1,450 Points',
-      subtitle: 'Accumulated wallet cashback, partner multipliers & workspace discounts',
-      badgeText: 'GROWTH TIER 2',
-      badgeIcon: LucideIcons.coins,
-      isMobile: isMobile,
-      chips: [
-        MacOsBentoHeroChip(
-          label: 'Wallet Value',
-          value: '₹14.50',
-          icon: LucideIcons.wallet,
-          accentColor: const Color(0xFF166534),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Booster Deals',
-          value: '4 Active',
-          icon: LucideIcons.zap,
-          accentColor: const Color(0xFFD97706),
-        ),
-        MacOsBentoHeroChip(
-          label: 'Tier Multiplier',
-          value: '1.5x Rewards',
-          icon: LucideIcons.trendingUp,
-          accentColor: const Color(0xFF2563EB),
-        ),
-      ],
-      trailingAction: ElevatedButton.icon(
-        onPressed: () {
-          AppSnackbar.show(context, '1,450 loyalty points redeemed into workspace wallet balance.', type: SnackType.success);
-        },
-        icon: const Icon(LucideIcons.arrowUpRight, size: 13),
-        label: const Text('Redeem Points', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF166534),
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
-    );
-  }
+  Widget _buildHeader(bool isMobile, LoyaltyState state) {
+    final hasSettings = state.settings != null;
+    final badgeText = !hasSettings && state.isLoadingSettings
+        ? '• Loading Status'
+        : (!hasSettings
+            ? '• Status Unavailable'
+            : (_programActive ? '• Program Active' : '• Program Paused'));
+    final badgeBg = !hasSettings
+        ? const Color(0xFFF1F5F9)
+        : (_programActive ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2));
+    final badgeFg = !hasSettings
+        ? const Color(0xFF475569)
+        : (_programActive ? const Color(0xFF15803D) : const Color(0xFFB91C1C));
 
-  Widget _buildHeader(bool isMobile) {
-    return Row(
+    final titleBlock = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          width: isMobile ? 42 : 48,
+          height: isMobile ? 42 : 48,
           decoration: BoxDecoration(
-            color: AppColors.hoverBackground,
+            color: const Color(0xFF14532D),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(LucideIcons.gift, color: AppColors.primaryGreen, size: 24),
+          child: const Icon(LucideIcons.award, color: Colors.white, size: 22),
         ),
-        const SizedBox(width: 16),
-        const Expanded(
+        const SizedBox(width: 14),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Rewards & Offers',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.darkText),
-                overflow: TextOverflow.ellipsis,
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Loyalty Points & Rewards',
+                    style: TextStyle(
+                      fontSize: isMobile ? 19 : 24,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: badgeFg,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(height: 4),
-              Text(
-                'Unlock special platform deals, discounts, and premium tier unlocks.',
-                style: TextStyle(fontSize: 14, color: AppColors.secondaryText),
+              const SizedBox(height: 4),
+              const Text(
+                'Configure points earning rules, redemption values, VIP membership tiers, and manage customer reward balances.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
               ),
             ],
           ),
         ),
       ],
     );
-  }
 
-  Widget _buildActivePlanBanner(BuildContext context, bool isMobile) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(isMobile ? 20 : 32),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F4421), // Dark forest green
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: isMobile
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildBannerLeftSection(),
-                const SizedBox(height: 24),
-                _buildPointsCard(context, isMobile),
-              ],
-            )
-          : Row(
-              children: [
-                Expanded(flex: 6, child: _buildBannerLeftSection()),
-                const SizedBox(width: 40),
-                Expanded(flex: 4, child: _buildPointsCard(context, isMobile)),
-              ],
-            ),
+    final actionButtons = Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: state.isLoadingSettings ? null : _confirmResetReload,
+          icon: const Icon(LucideIcons.refreshCw, size: 14),
+          label: const Text(
+            'Reset Defaults',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF334155),
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        ElevatedButton.icon(
+          onPressed: (state.isSavingSettings || state.settings == null)
+              ? null
+              : () => _saveCustomizations(state),
+          icon: state.isSavingSettings
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(LucideIcons.circleCheck, size: 14),
+          label: Text(
+            state.isSavingSettings ? 'Saving...' : 'Save All Customizations',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF14532D),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
     );
-  }
 
-  Widget _buildBannerLeftSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.checkCircle, color: Colors.white, size: 12),
-              SizedBox(width: 6),
-              Text(
-                'ACTIVE REWARDS PLAN',
-                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Grow Your Business, Collect Premium Perks',
-          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Complete milestones, scale your active ledger, and transact consistently to stack loyalty points and unlock deep discounts across your workspace subscriptions.',
-          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
-        ),
+        titleBlock,
+        const SizedBox(height: 14),
+        actionButtons,
       ],
     );
   }
 
-  Widget _buildPointsCard(BuildContext context, bool isMobile) {
+  Widget _buildProgramBanner(bool isMobile, LoyaltyState state) {
+    final programName = _programNameCtrl.text.trim().isEmpty
+        ? (state.settings?.customProgramName.isNotEmpty == true
+            ? state.settings!.customProgramName
+            : 'Not Configured')
+        : _programNameCtrl.text.trim();
+
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF083318), // Deeper green
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 18,
+        vertical: isMobile ? 12 : 14,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
+      decoration: BoxDecoration(
+        color: _programActive ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _programActive ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: const BoxDecoration(color: AppColors.yellow, shape: BoxShape.circle),
-                child: const Icon(LucideIcons.coins, color: Color(0xFF083318), size: 16),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'TOTAL WALLET POINTS',
-                style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '1,450',
-            style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold),
-          ),
-          const Text(
-            '≈ ₹14.50 Value',
-            style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
-              color: AppColors.yellow.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.yellow.withValues(alpha: 0.3)),
+              color: _programActive ? const Color(0xFFD1FAE5) : const Color(0xFFE2E8F0),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: const Text(
-              'Gold Elite 👑',
-              style: TextStyle(color: AppColors.yellow, fontSize: 10, fontWeight: FontWeight.bold),
+            child: Icon(
+              LucideIcons.sparkles,
+              size: 18,
+              color: _programActive ? const Color(0xFF059669) : const Color(0xFF64748B),
             ),
           ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () {
-                AppSnackbar.show(
-                  context,
-                  "Success: converted reward points to wallet balance.",
-                  type: SnackType.success,
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.yellow,
-                foregroundColor: const Color(0xFF083318),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text(
-                'Convert to Wallet',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Customer Loyalty Program: $programName',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _programActive
+                      ? 'Points are actively earned on POS/Sales invoices and redeemable by customers.'
+                      : 'Program is currently paused. Customers will not earn new points until reactivated.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: _programActive ? const Color(0xFF047857) : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: state.settings == null
+                ? null
+                : () => setState(() => _programActive = !_programActive),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Active',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Checkbox(
+                  value: _programActive,
+                  activeColor: const Color(0xFF15803D),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                  onChanged: state.settings == null
+                      ? null
+                      : (v) => setState(() => _programActive = v ?? false),
+                ),
+              ],
             ),
           ),
         ],
@@ -290,118 +416,1793 @@ class RewardsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildOffersGrid(BuildContext context, bool isMobile) {
-    final offers = [
-      {
-        'title': 'Starter Wallet Load Reward',
-        'badge': '2% OFF PRO',
-        'desc': 'Load ₹5,000 or more into your Cliks Wallet and claim a 2% flat discount on your next monthly or annual Cliks Pro subscription.',
-        'color': AppColors.success,
-      },
-      {
-        'title': 'Silver Wallet Load Reward',
-        'badge': '3.5% OFF PRO',
-        'desc': 'Load ₹10,000 or more into your Cliks Wallet and claim a 3.5% flat discount on your next monthly or annual Cliks Pro subscription.',
-        'color': AppColors.blue,
-      },
-      {
-        'title': 'Gold Wallet Load Reward',
-        'badge': '5% OFF PRO',
-        'desc': 'Load ₹25,000 or more into your Cliks Wallet and claim a 5% flat discount on your next monthly or annual Cliks Pro subscription.',
-        'color': AppColors.yellow,
-      },
-      {
-        'title': 'Platinum Wallet Load Reward',
-        'badge': '8% OFF PRO',
-        'desc': 'Load ₹50,000 or more into your Cliks Wallet and claim a 8% flat discount on your next monthly or annual Cliks Pro subscription.',
-        'color': AppColors.purpleAccent,
-      },
+  Widget _buildKpiGrid(bool isMobile, LoyaltyState state) {
+    final stats = state.stats;
+    final totalMembers = stats?.totalMembers ?? state.customers.length;
+    final issued = stats?.totalPointsIssued ?? 0;
+    final redeemed = stats?.totalPointsRedeemed ?? 0;
+
+    final cards = [
+      _KpiItem(
+        title: 'ACTIVE MEMBERS',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : formatIndianNumber(totalMembers),
+        subtitle: state.customers.isEmpty
+            ? 'Enrolled loyalty members'
+            : '${state.activeMembersCount} with positive balance (${state.customers.length} loaded)',
+        subtitleColor: const Color(0xFF64748B),
+        icon: LucideIcons.users,
+        iconBg: const Color(0xFFECFDF5),
+        iconColor: const Color(0xFF15803D),
+      ),
+      _KpiItem(
+        title: 'TOTAL POINTS ISSUED',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : '${formatCommaNumber(issued)} pts',
+        subtitle: 'Lifetime rewards granted',
+        subtitleColor: const Color(0xFF16A34A),
+        icon: LucideIcons.coins,
+        iconBg: const Color(0xFFECFDF5),
+        iconColor: const Color(0xFF15803D),
+      ),
+      _KpiItem(
+        title: 'TOTAL POINTS REDEEMED',
+        value: state.isLoadingStats && stats == null
+            ? '—'
+            : '${formatCommaNumber(redeemed)} pts',
+        subtitle: 'Claimed on sales invoices',
+        subtitleColor: const Color(0xFF64748B),
+        icon: LucideIcons.receipt,
+        iconBg: const Color(0xFFFEF3C7),
+        iconColor: const Color(0xFFD97706),
+      ),
+      _KpiItem(
+        title: 'OUTSTANDING POINTS LIABILITY',
+        value: state.isLoadingCustomers && state.customers.isEmpty
+            ? '—'
+            : formatLoyaltyCurrency(state.outstandingLiability),
+        subtitle: '${formatCommaNumber(state.totalActivePoints)} active points held',
+        subtitleColor: const Color(0xFF64748B),
+        icon: LucideIcons.crown,
+        iconBg: const Color(0xFFEEF2FF),
+        iconColor: const Color(0xFF6366F1),
+      ),
     ];
 
-    return Wrap(
-      spacing: 24,
-      runSpacing: 24,
-      children: offers.map((o) {
-        return SizedBox(
-          width: isMobile ? double.infinity : 340,
-          child: _buildOfferCard(context, o),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (width >= 980) {
+          return Row(
+            children: cards
+                .map((c) => Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: c == cards.last ? 0 : 14),
+                        child: _buildKpiCard(c),
+                      ),
+                    ))
+                .toList(),
+          );
+        }
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: cards.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: width >= 540 ? 2 : 1,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: 124,
+          ),
+          itemBuilder: (_, idx) => _buildKpiCard(cards[idx]),
         );
-      }).toList(),
+      },
     );
   }
 
-  Widget _buildOfferCard(BuildContext context, Map<String, dynamic> offer) {
-    final Color badgeColor = offer['color'] as Color;
+  Widget _buildKpiCard(_KpiItem item) {
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: item.iconBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(item.icon, size: 15, color: item.iconColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            item.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: item.subtitleColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabBar(bool isMobile, LoyaltyState state) {
+    final tabs = [
+      (label: 'Earning Rules', icon: LucideIcons.coins),
+      (label: 'Redemption & Value', icon: LucideIcons.gift),
+      (label: 'VIP Membership Tiers', icon: LucideIcons.crown),
+      (label: 'Customer Balances (${state.customers.length})', icon: LucideIcons.users),
+      (label: 'Transaction Audit Trail', icon: LucideIcons.layers),
+      (label: 'Receipt & Display', icon: LucideIcons.settings),
+    ];
+
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: List.generate(tabs.length, (idx) {
+            final tab = tabs[idx];
+            final active = _activeTab == idx;
+            return InkWell(
+              onTap: () => setState(() => _activeTab = idx),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: active ? const Color(0xFF15803D) : Colors.transparent,
+                      width: 2.5,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      tab.icon,
+                      size: 14,
+                      color: active ? const Color(0xFF15803D) : const Color(0xFF475569),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      tab.label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                        color: active ? const Color(0xFF15803D) : const Color(0xFF475569),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveTabContent(bool isMobile, LoyaltyState state) {
+    switch (_activeTab) {
+      case 0:
+        return _buildEarningRulesTab(isMobile, state);
+      case 1:
+        return _buildRedemptionTab(isMobile, state);
+      case 2:
+        return _buildVipTiersTab(isMobile, state);
+      case 3:
+        return _buildCustomerBalancesTab(isMobile, state);
+      case 4:
+        return _buildAuditTrailTab(isMobile, state);
+      case 5:
+        return _buildReceiptDisplayTab(isMobile, state);
+      default:
+        return _buildEarningRulesTab(isMobile, state);
+    }
+  }
+
+  // ─── TAB 1: EARNING RULES ────────────────────────────────────────────────
+  Widget _buildEarningRulesTab(bool isMobile, LoyaltyState state) {
+    if (state.isLoadingSettings && state.settings == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (state.settingsError != null && state.settings == null) {
+      return _buildErrorCard(
+        state.settingsError!,
+        onRetry: () => ref.read(loyaltyStateProvider.notifier).loadSettings(),
+      );
+    }
+
+    final rate = _spendPerPoint;
+    final samplePoints = rate > 0 ? (500 / rate) : 0.0;
+    final samplePointsStr = samplePoints == samplePoints.roundToDouble()
+        ? samplePoints.round().toString()
+        : samplePoints.toStringAsFixed(2);
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 680),
+      child: Container(
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(LucideIcons.coins, size: 18, color: Color(0xFF15803D)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Base Points Earning Rate',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _fieldLabel('LOYALTY PROGRAM DISPLAY NAME'),
+            TextField(
+              controller: _programNameCtrl,
+              decoration: _fieldDecoration(hint: 'Enter program name'),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 16),
+            _fieldLabel('AMOUNT TO SPEND TO EARN 1 POINT (₹)'),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  '₹',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    controller: _spendPerPointCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    decoration: _fieldDecoration(),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const Text(
+                  'spent = 1 Loyalty Point',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _fieldLabel('BIRTHDAY BONUS POINTS'),
+            TextField(
+              controller: _birthdayBonusCtrl,
+              keyboardType: TextInputType.number,
+              decoration: _fieldDecoration(hint: '0'),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Exclude Tax (GST) from Points Calculation',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Calculates earned points on pre-tax subtotal instead of GST-inclusive grand total.',
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Checkbox(
+                    value: _excludeTaxFromPoints,
+                    activeColor: const Color(0xFF15803D),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                    onChanged: (v) =>
+                        setState(() => _excludeTaxFromPoints = v ?? true),
+                  ),
+                ],
+              ),
+            ),
+            if (state.settings?.minInvoiceSpend != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Minimum qualifying invoice spend (backend): ${formatLoyaltyCurrency(state.settings!.minInvoiceSpend!)}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(LucideIcons.sparkles, size: 14, color: Color(0xFF15803D)),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'LIVE CALCULATION PREVIEW',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'On a sample eligible spend of ₹500, the customer will earn:',
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF065F46)),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$samplePointsStr Points',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF065F46),
+                    ),
+                  ),
+                  if (_enableTiers) ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'VIP Tiers are enabled in backend program settings.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── TAB 2: REDEMPTION & VALUE ───────────────────────────────────────────
+  Widget _buildRedemptionTab(bool isMobile, LoyaltyState state) {
+    if (state.isLoadingSettings && state.settings == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (state.settingsError != null && state.settings == null) {
+      return _buildErrorCard(
+        state.settingsError!,
+        onRetry: () => ref.read(loyaltyStateProvider.notifier).loadSettings(),
+      );
+    }
+
+    final discount100 = 100 * _pointValue;
+
+    final leftCard = Container(
+      padding: EdgeInsets.all(isMobile ? 16 : 22),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.tableBorder),
-        boxShadow: const [],
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(LucideIcons.banknote, size: 18, color: Color(0xFF15803D)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Point Monetary Valuation & Limits',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _fieldLabel('VALUE OF 1 LOYALTY POINT (₹)'),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                '1 pt = ₹',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _pointValueCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  decoration: _fieldDecoration(),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const Text(
+                'discount',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel('MINIMUM POINTS REQUIRED BEFORE REDEEMING'),
+          TextField(
+            controller: _minPointsRedeemCtrl,
+            keyboardType: TextInputType.number,
+            decoration: _fieldDecoration(),
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel('MAX CLAIM PERCENTAGE OF INVOICE TOTAL (%)'),
+          Row(
+            children: [
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _maxClaimPctCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  decoration: _fieldDecoration(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                '%',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel('MAXIMUM POINTS CAP PER ORDER'),
+          TextField(
+            controller: _maxPointsCapCtrl,
+            keyboardType: TextInputType.number,
+            decoration: _fieldDecoration(),
+          ),
+        ],
+      ),
+    );
+
+    final expiryFromBackend = state.settings?.expiryPolicy;
+    final activeExpiryValue =
+        (expiryFromBackend != null && _expiryOptions.contains(expiryFromBackend))
+            ? expiryFromBackend
+            : _expiryPolicy;
+    final perPointDisplay = _pointValueCtrl.text.trim().isEmpty
+        ? _pointValue.toString()
+        : _pointValueCtrl.text.trim();
+
+    final rightCard = Container(
+      padding: EdgeInsets.all(isMobile ? 16 : 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(LucideIcons.calendar, size: 18, color: Color(0xFF475569)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Points Expiry Policy',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _fieldLabel('POINTS VALIDITY DURATION'),
+          DropdownButtonFormField<String>(
+            value: activeExpiryValue,
+            isExpanded: true,
+            decoration: _fieldDecoration(),
+            items: _expiryOptions
+                .map(
+                  (e) => DropdownMenuItem(
+                    value: e,
+                    child: Text(e, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _expiryPolicy = v);
+            },
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Unused points will automatically retire after this validity duration.',
+            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(LucideIcons.sparkles, size: 14, color: Color(0xFF1D4ED8)),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'REDEMPTION VALUE PREVIEW',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1D4ED8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                RichText(
+                  text: const TextSpan(
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF1E3A8A)),
+                    children: [
+                      TextSpan(text: 'If a customer redeems '),
+                      TextSpan(
+                        text: '100 points',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      TextSpan(text: ', their bill discount is:'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatLoyaltyCurrency(discount100),
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF1D4ED8),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '(At ₹$perPointDisplay per point)',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF2563EB)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (isMobile) {
+      return Column(
+        children: [
+          leftCard,
+          const SizedBox(height: 14),
+          rightCard,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: leftCard),
+        const SizedBox(width: 18),
+        Expanded(child: rightCard),
+      ],
+    );
+  }
+
+  // ─── TAB 3: VIP MEMBERSHIP TIERS ─────────────────────────────────────────
+  Widget _buildVipTiersTab(bool isMobile, LoyaltyState state) {
+    final backendTiers = state.settings?.tiers ?? const [];
+    final displayTiers = backendTiers.isNotEmpty
+        ? backendTiers
+        : const [
+            LoyaltyTierModel(
+              id: 'bronze',
+              name: 'Bronze Club',
+              minLifetimeSpend: 0,
+              multiplier: 1,
+              perks: 'Standard earning rate (1x), Birthday bonus',
+            ),
+            LoyaltyTierModel(
+              id: 'silver',
+              name: 'Silver Star',
+              minLifetimeSpend: 5000,
+              multiplier: 1.25,
+              perks: '1.25x Points multiplier + Early access to seasonal sales',
+            ),
+            LoyaltyTierModel(
+              id: 'gold',
+              name: 'Gold Premier',
+              minLifetimeSpend: 15000,
+              multiplier: 1.5,
+              perks: '1.5x Points multiplier + Priority express service',
+            ),
+            LoyaltyTierModel(
+              id: 'platinum',
+              name: 'Platinum Elite',
+              minLifetimeSpend: 50000,
+              multiplier: 2,
+              perks: '2x Points on all purchases + Dedicated VIP manager',
+            ),
+          ];
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(isMobile ? 16 : 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(LucideIcons.crown, size: 17, color: Color(0xFF4F46E5)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'VIP Membership Tier Customization',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Customers automatically level up based on lifetime spending, unlocking point multipliers and exclusive perks.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Tiers Enabled',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 6),
+                  Switch(
+                    value: _enableTiers,
+                    activeColor: const Color(0xFF15803D),
+                    onChanged: state.settings == null
+                        ? null
+                        : (v) => setState(() => _enableTiers = v),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: _enableTiers
+                  ? const Color(0xFFECFDF5)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: _enableTiers
+                    ? const Color(0xFFA7F3D0)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _enableTiers ? LucideIcons.circleCheck : LucideIcons.pauseCircle,
+                  size: 16,
+                  color: _enableTiers
+                      ? const Color(0xFF15803D)
+                      : const Color(0xFF64748B),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _enableTiers
+                        ? 'VIP Membership Tiers are Active: Customers qualify for tiers based on lifetime spending and receive bonus points multipliers (1x to 2x) at checkout.'
+                        : 'VIP Membership Tiers are currently paused. Enable and save to activate tier multipliers.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _enableTiers
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 900
+                  ? 3
+                  : (constraints.maxWidth >= 560 ? 2 : 1);
+              final cardWidth = cols == 1
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - (14.0 * (cols - 1))) / cols;
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: displayTiers.map((t) {
+                  final multStr = t.multiplier == t.multiplier.roundToDouble()
+                      ? t.multiplier.round().toString()
+                      : t.multiplier.toString();
+                  final lower = t.name.toLowerCase();
+                  final multColor = lower.contains('plat')
+                      ? const Color(0xFF4F46E5)
+                      : lower.contains('gold')
+                          ? const Color(0xFFCA8A04)
+                          : lower.contains('silver')
+                              ? const Color(0xFF475569)
+                              : const Color(0xFFD97706);
+
+                  return SizedBox(
+                    width: cardWidth,
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(child: _tierBadge(t.name)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${multStr}x Multiplier',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: multColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _fieldLabel('TIER NAME'),
+                          TextFormField(
+                            initialValue: t.name,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            decoration: _fieldDecoration(),
+                          ),
+                          const SizedBox(height: 12),
+                          _fieldLabel('MIN LIFETIME SPEND (₹)'),
+                          TextFormField(
+                            initialValue: t.minLifetimeSpend ==
+                                    t.minLifetimeSpend.roundToDouble()
+                                ? t.minLifetimeSpend.round().toString()
+                                : t.minLifetimeSpend.toString(),
+                            keyboardType: TextInputType.number,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            decoration: _fieldDecoration(),
+                          ),
+                          const SizedBox(height: 12),
+                          _fieldLabel('POINTS MULTIPLIER (E.G. 1.25X)'),
+                          TextFormField(
+                            initialValue: multStr,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            decoration: _fieldDecoration(),
+                          ),
+                          const SizedBox(height: 12),
+                          _fieldLabel('PERKS & PRIVILEGES'),
+                          TextFormField(
+                            initialValue: t.perks,
+                            style: const TextStyle(fontSize: 12),
+                            decoration: _fieldDecoration(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── TAB 4: CUSTOMER BALANCES ────────────────────────────────────────────
+  Widget _buildCustomerBalancesTab(bool isMobile, LoyaltyState state) {
+    final filtered = state.filteredCustomers;
+    final tiers = state.availableTiers;
+    final selectedTier = tiers.contains(state.selectedTierFilter)
+        ? state.selectedTierFilter
+        : 'All VIP Tiers';
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(isMobile ? 14 : 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(LucideIcons.users, size: 17, color: Color(0xFF15803D)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Enrolled Customer Balances',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'View live customer loyalty balances and credit or debit reward points manually with an audit record.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: isMobile ? 190 : 220,
+                    child: TextField(
+                      controller: _customerSearchCtrl,
+                      decoration: _fieldDecoration(hint: 'Search by name, phone...').copyWith(
+                        prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF94A3B8)),
+                      ),
+                      onChanged: (v) =>
+                          ref.read(loyaltyStateProvider.notifier).setCustomerSearch(v),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 155,
+                    child: DropdownButtonFormField<String>(
+                      value: selectedTier,
+                      isExpanded: true,
+                      decoration: _fieldDecoration(),
+                      items: tiers
+                          .map((t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          ref.read(loyaltyStateProvider.notifier).setTierFilter(v);
+                        }
+                      },
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: state.isLoadingCustomers
+                        ? null
+                        : () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
+                    icon: const Icon(LucideIcons.refreshCw, size: 13),
+                    label: const Text(
+                      'Refresh',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F172A),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (state.isLoadingCustomers && state.customers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.customersError != null && state.customers.isEmpty)
+            _buildErrorCard(
+              state.customersError!,
+              onRetry: () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
+            )
+          else if (filtered.isEmpty)
+            _buildEmptyCard(
+              icon: LucideIcons.users,
+              title: 'No Loyalty Customers Found',
+              message: state.customers.isEmpty
+                  ? 'No enrolled customers returned by GET /loyalty/customers.'
+                  : 'No customers match your current search or VIP tier filter.',
+            )
+          else if (isMobile)
+            ...filtered.map((c) => _buildMobileCustomerCard(c))
+          else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8FAFC),
+                border: Border(
+                  top: BorderSide(color: Color(0xFFE2E8F0)),
+                  bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Expanded(flex: 3, child: Text('CUSTOMER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  Expanded(flex: 2, child: Text('PHONE / CONTACT', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  Expanded(flex: 2, child: Text('VIP TIER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  Expanded(flex: 2, child: Text('LIFETIME SPEND', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  Expanded(flex: 2, child: Text('POINTS BALANCE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  Expanded(flex: 2, child: Text('CURRENCY VALUE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  SizedBox(width: 118, child: Align(alignment: Alignment.centerRight, child: Text('ACTIONS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))))),
+                ],
+              ),
+            ),
+            ...filtered.map((c) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            if (c.email.isNotEmpty)
+                              Text(
+                                c.email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          c.phone.isEmpty ? '—' : c.phone,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _tierBadge(
+                            c.tier.isEmpty ? 'Standard' : c.tier,
+                            bgHex: c.tierBadgeBgHex,
+                            fgHex: c.tierBadgeTextHex,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          c.lifetimeSpend != null
+                              ? formatLoyaltyCurrency(c.lifetimeSpend!, decimals: false)
+                              : (c.lifetimePoints > 0
+                                  ? '${formatIndianNumber(c.lifetimePoints)} pts'
+                                  : '—'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${formatIndianNumber(c.pointsBalance)} pts',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          formatLoyaltyCurrency(c.currencyValue(_pointValue)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 118,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                AdjustLoyaltyPointsDialog.show(context, customer: c),
+                            icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
+                            label: const Text(
+                              'Adjust Points',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileCustomerCard(LoyaltyCustomerModel c) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(LucideIcons.wallet, color: badgeColor, size: 18),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+              Expanded(
                 child: Text(
-                  offer['badge'] as String,
-                  style: TextStyle(color: badgeColor, fontSize: 10, fontWeight: FontWeight.bold),
+                  c.name,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
+              ),
+              _tierBadge(
+                c.tier.isEmpty ? 'Standard' : c.tier,
+                bgHex: c.tierBadgeBgHex,
+                fgHex: c.tierBadgeTextHex,
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
           Text(
-            offer['title'] as String,
-            style: const TextStyle(color: AppColors.darkText, fontSize: 15, fontWeight: FontWeight.bold),
+            '${c.phone.isEmpty ? 'No phone' : c.phone} • ${c.lifetimeSpend != null ? 'Spend: ${formatLoyaltyCurrency(c.lifetimeSpend!, decimals: false)}' : 'Lifetime: ${formatIndianNumber(c.lifetimePoints)} pts'}',
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 8),
-          Text(
-            offer['desc'] as String,
-            style: const TextStyle(color: AppColors.secondaryText, fontSize: 12, height: 1.4),
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 20),
-          InkWell(
-            onTap: () {
-              AppSnackbar.show(
-                context,
-                "Loading wallet integration gateway... Please wait.",
-                type: SnackType.info,
-              );
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Load Wallet Now',
-                  style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${formatIndianNumber(c.pointsBalance)} pts',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                    Text(
+                      formatLoyaltyCurrency(c.currencyValue(_pointValue)),
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Icon(LucideIcons.arrowRight, color: badgeColor, size: 14),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    AdjustLoyaltyPointsDialog.show(context, customer: c),
+                icon: const Icon(LucideIcons.slidersHorizontal, size: 12),
+                label: const Text('Adjust Points', style: TextStyle(fontSize: 11)),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+
+  Color? _parseHexColor(String hex) {
+    final cleaned = hex.trim().replaceFirst('#', '');
+    if (cleaned.length != 6) return null;
+    final val = int.tryParse('FF$cleaned', radix: 16);
+    return val != null ? Color(val) : null;
+  }
+
+  Widget _tierBadge(
+    String tierLabel, {
+    String bgHex = '',
+    String fgHex = '',
+  }) {
+    final parsedBg = _parseHexColor(bgHex);
+    final parsedFg = _parseHexColor(fgHex);
+    final lower = tierLabel.toLowerCase();
+    final isPlat = lower.contains('plat');
+    final isGold = lower.contains('gold');
+    final isSilver = lower.contains('silver');
+    final bg = parsedBg ??
+        (isPlat
+            ? const Color(0xFFEEF2FF)
+            : isGold
+                ? const Color(0xFFFEF9C3)
+                : isSilver
+                    ? const Color(0xFFF1F5F9)
+                    : const Color(0xFFFEF3C7));
+    final fg = parsedFg ??
+        (isPlat
+            ? const Color(0xFF4F46E5)
+            : isGold
+                ? const Color(0xFFA16207)
+                : isSilver
+                    ? const Color(0xFF334155)
+                    : const Color(0xFFB45309));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        tierLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+
+  // ─── TAB 5: TRANSACTION AUDIT TRAIL ──────────────────────────────────────
+  Widget _buildAuditTrailTab(bool isMobile, LoyaltyState state) {
+    final txs = state.transactions;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(isMobile ? 14 : 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(LucideIcons.layers, size: 17, color: Color(0xFF15803D)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Loyalty Transactions Audit Log',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Detailed history of points earned from invoices, redeemed discounts, and manual merchant credits/debits.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (state.customers.isNotEmpty)
+                    SizedBox(
+                      width: 190,
+                      child: DropdownButtonFormField<String?>(
+                        value: state.customers.any(
+                                (c) => c.customerId == state.selectedTransactionCustomerId)
+                            ? state.selectedTransactionCustomerId
+                            : null,
+                        isExpanded: true,
+                        decoration: _fieldDecoration(),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('All Customers', overflow: TextOverflow.ellipsis),
+                          ),
+                          ...state.customers.map(
+                            (c) => DropdownMenuItem<String?>(
+                              value: c.customerId,
+                              child: Text(c.name, overflow: TextOverflow.ellipsis),
+                            ),
+                          ),
+                        ],
+                        onChanged: (cid) => ref
+                            .read(loyaltyStateProvider.notifier)
+                            .setTransactionCustomerFilter(cid),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: state.isLoadingTransactions
+                        ? null
+                        : () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+                    icon: const Icon(LucideIcons.refreshCw, size: 13),
+                    label: const Text(
+                      'Refresh Log',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F172A),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (state.isLoadingTransactions && txs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.transactionsError != null && txs.isEmpty)
+            _buildErrorCard(
+              state.transactionsError!,
+              onRetry: () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+            )
+          else if (txs.isEmpty)
+            _buildEmptyCard(
+              icon: LucideIcons.layers,
+              title: 'No Loyalty Transactions Yet',
+              message: 'No audit transactions returned by GET /loyalty/transactions.',
+            )
+          else ...[
+            if (!isMobile)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(
+                    top: BorderSide(color: Color(0xFFE2E8F0)),
+                    bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Expanded(flex: 2, child: Text('DATE & TIME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('CUSTOMER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('TYPE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('POINTS DELTA', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 1, child: Text('BALANCE AFTER', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text('REFERENCE / REASON', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
+                  ],
+                ),
+              ),
+            ...txs.map((tx) {
+              final isNeg = tx.isDebitOrRedeem;
+              final delta = tx.signedPointsDelta;
+              final deltaText = '${delta > 0 ? '+$delta' : '$delta'} pts';
+              final refText = tx.reference.isNotEmpty
+                  ? tx.reference
+                  : (tx.reason.isNotEmpty ? tx.reason : '—');
+              final balText = tx.balanceAfter != null ? '${tx.balanceAfter} pts' : '—';
+
+              if (isMobile) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tx.customerName,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ),
+                          Text(
+                            deltaText,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: isNeg ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${tx.displayTypeLabel} • ${tx.formattedDateTime} • $refText',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(flex: 2, child: Text(tx.formattedDateTime, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text(tx.customerName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)))),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: isNeg ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            tx.displayTypeLabel,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: isNeg ? const Color(0xFFB91C1C) : const Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        deltaText,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: isNeg ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+                        ),
+                      ),
+                    ),
+                    Expanded(flex: 1, child: Text(balText, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+                    Expanded(flex: 2, child: Text(refText, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ─── TAB 6: RECEIPT & DISPLAY ────────────────────────────────────────────
+  Widget _buildReceiptDisplayTab(bool isMobile, LoyaltyState state) {
+    final s = state.settings;
+    final hasReceiptFlags = s?.supportsReceiptFlags ?? false;
+    final hasSmsFlags = s?.supportsSmsAlerts ?? false;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 660),
+      child: Container(
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(LucideIcons.settings, size: 18, color: Color(0xFF475569)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Thermal Receipt & Notification Customization',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (!hasReceiptFlags || !hasSmsFlags) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: const Text(
+                  'Dedicated receipt display and SMS/WhatsApp notification preferences are not exposed by GET/PATCH /loyalty/program-settings in the current backend API.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            _statusRow(
+              'Print Customer Points Balance on Receipts',
+              s?.printBalanceOnReceipt == true
+                  ? 'Enabled in backend settings'
+                  : 'Not configured on server',
+            ),
+            const SizedBox(height: 10),
+            _statusRow(
+              'Print Points Earned on this Invoice',
+              s?.printEarnedOnInvoice == true
+                  ? 'Enabled in backend settings'
+                  : 'Not configured on server',
+            ),
+            const SizedBox(height: 10),
+            _statusRow(
+              'SMS / WhatsApp Points Update Alerts',
+              s?.smsWhatsAppAlerts == true
+                  ? 'Enabled in backend settings'
+                  : 'Unavailable (no SMS/WhatsApp dispatch endpoint)',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusRow(String title, String statusText) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            statusText,
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard(String msg, {required VoidCallback onRetry}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Column(
+        children: [
+          const Icon(LucideIcons.circleAlert, color: Color(0xFFDC2626), size: 26),
+          const SizedBox(height: 8),
+          Text(
+            msg,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(LucideIcons.refreshCw, size: 14),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyCard({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 30, color: const Color(0xFF94A3B8)),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF475569),
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({String? hint}) {
+    return InputDecoration(
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+    );
+  }
+}
+
+class _KpiItem {
+  final String title;
+  final String value;
+  final String subtitle;
+  final Color subtitleColor;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+
+  const _KpiItem({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.subtitleColor,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+  });
 }

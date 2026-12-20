@@ -205,9 +205,7 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final platform = Theme.of(context).platform;
-    final isDesktop = platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.linux;
+    final isDesktop = AppColors.isDesktopPlatform(context);
     if (isDesktop) {
       return const MacOsPosPage();
     }
@@ -574,7 +572,7 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
             child: GestureDetector(
               onTap: () => setState(() => _activeTab = index),
               child: AnimatedContainer(
-                duration: (Theme.of(context).platform == TargetPlatform.macOS || Theme.of(context).platform == TargetPlatform.windows || Theme.of(context).platform == TargetPlatform.linux)
+                duration: AppColors.isDesktopPlatform(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
@@ -769,6 +767,12 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
                       color: AppColors.secondaryText,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                   ),
                 ),

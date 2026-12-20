@@ -1,10 +1,24 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/providers/accounting_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/repositories/accounting_repository.dart';
+import 'package:clicks_business_frontend/features/billing/accounting/services/accounting_api_service.dart';
+import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/models/account_model.dart';
+import 'package:clicks_business_frontend/features/billing/gst/providers/gst_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/gst/repositories/gst_repository.dart';
+import 'package:clicks_business_frontend/features/billing/gst/services/gst_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/simple_billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/new_invoice_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/orders_page.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/providers/sales_orders_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/repositories/sales_orders_repository.dart';
+import 'package:clicks_business_frontend/features/billing/sales_orders/services/sales_orders_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/returns_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/products_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/stock_page.dart';
@@ -20,6 +34,9 @@ import 'package:clicks_business_frontend/features/dashboard/dashboard_page.dart'
 import 'package:clicks_business_frontend/widgets/modals/sales_modals.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/repositories/supplier_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/services/supplier_api_service.dart';
 import 'package:clicks_business_frontend/widgets/bento/bento_chart_card.dart';
 import 'package:clicks_business_frontend/widgets/bento/bento_card.dart';
 import 'package:clicks_business_frontend/features/billing/pages/subscription_page.dart';
@@ -27,6 +44,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:clicks_business_frontend/features/billing/pages/accounting_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/expenses_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/gst_page.dart';
+
+SupplierRepository _buildOverflowMockSupplierRepo() {
+  return SupplierRepository(
+    apiService: SupplierApiService(
+      client: MockClient((_) async => http.Response(jsonEncode({'success': true, 'data': []}), 200)),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
 
 void main() {
   group('Books Section Mobile Pages & Tabs Overflow Checks', () {
@@ -130,9 +157,26 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final mockOrdersRepo = SalesOrdersRepository(
+        api: SalesOrdersApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'test.jwt.token',
+          client: MockClient((request) async {
+            return http.Response(
+              json.encode({'success': true, 'data': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            salesOrdersRepositoryProvider.overrideWithValue(mockOrdersRepo),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: OrdersPage(),
             ),
@@ -777,8 +821,11 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: SuppliersPage(),
             ),
@@ -898,8 +945,11 @@ void main() {
 
       // 4. SuppliersPage on 320px
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: SuppliersPage(),
             ),
@@ -1077,10 +1127,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -1119,10 +1174,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            supplierRepositoryProvider.overrideWithValue(_buildOverflowMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -1318,8 +1378,41 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final mockAccountingRepo = AccountingRepository(
+        apiService: AccountingApiService(
+          client: MockClient((req) async {
+            if (req.url.path.endsWith('/accounting/ledger')) {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': '1',
+                      'entry_type': 'income',
+                      'date': '2026-12-11',
+                      'amount': 15000,
+                      'category': 'Sales',
+                      'mode': 'UPI',
+                      'notes': 'Client payment',
+                      'status': 'Completed',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          }),
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'test-jwt',
+        ),
+      );
+
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            accountingRepositoryProvider.overrideWithValue(mockAccountingRepo),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.macOS),
             home: const Scaffold(
@@ -1360,7 +1453,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ExpensesPage), findsOneWidget);
-      expect(find.text('Expenses & Budget Control'), findsOneWidget);
+      expect(find.text('Expenses Registry & ITC'), findsWidgets);
 
       // Verify tabs can be switched on mobile without errors or overflows
       final tabs = [
@@ -1422,7 +1515,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ExpensesPage), findsOneWidget);
-      expect(find.text('Expenses & Operational Costs'), findsOneWidget);
+      expect(find.text('Expenses Registry & ITC'), findsWidgets);
     });
 
     testWidgets('GstPage renders on mobile without overflow and converts tables to cards', (tester) async {
@@ -1433,9 +1526,80 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final mockGstRepo = GstRepository(
+        apiService: GstApiService(
+          client: MockClient((req) async {
+            if (req.url.path.endsWith('/gst/invoices')) {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': '1',
+                      'invoice_number': 'GST-001',
+                      'customer_name': 'Ramesh',
+                      'customer_gstin': '27AAAAA0000A1Z5',
+                      'invoice_type': 'B2B',
+                      'place_of_supply': '27-Maharashtra',
+                      'taxable_value': 1000,
+                      'cgst': 90,
+                      'sgst': 90,
+                      'igst': 0,
+                      'total_gst': 180,
+                      'total_amount': 1180,
+                      'status': 'READY',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (req.url.path.endsWith('/gst/reconciliation')) {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': 'rec-1',
+                      'vendor_gstin': '27BBBBB0000B1Z5',
+                      'vendor_name': 'Supplier A',
+                      'invoice_number': 'SUP-001',
+                      'date': '2026-12-10',
+                      'invoice_amount': 1180,
+                      'cgst': 90,
+                      'sgst': 90,
+                      'igst': 0,
+                      'total_gst': 180,
+                      'eligible_itc': 180,
+                      'status': 'Verified',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          }),
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'test-jwt',
+        ),
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'gst-mobile-test',
+                name: 'GST Mobile Biz',
+                email: 'gstmobile@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            gstRepositoryProvider.overrideWithValue(mockGstRepo),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: GstPage(),
             ),
@@ -1451,8 +1615,10 @@ void main() {
       if (gstr1Tab.evaluate().isNotEmpty) {
         await tester.tap(gstr1Tab, warnIfMissed: false);
         await tester.pumpAndSettle();
-        // Verify GSTR-1 mobile cards render
-        expect(find.text('E-Invoice QR'), findsWidgets);
+        // Verify GSTR-1 invoice renders without E-Invoice QR / E-Way Bills buttons
+        expect(find.text('GST-001', skipOffstage: false), findsWidgets);
+        expect(find.byIcon(LucideIcons.qrCode, skipOffstage: false), findsNothing);
+        expect(find.text('E-Way Bills', skipOffstage: false), findsNothing);
       }
 
       // Switch to GSTR-2 tab
@@ -1460,8 +1626,8 @@ void main() {
       if (gstr2Tab.evaluate().isNotEmpty) {
         await tester.tap(gstr2Tab, warnIfMissed: false);
         await tester.pumpAndSettle();
-        // Verify GSTR-2 mobile cards render
-        expect(find.text('Verify / Reconcile'), findsWidgets);
+        // Verify GSTR-2 reconciliation renders
+        expect(find.text('SUP-001', skipOffstage: false), findsWidgets);
       }
 
       // Switch to GSTR-3B tab
@@ -1489,9 +1655,80 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final mockGstRepo = GstRepository(
+        apiService: GstApiService(
+          client: MockClient((req) async {
+            if (req.url.path.endsWith('/gst/invoices')) {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': '1',
+                      'invoice_number': 'GST-001',
+                      'customer_name': 'Ramesh',
+                      'customer_gstin': '27AAAAA0000A1Z5',
+                      'invoice_type': 'B2B',
+                      'place_of_supply': '27-Maharashtra',
+                      'taxable_value': 1000,
+                      'cgst': 90,
+                      'sgst': 90,
+                      'igst': 0,
+                      'total_gst': 180,
+                      'total_amount': 1180,
+                      'status': 'READY',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (req.url.path.endsWith('/gst/reconciliation')) {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': 'rec-1',
+                      'vendor_gstin': '27BBBBB0000B1Z5',
+                      'vendor_name': 'Supplier A',
+                      'invoice_number': 'SUP-001',
+                      'date': '2026-12-10',
+                      'invoice_amount': 1180,
+                      'cgst': 90,
+                      'sgst': 90,
+                      'igst': 0,
+                      'total_gst': 180,
+                      'eligible_itc': 180,
+                      'status': 'Verified',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          }),
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          tokenResolver: (_) async => 'test-jwt',
+        ),
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'gst-mobile-test',
+                name: 'GST Mobile Biz',
+                email: 'gstmobile@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            gstRepositoryProvider.overrideWithValue(mockGstRepo),
+          ],
+          child: const MaterialApp(
             home: Scaffold(
               body: GstPage(),
             ),

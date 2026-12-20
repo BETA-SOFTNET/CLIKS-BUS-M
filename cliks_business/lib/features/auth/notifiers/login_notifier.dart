@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/cliks_auth_service.dart';
+import '../../../core/network/token_service.dart';
 import '../../../data/repositories/auth_repository.dart';
 
 class LoginState {
@@ -8,6 +10,7 @@ class LoginState {
   final String? passwordError;
   final String? generalError;
   final bool staySignedIn;
+  final CliksUser? cliksUser;
 
   LoginState({
     this.isLoading = false,
@@ -15,6 +18,7 @@ class LoginState {
     this.passwordError,
     this.generalError,
     this.staySignedIn = true,
+    this.cliksUser,
   });
 
   LoginState copyWith({
@@ -23,6 +27,7 @@ class LoginState {
     String? passwordError,
     String? generalError,
     bool? staySignedIn,
+    CliksUser? cliksUser,
   }) {
     return LoginState(
       isLoading: isLoading ?? this.isLoading,
@@ -30,22 +35,31 @@ class LoginState {
       passwordError: passwordError,
       generalError: generalError,
       staySignedIn: staySignedIn ?? this.staySignedIn,
+      cliksUser: cliksUser ?? this.cliksUser,
     );
   }
 }
 
+typedef BnxLoginHandler = Future<String?> Function(String email, String password);
+
 class LoginNotifier extends ValueNotifier<LoginState> {
-  LoginNotifier() : super(LoginState());
+  final CliksAuthService _cliksAuth;
+  final BnxLoginHandler? _customBnxLoginHandler;
+
+  LoginNotifier({
+    CliksAuthService? cliksAuth,
+    BnxLoginHandler? bnxLoginHandler,
+  })  : _cliksAuth = cliksAuth ?? CliksAuthService.instance,
+        _customBnxLoginHandler = bnxLoginHandler,
+        super(LoginState());
 
   void toggleStaySignedIn(bool? value) {
     this.value = this.value.copyWith(staySignedIn: value ?? false);
   }
 
   Future<bool> signIn(String email, String password) async {
-    // Reset state
     value = value.copyWith(isLoading: true, generalError: null);
 
-    // Basic Validation
     String? emailErr;
     String? passErr;
     bool hasError = false;
@@ -78,15 +92,57 @@ class LoginNotifier extends ValueNotifier<LoginState> {
     }
 
     try {
-      // Connects to live AuthRepository.login
-      await AuthRepository.login(cleanInput, password);
-      value = value.copyWith(isLoading: false);
-      return true; // Success
+      String? accountEmail;
+      String? bnxToken;
+
+      // Step 1: Authenticate with BNX Mail to obtain BNX identity token.
+      if (_customBnxLoginHandler != null) {
+        bnxToken = await _customBnxLoginHandler(cleanInput, password);
+        accountEmail = cleanInput.contains('@')
+            ? cleanInput.toLowerCase()
+            : '${cleanInput.toLowerCase()}@bnxmail.com';
+        if (bnxToken != null && TokenService.isValidJwt(bnxToken)) {
+          await TokenService.saveBnxToken(bnxToken, email: accountEmail);
+          await TokenService.saveUserInfo(email: accountEmail);
+        }
+      } else {
+        final bnxUser = await AuthRepository.login(cleanInput, password);
+        accountEmail = bnxUser.email;
+        bnxToken = await TokenService.getBnxToken(accountEmail);
+      }
+
+      if (bnxToken == null || !TokenService.isValidJwt(bnxToken)) {
+        value = value.copyWith(
+          isLoading: false,
+          generalError: 'Authentication failed: valid BNX identity token missing.',
+        );
+        return false;
+      }
+
+      // Step 2: Exchange BNX token for Cliks Business session BEFORE loading dashboard.
+      final ssoResult = await _cliksAuth.exchangeBnxTokenForSession(
+        bnxToken: bnxToken,
+        accountEmail: accountEmail,
+        force: true,
+      );
+
+      value = value.copyWith(
+        isLoading: false,
+        cliksUser: ssoResult.user,
+      );
+      return true;
+    } on CliksAuthException catch (e) {
+      debugPrint('[LOGIN SSO ERROR] Status ${e.statusCode}: ${e.message}');
+      value = value.copyWith(
+        isLoading: false,
+        generalError: e.message,
+      );
+      return false;
     } on ApiException catch (e) {
       value = value.copyWith(isLoading: false, generalError: e.message);
       return false;
-    } catch (e, stack) {
-      print('[LOGIN ERROR] Unexpected error during login: $e\n$stack');
+    } catch (e) {
+      debugPrint('[LOGIN ERROR] Unexpected error during login: $e');
       value = value.copyWith(
         isLoading: false,
         generalError: 'Failed to sign in. Please try again.',

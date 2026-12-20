@@ -1,11 +1,181 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/billing/pages/billing_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/customers_page.dart';
+import 'package:clicks_business_frontend/features/billing/customers/providers/customers_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/customers/repositories/customer_repository.dart';
+import 'package:clicks_business_frontend/features/billing/customers/services/customer_api_service.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/purchase_invoice_page.dart';
 import 'package:clicks_business_frontend/features/purchases/pages/suppliers_page.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/providers/supplier_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/repositories/supplier_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/suppliers/services/supplier_api_service.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/providers/purchase_state_provider.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/repositories/purchase_repository.dart';
+import 'package:clicks_business_frontend/features/purchases/purchase_invoice/services/purchase_api_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+CustomerRepository _buildMobileCardMockCustomerRepo() {
+  return CustomerRepository(
+    api: CustomerApiService(
+      tokenResolver: (_) async => 'test.jwt.token',
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/customers') || req.url.path.endsWith('/crm/customers')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'customers': [
+                  {
+                    'id': 'cust-1',
+                    'customer_code': 'CUST-1001',
+                    'name': 'Ravi Kumar',
+                    'business_name': 'Ravi Traders',
+                    'customer_type': 'Wholesale',
+                    'phone': '9876543210',
+                    'email': 'ravi@example.com',
+                    'gstin': '27AABCU9603R1ZN',
+                    'credit_limit': 50000,
+                    'outstanding_balance': 12500,
+                    'status': 'Active',
+                  },
+                ],
+                'pagination': {'page': 1, 'limit': 50, 'total': 1, 'totalPages': 1},
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/customers/cust-1/ledger') || req.url.path.endsWith('/crm/customers/cust-1/ledger')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'opening_balance': 0,
+                'total_debit': 12500,
+                'total_credit': 0,
+                'net_outstanding': 12500,
+                'entries': [],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+    ),
+  );
+}
+
+PurchaseRepository _buildMobileCardMockPurchaseRepo() {
+  return PurchaseRepository(
+    apiService: PurchaseApiService(
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/purchases')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'BILL-1',
+                  'purchase_number': 'PO-9348',
+                  'supplier_name': 'jeni fancy 5050',
+                  'order_type': 'BILL',
+                  'items': [
+                    {'name': 'VIVO', 'quantity': 20, 'unit_price': 50000}
+                  ],
+                  'grand_total': 1180000,
+                  'status': 'CONFIRMED BY SUPPLIER',
+                }
+              ],
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/returns')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'RET-1',
+                  'return_number': 'RET-8943',
+                  'supplier_name': 'ashwin',
+                  'item_name': 'Item',
+                  'returned_quantity': 1,
+                  'refund_amount': 100,
+                  'status': 'COMPLETED',
+                }
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
+
+SupplierRepository _buildMobileCardMockSupplierRepo() {
+  return SupplierRepository(
+    apiService: SupplierApiService(
+      client: MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/suppliers')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'SUP-101',
+                  'supplier_code': 'SUP-101',
+                  'name': 'Mobile Vendor',
+                  'phone': '9876543210',
+                  'email': 'mobile@bnxmail.com',
+                  'gstin': '27AABCT1234F1Z5',
+                  'credit_limit': 50000,
+                  'outstanding_balance': 2500,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (p.endsWith('/suppliers/SUP-101/ledger')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'ledger': [
+                  {
+                    'id': 'L1',
+                    'date': '2026-12-10',
+                    'description': 'Purchase Invoice',
+                    'debit': 2500,
+                    'running_balance': 2500,
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+      baseUrl: 'https://api.cliksbusiness.com/api/v1',
+      tokenResolver: (_) async => 'jwt',
+    ),
+  );
+}
 
 void main() {
   group('Sales & Purchase Sections - Mobile Card vs Desktop Table Verification', () {
@@ -107,10 +277,17 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: CustomersPage(),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: CustomersPage(),
+            ),
           ),
         ),
       );
@@ -148,10 +325,17 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: CustomersPage(),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: CustomersPage(),
+            ),
           ),
         ),
       );
@@ -175,10 +359,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: PurchaseInvoicePage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'mob-pur',
+                name: 'Mobile Pur',
+                email: 'mobpur@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: PurchaseInvoicePage(),
+            ),
           ),
         ),
       );
@@ -187,9 +385,9 @@ void main() {
       expect(find.byType(PurchaseInvoicePage), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Tab 0: PO tab (initially empty list, shows mobile empty state)
+      // Tab 0: PO tab (renders mobile card from API)
       expect(find.text('Purchase Orders (PO)'), findsOneWidget);
-      expect(find.text('No active purchase orders found'), findsOneWidget);
+      expect(find.text('PO-9348'), findsWidgets);
 
       // Switch to Bills tab (contains mock purchase bills rendered as mobile cards)
       final billsTab = find.text('Purchase Bills & Invoices');
@@ -219,10 +417,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: PurchaseInvoicePage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'mac-pur',
+                name: 'Mac Pur',
+                email: 'macpur@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: PurchaseInvoicePage(),
+            ),
           ),
         ),
       );
@@ -246,10 +458,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-mob',
+                name: 'Mobile Sup Biz',
+                email: 'mob@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -281,10 +507,24 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.macOS),
-          home: const Scaffold(
-            body: SuppliersPage(),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-mac',
+                name: 'Mac Sup Biz',
+                email: 'mac@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.macOS),
+            home: const Scaffold(
+              body: SuppliersPage(),
+            ),
           ),
         ),
       );
@@ -322,9 +562,16 @@ void main() {
 
       // 2. CustomersPage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: CustomersPage()),
+        ProviderScope(
+          overrides: [
+            customersRepositoryProvider.overrideWithValue(
+              _buildMobileCardMockCustomerRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: CustomersPage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -333,9 +580,14 @@ void main() {
 
       // 3. PurchaseInvoicePage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: PurchaseInvoicePage()),
+        ProviderScope(
+          overrides: [
+            purchaseRepositoryProvider.overrideWithValue(_buildMobileCardMockPurchaseRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: PurchaseInvoicePage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -344,9 +596,23 @@ void main() {
 
       // 4. SuppliersPage
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: const Scaffold(body: SuppliersPage()),
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(
+              const AccountModel(
+                id: 'acc-sup-320',
+                name: 'Sup 320 Biz',
+                email: 'sup320@cliks.test',
+                avatarColor: Color(0xFF195BAC),
+                isActive: true,
+              ),
+            ),
+            supplierRepositoryProvider.overrideWithValue(_buildMobileCardMockSupplierRepo()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: const Scaffold(body: SuppliersPage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();

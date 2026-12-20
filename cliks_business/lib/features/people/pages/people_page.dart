@@ -332,13 +332,13 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               children: [
                 _buildHeroKpiChip(
                   'To Receive',
-                  '₹5,20,056',
+                  '₹${peopleState.summary.totalReceivables.toStringAsFixed(0)}',
                   LucideIcons.trendingUp,
                 ),
                 const SizedBox(width: 6),
                 _buildHeroKpiChip(
                   'To Pay',
-                  '₹0',
+                  '₹${peopleState.summary.totalPayables.toStringAsFixed(0)}',
                   LucideIcons.trendingDown,
                 ),
                 const SizedBox(width: 6),
@@ -1637,6 +1637,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 )
               : null,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         ),
       ),

@@ -42,7 +42,7 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
@@ -390,7 +390,7 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
             child: GestureDetector(
               onTap: () => setState(() => _activeTab = index),
               child: AnimatedContainer(
-                duration: Theme.of(context).platform == TargetPlatform.macOS ? Duration.zero : const Duration(milliseconds: 220),
+                duration: AppColors.isDesktopPlatform(context) ? Duration.zero : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 padding: EdgeInsets.symmetric(
                   horizontal: isMobile ? 12 : 18,

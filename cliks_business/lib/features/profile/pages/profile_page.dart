@@ -138,7 +138,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final paddingVal = isMobile ? 16.0 : 32.0;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     Widget maybeAnim(Widget w, Widget Function(Widget) fn) => isMacOS ? w : fn(w);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -316,173 +316,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                             ],
                           ),
                         ] else ...[
-                          // Created On Info Card
-                          maybeAnim(_buildCreatedOnCard(), (w) => w.animate().fadeIn(duration: 450.ms, delay: 50.ms)),
-
-                          // Security Protocols Section
-                          _buildSectionHeader('SECURITY PROTOCOLS'),
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.shieldCheck,
-                              title: 'Two-Factor Authentication (Coming Soon)',
-                              subtitle: 'Double-layer MFA is currently unsupported by platform',
-                              isComingSoon: true,
-                              trailing: const Switch(
-                                value: false,
-                                onChanged: null,
-                                inactiveThumbColor: Color(0xFF9CA3AF),
-                                inactiveTrackColor: Color(0xFFE5E7EB),
-                              ),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 100.ms),
-                          ),
-
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.fingerprint,
-                              title: 'Biometric Hardware Login',
-                              subtitle: 'Unlock with FaceID / TouchID',
-                              trailing: Switch(
-                                value: _biometricLogin,
-                                onChanged: (val) {
-                                  setState(() => _biometricLogin = val);
-                                  AppSnackbar.show(
-                                    context,
-                                    val ? "Biometric login enabled." : "Biometric login disabled.",
-                                    type: SnackType.success,
-                                  );
-                                },
-                                activeThumbColor: AppColors.primaryGreen,
-                                activeTrackColor: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                inactiveThumbColor: const Color(0xFF6B7280),
-                                inactiveTrackColor: const Color(0xFFE6EBEF),
-                              ),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 150.ms),
-                          ),
-
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.lock,
-                              title: 'Update Corporate Password',
-                              subtitle: 'Securely rotate access credentials',
-                              onTap: () => _showUpdatePasswordDialog(context),
-                              trailing: const Icon(LucideIcons.chevronRight, size: 16, color: AppColors.secondaryText),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 200.ms),
-                          ),
-
-                          // Notifications Section
-                          _buildSectionHeader('NOTIFICATIONS & PREFERENCES'),
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.messageSquare,
-                              title: 'SMS Real-time Gateway',
-                              subtitle: 'Receive accounting confirmations via SMS',
-                              trailing: Switch(
-                                value: _smsGateway,
-                                onChanged: (val) {
-                                  setState(() => _smsGateway = val);
-                                  AppSnackbar.show(
-                                    context,
-                                    val ? "SMS confirmations activated." : "SMS confirmations deactivated.",
-                                    type: SnackType.success,
-                                  );
-                                },
-                                activeThumbColor: AppColors.primaryGreen,
-                                activeTrackColor: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                inactiveThumbColor: const Color(0xFF6B7280),
-                                inactiveTrackColor: const Color(0xFFE6EBEF),
-                              ),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 250.ms),
-                          ),
-
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.mail,
-                              title: 'Email Reports Sync',
-                              subtitle: 'Receive monthly reconciliations dynamically',
-                              trailing: Switch(
-                                value: _emailSync,
-                                onChanged: (val) {
-                                  setState(() => _emailSync = val);
-                                  AppSnackbar.show(
-                                    context,
-                                    val ? "Email reports sync activated." : "Email reports sync deactivated.",
-                                    type: SnackType.success,
-                                  );
-                                },
-                                activeThumbColor: AppColors.primaryGreen,
-                                activeTrackColor: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                inactiveThumbColor: const Color(0xFF6B7280),
-                                inactiveTrackColor: const Color(0xFFE6EBEF),
-                              ),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 300.ms),
-                          ),
-
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.bell,
-                              title: 'Direct Push Notifications',
-                              subtitle: 'Instant alerts for invoice settlements',
-                              trailing: Switch(
-                                value: _pushNotifications,
-                                onChanged: (val) {
-                                  setState(() => _pushNotifications = val);
-                                  AppSnackbar.show(
-                                    context,
-                                    val ? "Push notifications activated." : "Push notifications deactivated.",
-                                    type: SnackType.success,
-                                  );
-                                },
-                                activeThumbColor: AppColors.primaryGreen,
-                                activeTrackColor: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                inactiveThumbColor: const Color(0xFF6B7280),
-                                inactiveTrackColor: const Color(0xFFE6EBEF),
-                              ),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 350.ms),
-                          ),
-
-                          // System & Support Section
-                          _buildSectionHeader('SYSTEM & SUPPORT'),
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.settings,
-                              title: 'Settings',
-                              subtitle: 'Manage configurations and app settings',
-                              onTap: () {
-                                ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.profile, AppRoute.settings);
-                              },
-                              trailing: const Icon(LucideIcons.chevronRight, size: 16, color: AppColors.secondaryText),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 400.ms),
-                          ),
-
-                          maybeAnim(
-                            _buildCardTile(
-                              icon: LucideIcons.helpCircle,
-                              title: 'Help & Support',
-                              subtitle: 'View FAQs and contact support',
-                              onTap: () {
-                                ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.profile, AppRoute.help);
-                              },
-                              trailing: const Icon(LucideIcons.chevronRight, size: 16, color: AppColors.secondaryText),
-                            ),
-                            (w) => w.animate().fadeIn(duration: 450.ms, delay: 450.ms),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          // Dedicated Sign Out Action for Mobile UI
-                          maybeAnim(_buildSignOutTile(context), (w) => w.animate().fadeIn(duration: 450.ms, delay: 475.ms)),
-
-                          const SizedBox(height: 12),
-
-                          // Terminate Secure Session Button
-                          maybeAnim(_buildTerminateButton(context), (w) => w.animate().fadeIn(duration: 500.ms, delay: 500.ms)),
+                          // Account Action Cards (Manage Account, Add Account, Sign Out)
+                          _buildProfileAccountActionCards(context),
                         ],
 
                         const SizedBox(height: 24),
@@ -1206,6 +1041,159 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         );
       },
       trailing: const Icon(LucideIcons.chevronRight, size: 16, color: AppColors.secondaryText),
+    );
+  }
+
+  Widget _buildProfileAccountActionCards(BuildContext context) {
+    Widget buildActionCard({
+      required IconData icon,
+      required Color iconColor,
+      required Color iconBg,
+      required String title,
+      Color titleColor = const Color(0xFF0F172A),
+      Color chevronColor = const Color(0xFF64748B),
+      required VoidCallback onTap,
+    }) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 18, color: iconColor),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor,
+                      ),
+                    ),
+                  ),
+                  Icon(LucideIcons.chevronRight, size: 16, color: chevronColor),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> confirmSignOut({required bool allAccounts}) async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(allAccounts ? 'Sign Out All Accounts' : 'Sign Out'),
+          content: Text(
+            allAccounts
+                ? 'Are you sure you want to sign out of all accounts?'
+                : 'Are you sure you want to sign out of this account?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                allAccounts ? 'Sign Out All' : 'Sign Out',
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      try {
+        await ref.read(authProvider.notifier).logout();
+      } catch (_) {}
+      ref.read(accountsProvider.notifier).clear();
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+        AppSnackbar.show(
+          context,
+          allAccounts
+              ? 'Signed out of all accounts.'
+              : 'Signed out successfully.',
+          type: SnackType.success,
+        );
+      }
+    }
+
+    return Column(
+      children: [
+        buildActionCard(
+          icon: LucideIcons.userCog,
+          iconColor: const Color(0xFF1D4ED8),
+          iconBg: const Color(0xFFEFF6FF),
+          title: 'Manage Account',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ManageAccountScreen()),
+            );
+          },
+        ),
+        buildActionCard(
+          icon: LucideIcons.userPlus,
+          iconColor: const Color(0xFF1D4ED8),
+          iconBg: const Color(0xFFEFF6FF),
+          title: 'Add another account',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+            );
+          },
+        ),
+        buildActionCard(
+          icon: LucideIcons.logOut,
+          iconColor: const Color(0xFFD97706),
+          iconBg: const Color(0xFFFFFBEB),
+          title: 'Sign out of this account',
+          titleColor: const Color(0xFFD97706),
+          chevronColor: const Color(0xFFD97706),
+          onTap: () => confirmSignOut(allAccounts: false),
+        ),
+        buildActionCard(
+          icon: LucideIcons.power,
+          iconColor: const Color(0xFFDC2626),
+          iconBg: const Color(0xFFFEF2F2),
+          title: 'Sign out of all accounts',
+          titleColor: const Color(0xFFDC2626),
+          chevronColor: const Color(0xFFDC2626),
+          onTap: () => confirmSignOut(allAccounts: true),
+        ),
+      ],
     );
   }
 

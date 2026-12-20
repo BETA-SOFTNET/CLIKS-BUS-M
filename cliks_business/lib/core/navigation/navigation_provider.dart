@@ -80,6 +80,7 @@ enum AppRoute {
   processMonthlyPayroll,
   disburseSalaryAdvance,
   scheduleReturnReminder,
+  falc,
 }
 
 class NavigationState {
@@ -123,7 +124,7 @@ class NavigationNotifier extends StateNotifier<NavigationState> {
         break;
       case AppRoute.meetup:
       case AppRoute.betaClub:
-      case AppRoute.rewards:
+      case AppRoute.tradingDocs:
         module = AppModule.social;
         break;
       case AppRoute.profile:
@@ -150,6 +151,9 @@ final navigationProvider = StateNotifierProvider<NavigationNotifier, NavigationS
 
 /// Dedicated split-screen provider for mobile calculator view
 final mobileCalculatorSplitScreenProvider = StateProvider<bool>((ref) => false);
+
+/// Opens the full BitToolCalculatorModule in the main section area
+final bitToolCalculatorMainViewProvider = StateProvider<bool>((ref) => false);
 
 /// Controls visibility of the FIN-PRO button in the top navigation bar (defaults to true)
 final finProTopButtonVisibleProvider = StateProvider<bool>((ref) => true);

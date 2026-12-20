@@ -33,7 +33,7 @@ class _EmployeeLoanPanelState extends ConsumerState<EmployeeLoanPanel> {
     final isMobile = screenWidth < 950;
     final isNarrow = screenWidth < 400;
 
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final panelContent = Container(
       constraints: BoxConstraints(
         maxWidth: isMobile ? double.infinity : 500,
@@ -218,6 +218,12 @@ class _EmployeeLoanPanelState extends ConsumerState<EmployeeLoanPanel> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
         ),
@@ -278,7 +284,7 @@ class _ProcessPayrollPanelState extends ConsumerState<ProcessPayrollPanel> {
     final isMobile = screenWidth < 950;
     final isNarrow = screenWidth < 480;
 
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
     final panelContent = Container(
       constraints: BoxConstraints(
         maxWidth: isMobile ? double.infinity : 550,
@@ -548,6 +554,12 @@ class _ProcessPayrollPanelState extends ConsumerState<ProcessPayrollPanel> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
         ),
@@ -618,7 +630,7 @@ class _SalaryAdvancePanelState extends ConsumerState<SalaryAdvancePanel> {
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = AppColors.isDesktopPlatform(context);
 
     final panelContent = Container(
       constraints: BoxConstraints(
@@ -801,6 +813,12 @@ class _SalaryAdvancePanelState extends ConsumerState<SalaryAdvancePanel> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
         ),

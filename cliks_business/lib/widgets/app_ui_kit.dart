@@ -192,9 +192,7 @@ class AppEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    final isDesktop = platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.linux;
+    final isDesktop = AppColors.isDesktopPlatform(context);
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -253,9 +251,7 @@ class AppErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    final isDesktop = platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.linux;
+    final isDesktop = AppColors.isDesktopPlatform(context);
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -209,6 +209,39 @@ class UserRepository {
     }
   }
 
+  /// POST /api/business/onboard
+  static Future<Map<String, dynamic>> onboardBusinessProfile({
+    required String businessType,
+    required String industry,
+    required String companySize,
+    String? businessWebsite,
+    String? businessAddress,
+    String? timeZone,
+    String? language,
+    String? profilePhoto,
+    String? companyLogo,
+    bool acceptTerms = true,
+  }) async {
+    final body = <String, dynamic>{
+      'businessType': businessType,
+      'industry': industry,
+      'companySize': companySize,
+      if (businessWebsite != null && businessWebsite.isNotEmpty)
+        'businessWebsite': businessWebsite,
+      if (businessAddress != null && businessAddress.isNotEmpty)
+        'businessAddress': businessAddress,
+      if (timeZone != null && timeZone.isNotEmpty) 'timeZone': timeZone,
+      if (language != null && language.isNotEmpty) 'language': language,
+      if (profilePhoto != null && profilePhoto.isNotEmpty)
+        'profilePhoto': profilePhoto,
+      if (companyLogo != null && companyLogo.isNotEmpty)
+        'companyLogo': companyLogo,
+      'acceptTerms': acceptTerms,
+    };
+    final res = await ApiClient.post('/api/business/onboard', body: body);
+    return Map<String, dynamic>.from(res);
+  }
+
   static Future<void> updateProfile(
     Map<String, dynamic> fields, {
     String? email,

@@ -1,12 +1,71 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:clicks_business_frontend/features/billing/pages/products_page.dart';
+import 'package:clicks_business_frontend/features/billing/inventory_products/providers/products_state_provider.dart';
+import 'package:clicks_business_frontend/features/billing/inventory_products/repositories/product_repository.dart';
+import 'package:clicks_business_frontend/features/billing/inventory_products/services/product_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/stock_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/warehouse_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/staff_page.dart';
 import 'package:clicks_business_frontend/features/billing/pages/payroll_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+ProductRepository _buildMockProductRepo() {
+  return ProductRepository(
+    api: ProductApiService(
+      tokenResolver: (_) async => 'test.jwt.token',
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/products/dashboard-summary')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'total_products': 1,
+                'low_stock_count': 0,
+                'total_physical_units': 120,
+                'stock_valuation': 4800,
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/products')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 45,
+                  'name': 'Water Can 20L',
+                  'sku': 'WC-20L',
+                  'barcode': '8901234567890',
+                  'hsn_code': '2201',
+                  'category': 'Beverages',
+                  'category_id': 3,
+                  'unit': 'PCS',
+                  'purchase_price': 40,
+                  'selling_price': 100,
+                  'mrp': 110,
+                  'gst_rate': 18,
+                  'stock_quantity': 120,
+                  'min_stock_level': 10,
+                  'is_unlimited': false,
+                },
+              ],
+              'meta': {'total': 1, 'page': 1, 'limit': 50},
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }),
+    ),
+  );
+}
 
 void main() {
   group('Inventory & HR Sections - Mobile Card vs Desktop Table Verification', () {
@@ -23,6 +82,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            productsRepositoryProvider.overrideWithValue(_buildMockProductRepo()),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.android),
             home: const Scaffold(
@@ -51,6 +113,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            productsRepositoryProvider.overrideWithValue(_buildMockProductRepo()),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.android),
             home: const Scaffold(
@@ -75,6 +140,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            productsRepositoryProvider.overrideWithValue(_buildMockProductRepo()),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.iOS),
             home: const Scaffold(

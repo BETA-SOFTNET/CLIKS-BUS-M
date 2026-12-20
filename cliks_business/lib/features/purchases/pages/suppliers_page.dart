@@ -1,22 +1,30 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../widgets/app_ui_kit.dart';
+import '../suppliers/models/supplier_models.dart';
+import '../suppliers/providers/supplier_state_provider.dart';
 
 // ─── Data Models ─────────────────────────────────────────────────────────────
 
 class _SupplierModel {
   String id;
   String name;
+  String company;
   String code;
   String contactPerson;
+  String supplierType;
   String phone;
   String email;
   String gstin;
   String pan;
+  String address;
   double creditLimit;
   String paymentTerms;
   double runningPayable;
@@ -29,18 +37,21 @@ class _SupplierModel {
   _SupplierModel({
     required this.id,
     required this.name,
+    this.company = '',
     required this.code,
     required this.contactPerson,
+    this.supplierType = 'Local Supplier',
     required this.phone,
     required this.email,
     required this.gstin,
     required this.pan,
+    this.address = '',
     this.creditLimit = 0.0,
     this.paymentTerms = 'Net 30',
     required this.runningPayable,
     this.isAdvance = false,
-    this.status = 'CONNECTED',
-    this.statusSubtitle = 'Connected on Website',
+    this.status = 'ACTIVE',
+    this.statusSubtitle = 'Active Vendor',
     this.isRegistered = true,
     this.totalProcured = 0.0,
   });
@@ -95,176 +106,75 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
   // Filter & Search state
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _ledgerSearchController = TextEditingController();
   String _selectedSort = 'Sort: Newest First';
   String _selectedStatus = 'Status: All';
   String _selectedType = 'Type: All';
+  String _selectedBalanceFilter = 'Balance: All';
+  String _ledgerBalanceFilter = 'Balance: All';
 
-  // Selected supplier in Tab 1 (Ledger)
-  _SupplierModel? _selectedLedgerSupplier;
+  _SupplierModel _mapRecord(SupplierRecord r) {
+    return _SupplierModel(
+      id: r.id,
+      name: r.name,
+      company: r.company,
+      code: r.displayCode,
+      contactPerson: r.contactPerson.isNotEmpty ? r.contactPerson : r.name,
+      supplierType: r.supplierType,
+      phone: r.phone.isNotEmpty ? r.phone : '—',
+      email: r.email.isNotEmpty ? r.email : '—',
+      gstin: r.gstin.isNotEmpty ? r.gstin : 'Unregistered',
+      pan: r.pan.isNotEmpty ? r.pan : 'N/A',
+      address: r.address,
+      creditLimit: r.creditLimit,
+      paymentTerms: r.paymentTerms,
+      runningPayable: r.hasAdvance ? r.advanceOutflowAmount : r.payableDueAmount,
+      isAdvance: r.hasAdvance,
+      status: r.displayStatus,
+      statusSubtitle: r.displayStatusSubtitle,
+      isRegistered: r.isRegisteredGstin,
+      totalProcured: r.totalProcured,
+    );
+  }
 
-  // Suppliers seed data strictly matching Image 1, 2, 3, 4
-  late List<_SupplierModel> _suppliers;
+  List<_SupplierModel> get _suppliers =>
+      ref.read(supplierStateProvider).suppliers.data.map(_mapRecord).toList();
 
-  // Mock ledger data map
-  late Map<String, List<_LedgerEntry>> _ledgerEntries;
+  _SupplierModel? get _selectedLedgerSupplier {
+    final rec = ref.read(supplierStateProvider).selectedLedgerSupplier;
+    return rec == null ? null : _mapRecord(rec);
+  }
+
+  List<_LedgerEntry> get _selectedLedgerEntries {
+    final resp = ref.read(supplierStateProvider).ledger.data;
+    if (resp == null) return const [];
+    return resp.entries
+        .map(
+          (e) => _LedgerEntry(
+            date: e.date,
+            description: e.description,
+            debit: e.debit,
+            credit: e.credit,
+            runningBalance: e.runningBalance,
+          ),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
-
-    _suppliers = [
-      _SupplierModel(
-        id: 'SUP-180',
-        name: 'legal',
-        code: 'SUP-180',
-        contactPerson: 'legal',
-        phone: '6374943436',
-        email: 'vincent1182003@bnxmail.com',
-        gstin: 'SEXDCRFVGTBHGBH',
-        pan: 'N/A',
-        creditLimit: 0,
-        paymentTerms: 'Net 30',
-        runningPayable: 45,
-        isAdvance: false,
-        status: 'CONNECTED',
-        statusSubtitle: 'Connected on Website',
-        isRegistered: true,
-        totalProcured: 0,
-      ),
-      _SupplierModel(
-        id: 'SUP-163',
-        name: 'jeni fancy 5050',
-        code: 'SUP-163',
-        contactPerson: 'jeni fancy 5050',
-        phone: '6374943436',
-        email: 'jenifancy5050@bnxmail.com',
-        gstin: 'JDHGSRETHY15265',
-        pan: 'N/A',
-        creditLimit: 0,
-        paymentTerms: 'Net 30',
-        runningPayable: 1239000,
-        isAdvance: false,
-        status: 'CONNECTED',
-        statusSubtitle: 'Connected on Website',
-        isRegistered: true,
-        totalProcured: 0,
-      ),
-      _SupplierModel(
-        id: 'SUP-149',
-        name: 'santo',
-        code: 'SUP-149',
-        contactPerson: 'santo',
-        phone: '6374943436',
-        email: 'santhoshhhhhh@bnxmail.com',
-        gstin: 'Unregistered',
-        pan: 'N/A',
-        creditLimit: 0,
-        paymentTerms: 'Net 30',
-        runningPayable: 356740,
-        isAdvance: true,
-        status: 'CONNECTED',
-        statusSubtitle: 'Connected on Website',
-        isRegistered: false,
-        totalProcured: 0,
-      ),
-      _SupplierModel(
-        id: 'SUP-120',
-        name: 'Generic Cash Supplier',
-        code: 'SUP-120',
-        contactPerson: 'Counter Staff',
-        phone: '9876543210',
-        email: 'cash@bnxmail.com',
-        gstin: 'Unregistered',
-        pan: 'N/A',
-        creditLimit: 0,
-        paymentTerms: 'Immediate',
-        runningPayable: 100000,
-        isAdvance: false,
-        status: 'CONNECTED',
-        statusSubtitle: 'Connected on Website',
-        isRegistered: false,
-        totalProcured: 0,
-      ),
-      _SupplierModel(
-        id: 'SUP-105',
-        name: 'Techcorp',
-        code: 'SUP-105',
-        contactPerson: 'Harish Mehta',
-        phone: '9988776655',
-        email: 'accounts@techcorp.in',
-        gstin: '27AABCT1234F1Z5',
-        pan: 'AABCT1234F',
-        creditLimit: 50000,
-        paymentTerms: 'Net 45',
-        runningPayable: 0,
-        isAdvance: false,
-        status: 'CONNECTED',
-        statusSubtitle: 'Connected on Website',
-        isRegistered: true,
-        totalProcured: 0,
-      ),
-    ];
-
-    // Seed mock ledger statements for suppliers (matching Image 3)
-    _ledgerEntries = {
-      'SUP-180': [
-        _LedgerEntry(
-          date: '2026-09-15',
-          description: 'Opening Balance',
-          debit: 45,
-          credit: null,
-          runningBalance: 45,
-        ),
-      ],
-      'SUP-163': [
-        _LedgerEntry(
-          date: '2026-08-29',
-          description: 'PO-9348 / Bill Inv',
-          debit: 1180000,
-          credit: null,
-          runningBalance: 1180000,
-        ),
-        _LedgerEntry(
-          date: '2026-08-29',
-          description: 'PO-0861 / Bill Inv',
-          debit: 59000,
-          credit: null,
-          runningBalance: 1239000,
-        ),
-      ],
-      'SUP-149': [
-        _LedgerEntry(
-          date: '2026-08-21',
-          description: 'Advance Supplier Payment',
-          debit: null,
-          credit: 356740,
-          runningBalance: -356740,
-        ),
-      ],
-      'SUP-120': [
-        _LedgerEntry(
-          date: '2026-09-01',
-          description: 'Cash Procurement Batch',
-          debit: 100000,
-          credit: null,
-          runningBalance: 100000,
-        ),
-      ],
-      'SUP-105': [
-        _LedgerEntry(
-          date: '2026-09-10',
-          description: 'Payment Settlement',
-          debit: 50000,
-          credit: 50000,
-          runningBalance: 0,
-        ),
-      ],
-    };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(supplierStateProvider.notifier).initializeIfNeeded();
+      }
+    });
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _ledgerSearchController.dispose();
     super.dispose();
   }
 
@@ -275,35 +185,71 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     var list = _suppliers.where((s) {
       final matchesQuery = query.isEmpty ||
           s.name.toLowerCase().contains(query) ||
+          s.company.toLowerCase().contains(query) ||
           s.code.toLowerCase().contains(query) ||
+          s.contactPerson.toLowerCase().contains(query) ||
           s.phone.toLowerCase().contains(query) ||
-          s.email.toLowerCase().contains(query);
+          s.email.toLowerCase().contains(query) ||
+          s.gstin.toLowerCase().contains(query) ||
+          s.pan.toLowerCase().contains(query);
 
+      final stUpper = s.status.toUpperCase();
       final matchesStatus = _selectedStatus == 'Status: All' ||
-          (_selectedStatus == 'Status: Connected' && s.status == 'CONNECTED') ||
-          (_selectedStatus == 'Status: Offline' && s.status != 'CONNECTED');
+          (_selectedStatus == 'Status: Connected' && stUpper == 'CONNECTED') ||
+          (_selectedStatus == 'Status: Active' && stUpper != 'INACTIVE') ||
+          (_selectedStatus == 'Status: Inactive' && stUpper == 'INACTIVE');
 
       final matchesType = _selectedType == 'Type: All' ||
           (_selectedType == 'Type: Registered' && s.isRegistered) ||
           (_selectedType == 'Type: Unregistered' && !s.isRegistered);
 
-      return matchesQuery && matchesStatus && matchesType;
+      final matchesBalance = _selectedBalanceFilter == 'Balance: All' ||
+          (_selectedBalanceFilter == 'Balance: Outstanding' && !s.isAdvance && s.runningPayable > 0) ||
+          (_selectedBalanceFilter == 'Balance: Advance' && s.isAdvance && s.runningPayable > 0) ||
+          (_selectedBalanceFilter == 'Balance: Zero' && s.runningPayable == 0);
+
+      return matchesQuery && matchesStatus && matchesType && matchesBalance;
     }).toList();
 
-    if (_selectedSort == 'Sort: Name A-Z') {
+    if (_selectedSort == 'Sort: Oldest First') {
+      list = list.reversed.toList();
+    } else if (_selectedSort == 'Sort: Name A-Z') {
       list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    } else if (_selectedSort == 'Sort: Name Z-A') {
+      list.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
     } else if (_selectedSort == 'Sort: Highest Payable') {
       list.sort((a, b) => b.runningPayable.compareTo(a.runningPayable));
+    } else if (_selectedSort == 'Sort: Lowest Payable') {
+      list.sort((a, b) => a.runningPayable.compareTo(b.runningPayable));
+    } else if (_selectedSort == 'Sort: Highest Credit Limit') {
+      list.sort((a, b) => b.creditLimit.compareTo(a.creditLimit));
     }
 
     return list;
   }
 
+  List<_SupplierModel> get _filteredLedgerSuppliers {
+    final query = _ledgerSearchController.text.trim().toLowerCase();
+    return _suppliers.where((s) {
+      final matchesQuery = query.isEmpty ||
+          s.name.toLowerCase().contains(query) ||
+          s.code.toLowerCase().contains(query) ||
+          s.gstin.toLowerCase().contains(query) ||
+          s.phone.toLowerCase().contains(query);
+      final matchesBalance = _ledgerBalanceFilter == 'Balance: All' ||
+          (_ledgerBalanceFilter == 'Balance: Outstanding' && !s.isAdvance && s.runningPayable > 0) ||
+          (_ledgerBalanceFilter == 'Balance: Advance' && s.isAdvance && s.runningPayable > 0) ||
+          (_ledgerBalanceFilter == 'Balance: Zero' && s.runningPayable == 0);
+      return matchesQuery && matchesBalance;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(supplierStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 900;
-    final isDesktop = !isMobile || screenWidth >= 900 || Theme.of(context).platform == TargetPlatform.macOS;
+    final isDesktop = !isMobile || screenWidth >= 900 || AppColors.isDesktopPlatform(context);
 
     if (isDesktop) {
       return _buildDesktopView(screenWidth, isMobile);
@@ -555,20 +501,25 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
           const SizedBox(height: 12),
 
           // 4 Stat Chips inside hero card
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildHeroChip('OUTSTANDING PAYABLES', '₹86,23,901', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('ADVANCE OUTFLOWS', '₹3,58,655', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('TOTAL PROCURED', '₹0', isMobile),
-                const SizedBox(width: 8),
-                _buildHeroChip('REGISTERED SUPPLIERS', '${_suppliers.length > 5 ? _suppliers.length : 65}', isMobile),
-              ],
-            ),
+          Builder(
+            builder: (context) {
+              final sState = ref.watch(supplierStateProvider);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    _buildHeroChip('OUTSTANDING PAYABLES', _formatIndianCurrency(sState.outstandingPayables), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('ADVANCE OUTFLOWS', _formatIndianCurrency(sState.advanceOutflows), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('TOTAL PROCURED', _formatIndianCurrency(sState.totalProcuredValue), isMobile),
+                    const SizedBox(width: 8),
+                    _buildHeroChip('REGISTERED SUPPLIERS', '${sState.registeredSuppliersCount}', isMobile),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -734,10 +685,27 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       ],
     );
 
+    final sState = ref.watch(supplierStateProvider);
     final actionButtons = Wrap(
       spacing: 10,
       runSpacing: 10,
       children: [
+        // Download Suppliers (CSV) Button (GET /suppliers/export)
+        OutlinedButton.icon(
+          onPressed: _handleExportSuppliersCsv,
+          icon: const Icon(LucideIcons.download, size: 14, color: Color(0xFF334155)),
+          label: const Text(
+            'Download Suppliers (CSV)',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          ),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+
         // Bulk Import (CSV) Button
         OutlinedButton.icon(
           onPressed: _showBulkImportDialog,
@@ -750,6 +718,24 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             backgroundColor: Colors.white,
             side: const BorderSide(color: Color(0xFFE2E8F0)),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+
+        // Reload / Refresh Button
+        OutlinedButton.icon(
+          onPressed: sState.suppliers.isLoading
+              ? null
+              : () => ref.read(supplierStateProvider.notifier).refreshAll(),
+          icon: const Icon(LucideIcons.refreshCw, size: 14, color: Color(0xFF334155)),
+          label: Text(
+            sState.suppliers.isLoading ? 'Syncing...' : 'Refresh',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          ),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
         ),
@@ -787,9 +773,15 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(child: titleBlock),
+        Expanded(flex: 5, child: titleBlock),
         const SizedBox(width: 16),
-        actionButtons,
+        Flexible(
+          flex: 7,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: actionButtons,
+          ),
+        ),
       ],
     );
   }
@@ -799,10 +791,11 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildMetricCards(double screenWidth) {
-    // 4 metric cards matching Image 1
+    final sState = ref.watch(supplierStateProvider);
+    // 4 metric cards driven strictly by API state
     final card1 = _buildSingleMetricCard(
       title: 'OUTSTANDING PAYABLES',
-      value: '₹86,23,901',
+      value: _formatIndianCurrency(sState.outstandingPayables),
       icon: LucideIcons.trendingUp,
       iconColor: const Color(0xFFE11D48),
       iconBg: const Color(0xFFFFE4E6),
@@ -810,7 +803,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
     final card2 = _buildSingleMetricCard(
       title: 'ADVANCE SUPPLIER OUTFLOWS',
-      value: '₹3,58,655',
+      value: _formatIndianCurrency(sState.advanceOutflows),
       icon: LucideIcons.checkCircle2,
       iconColor: const Color(0xFF16A34A),
       iconBg: const Color(0xFFDCFCE7),
@@ -818,7 +811,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
     final card3 = _buildSingleMetricCard(
       title: 'TOTAL PROCURED VALUE',
-      value: '₹0',
+      value: _formatIndianCurrency(sState.totalProcuredValue),
       icon: LucideIcons.layers,
       iconColor: const Color(0xFF2563EB),
       iconBg: const Color(0xFFDBEAFE),
@@ -826,7 +819,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
     final card4 = _buildSingleMetricCard(
       title: 'REGISTERED SUPPLIERS',
-      value: '${_suppliers.length > 5 ? _suppliers.length : 65}',
+      value: '${sState.registeredSuppliersCount}',
       icon: LucideIcons.users,
       iconColor: const Color(0xFF7C3AED),
       iconBg: const Color(0xFFF3E8FF),
@@ -1138,7 +1131,15 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
                 final sortDropdown = _buildFilterDropdown(
                   value: _selectedSort,
-                  items: const ['Sort: Newest First', 'Sort: Name A-Z', 'Sort: Highest Payable'],
+                  items: const [
+                    'Sort: Newest First',
+                    'Sort: Oldest First',
+                    'Sort: Name A-Z',
+                    'Sort: Name Z-A',
+                    'Sort: Highest Payable',
+                    'Sort: Lowest Payable',
+                    'Sort: Highest Credit Limit',
+                  ],
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedSort = val);
                   },
@@ -1146,7 +1147,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
                 final statusDropdown = _buildFilterDropdown(
                   value: _selectedStatus,
-                  items: const ['Status: All', 'Status: Connected', 'Status: Offline'],
+                  items: const ['Status: All', 'Status: Connected', 'Status: Active', 'Status: Inactive'],
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedStatus = val);
                   },
@@ -1160,6 +1161,14 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                   },
                 );
 
+                final balanceDropdown = _buildFilterDropdown(
+                  value: _selectedBalanceFilter,
+                  items: const ['Balance: All', 'Balance: Outstanding', 'Balance: Advance', 'Balance: Zero'],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedBalanceFilter = val);
+                  },
+                );
+
                 if (isNarrow) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1169,7 +1178,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: [sortDropdown, statusDropdown, typeDropdown],
+                        children: [sortDropdown, statusDropdown, typeDropdown, balanceDropdown],
                       ),
                     ],
                   );
@@ -1184,14 +1193,45 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                     statusDropdown,
                     const SizedBox(width: 8),
                     typeDropdown,
+                    const SizedBox(width: 8),
+                    balanceDropdown,
                   ],
                 );
               },
             ),
           ),
 
+          if (ref.watch(supplierStateProvider).suppliers.isLoading)
+            const LinearProgressIndicator(minHeight: 2, color: Color(0xFFE11D48)),
+          if (ref.watch(supplierStateProvider).suppliers.hasError)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.circleAlert, size: 16, color: Color(0xFFDC2626)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ref.watch(supplierStateProvider).suppliers.error ?? 'Failed to load suppliers.',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.read(supplierStateProvider.notifier).fetchSuppliers(force: true),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+
           // Responsive Data Table (Image 1)
-          if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
+          if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
             _buildMobileSuppliersCardList(filtered)
           else
             LayoutBuilder(
@@ -1494,44 +1534,90 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
           ),
           const SizedBox(width: 8),
 
-          // 7. ACTIONS (Edit & Delete Icon buttons)
+          // 7. ACTIONS (View Ledger, Pay, Chat, Edit & Delete Icon buttons)
           Expanded(
             flex: 12,
             child: Align(
               alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Edit Button
-                  InkWell(
-                    onTap: () => _showEditSupplierDialog(s),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: 'View Ledger',
+                      child: InkWell(
+                        onTap: () {
+                          ref.read(supplierStateProvider.notifier).selectLedgerSupplier(s.id, force: true);
+                          setState(() => _activeTab = 1);
+                        },
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                          ),
+                          child: const Icon(LucideIcons.fileText, size: 14, color: Color(0xFF16A34A)),
+                        ),
                       ),
-                      child: const Icon(LucideIcons.pencil, size: 14, color: Color(0xFF64748B)),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  // Delete Button
-                  InkWell(
-                    onTap: () => _showDeleteSupplierDialog(s),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
+                    const SizedBox(width: 5),
+                    Tooltip(
+                      message: 'Record Payment',
+                      child: InkWell(
+                        onTap: () => _showRecordPaymentDialog(s),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFECDD3)),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                          ),
+                          child: const Icon(LucideIcons.wallet, size: 14, color: Color(0xFF2563EB)),
+                        ),
                       ),
-                      child: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 5),
+                    // Edit Button
+                    Tooltip(
+                      message: 'Edit Supplier',
+                      child: InkWell(
+                        onTap: () => _showEditSupplierDialog(s),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: const Icon(LucideIcons.pencil, size: 14, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    // Delete Button
+                    Tooltip(
+                      message: 'Delete Supplier',
+                      child: InkWell(
+                        onTap: () => _showDeleteSupplierDialog(s),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFFECDD3)),
+                          ),
+                          child: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1771,28 +1857,44 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               ),
               const SizedBox(height: 8),
 
-              // Bottom View Ledger Button
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _selectedLedgerSupplier = s;
-                      _activeTab = 1;
-                    });
-                  },
-                  icon: const Icon(LucideIcons.fileText, size: 12, color: Color(0xFF16A34A)),
-                  label: const Text(
-                    'View Ledger',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+              // Bottom Action Buttons (View Ledger, Pay, Edit, Delete)
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _showRecordPaymentDialog(s),
+                    icon: const Icon(LucideIcons.wallet, size: 12, color: Color(0xFF2563EB)),
+                    label: const Text(
+                      'Pay',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFBFDBFE)),
+                      backgroundColor: const Color(0xFFEFF6FF),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    ),
                   ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFBBF7D0)),
-                    backgroundColor: const Color(0xFFF0FDF4),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      ref.read(supplierStateProvider.notifier).selectLedgerSupplier(s.id);
+                      setState(() => _activeTab = 1);
+                    },
+                    icon: const Icon(LucideIcons.fileText, size: 12, color: Color(0xFF16A34A)),
+                    label: const Text(
+                      'View Ledger',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFBBF7D0)),
+                      backgroundColor: const Color(0xFFF0FDF4),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -1842,13 +1944,22 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    entry.date,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                  Flexible(
+                    child: Text(
+                      entry.date,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                    ),
                   ),
-                  Text(
-                    'Bal: ${_formatIndianCurrency(entry.runningBalance)}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Bal: ${_formatIndianCurrency(entry.runningBalance)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    ),
                   ),
                 ],
               ),
@@ -1865,20 +1976,29 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Debit: ${entry.debit != null ? _formatIndianCurrency(entry.debit!) : '-'}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: entry.debit != null ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                  Flexible(
+                    child: Text(
+                      'Debit: ${entry.debit != null ? _formatIndianCurrency(entry.debit!) : '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: entry.debit != null ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                      ),
                     ),
                   ),
-                  Text(
-                    'Credit: ${entry.credit != null ? _formatIndianCurrency(entry.credit!) : '-'}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: entry.credit != null ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Credit: ${entry.credit != null ? _formatIndianCurrency(entry.credit!) : '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: entry.credit != null ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                      ),
                     ),
                   ),
                 ],
@@ -1896,6 +2016,10 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
   Widget _buildRunningLedgerTab(double screenWidth) {
     final isMobile = screenWidth < 900;
+    final sState = ref.watch(supplierStateProvider);
+    final ledgerSuppliers = _filteredLedgerSuppliers;
+    final selectedSupplier = _selectedLedgerSupplier;
+    final entries = _selectedLedgerEntries;
 
     final leftSidebar = Container(
       decoration: BoxDecoration(
@@ -1914,65 +2038,163 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Select Supplier',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(height: 14),
-          ..._suppliers.map((s) {
-            final isSelected = _selectedLedgerSupplier?.id == s.id;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: InkWell(
-                onTap: () {
-                  setState(() => _selectedLedgerSupplier = s);
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFFF8FAFC) : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
-                      width: isSelected ? 1.5 : 1.0,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.bold,
-                          color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.isAdvance
-                            ? 'Payable: -${_formatIndianCurrency(s.runningPayable)}'
-                            : 'Payable: ${_formatIndianCurrency(s.runningPayable)}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: s.isAdvance ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                        ),
-                      ),
-                    ],
-                  ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Select Supplier',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
                 ),
               ),
-            );
-          }),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${ledgerSuppliers.length}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 38,
+            child: TextField(
+              controller: _ledgerSearchController,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+              decoration: InputDecoration(
+                hintText: 'Search name, code, GST or phone...',
+                hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                prefixIcon: const Icon(LucideIcons.search, size: 14, color: Color(0xFF94A3B8)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildFilterDropdown(
+            value: _ledgerBalanceFilter,
+            items: const ['Balance: All', 'Balance: Outstanding', 'Balance: Advance', 'Balance: Zero'],
+            onChanged: (v) {
+              if (v != null) setState(() => _ledgerBalanceFilter = v);
+            },
+          ),
+          const SizedBox(height: 14),
+          if (ledgerSuppliers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'No matching suppliers.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ),
+            )
+          else
+            ...ledgerSuppliers.map((s) {
+              final isSelected = selectedSupplier?.id == s.id;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: InkWell(
+                  onTap: () {
+                    ref.read(supplierStateProvider.notifier).selectLedgerSupplier(s.id, force: true);
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: isSelected ? const Color(0xFFF8FAFC) : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                        width: isSelected ? 1.5 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              s.code,
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Tel: ${s.phone} | Limit: ${_formatIndianCurrency(s.creditLimit)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                s.isAdvance
+                                    ? 'Payable: -${_formatIndianCurrency(s.runningPayable)}'
+                                    : 'Payable: ${_formatIndianCurrency(s.runningPayable)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: s.isAdvance ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                ),
+                              ),
+                            ),
+                            if (s.status == 'CONNECTED')
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDCFCE7),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'Cliks Linked',
+                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -1990,7 +2212,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
           ),
         ],
       ),
-      child: _selectedLedgerSupplier == null
+      child: selectedSupplier == null
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 80, horizontal: 20),
               child: Center(
@@ -2018,7 +2240,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header (Image 3)
+                // Header
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: LayoutBuilder(
@@ -2029,7 +2251,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Statement of Account: ${_selectedLedgerSupplier!.name}',
+                            'Statement of Account: ${selectedSupplier.name}',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -2038,39 +2260,61 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'GSTIN: ${_selectedLedgerSupplier!.gstin} | Contact: ${_selectedLedgerSupplier!.phone}',
+                            'Code: ${selectedSupplier.code} | GSTIN: ${selectedSupplier.gstin} | Contact: ${selectedSupplier.phone}',
                             style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                           ),
                         ],
                       );
 
                       final buttonsPart = Wrap(
-                        spacing: 10,
+                        spacing: 8,
                         runSpacing: 8,
                         children: [
-                          // WhatsApp Remind
+                          // Record Payment (POST /suppliers/:id/payments)
+                          ElevatedButton.icon(
+                            onPressed: sState.isSubmitting
+                                ? null
+                                : () => _showRecordPaymentDialog(selectedSupplier),
+                            icon: const Icon(LucideIcons.wallet, size: 14),
+                            label: const Text(
+                              'Record Payment',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF166534),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+
+                          // Auto-Trigger Alert (POST /suppliers/:id/balance-alert)
                           OutlinedButton.icon(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Row(
-                                    children: [
-                                      const Icon(LucideIcons.messageSquare, color: Colors.white, size: 16),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text('WhatsApp statement reminder sent to ${_selectedLedgerSupplier!.phone}!'),
-                                      ),
-                                    ],
-                                  ),
-                                  backgroundColor: const Color(0xFF166534),
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                              );
-                            },
+                            onPressed: sState.isSubmitting
+                                ? null
+                                : () => _handleAutoTriggerAlert(selectedSupplier),
+                            icon: const Icon(LucideIcons.zap, size: 14, color: Color(0xFF2563EB)),
+                            label: const Text(
+                              '⚡ Auto-Trigger Alert',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: const Color(0xFFEFF6FF),
+                              side: const BorderSide(color: Color(0xFFBFDBFE)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+
+                          // WhatsApp Remind (Manual) via POST /suppliers/:id/balance-alert
+                          OutlinedButton.icon(
+                            onPressed: sState.isSubmitting
+                                ? null
+                                : () => _sendInstantWhatsApp(selectedSupplier),
                             icon: const Icon(LucideIcons.smartphone, size: 14, color: Color(0xFF16A34A)),
                             label: const Text(
-                              'WhatsApp Remind',
+                              'WhatsApp Remind (Manual)',
                               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
                             ),
                             style: OutlinedButton.styleFrom(
@@ -2081,26 +2325,43 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                             ),
                           ),
 
-                          // Export Statement PDF
+                          // Email Remind (POST /suppliers/:id/send-email)
                           OutlinedButton.icon(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Row(
-                                    children: [
-                                      const Icon(LucideIcons.download, color: Colors.white, size: 16),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text('Exporting statement ledger for ${_selectedLedgerSupplier!.name} as PDF...'),
-                                      ),
-                                    ],
-                                  ),
-                                  backgroundColor: const Color(0xFF2563EB),
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                              );
-                            },
+                            onPressed: sState.isSubmitting
+                                ? null
+                                : () => _handleSendEmailReminder(selectedSupplier),
+                            icon: const Icon(LucideIcons.mail, size: 14, color: Color(0xFF7C3AED)),
+                            label: const Text(
+                              'Send Email',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED)),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: const Color(0xFFF5F3FF),
+                              side: const BorderSide(color: Color(0xFFDDD6FE)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+
+                          // Supplier Chat (GET/POST /suppliers/:id/chats)
+                          OutlinedButton.icon(
+                            onPressed: () => _openSupplierChatDialog(selectedSupplier),
+                            icon: const Icon(LucideIcons.messageSquare, size: 14, color: Color(0xFF0F172A)),
+                            label: const Text(
+                              'Chat',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+
+                          // Export Statement PDF / Copy CSV
+                          OutlinedButton.icon(
+                            onPressed: () => _handleExportStatement(selectedSupplier, entries),
                             icon: const Icon(LucideIcons.download, size: 14, color: Color(0xFF475569)),
                             label: const Text(
                               'Export Statement PDF',
@@ -2116,7 +2377,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                         ],
                       );
 
-                      if (isNarrow) {
+                      if (isNarrow || constraints.maxWidth < 760) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -2130,109 +2391,155 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          titlePart,
-                          buttonsPart,
+                          Expanded(child: titlePart),
+                          const SizedBox(width: 12),
+                          Flexible(child: buttonsPart),
                         ],
                       );
                     },
                   ),
                 ),
 
-                // Statement Ledger Table (Image 3)
-                if (screenWidth < 768 && Theme.of(context).platform != TargetPlatform.macOS)
-                  _buildMobileLedgerEntriesCardList(_ledgerEntries[_selectedLedgerSupplier!.id] ?? [])
+                if (sState.ledger.isLoading)
+                  const LinearProgressIndicator(minHeight: 2, color: Color(0xFF2563EB)),
+
+                if (sState.ledger.hasError)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(LucideIcons.circleAlert, size: 16, color: Color(0xFFDC2626)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            sState.ledger.error ?? 'Failed to load supplier ledger.',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref
+                              .read(supplierStateProvider.notifier)
+                              .fetchSupplierLedger(selectedSupplier.id, force: true),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Statement Ledger Table / Empty State
+                if (!sState.ledger.isLoading && !sState.ledger.hasError && entries.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(LucideIcons.bookOpen, size: 36, color: Color(0xFF94A3B8)),
+                          SizedBox(height: 10),
+                          Text(
+                            'No ledger entries found for this supplier',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
+                  _buildMobileLedgerEntriesCardList(entries)
                 else
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final entries = _ledgerEntries[_selectedLedgerSupplier!.id] ?? [];
                       final tableWidth = math.max(constraints.maxWidth, 720.0);
 
                       return SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      child: SizedBox(
-                        width: tableWidth,
-                        child: Column(
-                          children: [
-                            // Table Headers (Image 3)
-                            Container(
-                              height: 42,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF8FAFC),
-                                border: Border(
-                                  top: BorderSide(color: Color(0xFFE2E8F0)),
-                                  bottom: BorderSide(color: Color(0xFFE2E8F0)),
-                                ),
-                              ),
-                              child: const Row(
-                                children: [
-                                  Expanded(flex: 18, child: Text('Date', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
-                                  Expanded(flex: 28, child: Text('Description / Ref No.', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
-                                  Expanded(flex: 18, child: Text('Debit (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
-                                  Expanded(flex: 18, child: Text('Credit (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
-                                  Expanded(flex: 18, child: Align(alignment: Alignment.centerRight, child: Text('Running Balance (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B))))),
-                                ],
-                              ),
-                            ),
-
-                            // Table Rows (Image 3)
-                            ...entries.map((entry) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: SizedBox(
+                          width: tableWidth,
+                          child: Column(
+                            children: [
+                              Container(
+                                height: 42,
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
                                 decoration: const BoxDecoration(
-                                  border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                                  color: Color(0xFFF8FAFC),
+                                  border: Border(
+                                    top: BorderSide(color: Color(0xFFE2E8F0)),
+                                    bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                                  ),
                                 ),
-                                child: Row(
+                                child: const Row(
                                   children: [
-                                    Expanded(
-                                      flex: 18,
-                                      child: Text(
-                                        entry.date,
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 28,
-                                      child: Text(
-                                        entry.description,
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 18,
-                                      child: Text(
-                                        entry.debit != null ? _formatIndianCurrency(entry.debit!) : '-',
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 18,
-                                      child: Text(
-                                        entry.credit != null ? _formatIndianCurrency(entry.credit!) : '-',
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 18,
-                                      child: Align(
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                          _formatIndianCurrency(entry.runningBalance),
-                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                                        ),
-                                      ),
-                                    ),
+                                    Expanded(flex: 18, child: Text('Date', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
+                                    Expanded(flex: 28, child: Text('Description / Ref No.', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
+                                    Expanded(flex: 18, child: Text('Debit (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
+                                    Expanded(flex: 18, child: Text('Credit (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)))),
+                                    Expanded(flex: 18, child: Align(alignment: Alignment.centerRight, child: Text('Running Balance (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B))))),
                                   ],
                                 ),
-                              );
-                            }),
-                          ],
+                              ),
+                              ...entries.map((entry) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                                  decoration: const BoxDecoration(
+                                    border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 18,
+                                        child: Text(
+                                          entry.date,
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 28,
+                                        child: Text(
+                                          entry.description,
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 18,
+                                        child: Text(
+                                          entry.debit != null ? _formatIndianCurrency(entry.debit!) : '-',
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 18,
+                                        child: Text(
+                                          entry.credit != null ? _formatIndianCurrency(entry.credit!) : '-',
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 18,
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                            _formatIndianCurrency(entry.runningBalance),
+                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
                 const SizedBox(height: 12),
               ],
             ),
@@ -2264,6 +2571,10 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
   Widget _buildAgingAndRemindersTab(double screenWidth) {
     final isMobile = screenWidth < 900;
+    final sState = ref.watch(supplierStateProvider);
+    final aging = sState.agingSummary;
+    final shares = sState.procurementShares;
+    final overdueSuppliers = _suppliers.where((s) => !s.isAdvance && s.runningPayable > 0).toList();
 
     // Left Column: Aging Breakdown & Procurement Shares
     final leftCol = Column(
@@ -2290,12 +2601,19 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                 'Outstanding Payables Aging Breakdown',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 4),
+              Text(
+                sState.purchases.isLoading
+                    ? 'Calculating from unpaid purchase due dates...'
+                    : 'Derived from unpaid purchase invoices by due date (${sState.purchases.data.length} records).',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 16),
 
               // Bucket 1: 0–30 Days (Rose card)
               _buildAgingBucketItem(
                 label: '0–30 Days Overdue Bucket',
-                amount: '₹85,000',
+                amount: _formatIndianCurrency(aging.bucket0To30),
                 bgColor: const Color(0xFFFFF1F2),
                 borderColor: const Color(0xFFFECDD3),
                 textColor: const Color(0xFFDC2626),
@@ -2305,7 +2623,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               // Bucket 2: 31–60 Days (Amber card)
               _buildAgingBucketItem(
                 label: '31–60 Days Overdue Bucket',
-                amount: '₹35,000',
+                amount: _formatIndianCurrency(aging.bucket31To60),
                 bgColor: const Color(0xFFFFFBEB),
                 borderColor: const Color(0xFFFDE68A),
                 textColor: const Color(0xFFD97706),
@@ -2315,7 +2633,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               // Bucket 3: 61–90+ Days (Green card)
               _buildAgingBucketItem(
                 label: '61–90+ Days Overdue Bucket',
-                amount: '₹0',
+                amount: _formatIndianCurrency(aging.bucket61Plus),
                 bgColor: const Color(0xFFF0FDF4),
                 borderColor: const Color(0xFFBBF7D0),
                 textColor: const Color(0xFF16A34A),
@@ -2349,24 +2667,52 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                 'Supplier Procurement Shares',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
               ),
-              const SizedBox(height: 16),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('legal', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                  Text('Total bought: ₹0', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: 0.05,
-                  minHeight: 6,
-                  backgroundColor: const Color(0xFFE2E8F0),
-                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF166534)),
-                ),
-              ),
+              const SizedBox(height: 14),
+              if (shares.isEmpty)
+                const Text(
+                  'No supplier procurement records found for the active scope.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                )
+              else
+                ...shares.take(6).map((share) {
+                  final pctLabel = (share.shareRatio * 100).toStringAsFixed(1);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                share.supplierName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Total bought: ${_formatIndianCurrency(share.totalBought)} ($pctLabel%)',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: share.shareRatio,
+                            minHeight: 6,
+                            backgroundColor: const Color(0xFFE2E8F0),
+                            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF166534)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
             ],
           ),
         ),
@@ -2391,34 +2737,113 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Payment Follow-up & Automated Reminders Log',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              const Text(
+                'Payment Follow-up & Automated Reminders Log',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              ),
+              ElevatedButton.icon(
+                onPressed: sState.isSubmitting || overdueSuppliers.isEmpty
+                    ? null
+                    : _handleDispatchAllAutoReminders,
+                icon: const Icon(LucideIcons.send, size: 13),
+                label: const Text(
+                  'Auto-Dispatch All Reminders',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          _buildFollowUpRow(
-            name: 'legal',
-            balance: '₹45',
-            onWhatsApp: () => _sendInstantWhatsApp('legal', '₹45'),
-            onSchedule: () => _showScheduleReminderDialog('legal', '₹45'),
-          ),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
+          if (overdueSuppliers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'All suppliers are settled — no outstanding payable balances.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+              ),
+            )
+          else
+            ...overdueSuppliers.asMap().entries.map((entry) {
+              final s = entry.value;
+              final balText = _formatIndianCurrency(s.runningPayable);
+              return Column(
+                children: [
+                  _buildFollowUpRow(
+                    name: s.name,
+                    balance: balText,
+                    onWhatsApp: () => _sendInstantWhatsApp(s),
+                    onSchedule: () => _showScheduleReminderDialog(s),
+                  ),
+                  if (entry.key < overdueSuppliers.length - 1)
+                    const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                ],
+              );
+            }),
 
-          _buildFollowUpRow(
-            name: 'jeni fancy 5050',
-            balance: '₹12,39,000',
-            onWhatsApp: () => _sendInstantWhatsApp('jeni fancy 5050', '₹12,39,000'),
-            onSchedule: () => _showScheduleReminderDialog('jeni fancy 5050', '₹12,39,000'),
-          ),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-
-          _buildFollowUpRow(
-            name: 'Generic Cash Supplier',
-            balance: '₹1,00,000',
-            onWhatsApp: () => _sendInstantWhatsApp('Generic Cash Supplier', '₹1,00,000'),
-            onSchedule: () => _showScheduleReminderDialog('Generic Cash Supplier', '₹1,00,000'),
-          ),
+          if (sState.reminderLog.isNotEmpty) ...[
+            const Divider(height: 28, color: Color(0xFFE2E8F0)),
+            const Text(
+              'Dispatched Reminder History',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 10),
+            ...sState.reminderLog.take(8).map(
+                  (log) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCFCE7),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              log.channel,
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${log.supplierName} — ${log.message}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF334155)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            log.status,
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF166534)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );
@@ -2515,7 +2940,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            // Send Instant WhatsApp (Image 4)
+            // Send Instant WhatsApp
             InkWell(
               onTap: onWhatsApp,
               borderRadius: BorderRadius.circular(8),
@@ -2541,14 +2966,14 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               ),
             ),
 
-            // Schedule Auto-Reminder (Image 4)
+            // Dispatch / Schedule Auto-Reminder
             InkWell(
               onTap: onSchedule,
               borderRadius: BorderRadius.circular(8),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF7C3AED), // Purple
+                  color: const Color(0xFF7C3AED),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Row(
@@ -2591,77 +3016,329 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     );
   }
 
-  void _sendInstantWhatsApp(String supplierName, String balance) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
+  Future<void> _handleAutoTriggerAlert(_SupplierModel supplier) async {
+    final rec = SupplierRecord(
+      id: supplier.id,
+      name: supplier.name,
+      phone: supplier.phone,
+      email: supplier.email,
+      outstandingBalance: supplier.runningPayable,
+    );
+    try {
+      await ref.read(supplierStateProvider.notifier).triggerBalanceAlert(
+            supplier: rec,
+            channel: 'default',
+          );
+      if (!mounted) return;
+      final payable = supplier.runningPayable.abs().toStringAsFixed(0);
+      showDialog(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEFF6FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(LucideIcons.info, size: 22, color: Color(0xFF2563EB)),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '⚡ Automated Balance Alert Triggered!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Backend processed the balance notice for ${supplier.name} (Payable: ₹$payable).',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF334155), height: 1.4),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF3B82F6),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Got it', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'Failed to trigger balance alert: $e', type: SnackType.error);
+    }
+  }
+
+  Future<void> _sendInstantWhatsApp(_SupplierModel supplier) async {
+    if (supplier.phone.trim().isEmpty || supplier.phone == '—') {
+      AppSnackbar.show(context, 'Supplier phone number is missing.', type: SnackType.error);
+      return;
+    }
+    final rec = SupplierRecord(
+      id: supplier.id,
+      name: supplier.name,
+      phone: supplier.phone,
+      email: supplier.email,
+      outstandingBalance: supplier.runningPayable,
+    );
+    try {
+      await ref.read(supplierStateProvider.notifier).triggerBalanceAlert(
+            supplier: rec,
+            channel: 'whatsapp',
+          );
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'WhatsApp reminder request confirmed for ${supplier.name}.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'WhatsApp reminder failed: $e', type: SnackType.error);
+    }
+  }
+
+  Future<void> _handleSendEmailReminder(_SupplierModel supplier) async {
+    if (supplier.email.trim().isEmpty || supplier.email == '—' || !supplier.email.contains('@')) {
+      AppSnackbar.show(context, 'Valid supplier email is required.', type: SnackType.error);
+      return;
+    }
+    final rec = SupplierRecord(
+      id: supplier.id,
+      name: supplier.name,
+      phone: supplier.phone,
+      email: supplier.email,
+      outstandingBalance: supplier.runningPayable,
+    );
+    try {
+      await ref.read(supplierStateProvider.notifier).sendEmailReminder(
+            supplier: rec,
+            payload: {'email': supplier.email},
+          );
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Email reminder request submitted for ${supplier.email}.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'Email reminder failed: $e', type: SnackType.error);
+    }
+  }
+
+  Future<void> _handleDispatchAllAutoReminders() async {
+    try {
+      await ref.read(supplierStateProvider.notifier).dispatchAutoReminders();
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Automated reminders dispatched via backend.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'Auto-reminders failed: $e', type: SnackType.error);
+    }
+  }
+
+  Future<void> _handleExportSuppliersCsv() async {
+    try {
+      final csv = await ref.read(supplierStateProvider.notifier).exportSuppliers();
+      if (!mounted) return;
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        csv.isEmpty
+            ? 'No supplier records returned from export.'
+            : 'Suppliers CSV exported (${csv.split('\n').length} lines) & copied to clipboard.',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'Export failed: $e', type: SnackType.error);
+    }
+  }
+
+  Future<void> _handleExportStatement(_SupplierModel supplier, List<_LedgerEntry> entries) async {
+    if (entries.isEmpty) {
+      AppSnackbar.show(context, 'No ledger entries to export for ${supplier.name}.', type: SnackType.warning);
+      return;
+    }
+    final buffer = StringBuffer('Date,Description,Debit,Credit,RunningBalance\n');
+    for (final e in entries) {
+      buffer.writeln(
+        '${e.date},"${e.description.replaceAll('"', '""')}",${e.debit ?? 0},${e.credit ?? 0},${e.runningBalance}',
+      );
+    }
+    await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    if (!mounted) return;
+    AppSnackbar.show(
+      context,
+      'Statement for ${supplier.name} (${entries.length} entries) copied to clipboard.',
+      type: SnackType.success,
+    );
+  }
+
+  void _showScheduleReminderDialog(_SupplierModel supplier) {
+    final balance = _formatIndianCurrency(supplier.runningPayable);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Reminders for ${supplier.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(LucideIcons.messageSquare, color: Colors.white, size: 16),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('Instant WhatsApp payment reminder sent for $supplierName ($balance)!'),
+            Text('Outstanding balance: $balance', style: const TextStyle(fontSize: 13, color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            const Text(
+              'Note: POST /suppliers/auto-reminders dispatches reminders immediately. Recurring cron scheduling is not exposed by the documented Supplier API.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.35),
             ),
           ],
         ),
-        backgroundColor: const Color(0xFF166534),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await ref.read(supplierStateProvider.notifier).dispatchAutoReminders(
+                  supplier: SupplierRecord(
+                    id: supplier.id,
+                    name: supplier.name,
+                    outstandingBalance: supplier.runningPayable,
+                  ),
+                );
+                if (!mounted) return;
+                AppSnackbar.show(context, 'Dispatched reminder via POST /suppliers/auto-reminders.', type: SnackType.success);
+              } catch (e) {
+                if (!mounted) return;
+                AppSnackbar.show(context, 'Reminder dispatch failed: $e', type: SnackType.error);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF7C3AED),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Dispatch Now'),
+          ),
+        ],
       ),
     );
   }
 
-  void _showScheduleReminderDialog(String supplierName, String balance) {
-    String frequency = 'Every 3 Days';
+  void _showRecordPaymentDialog(_SupplierModel s) {
+    final amountCtrl = TextEditingController(
+      text: s.runningPayable > 0 && !s.isAdvance ? s.runningPayable.toStringAsFixed(0) : '',
+    );
+    final refCtrl = TextEditingController();
+    final notesCtrl = TextEditingController(text: 'Supplier settlement');
+    String paymentMode = 'Bank Transfer';
+    var submitting = false;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text('Schedule Reminders for $supplierName', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          title: Text('Record Payment — ${s.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Outstanding balance: $balance', style: const TextStyle(fontSize: 13, color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
-              const SizedBox(height: 14),
-              const Text('Reminder Frequency:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              Text(
+                'Current Payable: ${_formatIndianCurrency(s.runningPayable)}',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Amount (₹) *'),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: frequency,
-                decoration: InputDecoration(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'Every 3 Days', child: Text('Every 3 Days')),
-                  DropdownMenuItem(value: 'Weekly', child: Text('Weekly')),
-                  DropdownMenuItem(value: 'On Due Date', child: Text('On Due Date')),
-                ],
-                onChanged: (val) {
-                  if (val != null) setModalState(() => frequency = val);
+                value: paymentMode,
+                decoration: const InputDecoration(labelText: 'Payment Mode'),
+                items: const ['Bank Transfer', 'UPI', 'Cash', 'Cheque']
+                    .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => paymentMode = v);
                 },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: refCtrl,
+                decoration: const InputDecoration(labelText: 'Reference Number', hintText: 'e.g. NEFT-9988'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: notesCtrl,
+                decoration: const InputDecoration(labelText: 'Notes'),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: submitting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Auto-reminder scheduled: $frequency for $supplierName'),
-                    backgroundColor: const Color(0xFF7C3AED),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF7C3AED),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Confirm Schedule'),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
+                      if (amount <= 0) {
+                        AppSnackbar.show(this.context, 'Enter a valid positive payment amount.', type: SnackType.error);
+                        return;
+                      }
+                      setModalState(() => submitting = true);
+                      try {
+                        await ref.read(supplierStateProvider.notifier).recordSupplierPayment(
+                              supplierId: s.id,
+                              payload: {
+                                'amount': amount,
+                                'payment_mode': paymentMode,
+                                'reference_number': refCtrl.text.trim(),
+                                'notes': notesCtrl.text.trim(),
+                              },
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Payment recorded for ${s.name}.', type: SnackType.success);
+                      } catch (e) {
+                        setModalState(() => submitting = false);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Payment failed: $e', type: SnackType.error);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
+              child: Text(submitting ? 'Saving...' : 'Confirm Payment'),
             ),
           ],
         ),
@@ -2669,8 +3346,99 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     );
   }
 
+  void _openSupplierChatDialog(_SupplierModel s) {
+    final msgCtrl = TextEditingController();
+    ref.read(supplierStateProvider.notifier).fetchSupplierChats(s.id);
+    showDialog(
+      context: context,
+      builder: (ctx) => Consumer(
+        builder: (context, ref, _) {
+          final chatState = ref.watch(supplierStateProvider).chats;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text('Messages — ${s.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: 380,
+              height: 300,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: chatState.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : chatState.data.isEmpty
+                            ? const Center(
+                                child: Text('No messages yet.', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                              )
+                            : ListView.separated(
+                                itemCount: chatState.data.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                                itemBuilder: (_, i) {
+                                  final m = chatState.data[i];
+                                  return Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: m.isOwn ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        if (m.sender.isNotEmpty)
+                                          Text(m.sender, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                        Text(m.message, style: const TextStyle(fontSize: 12.5)),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: msgCtrl,
+                          decoration: const InputDecoration(
+                            hintText: 'Write a message...',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () async {
+                          final text = msgCtrl.text.trim();
+                          if (text.isEmpty) return;
+                          try {
+                            await ref.read(supplierStateProvider.notifier).sendSupplierChat(
+                                  supplierId: s.id,
+                                  message: text,
+                                );
+                            msgCtrl.clear();
+                          } catch (e) {
+                            if (!mounted) return;
+                            AppSnackbar.show(this.context, 'Failed to send message: $e', type: SnackType.error);
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
+                        child: const Text('Send'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
-  // REGISTER VENDOR MASTER PROFILE MODAL (Screenshots 1 & 2)
+  // REGISTER VENDOR MASTER PROFILE MODAL
   // ═══════════════════════════════════════════════════════════════════════════
 
   void _showRegisterSupplierDialog() {
@@ -2679,16 +3447,10 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       barrierColor: Colors.black54,
       builder: (ctx) => _RegisterVendorMasterProfileModal(
         onSaved: (newSupplier) {
-          setState(() {
-            _suppliers.insert(0, newSupplier);
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Supplier ${newSupplier.name} registered successfully!'),
-              backgroundColor: const Color(0xFF059669),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
+          AppSnackbar.show(
+            context,
+            'Supplier ${newSupplier.name} registered successfully!',
+            type: SnackType.success,
           );
         },
       ),
@@ -2697,150 +3459,255 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
   void _showEditSupplierDialog(_SupplierModel s) {
     final nameCtrl = TextEditingController(text: s.name);
-    final phoneCtrl = TextEditingController(text: s.phone);
-    final emailCtrl = TextEditingController(text: s.email);
-    final gstinCtrl = TextEditingController(text: s.gstin);
-    final payableCtrl = TextEditingController(text: s.runningPayable.toString());
+    final companyCtrl = TextEditingController(text: s.company);
+    final contactCtrl = TextEditingController(text: s.contactPerson);
+    final phoneCtrl = TextEditingController(text: s.phone == '—' ? '' : s.phone);
+    final emailCtrl = TextEditingController(text: s.email == '—' ? '' : s.email);
+    final gstinCtrl = TextEditingController(text: s.gstin == 'Unregistered' ? '' : s.gstin);
+    final panCtrl = TextEditingController(text: s.pan == 'N/A' ? '' : s.pan);
+    final addressCtrl = TextEditingController(text: s.address);
+    final creditLimitCtrl = TextEditingController(text: s.creditLimit.toStringAsFixed(0));
+    var paymentTerms = s.paymentTerms.isNotEmpty ? s.paymentTerms : 'Net 30';
+    var submitting = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Edit Supplier: ${s.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Supplier Name')),
-            const SizedBox(height: 8),
-            TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone')),
-            const SizedBox(height: 8),
-            TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email')),
-            const SizedBox(height: 8),
-            TextField(controller: gstinCtrl, decoration: const InputDecoration(labelText: 'GSTIN')),
-            const SizedBox(height: 8),
-            TextField(controller: payableCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Running Payable (₹)')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Edit Supplier: ${s.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Supplier Name *')),
+                const SizedBox(height: 8),
+                TextField(controller: companyCtrl, decoration: const InputDecoration(labelText: 'Company Name')),
+                const SizedBox(height: 8),
+                TextField(controller: contactCtrl, decoration: const InputDecoration(labelText: 'Contact Person')),
+                const SizedBox(height: 8),
+                TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone')),
+                const SizedBox(height: 8),
+                TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email')),
+                const SizedBox(height: 8),
+                TextField(controller: gstinCtrl, decoration: const InputDecoration(labelText: 'GSTIN')),
+                const SizedBox(height: 8),
+                TextField(controller: panCtrl, decoration: const InputDecoration(labelText: 'PAN')),
+                const SizedBox(height: 8),
+                TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'Address')),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: creditLimitCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Credit Limit (₹)'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: ['Immediate', 'Net 15', 'Net 30', 'Net 45', 'Net 60'].contains(paymentTerms)
+                      ? paymentTerms
+                      : 'Net 30',
+                  decoration: const InputDecoration(labelText: 'Credit / Payment Terms'),
+                  items: const ['Immediate', 'Net 15', 'Net 30', 'Net 45', 'Net 60']
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => paymentTerms = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: submitting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) {
+                        AppSnackbar.show(this.context, 'Supplier Name cannot be empty.', type: SnackType.error);
+                        return;
+                      }
+                      final limit = double.tryParse(creditLimitCtrl.text.trim()) ?? 0.0;
+                      if (limit < 0) {
+                        AppSnackbar.show(this.context, 'Credit limit cannot be negative.', type: SnackType.error);
+                        return;
+                      }
+                      setModalState(() => submitting = true);
+                      try {
+                        await ref.read(supplierStateProvider.notifier).updateSupplier(
+                              supplierId: s.id,
+                              payload: {
+                                'name': name,
+                                if (companyCtrl.text.trim().isNotEmpty) 'company': companyCtrl.text.trim(),
+                                if (contactCtrl.text.trim().isNotEmpty) 'contact_person': contactCtrl.text.trim(),
+                                if (phoneCtrl.text.trim().isNotEmpty) 'phone': phoneCtrl.text.trim(),
+                                if (emailCtrl.text.trim().isNotEmpty) 'email': emailCtrl.text.trim(),
+                                if (gstinCtrl.text.trim().isNotEmpty) 'gstin': gstinCtrl.text.trim().toUpperCase(),
+                                if (panCtrl.text.trim().isNotEmpty) 'pan': panCtrl.text.trim().toUpperCase(),
+                                if (addressCtrl.text.trim().isNotEmpty) 'address': addressCtrl.text.trim(),
+                                'credit_limit': limit,
+                                'payment_terms': paymentTerms,
+                              },
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Supplier $name updated successfully!', type: SnackType.success);
+                      } catch (e) {
+                        setModalState(() => submitting = false);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Update failed: $e', type: SnackType.error);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
+              child: Text(submitting ? 'Saving...' : 'Save Changes'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {
-                s.name = nameCtrl.text.trim();
-                s.phone = phoneCtrl.text.trim();
-                s.email = emailCtrl.text.trim();
-                s.gstin = gstinCtrl.text.trim();
-                s.runningPayable = double.tryParse(payableCtrl.text.trim()) ?? s.runningPayable;
-              });
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Supplier ${s.name} updated successfully!'), behavior: SnackBarBehavior.floating),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
-            child: const Text('Save Changes'),
-          ),
-        ],
       ),
     );
   }
 
   void _showDeleteSupplierDialog(_SupplierModel s) {
+    var deleting = false;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Supplier?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Text('Are you sure you want to delete "${s.name}"? This action cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _suppliers.removeWhere((item) => item.id == s.id);
-                if (_selectedLedgerSupplier?.id == s.id) {
-                  _selectedLedgerSupplier = null;
-                }
-              });
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Supplier "${s.name}" removed successfully.'),
-                  backgroundColor: const Color(0xFFEF4444),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444), foregroundColor: Colors.white),
-            child: const Text('Delete'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Delete Supplier?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          content: Text('Are you sure you want to delete "${s.name}"? This action follows backend business rules and cannot be undone.'),
+          actions: [
+            TextButton(onPressed: deleting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: deleting
+                  ? null
+                  : () async {
+                      setModalState(() => deleting = true);
+                      try {
+                        await ref.read(supplierStateProvider.notifier).deleteSupplier(s.id);
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Supplier "${s.name}" removed successfully.', type: SnackType.success);
+                      } catch (e) {
+                        setModalState(() => deleting = false);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Delete failed: $e', type: SnackType.error);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444), foregroundColor: Colors.white),
+              child: Text(deleting ? 'Deleting...' : 'Delete'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   void _showBulkImportDialog() {
+    final csvCtrl = TextEditingController();
+    var importing = false;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(LucideIcons.fileSpreadsheet, size: 20, color: Color(0xFF2563EB)),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Bulk Import Suppliers (CSV)',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Upload a .csv file containing columns:\nSupplier Name, Contact, Phone, Email, GSTIN, PAN, Credit Limit, Opening Balance.',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFCBD5E1), style: BorderStyle.solid),
-              ),
-              child: const Center(
-                child: Column(
-                  children: [
-                    Icon(LucideIcons.uploadCloud, size: 32, color: Color(0xFF2563EB)),
-                    SizedBox(height: 8),
-                    Text('Click to browse or drop CSV here', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF2563EB))),
-                  ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(LucideIcons.fileSpreadsheet, size: 20, color: Color(0xFF2563EB)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Bulk Import Suppliers (CSV)',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Suppliers CSV imported successfully!'),
-                  backgroundColor: Color(0xFF166534),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-            child: const Text('Import Sample Data'),
+            ],
           ),
-        ],
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Paste CSV rows with header:\nname,company,phone,email,gstin,address',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: csvCtrl,
+                  maxLines: 5,
+                  style: const TextStyle(fontSize: 12),
+                  decoration: InputDecoration(
+                    hintText: 'Alpha Traders,Alpha Pvt Ltd,9876543210,alpha@bnxmail.com,27AAAAA0000A1Z5,Mumbai',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: importing ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: importing
+                  ? null
+                  : () async {
+                      final raw = csvCtrl.text.trim();
+                      if (raw.isEmpty) {
+                        AppSnackbar.show(this.context, 'Paste CSV data before importing.', type: SnackType.error);
+                        return;
+                      }
+                      final lines = const LineSplitter()
+                          .convert(raw)
+                          .map((l) => l.trim())
+                          .where((l) => l.isNotEmpty)
+                          .toList();
+                      final rows = <Map<String, dynamic>>[];
+                      for (var i = 0; i < lines.length; i++) {
+                        final cols = lines[i].split(',').map((c) => c.trim()).toList();
+                        if (i == 0 && cols.first.toLowerCase() == 'name') continue;
+                        if (cols.isEmpty || cols[0].isEmpty) continue;
+                        rows.add({
+                          'name': cols[0],
+                          if (cols.length > 1 && cols[1].isNotEmpty) 'company': cols[1],
+                          if (cols.length > 2 && cols[2].isNotEmpty) 'phone': cols[2],
+                          if (cols.length > 3 && cols[3].isNotEmpty) 'email': cols[3],
+                          if (cols.length > 4 && cols[4].isNotEmpty) 'gstin': cols[4],
+                          if (cols.length > 5 && cols[5].isNotEmpty) 'address': cols[5],
+                        });
+                      }
+                      if (rows.isEmpty) {
+                        AppSnackbar.show(this.context, 'No valid supplier rows detected.', type: SnackType.error);
+                        return;
+                      }
+                      setModalState(() => importing = true);
+                      try {
+                        final res = await ref
+                            .read(supplierStateProvider.notifier)
+                            .importSuppliers({'suppliers': rows, 'csv': raw});
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+                        AppSnackbar.show(
+                          this.context,
+                          'Imported: ${res.importedCount}, Duplicates: ${res.duplicateCount}, Failed: ${res.failedCount}',
+                          type: res.failedCount > 0 ? SnackType.warning : SnackType.success,
+                        );
+                      } catch (e) {
+                        setModalState(() => importing = false);
+                        if (!mounted) return;
+                        AppSnackbar.show(this.context, 'Import failed: $e', type: SnackType.error);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+              child: Text(importing ? 'Importing...' : 'Import Suppliers'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2887,16 +3754,18 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 // REGISTER VENDOR MASTER PROFILE MODAL (EXACTLY MATCHING USER SCREENSHOTS 1 & 2)
 // ═════════════════════════════════════════════════════════════════════════════
 
-class _RegisterVendorMasterProfileModal extends StatefulWidget {
+class _RegisterVendorMasterProfileModal extends ConsumerStatefulWidget {
   final void Function(_SupplierModel) onSaved;
 
   const _RegisterVendorMasterProfileModal({required this.onSaved});
 
   @override
-  State<_RegisterVendorMasterProfileModal> createState() => _RegisterVendorMasterProfileModalState();
+  ConsumerState<_RegisterVendorMasterProfileModal> createState() =>
+      _RegisterVendorMasterProfileModalState();
 }
 
-class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMasterProfileModal> {
+class _RegisterVendorMasterProfileModalState
+    extends ConsumerState<_RegisterVendorMasterProfileModal> {
   // Card 1: Basic Information
   final TextEditingController _businessNameCtrl = TextEditingController();
   final TextEditingController _contactPersonCtrl = TextEditingController();
@@ -2923,10 +3792,13 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
   final TextEditingController _ifscCtrl = TextEditingController();
   final TextEditingController _upiCtrl = TextEditingController();
   final TextEditingController _openingBalanceCtrl = TextEditingController(text: '0');
-  final TextEditingController _creditLimitCtrl = TextEditingController(text: '200000');
+  final TextEditingController _creditLimitCtrl = TextEditingController(text: '0');
   String _paymentTerms = 'Net 30';
 
-  final String _vendorCode = 'SUP-${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}';
+  bool _isSubmitting = false;
+  bool _isVerifyingGstin = false;
+  String? _gstinStatusMessage;
+  bool _gstinVerifiedOk = false;
 
   @override
   void dispose() {
@@ -3003,9 +3875,9 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: Text(
-                        'Code: $_vendorCode',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                      child: const Text(
+                        'Code: Auto',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
                       ),
                     );
 
@@ -3096,9 +3968,9 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
-                          child: Text(
-                            'Code: $_vendorCode',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                          child: const Text(
+                            'Code: Auto-Generated',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -3161,11 +4033,11 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
                     );
 
                     final submitBtn = ElevatedButton.icon(
-                      onPressed: _saveVendorProfile,
+                      onPressed: _isSubmitting ? null : _saveVendorProfile,
                       icon: const Icon(LucideIcons.check, size: 16, color: Colors.white),
-                      label: const Text(
-                        'Initialize Supplier Master Profile',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                      label: Text(
+                        _isSubmitting ? 'Saving...' : 'Initialize Supplier Master Profile',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF059669), // Green
@@ -3204,35 +4076,162 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
     );
   }
 
-  void _saveVendorProfile() {
+  Future<void> _verifyGstin() async {
+    final gstin = _gstinCtrl.text.trim().toUpperCase();
+    if (!RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(gstin)) {
+      setState(() {
+        _gstinVerifiedOk = false;
+        _gstinStatusMessage = 'Enter a valid 15-character GSTIN before verifying.';
+      });
+      return;
+    }
+    setState(() {
+      _isVerifyingGstin = true;
+      _gstinStatusMessage = null;
+    });
+    try {
+      final res = await ref.read(supplierStateProvider.notifier).verifyGstin(gstin);
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingGstin = false;
+        _gstinVerifiedOk = res.isValid;
+        _gstinStatusMessage = res.isValid
+            ? 'Verified (${res.status}): ${res.legalName.isNotEmpty ? res.legalName : gstin}'
+            : (res.message.isNotEmpty ? res.message : 'GSTIN verification failed (${res.status}).');
+      });
+      if (res.isValid && (res.legalName.isNotEmpty || res.address.isNotEmpty || res.state.isNotEmpty)) {
+        final apply = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Apply Verified GSTIN Details?'),
+            content: Text(
+              'Legal Name: ${res.legalName.isNotEmpty ? res.legalName : "—"}\n'
+              'Status: ${res.status}\n'
+              'State: ${res.state.isNotEmpty ? res.state : "—"}\n'
+              'Address: ${res.address.isNotEmpty ? res.address : "—"}',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Mine')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apply Details')),
+            ],
+          ),
+        );
+        if (apply == true && mounted) {
+          setState(() {
+            if (res.legalName.isNotEmpty) _businessNameCtrl.text = res.legalName;
+            if (res.address.isNotEmpty) _billingAddressCtrl.text = res.address;
+            if (res.state.isNotEmpty &&
+                ['Maharashtra', 'Tamil Nadu', 'Karnataka', 'Delhi', 'Gujarat', 'Telangana', 'Kerala', 'West Bengal']
+                    .contains(res.state)) {
+              _stateOfSupply = res.state;
+            }
+          });
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingGstin = false;
+        _gstinVerifiedOk = false;
+        _gstinStatusMessage = 'Verification error: $e';
+      });
+    }
+  }
+
+  Future<void> _saveVendorProfile() async {
+    if (_isSubmitting) return;
     final businessName = _businessNameCtrl.text.trim();
     if (businessName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter Supplier / Business Name')),
-      );
+      AppSnackbar.show(context, 'Please enter Supplier / Business Name.', type: SnackType.error);
       return;
     }
 
-    final newSupplier = _SupplierModel(
-      id: _vendorCode,
-      name: businessName,
-      code: _vendorCode,
-      contactPerson: _contactPersonCtrl.text.trim().isEmpty ? businessName : _contactPersonCtrl.text.trim(),
-      phone: _mobileCtrl.text.trim().isEmpty ? '9876543210' : _mobileCtrl.text.trim(),
-      email: _emailCtrl.text.trim().isEmpty ? 'supplier@company.com' : _emailCtrl.text.trim(),
-      gstin: _gstinCtrl.text.trim().isEmpty ? 'Unregistered' : _gstinCtrl.text.trim(),
-      pan: _panCtrl.text.trim().isEmpty ? 'N/A' : _panCtrl.text.trim(),
-      creditLimit: double.tryParse(_creditLimitCtrl.text.trim()) ?? 200000,
-      paymentTerms: _paymentTerms,
-      runningPayable: double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0,
-      isAdvance: (double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0) < 0,
-      status: 'CONNECTED',
-      statusSubtitle: 'Connected on Website',
-      isRegistered: _taxRegistration == 'Registered Business',
-    );
+    final phone = _mobileCtrl.text.trim();
+    if (phone.isNotEmpty && !RegExp(r'^[0-9+\-\s]{7,15}$').hasMatch(phone)) {
+      AppSnackbar.show(context, 'Enter a valid phone number (7–15 digits).', type: SnackType.error);
+      return;
+    }
 
-    widget.onSaved(newSupplier);
-    Navigator.pop(context);
+    final email = _emailCtrl.text.trim();
+    if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      AppSnackbar.show(context, 'Enter a valid email address.', type: SnackType.error);
+      return;
+    }
+
+    final gstin = _gstinCtrl.text.trim().toUpperCase();
+    if (gstin.isNotEmpty &&
+        gstin != 'UNREGISTERED' &&
+        !RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(gstin)) {
+      AppSnackbar.show(context, 'Enter a valid 15-character GSTIN or leave blank for unregistered.', type: SnackType.error);
+      return;
+    }
+
+    final pan = _panCtrl.text.trim().toUpperCase();
+    if (pan.isNotEmpty && !RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(pan)) {
+      AppSnackbar.show(context, 'Enter a valid 10-character PAN (e.g. ABCDE1234F).', type: SnackType.error);
+      return;
+    }
+
+    final creditLimit = double.tryParse(_creditLimitCtrl.text.trim());
+    if (creditLimit == null || creditLimit < 0) {
+      AppSnackbar.show(context, 'Credit limit must be a non-negative number.', type: SnackType.error);
+      return;
+    }
+
+    final openingBalance = double.tryParse(_openingBalanceCtrl.text.trim());
+    if (openingBalance == null) {
+      AppSnackbar.show(context, 'Opening balance must be a valid number.', type: SnackType.error);
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    final payload = <String, dynamic>{
+      'name': businessName,
+      'company': businessName,
+      if (_contactPersonCtrl.text.trim().isNotEmpty)
+        'contact_person': _contactPersonCtrl.text.trim(),
+      'supplier_type': _supplierType,
+      if (phone.isNotEmpty) 'phone': phone,
+      if (email.isNotEmpty) 'email': email,
+      if (gstin.isNotEmpty) 'gstin': gstin,
+      if (pan.isNotEmpty) 'pan': pan,
+      if (_billingAddressCtrl.text.trim().isNotEmpty)
+        'address': _billingAddressCtrl.text.trim(),
+      'tax_registration': _taxRegistration,
+      'state_of_supply': _stateOfSupply,
+      'credit_limit': creditLimit,
+      'payment_terms': _paymentTerms,
+      'opening_balance': openingBalance,
+    };
+
+    try {
+      final created = await ref.read(supplierStateProvider.notifier).createSupplier(payload);
+      if (!mounted) return;
+      final mapped = _SupplierModel(
+        id: created.id,
+        name: created.name,
+        company: created.company,
+        code: created.displayCode,
+        contactPerson: created.contactPerson.isNotEmpty ? created.contactPerson : created.name,
+        phone: created.phone,
+        email: created.email,
+        gstin: created.gstin,
+        pan: created.pan,
+        creditLimit: created.creditLimit,
+        paymentTerms: created.paymentTerms,
+        runningPayable: created.outstandingBalance,
+        isAdvance: created.hasAdvance,
+        status: created.displayStatus,
+        statusSubtitle: created.displayStatusSubtitle,
+        isRegistered: created.isRegisteredGstin,
+      );
+      Navigator.pop(context);
+      widget.onSaved(mapped);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      AppSnackbar.show(context, 'Failed to register supplier: $e', type: SnackType.error);
+    }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -3326,7 +4325,34 @@ class _RegisterVendorMasterProfileModalState extends State<_RegisterVendorMaster
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
 
-          final f1 = _buildInputField(label: 'GSTIN ID', controller: _gstinCtrl, hint: 'e.g. 27AABCU9603R1ZN', icon: LucideIcons.creditCard);
+          final f1 = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildInputField(label: 'GSTIN ID', controller: _gstinCtrl, hint: 'e.g. 27AABCU9603R1ZN', icon: LucideIcons.creditCard),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                onPressed: _isVerifyingGstin ? null : _verifyGstin,
+                icon: const Icon(LucideIcons.shieldCheck, size: 13),
+                label: Text(_isVerifyingGstin ? 'Verifying...' : 'Verify GSTIN', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  foregroundColor: const Color(0xFF2563EB),
+                ),
+              ),
+              if (_gstinStatusMessage != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _gstinStatusMessage!,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: _gstinVerifiedOk ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                  ),
+                ),
+              ],
+            ],
+          );
           final f2 = _buildInputField(label: 'PAN Number', controller: _panCtrl, hint: 'e.g. ABCDE1234F', icon: LucideIcons.fileText);
           final f3 = _buildDropdownField(
             label: 'Tax Registration',
