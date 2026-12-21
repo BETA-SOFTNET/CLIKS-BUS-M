@@ -690,11 +690,16 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
         builder: (context, constraints) {
           final isCompact = constraints.maxWidth < 900;
           return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, isCompact ? 32 : 20),
+            padding: EdgeInsets.fromLTRB(
+              isCompact ? 14 : 20,
+              isCompact ? 12 : 20,
+              isCompact ? 14 : 20,
+              isCompact ? 116 : 24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeader(state),
+                _buildHeader(state, isCompact: isCompact),
                 const SizedBox(height: 16),
                 if (_showRecordsView)
                   _buildRecordsView(state)
@@ -708,7 +713,7 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
     );
   }
 
-  Widget _buildHeader(SimpleBillingState state) {
+  Widget _buildHeader(SimpleBillingState state, {bool isCompact = false}) {
     if (_showRecordsView) {
       return SizedBox(
         width: double.infinity,
@@ -767,6 +772,147 @@ class _SimpleBillingPageState extends ConsumerState<SimpleBillingPage> {
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (isCompact) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF14532D), Color(0xFF0F3D21)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF14532D).withValues(alpha: 0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.sparkles, size: 11, color: Color(0xFFBBF7D0)),
+                      SizedBox(width: 5),
+                      Text(
+                        'QUICK COUNTER',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                    child: Text(
+                      'Cart: ₹${_formatInr(state.grandTotal)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFBBF7D0),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Simple Billing',
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              'Quick-pick products, enter quantities, and generate receipts in seconds.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Colors.white.withValues(alpha: 0.82),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  _pillActionButton(
+                    icon: LucideIcons.pauseCircle,
+                    label: 'Held Bills (${state.heldCarts.length})',
+                    bg: const Color(0xFFFEF3C7),
+                    border: const Color(0xFFFDE68A),
+                    fg: const Color(0xFF92400E),
+                    onTap: _openHeldBillsModal,
+                  ),
+                  const SizedBox(width: 8),
+                  _pillActionButton(
+                    icon: LucideIcons.pauseCircle,
+                    label: 'Hold Cart',
+                    bg: Colors.white.withValues(alpha: 0.16),
+                    border: Colors.white.withValues(alpha: 0.28),
+                    fg: Colors.white,
+                    onTap: _openHoldCartDialog,
+                  ),
+                  const SizedBox(width: 8),
+                  _pillActionButton(
+                    icon: LucideIcons.rotateCcw,
+                    label: 'Clear Cart',
+                    bg: const Color(0xFFFEF2F2),
+                    border: const Color(0xFFFECACA),
+                    fg: const Color(0xFFDC2626),
+                    onTap: _confirmAndClearCart,
+                  ),
+                  const SizedBox(width: 8),
+                  _pillActionButton(
+                    icon: LucideIcons.receiptText,
+                    label: 'Past Records (${state.records.length})',
+                    bg: Colors.white,
+                    border: Colors.white,
+                    fg: const Color(0xFF0F172A),
+                    onTap: () {
+                      setState(() => _showRecordsView = true);
+                      ref.read(simpleBillingProvider.notifier).loadRecords();
+                    },
+                  ),
+                ],
               ),
             ),
           ],

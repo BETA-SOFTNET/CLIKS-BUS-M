@@ -568,62 +568,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
 
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFECFDF5),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        LucideIcons.users,
-                        size: 20,
-                        color: Color(0xFF065F46),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'HR Staff & Employees Database',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => ref
-                          .read(hrStaffStateProvider.notifier)
-                          .refreshAll(activeTabIndex: _activeTab),
-                      icon: const Icon(LucideIcons.refreshCw, size: 17),
-                      tooltip: 'Refresh Staff Data',
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    IconButton(
-                      onPressed: () => _exportStaffCsv(filteredEmployees),
-                      icon: const Icon(LucideIcons.download, size: 17),
-                      tooltip: 'Download Staff (CSV)',
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Central staff directory, payroll structure, leave rosters, appraisals & travel reimbursements.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
         SliverToBoxAdapter(child: _buildHeroSummary(hrState)),
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
         SliverPersistentHeader(
@@ -639,7 +584,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -659,34 +659,40 @@ class _SalaryAdvancePanelState extends ConsumerState<SalaryAdvancePanel> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          LucideIcons.zap,
-                          size: 18,
-                          color: Color(0xFFD97706),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            LucideIcons.zap,
+                            size: 18,
+                            color: Color(0xFFD97706),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Disburse Salary Advance',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF78350F),
+                      const SizedBox(width: 10),
+                      const Flexible(
+                        child: Text(
+                          'Disburse Salary Advance',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF78350F),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 IconButton(
                   onPressed: () => ref.read(navigationProvider.notifier).setRoute(AppRoute.payroll),
                   icon: const Icon(LucideIcons.x, size: 18, color: AppColors.secondaryText),

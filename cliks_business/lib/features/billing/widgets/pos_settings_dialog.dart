@@ -265,54 +265,103 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
               ),
 
               // Footer
-              Container(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFAFAFA),
-                  border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Review your configuration and click Save Settings below',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              Builder(
+                builder: (context) {
+                  final isMobile = MediaQuery.sizeOf(context).width < 600;
+                  final closeBtn = OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF334155),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      backgroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: isMobile ? 12 : 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF334155),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        backgroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    child: const Text(
+                      'Close',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
                       ),
-                      child: const Text('Close', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
                     ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        widget.onSave(
-                          _draft.copyWith(
-                            kioskStoreTitle: _storeNameCtrl.text.trim(),
-                            kioskSubtitle: _subtitleCtrl.text.trim(),
+                  );
+                  final saveBtn = ElevatedButton.icon(
+                    onPressed: () {
+                      widget.onSave(
+                        _draft.copyWith(
+                          kioskStoreTitle: _storeNameCtrl.text.trim(),
+                          kioskSubtitle: _subtitleCtrl.text.trim(),
+                        ),
+                      );
+                      Navigator.of(context).pop();
+                    },
+                    icon: const Icon(LucideIcons.check, size: 14),
+                    label: const Text(
+                      'Save Settings',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: isMobile ? 12 : 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
+                  );
+
+                  return Container(
+                    padding: EdgeInsets.fromLTRB(
+                      isMobile ? 16 : 22,
+                      12,
+                      isMobile ? 16 : 22,
+                      16,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFAFAFA),
+                      border: Border(
+                        top: BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    child: isMobile
+                        ? Row(
+                            children: [
+                              Expanded(child: closeBtn),
+                              const SizedBox(width: 10),
+                              Expanded(child: saveBtn),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Review your configuration and click Save Settings below',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              closeBtn,
+                              const SizedBox(width: 10),
+                              saveBtn,
+                            ],
                           ),
-                        );
-                        Navigator.of(context).pop();
-                      },
-                      icon: const Icon(LucideIcons.check, size: 14),
-                      label: const Text('Save Settings', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ],
           ),

@@ -119,6 +119,7 @@ class NavigationNotifier extends StateNotifier<NavigationState> {
       case AppRoute.segregation:
       case AppRoute.splitCollect:
       case AppRoute.planner:
+      case AppRoute.falc:
       case AppRoute.referral:
         module = AppModule.payments;
         break;

@@ -31,6 +31,7 @@ Configured in `BitToolApiClient` (`bit_tool_api_module/lib/src/client/api_client
 
 - **Timeout:** `15 seconds` per HTTP request.
 - **Standard Headers:**
+
   ```json
   {
     "Content-Type": "application/json",
@@ -38,13 +39,16 @@ Configured in `BitToolApiClient` (`bit_tool_api_module/lib/src/client/api_client
     "Authorization": "Bearer <access_token_from_TokenService>"
   }
   ```
+
 - **204 / Empty Body Success Response:** Normalized to:
+
   ```json
   {
     "success": true,
     "statusCode": 204
   }
   ```
+
 - **Standard Error Response Handling (`4xx` / `5xx`):**
   The client reads `message`, `error`, or `msg` from JSON responses and maps status codes to:
   - `401` → `BitToolUnauthorizedException`
@@ -54,6 +58,7 @@ Configured in `BitToolApiClient` (`bit_tool_api_module/lib/src/client/api_client
   - `500+` → `BitToolServerException`
 
   **Example Error Output:**
+
   ```json
   {
     "success": false,
@@ -90,10 +95,12 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
 - **Used in:** Panel header connection badge (`Bit Tool Cloud: <email>`) across all right-side panels.
 
 #### 1) Get Current Authenticated User Profile
+
 - **Method & Endpoint:** `GET https://api.bnxmail.com/api/users/me`
 - **Auth:** `Authorization: Bearer <token>`
 - **Input (Request):** No body or query parameters.
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -132,11 +139,13 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   - Currency conversion inside `BetaCalculator` (`INR`/`USD`) currently uses a local static constant (`_usdRate = 83.5`), while `bitToolCurrencyRateProvider` exposes live Frankfurter rates in the provider layer.
 
 #### 1) Get Calculator History
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/calculator/history`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (panel init & header Refresh button)
 - **Input:** None
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -177,6 +186,7 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   ```
 
 #### 2) Get Cross-App Calculator History (Fallback)
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/calculator/history/all`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (automatic fallback when `GET /history` is empty)
@@ -184,10 +194,12 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
 - **Example Output (`200 OK`):** Same array/envelope format of `CalculatorSession` objects as `GET /history`.
 
 #### 3) Create Calculator Session
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/calculator/sessions`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes
 - **Example Input:**
+
   ```json
   {
     "title": "Calculated Log",
@@ -196,7 +208,9 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
     "applicationName": "Cliks Business"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -215,10 +229,12 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   ```
 
 #### 4) Add Tape Item to Session
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/calculator/sessions/:sessionId/items`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (called sequentially for each `TapeEntry` after `POST /sessions`)
 - **Example Input:**
+
   ```json
   {
     "sequence": 1,
@@ -228,7 +244,9 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
     "label": "Invoice Base"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -246,11 +264,13 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   ```
 
 #### 5) Delete Single Calculator Session
+
 - **Method & Endpoint:** `DELETE https://api.bit-tool.com/api/calculator/sessions/:id`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (trash icon on each tape archive card)
 - **Input:** Path parameter `id` (e.g., `sess_901`).
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -259,11 +279,13 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   ```
 
 #### 6) Clear All Calculator Sessions
+
 - **Method & Endpoint:** `DELETE https://api.bit-tool.com/api/calculator/sessions`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`CLEAR ALL` button in `TAPE ARCHIVES`)
 - **Input:** None
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -272,6 +294,7 @@ Every panel header displays a **Bit Tool Cloud** status pill powered by the User
   ```
 
 #### 7) Additional Calculator Endpoints in `CalculatorApiService` (Compare Mode & Details)
+
 These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `BitToolApiConfig`, though `BetaCalculator` currently uses standard session endpoints and keeps comparison rows locally in `_comparisonRows`:
 
 | Operation | Method & Endpoint | Example Input Body | Example Output Summary |
@@ -299,11 +322,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     - **Note tab** routes to `bitToolNotesProvider.createNote(...)` → **Notes API** (`POST https://api.bit-tool.com/api/notes/create`), *not* `/calendar/notes`.
 
 #### 1) Get Month Events
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/calendar/events/month?year={YYYY}&month={MM}`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`month` is zero-padded, e.g., `year=2026&month=12`)
 - **Example Input URL:** `GET https://api.bit-tool.com/api/calendar/events/month?year=2026&month=12`
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -324,10 +349,12 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 2) Create Calendar Event
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/calendar/events`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`Save event` button in Calendar modal)
 - **Example Input:**
+
   ```json
   {
     "title": "Vendor Settlement Call",
@@ -337,7 +364,9 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     "description": "Review Q4 pending invoices"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -355,11 +384,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 3) Get Reminders for Date
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/calendar/reminders?date={YYYY-MM-DD}`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`loadForMonth` / `selectDate`)
 - **Example Input URL:** `GET https://api.bit-tool.com/api/calendar/reminders?date=2026-12-03`
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -378,10 +409,12 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 4) Create Reminder
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/calendar/reminders`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`Save Reminder` button in Calendar modal)
 - **Example Input:**
+
   ```json
   {
     "title": "Follow up with supplier",
@@ -390,7 +423,9 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     "description": "Confirm dispatch tracking ID"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -407,11 +442,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 5) Mark Reminder as Completed
+
 - **Method & Endpoint:** `PUT https://api.bit-tool.com/api/calendar/reminders/:id/complete`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (circle checkbox icon on reminder card)
 - **Input:** Path parameter `id` (e.g., `rem_55`), empty body.
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -454,11 +491,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   - `POST /add` sends both structured fields (`firstName`, `lastName`, `phone`, `company`, `role`) and legacy compatibility keys (`name`, `phonenumber`). If `company` is empty in the UI modal, the UI defaults it to `"CLIK BUSINESS"`.
 
 #### 1) Get All Contacts
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/contacts/get-all?offset={int}&limit={int}`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (initial load & refresh)
 - **Example Input URL:** `GET https://api.bit-tool.com/api/contacts/get-all?offset=0&limit=100`
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -486,10 +525,12 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 2) Create Contact
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/contacts/add`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`Save Contact` button in Contacts modal)
 - **Example Input:**
+
   ```json
   {
     "firstName": "Vikram",
@@ -502,7 +543,9 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     "phonenumber": "+91 9876543210"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -521,11 +564,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 3) Delete Contact
+
 - **Method & Endpoint:** `DELETE https://api.bit-tool.com/api/contacts/delete/:id`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (delete button on contact row)
 - **Input:** Path parameter `id` (e.g., `cnt_202`).
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -552,11 +597,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   - Creating a note from either the **Notes** panel or the **Calendar modal's Note tab** triggers `POST /create` with `applicationName: "Cliks Business"` and default color `"#FEF3C7"` if omitted.
 
 #### 1) Get All Notes
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/notes?allApps=true`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (panel init & refresh)
 - **Example Input URL:** `GET https://api.bit-tool.com/api/notes?allApps=true`
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -580,10 +627,12 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 2) Create Note
+
 - **Method & Endpoint:** `POST https://api.bit-tool.com/api/notes/create`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (`Save Note` button in Notes modal and Calendar modal)
 - **Example Input:**
+
   ```json
   {
     "title": "Commercial Office Rent",
@@ -593,7 +642,9 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     "applicationName": "Cliks Business"
   }
   ```
+
 - **Example Output (`201 Created`):**
+
   ```json
   {
     "success": true,
@@ -612,10 +663,12 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 3) Update Note
+
 - **Method & Endpoint:** `PUT https://api.bit-tool.com/api/notes/update/:id`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (edit note dialog)
 - **Example Input:**
+
   ```json
   {
     "title": "Commercial Office Rent (Paid)",
@@ -624,7 +677,9 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
     "isPinned": false
   }
   ```
+
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -641,11 +696,13 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 4) Delete Note
+
 - **Method & Endpoint:** `DELETE https://api.bit-tool.com/api/notes/delete/:id`
 - **Auth:** `Authorization: Bearer <token>`
 - **Active in UI:** Yes (delete icon on note card)
 - **Input:** Path parameter `id` (e.g., `note_302`).
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "success": true,
@@ -654,6 +711,7 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 5) Get Single Note by ID (Module Only)
+
 - **Method & Endpoint:** `GET https://api.bit-tool.com/api/notes/:id`
 - **Auth:** `Authorization: Bearer <token>`
 - **Example Output (`200 OK`):** Same single-note `data` object shown above.
@@ -671,14 +729,18 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   - Note: Because requests go through `BitToolApiClient`, an `Authorization` header may be attached if a token exists, though the public API does not require authentication. If offline or errored, `bitToolCityWeatherProvider` synthesizes a local 7-day/12-hour fallback model.
 
 #### 1) Get Weather Forecast
+
 - **Method & Endpoint:** `GET https://api.open-meteo.com/v1/forecast`
 - **Auth:** None required
 - **Active in UI:** Yes
 - **Example Input URL:**
+
   ```text
   GET https://api.open-meteo.com/v1/forecast?latitude=13.1439&longitude=79.9079&daily=weathercode,temperature_2m_max,temperature_2m_min&hourly=temperature_2m&current=temperature_2m,is_day,relative_humidity_2m,wind_speed_10m&timezone=auto
   ```
+
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "latitude": 13.125,
@@ -706,13 +768,17 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
   ```
 
 #### 2) Reverse Geocoding (Module Only)
+
 - **Method & Endpoint:** `GET https://api.bigdatacloud.net/data/reverse-geocode-client`
 - **Auth:** None required
 - **Example Input URL:**
+
   ```text
   GET https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=13.1439&longitude=79.9079&localityLanguage=en
   ```
+
 - **Example Output (`200 OK`):**
+
   ```json
   {
     "latitude": 13.1439,
@@ -731,6 +797,7 @@ These endpoints exist in `CalculatorApiService` (`bit_tool_api_module`) and `Bit
 While not directly triggered by a button on `MacOSRightUtilityRail`, `bitToolApiModuleProvider` and `bit_tool_provider.dart` expose two more API services that are part of the Bit Tool module package:
 
 ### 5.1 Notifications API
+
 - **Base URL:** `https://api.bit-tool.com/api`
 - **Provider / Service:** `bitToolNotificationsProvider` → `NotificationsApiService`
 - **Auth:** `Authorization: Bearer <token>`
@@ -742,6 +809,7 @@ While not directly triggered by a button on `MacOSRightUtilityRail`, `bitToolApi
 | `PUT /notifications/read-all` | Mark all notifications read | *(Empty body)* | `{"success": true, "message": "All marked as read"}` |
 
 ### 5.2 Currency Exchange API (Public Third-Party)
+
 - **Base URL:** `https://api.frankfurter.dev/v2`
 - **Provider / Service:** `bitToolCurrencyRateProvider` → `CurrencyRateService` (cached in-memory for 30 minutes)
 - **Auth:** None required

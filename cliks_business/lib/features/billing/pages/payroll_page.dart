@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/theme/app_colors.dart';
 import '../hr_payroll/models/hr_payroll_models.dart';
 import '../hr_payroll/providers/hr_payroll_state_provider.dart';
 import '../hr_staff/models/hr_staff_models.dart';
@@ -303,19 +304,26 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           isMobile ? 14 : 24,
-          isMobile ? 14 : 20,
+          isMobile ? 8 : 20,
           isMobile ? 14 : 24,
-          isMobile ? 80 : 40,
+          isMobile ? 120 : 40,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTopHeader(isMobile),
-            const SizedBox(height: 20),
-            _buildMetricCards(isMobile, payrollState),
-            const SizedBox(height: 20),
-            _buildTabBar(isMobile),
-            const SizedBox(height: 18),
+            if (isMobile) ...[
+              _buildMobileHeroSummary(payrollState),
+              const SizedBox(height: 12),
+              _buildMobileTabNav(),
+              const SizedBox(height: 14),
+            ] else ...[
+              _buildTopHeader(isMobile),
+              const SizedBox(height: 20),
+              _buildMetricCards(isMobile, payrollState),
+              const SizedBox(height: 20),
+              _buildTabBar(isMobile),
+              const SizedBox(height: 18),
+            ],
             if (_activeTab == 0) _buildRegisterContent(isMobile, payrollState),
             if (_activeTab == 1) _buildStructuresContent(isMobile),
             if (_activeTab == 2) _buildComplianceContent(isMobile, payrollState),
@@ -746,6 +754,291 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
   // ═══════════════════════════════════════════════════════════════
   // 3. FIVE TAB NAVIGATION BAR
   // ═══════════════════════════════════════════════════════════════
+  Widget _buildMobileHeroSummary(HrPayrollState payrollState) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroShadowColor,
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  LucideIcons.wallet,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Workforce Payroll Engine',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white.withValues(alpha: 0.92),
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                  border:
+                      Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF4ADE80),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      payrollState.branchScope.isNotEmpty
+                          ? payrollState.branchScope
+                          : 'All Showrooms',
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _buildPayrollHeroActionButton(
+                label: 'Process Monthly Payroll',
+                icon: LucideIcons.plus,
+                onPressed: _openProcessPayrollDialog,
+                isPrimary: true,
+              ),
+              _buildPayrollHeroActionButton(
+                label: 'Disburse Advance',
+                icon: LucideIcons.zap,
+                onPressed: _openDisburseSalaryAdvanceDialog,
+                isPrimary: false,
+              ),
+              _buildPayrollHeroActionButton(
+                label: 'Allocate Loan',
+                icon: LucideIcons.slidersHorizontal,
+                onPressed: _openGrantLoanDialog,
+                isPrimary: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildPayrollHeroKpiChip(
+                  'MONTHLY EXPENSE',
+                  '₹${_formatInr(payrollState.totalMonthlyExpense)}',
+                ),
+                const SizedBox(width: 8),
+                _buildPayrollHeroKpiChip(
+                  'COMPLIANCE PF/ESI',
+                  '₹${_formatInr(payrollState.totalCompliancePfEsi)}',
+                ),
+                const SizedBox(width: 8),
+                _buildPayrollHeroKpiChip(
+                  'OUTSTANDING LOANS',
+                  '₹${_formatInr(payrollState.totalLoansOutstanding)}',
+                ),
+                const SizedBox(width: 8),
+                _buildPayrollHeroKpiChip(
+                  'SALARY ADVANCES',
+                  '₹${_formatInr(payrollState.totalAdvancesDisbursed)}',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPayrollHeroActionButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback onPressed,
+    required bool isPrimary,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: isPrimary
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isPrimary
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13.5,
+                color: isPrimary ? const Color(0xFF0F172A) : Colors.white,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: isPrimary ? const Color(0xFF0F172A) : Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPayrollHeroKpiChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: 0.78),
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileTabNav() {
+    final tabs = [
+      ('Monthly Payroll Register', LucideIcons.fileText),
+      ('Salary Structures (CTC)', LucideIcons.creditCard),
+      ('Compliance (PF / ESI / PAN)', LucideIcons.shieldCheck),
+      ('Employee Loans', LucideIcons.slidersHorizontal),
+      ('Salary Advances', LucideIcons.zap),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: List.generate(tabs.length, (idx) {
+          final selected = _activeTab == idx;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InkWell(
+              onTap: () => setState(() => _activeTab = idx),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFF0F172A) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: selected
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      tabs[idx].$2,
+                      size: 13.5,
+                      color:
+                          selected ? Colors.white : const Color(0xFF475569),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      tabs[idx].$1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color:
+                            selected ? Colors.white : const Color(0xFF334155),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
   Widget _buildTabBar(bool isMobile) {
     final tabs = [
       _TabConfig(
@@ -2072,26 +2365,32 @@ class _DisburseSalaryAdvanceDialogState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(10),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Center(
+                              child: Icon(LucideIcons.zap, size: 18, color: Color(0xFFD97706)),
+                            ),
                           ),
-                          child: const Center(
-                            child: Icon(LucideIcons.zap, size: 18, color: Color(0xFFD97706)),
+                          const SizedBox(width: 10),
+                          const Flexible(
+                            child: Text(
+                              'Disburse Salary Advance',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Text(
-                          'Disburse Salary Advance',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
                       onTap: () => Navigator.of(context).pop(),
                       borderRadius: BorderRadius.circular(20),
