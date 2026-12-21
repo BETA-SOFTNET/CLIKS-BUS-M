@@ -183,7 +183,14 @@ class SubscriptionAccess {
     };
     final key =
         'subscription_usage:${jsonEncode([account, quota.name, period])}';
-    const storage = FlutterSecureStorage();
+    const storage = FlutterSecureStorage(
+      aOptions: AndroidOptions(encryptedSharedPreferences: true),
+      iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+      mOptions: MacOsOptions(
+        useDataProtectionKeyChain: false,
+        accessibility: KeychainAccessibility.first_unlock,
+      ),
+    );
     int? used;
     return create(
       quota,

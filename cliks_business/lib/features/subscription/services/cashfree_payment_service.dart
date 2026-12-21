@@ -8,6 +8,7 @@ import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayser
 import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsession.dart';
 import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/subscription_models.dart';
 import '../repositories/subscription_repository.dart';
@@ -117,11 +118,18 @@ class CashfreeCheckout {
   CashfreeCheckout({
     CFPaymentGatewayService? cfService,
   }) : _cfService = cfService ?? CFPaymentGatewayService() {
-    _cfService.setCallback(_onPaymentVerify, _onPaymentError);
+    if (_isMobileNative) {
+      _cfService.setCallback(_onPaymentVerify, _onPaymentError);
+    }
   }
 
   final CFPaymentGatewayService _cfService;
   Completer<String>? _pendingCompleter;
+
+  static bool get _isMobileNative =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   void _onPaymentVerify(String orderId) {
     debugPrint('[CASHFREE SDK] Payment verify callback: orderId=$orderId');
@@ -149,6 +157,15 @@ class CashfreeCheckout {
       throw const CheckoutException(
         'Cashfree payment_session_id is empty. Please try creating the order again.',
       );
+    }
+    if (!_isMobileNative) {
+      await _launchExternalCheckout(
+        environment: order.environment,
+        sessionId: order.paymentSessionId,
+        checkoutUrl: order.checkoutUrl,
+        isSubscription: false,
+      );
+      return;
     }
     final env = order.environment == CashfreeEnvironment.production
         ? CFEnvironment.PRODUCTION
@@ -179,6 +196,14 @@ class CashfreeCheckout {
         'Cashfree subscription_session_id is empty.',
       );
     }
+    if (!_isMobileNative) {
+      await _launchExternalCheckout(
+        environment: subscription.environment,
+        sessionId: subscription.subscriptionSessionId,
+        isSubscription: true,
+      );
+      return;
+    }
     final env = subscription.environment == CashfreeEnvironment.production
         ? CFEnvironment.PRODUCTION
         : CFEnvironment.SANDBOX;
@@ -196,15 +221,51 @@ class CashfreeCheckout {
     _cfService.doPayment(checkout);
     await completer.future;
   }
+
+  Future<void> _launchExternalCheckout({
+    required CashfreeEnvironment environment,
+    required String sessionId,
+    String? checkoutUrl,
+    required bool isSubscription,
+  }) async {
+    final hosted = Uri.tryParse(checkoutUrl ?? '');
+    final Uri target;
+    if (hosted != null && hosted.scheme == 'https' && hosted.host.isNotEmpty) {
+      target = hosted;
+    } else {
+      final cfHost = environment == CashfreeEnvironment.sandbox
+          ? 'payments-test.cashfree.com'
+          : 'payments.cashfree.com';
+      final cfPath = isSubscription ? '/subscriptions/' : '/order/';
+      target = Uri.https(cfHost, cfPath).replace(fragment: sessionId);
+    }
+    final launched = await launchUrl(
+      target,
+      mode: LaunchMode.externalApplication,
+      webOnlyWindowName: '_blank',
+    );
+    if (!launched) {
+      throw const CheckoutException('Cashfree could not open in your browser.');
+    }
+  }
 }
 
 class CashfreePaymentService {
+  static const FlutterSecureStorage _defaultStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+    mOptions: MacOsOptions(
+      useDataProtectionKeyChain: false,
+      accessibility: KeychainAccessibility.first_unlock,
+    ),
+  );
+
   CashfreePaymentService({
     required this.repository,
     CashfreeCheckout? checkout,
     FlutterSecureStorage? storage,
   }) : checkout = checkout ?? CashfreeCheckout(),
-       _storage = storage ?? const FlutterSecureStorage();
+       _storage = storage ?? _defaultStorage;
 
   final SubscriptionRepository repository;
   final CashfreeCheckout checkout;
