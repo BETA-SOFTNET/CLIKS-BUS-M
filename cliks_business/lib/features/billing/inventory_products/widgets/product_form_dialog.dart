@@ -1199,12 +1199,14 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                       color: Color(0xFFDC2626),
                     ),
                     SizedBox(width: 6),
-                    Text(
-                      'Storage Zone & Coordinates (Warehouse Location)',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF065F46),
+                    Expanded(
+                      child: Text(
+                        'Storage Zone & Coordinates (Warehouse Location)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF065F46),
+                        ),
                       ),
                     ),
                   ],

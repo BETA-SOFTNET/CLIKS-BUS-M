@@ -238,22 +238,53 @@ class ProductModel {
   }
 
   Map<String, dynamic> toApiPayload({int? overrideStockQuantity}) {
+    final effectiveQty = overrideStockQuantity ?? stockQuantity;
+    final effectiveStatus = isUnlimited
+        ? 'Unlimited'
+        : (effectiveQty <= 0
+            ? 'Out of Stock'
+            : (effectiveQty <= minStockLevel ? 'Low Stock' : 'In Stock'));
+    final effectiveUnit = unit.isNotEmpty ? unit : 'pcs';
+
     final map = <String, dynamic>{
       'name': name,
+      'display_name': name,
+      'short_name': shortName.isNotEmpty ? shortName : name,
       if (sku.isNotEmpty) 'sku': sku,
       if (barcode.isNotEmpty) 'barcode': barcode,
       if (hsnCode.isNotEmpty) 'hsn_code': hsnCode,
       if (category.isNotEmpty) 'category': category,
       if (categoryId != null) 'category_id': categoryId,
-      'unit': unit.isNotEmpty ? unit : 'PCS',
+      if (brand.isNotEmpty) 'brand': brand,
+      'product_type': productType.isNotEmpty ? productType : 'product',
+      'unit': effectiveUnit,
+      'primary_unit': effectiveUnit,
       'purchase_price': purchasePrice,
       'selling_price': sellingPrice,
+      'price': sellingPrice,
+      'wholesale_price': wholesalePrice,
+      'dealer_price': dealerPrice,
       'mrp': mrp > 0 ? mrp : sellingPrice,
+      'discount_percentage': discountPercent,
+      'discount': discountPercent,
       'gst_rate': gstRate,
-      'stock_quantity': overrideStockQuantity ?? stockQuantity,
+      'gst_percentage': gstRate,
+      'tax_percentage': gstRate,
+      'tax_type': taxType.isNotEmpty ? taxType : 'inclusive',
+      'quantity': effectiveQty,
+      'stock': '$effectiveQty',
+      'stock_quantity': effectiveQty,
+      'status': effectiveStatus,
+      'stock_status': effectiveStatus,
       'min_stock_level': minStockLevel,
+      'min_stock': minStockLevel,
+      'low_stock_threshold': minStockLevel,
+      'reorder_level': reorderLevel,
+      'damaged_stock': damagedQuantity,
+      'expired_stock': expiredQuantity,
       'is_unlimited': isUnlimited,
       if (warehouseId != null) 'warehouse_id': warehouseId,
+      if (warehouseName.isNotEmpty) 'warehouse': warehouseName,
       if (imageUrl.isNotEmpty) 'image_url': imageUrl,
     };
     return map;
