@@ -69,20 +69,83 @@ String formatReportInr(double? value, {bool compact = false}) {
   return '${neg ? '-' : ''}₹$formatted';
 }
 
+class DashboardPeriodBreakdown {
+  final double sales;
+  final double purchases;
+  final double expenses;
+  final double netProfit;
+  final String label;
+
+  const DashboardPeriodBreakdown({
+    this.sales = 0,
+    this.purchases = 0,
+    this.expenses = 0,
+    this.netProfit = 0,
+    this.label = '',
+  });
+
+  factory DashboardPeriodBreakdown.fromJson(Map<String, dynamic> json) {
+    final s = safeReportDouble(json['sales']) ?? 0.0;
+    final p = safeReportDouble(json['purchases']) ?? 0.0;
+    final e = safeReportDouble(json['expenses']) ?? 0.0;
+    final np = safeReportDouble(json['net_profit'] ?? json['netProfit']) ??
+        (s - p - e);
+    return DashboardPeriodBreakdown(
+      sales: s,
+      purchases: p,
+      expenses: e,
+      netProfit: np,
+      label: (json['label'] ?? '').toString(),
+    );
+  }
+}
+
 class ReportsDashboardSummary {
   final double? totalSales;
   final double? totalPurchases;
   final double? totalExpenses;
+  final double? netProfit;
+  final String? activePeriod;
+  final String? periodLabel;
+  final String? fyLabel;
+  final Map<String, DashboardPeriodBreakdown> breakdown;
+  final List<double> monthlySales;
   final bool hasData;
 
   const ReportsDashboardSummary({
     this.totalSales,
     this.totalPurchases,
     this.totalExpenses,
+    this.netProfit,
+    this.activePeriod,
+    this.periodLabel,
+    this.fyLabel,
+    this.breakdown = const {},
+    this.monthlySales = const [],
     this.hasData = false,
   });
 
   factory ReportsDashboardSummary.fromJson(Map<String, dynamic> json) {
+    final rawBreakdown = json['breakdown'];
+    final parsedBreakdown = <String, DashboardPeriodBreakdown>{};
+    if (rawBreakdown is Map) {
+      rawBreakdown.forEach((k, v) {
+        if (v is Map) {
+          parsedBreakdown[k.toString()] = DashboardPeriodBreakdown.fromJson(
+            Map<String, dynamic>.from(v),
+          );
+        }
+      });
+    }
+
+    final rawMonthly = json['monthly_sales'] ?? json['monthlySales'];
+    final parsedMonthly = <double>[];
+    if (rawMonthly is List) {
+      for (final item in rawMonthly) {
+        parsedMonthly.add(safeReportDouble(item) ?? 0.0);
+      }
+    }
+
     return ReportsDashboardSummary(
       totalSales: safeReportDouble(
         json['total_sales'] ?? json['totalSales'] ?? json['sales'],
@@ -93,6 +156,12 @@ class ReportsDashboardSummary {
       totalExpenses: safeReportDouble(
         json['total_expenses'] ?? json['totalExpenses'] ?? json['expenses'],
       ),
+      netProfit: safeReportDouble(json['net_profit'] ?? json['netProfit']),
+      activePeriod: (json['active_period'] ?? json['activePeriod'])?.toString(),
+      periodLabel: (json['period_label'] ?? json['periodLabel'])?.toString(),
+      fyLabel: (json['fy_label'] ?? json['fyLabel'])?.toString(),
+      breakdown: parsedBreakdown,
+      monthlySales: parsedMonthly,
       hasData: json.isNotEmpty,
     );
   }

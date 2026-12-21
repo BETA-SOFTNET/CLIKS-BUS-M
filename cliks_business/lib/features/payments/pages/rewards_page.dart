@@ -45,6 +45,15 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
   LoyaltyProgramSettingsModel? _lastHydratedSettings;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(loyaltyStateProvider.notifier).loadAll();
+    });
+  }
+
+  @override
   void dispose() {
     _programNameCtrl.dispose();
     _spendPerPointCtrl.dispose();
@@ -174,7 +183,12 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SingleChildScrollView(
-        padding: EdgeInsets.all(paddingVal),
+        padding: EdgeInsets.fromLTRB(
+          paddingVal,
+          paddingVal,
+          paddingVal,
+          isMobile ? 112.0 : paddingVal,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

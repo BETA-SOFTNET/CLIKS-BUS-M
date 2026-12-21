@@ -11,6 +11,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_footer.dart';
 import '../sales_invoice/models/sales_invoice_models.dart';
 import '../sales_invoice/providers/sales_invoice_state_provider.dart';
 import '../sales_invoice/services/sales_invoice_api_service.dart';
@@ -58,6 +59,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   String _challanStatusFilter = 'All Statuses';
 
   final TextEditingController _searchController = TextEditingController();
+  int _invoicesPage = 0;
 
   @override
   void dispose() {
@@ -1081,12 +1083,33 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           )
         else if (isMobile && !AppColors.isDesktopPlatform(context))
           Column(
-            children: filtered
-                .map((inv) => _buildMobileInvoiceCard(inv, state))
-                .toList(),
+            children: [
+              ...paginateItems(filtered, _invoicesPage)
+                  .map((inv) => _buildMobileInvoiceCard(inv, state)),
+              PaginationFooter(
+                totalItems: filtered.length,
+                currentPage: _invoicesPage,
+                itemLabel: 'invoices',
+                onPageChanged: (p) => setState(() => _invoicesPage = p),
+              ),
+            ],
           )
         else
-          _buildDesktopInvoicesTable(filtered, isMobile, state),
+          Column(
+            children: [
+              _buildDesktopInvoicesTable(
+                paginateItems(filtered, _invoicesPage),
+                isMobile,
+                state,
+              ),
+              PaginationFooter(
+                totalItems: filtered.length,
+                currentPage: _invoicesPage,
+                itemLabel: 'invoices',
+                onPageChanged: (p) => setState(() => _invoicesPage = p),
+              ),
+            ],
+          ),
       ],
     );
   }

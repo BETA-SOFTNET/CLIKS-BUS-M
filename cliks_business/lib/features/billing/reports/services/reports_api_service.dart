@@ -271,10 +271,18 @@ class ReportsApiService {
     String? accountEmail,
     String? branchId,
     String period = 'financial_year',
+    String? fromDate,
+    String? toDate,
     bool forceRefresh = false,
   }) async {
     final cleanBranch = branchId?.trim();
     final qp = <String, String>{'period': period};
+    if (fromDate != null && fromDate.trim().isNotEmpty) {
+      qp['from_date'] = fromDate.trim();
+    }
+    if (toDate != null && toDate.trim().isNotEmpty) {
+      qp['to_date'] = toDate.trim();
+    }
     if (cleanBranch != null &&
         cleanBranch.isNotEmpty &&
         cleanBranch != 'All Showrooms') {

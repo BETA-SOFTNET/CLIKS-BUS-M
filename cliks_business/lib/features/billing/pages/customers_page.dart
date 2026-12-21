@@ -12,6 +12,7 @@ import '../customers/widgets/customer_monthly_bill_dialog.dart';
 import '../customers/widgets/customer_record_payment_dialog.dart';
 import '../widgets/customer_registration_dialog.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_footer.dart';
 
 class CustomersPage extends ConsumerStatefulWidget {
   const CustomersPage({super.key});
@@ -22,6 +23,7 @@ class CustomersPage extends ConsumerStatefulWidget {
 
 class _CustomersPageState extends ConsumerState<CustomersPage> {
   int _activeTab = 0; // 0: Customers List, 1: Aging & Collection Reports
+  int _customersPage = 0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -1086,12 +1088,35 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     }
 
     final filtered = state.filteredCustomers;
+    final paged = paginateItems(filtered, _customersPage);
 
     if (isMobile) {
-      return _buildMobileCustomersCardList(filtered, state);
+      return Column(
+        children: [
+          _buildMobileCustomersCardList(paged, state),
+          if (filtered.isNotEmpty)
+            PaginationFooter(
+              totalItems: filtered.length,
+              currentPage: _customersPage,
+              itemLabel: 'customers',
+              onPageChanged: (p) => setState(() => _customersPage = p),
+            ),
+        ],
+      );
     }
 
-    return _buildCustomersTable(filtered, state);
+    return Column(
+      children: [
+        _buildCustomersTable(paged, state),
+        if (filtered.isNotEmpty)
+          PaginationFooter(
+            totalItems: filtered.length,
+            currentPage: _customersPage,
+            itemLabel: 'customers',
+            onPageChanged: (p) => setState(() => _customersPage = p),
+          ),
+      ],
+    );
   }
 
   Widget _buildCustomersTable(

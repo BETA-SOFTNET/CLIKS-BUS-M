@@ -178,6 +178,8 @@ class LoyaltyProgramSettingsModel {
   // Optional fields inspected from backend schema if present
   final double? minInvoiceSpend;
   final bool? roundDownPoints;
+  final int? pointsExpiryMonths;
+  final int? welcomeBonusPoints;
   final String? expiryPolicy;
   final bool? printBalanceOnReceipt;
   final bool? printEarnedOnInvoice;
@@ -197,6 +199,8 @@ class LoyaltyProgramSettingsModel {
     this.birthdayBonusPoints = 0,
     this.minInvoiceSpend,
     this.roundDownPoints,
+    this.pointsExpiryMonths,
+    this.welcomeBonusPoints,
     this.expiryPolicy,
     this.printBalanceOnReceipt,
     this.printEarnedOnInvoice,
@@ -205,7 +209,8 @@ class LoyaltyProgramSettingsModel {
   });
 
   bool get supportsMinInvoiceSpend => minInvoiceSpend != null;
-  bool get supportsExpiryPolicy => expiryPolicy != null;
+  bool get supportsExpiryPolicy =>
+      expiryPolicy != null || pointsExpiryMonths != null;
   bool get supportsReceiptFlags =>
       printBalanceOnReceipt != null || printEarnedOnInvoice != null;
   bool get supportsSmsAlerts => smsWhatsAppAlerts != null;
@@ -213,11 +218,53 @@ class LoyaltyProgramSettingsModel {
 
   factory LoyaltyProgramSettingsModel.fromJson(Map<String, dynamic> json) {
     final rawTiers = extractLoyaltyJsonList(
-      json['tiers'] ?? json['loyaltyTiers'] ?? json['vipTiers'] ?? json['tier_config'],
+      json['tierConfig'] ??
+          json['tier_config'] ??
+          json['tiers'] ??
+          json['loyaltyTiers'] ??
+          json['vipTiers'],
     );
+    final rawExpiryMonths = _tryLoyInt(
+      json,
+      ['pointsExpiryMonths', 'points_expiry_months'],
+    );
+    final rawExpiryStr = _loyStr(json, ['expiryPolicy', 'expiry_policy']);
+    final derivedExpiryPolicy = rawExpiryStr.isNotEmpty
+        ? rawExpiryStr
+        : (rawExpiryMonths != null
+            ? switch (rawExpiryMonths) {
+                0 => 'Never Expire (Lifetime validity)',
+                3 => '3 Months from invoice date',
+                6 => '6 Months from invoice date',
+                12 => '1 Year (12 Months)',
+                24 => '2 Years (24 Months)',
+                _ => 'Never Expire (Lifetime validity)',
+              }
+            : null);
+
+    final rawMinSpend = _tryLoyDouble(
+      json,
+      ['minOrderSpend', 'min_order_spend', 'minInvoiceSpend', 'min_invoice_spend'],
+    );
+    final rawPrintLoyalty =
+        json['printShowLoyalty'] ??
+        json['print_show_loyalty'] ??
+        json['printBalanceOnReceipt'] ??
+        json['print_balance_on_receipt'];
+    final rawPrintEarned =
+        json['printShowPointsEarned'] ??
+        json['print_show_points_earned'] ??
+        json['printEarnedOnInvoice'] ??
+        json['print_earned_on_invoice'];
+    final rawSmsAlerts =
+        json['smsNotificationsEnabled'] ??
+        json['sms_notifications_enabled'] ??
+        json['smsWhatsAppAlerts'] ??
+        json['sms_whatsapp_alerts'];
+
     return LoyaltyProgramSettingsModel(
       loyaltyEnabled: _loyBool(
-        json['loyaltyEnabled'] ?? json['loyalty_enabled'],
+        json['loyaltyEnabled'] ?? json['loyalty_enabled'] ?? json['loyalty'],
         false,
       ),
       customProgramName: _loyStr(
@@ -225,7 +272,9 @@ class LoyaltyProgramSettingsModel {
         ['customProgramName', 'custom_program_name', 'program_name'],
       ),
       loyaltyRsPer1Point: _loyDouble(
-        json['loyaltyRsPer1Point'] ?? json['loyalty_rs_per_1_point'],
+        json['loyaltyRsPer1Point'] ??
+            json['loyalty_rs_per_1_point'] ??
+            json['pointsPerRs'],
         100.0,
       ),
       pointValueCurrency: _loyDouble(
@@ -249,27 +298,22 @@ class LoyaltyProgramSettingsModel {
       birthdayBonusPoints: _loyInt(
         json['birthdayBonusPoints'] ?? json['birthday_bonus_points'],
       ),
-      minInvoiceSpend: (json['minInvoiceSpend'] ?? json['min_invoice_spend']) != null
-          ? _loyDouble(json['minInvoiceSpend'] ?? json['min_invoice_spend'])
-          : null,
+      minInvoiceSpend: rawMinSpend,
       roundDownPoints: (json['roundDownPoints'] ?? json['round_down_points']) != null
           ? _loyBool(json['roundDownPoints'] ?? json['round_down_points'], true)
           : null,
-      expiryPolicy: _loyStr(json, ['expiryPolicy', 'expiry_policy']).isEmpty
-          ? null
-          : _loyStr(json, ['expiryPolicy', 'expiry_policy']),
+      pointsExpiryMonths: rawExpiryMonths,
+      welcomeBonusPoints: _tryLoyInt(
+        json,
+        ['welcomeBonusPoints', 'welcome_bonus_points'],
+      ),
+      expiryPolicy: derivedExpiryPolicy,
       printBalanceOnReceipt:
-          (json['printBalanceOnReceipt'] ?? json['print_balance_on_receipt']) != null
-              ? _loyBool(json['printBalanceOnReceipt'] ?? json['print_balance_on_receipt'])
-              : null,
+          rawPrintLoyalty != null ? _loyBool(rawPrintLoyalty) : null,
       printEarnedOnInvoice:
-          (json['printEarnedOnInvoice'] ?? json['print_earned_on_invoice']) != null
-              ? _loyBool(json['printEarnedOnInvoice'] ?? json['print_earned_on_invoice'])
-              : null,
+          rawPrintEarned != null ? _loyBool(rawPrintEarned) : null,
       smsWhatsAppAlerts:
-          (json['smsWhatsAppAlerts'] ?? json['sms_whatsapp_alerts']) != null
-              ? _loyBool(json['smsWhatsAppAlerts'] ?? json['sms_whatsapp_alerts'])
-              : null,
+          rawSmsAlerts != null ? _loyBool(rawSmsAlerts) : null,
       tiers: rawTiers.map(LoyaltyTierModel.fromJson).toList(),
     );
   }
@@ -286,6 +330,15 @@ class LoyaltyProgramSettingsModel {
       'enableTiers': enableTiers,
       'excludeTaxFromPoints': excludeTaxFromPoints,
       'birthdayBonusPoints': birthdayBonusPoints,
+      if (minInvoiceSpend != null) 'minOrderSpend': minInvoiceSpend,
+      if (roundDownPoints != null) 'roundDownPoints': roundDownPoints,
+      if (pointsExpiryMonths != null) 'pointsExpiryMonths': pointsExpiryMonths,
+      if (printBalanceOnReceipt != null)
+        'printShowLoyalty': printBalanceOnReceipt,
+      if (printEarnedOnInvoice != null)
+        'printShowPointsEarned': printEarnedOnInvoice,
+      if (smsWhatsAppAlerts != null)
+        'smsNotificationsEnabled': smsWhatsAppAlerts,
     };
   }
 

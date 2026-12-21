@@ -509,10 +509,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (navigation.currentRoute == AppRoute.expenses) ...[
-                _buildExpenseHeaderActionButton(context, ref),
-              ] else ...[
-                if (!_isSearchExpanded) ...[
+              if (!_isSearchExpanded) ...[
                   // FIN PRO capsule tab - hidden on mobile
                   if (ref.watch(finProTopButtonVisibleProvider) &&
                       navigation.currentRoute == AppRoute.dashboard) ...[
@@ -631,7 +628,6 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     iconSize: 18.0,
                     buttonSize: 34.0,
                   ),
-              ],
               const SizedBox(width: 4),
             ],
           ),

@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_footer.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../purchase_invoice/models/purchase_models.dart';
 import '../purchase_invoice/providers/purchase_state_provider.dart';
@@ -174,6 +175,11 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
   DateTime? _poFilterDate;
   String _poFilterStatus = 'All Status';
+
+  int _incomingPage = 0;
+  int _poPage = 0;
+  int _billPage = 0;
+  int _returnPage = 0;
 
   _PurchaseBillItem _mapOrderToBillItem(PurchaseOrderModel m) {
     final firstUnitPrice = m.items.isNotEmpty ? m.items.first.unitPrice : m.grandTotal;
@@ -1349,7 +1355,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
             ),
           ),
           if (isMobile)
-            ..._incomingOrders.map((order) {
+            ...paginateItems(_incomingOrders, _incomingPage).map((order) {
               final items = (order['items'] as List).cast<Map<String, dynamic>>();
               final isConfirmed = (order['supplierConfirmed'] == true) ||
                   order['status'].toString().toLowerCase().contains('confirm');
@@ -1467,7 +1473,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                             ],
                           ),
                         ),
-                        ..._incomingOrders.map((order) {
+                        ...paginateItems(_incomingOrders, _incomingPage).map((order) {
                           final items = (order['items'] as List).cast<Map<String, dynamic>>();
                           final adv = (order['advance'] as num?)?.toDouble() ?? 0.0;
                           final isConfirmed = (order['supplierConfirmed'] == true) ||
@@ -1589,6 +1595,16 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                   ),
                 );
               },
+            ),
+          if (_incomingOrders.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: PaginationFooter(
+                totalItems: _incomingOrders.length,
+                currentPage: _incomingPage,
+                itemLabel: 'incoming orders',
+                onPageChanged: (p) => setState(() => _incomingPage = p),
+              ),
             ),
         ],
       ),
@@ -2316,7 +2332,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
           // Table Structure (guaranteed NO horizontal overflow via SingleChildScrollView)
           if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
-            _buildMobilePoCardList(_purchaseOrders)
+            _buildMobilePoCardList(paginateItems(_purchaseOrders, _poPage))
           else
             LayoutBuilder(
               builder: (context, constraints) {
@@ -2376,13 +2392,23 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                           ),
                         )
                       else
-                        ..._purchaseOrders.map((po) => _buildPoTableRow(po)),
+                        ...paginateItems(_purchaseOrders, _poPage).map((po) => _buildPoTableRow(po)),
                     ],
                   ),
                 ),
               );
             },
           ),
+          if (_purchaseOrders.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: PaginationFooter(
+                totalItems: _purchaseOrders.length,
+                currentPage: _poPage,
+                itemLabel: 'purchase orders',
+                onPageChanged: (p) => setState(() => _poPage = p),
+              ),
+            ),
           const SizedBox(height: 12),
         ],
       ),
@@ -2686,7 +2712,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
           // Data Table wrapped in horizontal scroll view
           if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
-            _buildMobileBillsCardList(filteredBills)
+            _buildMobileBillsCardList(paginateItems(filteredBills, _billPage))
           else
             LayoutBuilder(
               builder: (context, constraints) {
@@ -2703,13 +2729,23 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                       _buildPoTableHeader(),
 
                       // Rows (Image 2 exact items)
-                      ...filteredBills.map((bill) => _buildPurchaseBillRow(bill)),
+                      ...paginateItems(filteredBills, _billPage).map((bill) => _buildPurchaseBillRow(bill)),
                     ],
                   ),
                 ),
               );
             },
           ),
+          if (filteredBills.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: PaginationFooter(
+                totalItems: filteredBills.length,
+                currentPage: _billPage,
+                itemLabel: 'purchase bills',
+                onPageChanged: (p) => setState(() => _billPage = p),
+              ),
+            ),
           const SizedBox(height: 12),
         ],
       ),
@@ -3057,7 +3093,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
 
           // Table Structure (Image 3)
           if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
-            _buildMobileReturnsCardList(filteredReturns)
+            _buildMobileReturnsCardList(paginateItems(filteredReturns, _returnPage))
           else
             LayoutBuilder(
               builder: (context, constraints) {
@@ -3097,13 +3133,23 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                       ),
 
                       // Rows (Image 3)
-                      ...filteredReturns.map((ret) => _buildPurchaseReturnRow(ret)),
+                      ...paginateItems(filteredReturns, _returnPage).map((ret) => _buildPurchaseReturnRow(ret)),
                     ],
                   ),
                 ),
               );
             },
           ),
+          if (filteredReturns.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: PaginationFooter(
+                totalItems: filteredReturns.length,
+                currentPage: _returnPage,
+                itemLabel: 'purchase returns',
+                onPageChanged: (p) => setState(() => _returnPage = p),
+              ),
+            ),
           const SizedBox(height: 12),
         ],
       ),

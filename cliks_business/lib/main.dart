@@ -19,9 +19,9 @@ void main() {
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: AppColors.headerBackground,
-      statusBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
     ),
   );
 
@@ -72,22 +72,41 @@ class _CliksBusinessAppState extends ConsumerState<CliksBusinessApp> {
     });
 
     final authState = ref.watch(authProvider);
+    final showMainShell =
+        _isInitialized && !authState.isRestoringSession && authState.isLoggedIn;
+    final overlayStyle = showMainShell
+        ? const SystemUiOverlayStyle(
+            statusBarColor: AppColors.headerBackground,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+          )
+        : const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          );
+    SystemChrome.setSystemUIOverlayStyle(overlayStyle);
 
-    return MaterialApp(
-      title: 'Cliks Business',
-      navigatorKey: rootNavigatorKey,
-      scaffoldMessengerKey: rootScaffoldMessengerKey,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: (!_isInitialized || authState.isRestoringSession)
-          ? SplashScreen(
-              onInitializationComplete: () {
-                setState(() {
-                  _isInitialized = true;
-                });
-              },
-            )
-          : (authState.isLoggedIn ? const ShellLayout() : const LoginScreen()),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: MaterialApp(
+        title: 'Cliks Business',
+        navigatorKey: rootNavigatorKey,
+        scaffoldMessengerKey: rootScaffoldMessengerKey,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        home: (!_isInitialized || authState.isRestoringSession)
+            ? SplashScreen(
+                onInitializationComplete: () {
+                  setState(() {
+                    _isInitialized = true;
+                  });
+                },
+              )
+            : (authState.isLoggedIn
+                ? const ShellLayout()
+                : const LoginScreen()),
+      ),
     );
   }
 }

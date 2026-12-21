@@ -152,6 +152,148 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   // 3: Staff Reimbursements (Solid Emerald Green #059669 - Image 8)
   int _activeTab = 0;
 
+  static const int _pageSize = 10;
+  int _registryPage = 0;
+  int _subscriptionsPage = 0;
+  int _budgetsPage = 0;
+  int _claimsPage = 0;
+
+  List<T> _paginateList<T>(List<T> items, int page) {
+    if (items.isEmpty) return const [];
+    final maxPage = (items.length - 1) ~/ _pageSize;
+    final safePage = page.clamp(0, maxPage);
+    final start = safePage * _pageSize;
+    final end = math.min(start + _pageSize, items.length);
+    return items.sublist(start, end);
+  }
+
+  Widget _buildPaginationFooter({
+    required int totalItems,
+    required int currentPage,
+    required String itemLabel,
+    required ValueChanged<int> onPageChanged,
+  }) {
+    if (totalItems <= 0) return const SizedBox.shrink();
+    final maxPage = (totalItems - 1) ~/ _pageSize;
+    final safePage = currentPage.clamp(0, maxPage);
+    final start = (safePage * _pageSize) + 1;
+    final end = math.min((safePage + 1) * _pageSize, totalItems);
+    final canPrev = safePage > 0;
+    final canNext = safePage < maxPage;
+
+    Widget navBtn({
+      required IconData icon,
+      required bool enabled,
+      required VoidCallback onTap,
+      required String tooltip,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: enabled ? Colors.white : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: enabled
+                    ? const Color(0xFFCBD5E1)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Icon(
+              icon,
+              size: 14,
+              color: enabled
+                  ? const Color(0xFF334155)
+                  : const Color(0xFFCBD5E1),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, left: 4, right: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              'Showing $start - $end of $totalItems $itemLabel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              navBtn(
+                icon: LucideIcons.chevronLeft,
+                enabled: canPrev,
+                tooltip: 'Previous page',
+                onTap: () => onPageChanged(safePage - 1),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${safePage + 1} / ${maxPage + 1}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(width: 8),
+              navBtn(
+                icon: LucideIcons.chevronRight,
+                enabled: canNext,
+                tooltip: 'Next page',
+                onTap: () => onPageChanged(safePage + 1),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<BudgetRecordItem> get _filteredBudgets {
+    final activeMonthFilter =
+        _budgetMonthOptions.contains(_budgetMonthFilter)
+            ? _budgetMonthFilter
+            : 'All Months';
+    return _budgets
+        .where(
+          (b) =>
+              activeMonthFilter == 'All Months' ||
+              b.budgetMonth == activeMonthFilter,
+        )
+        .toList();
+  }
+
+  List<ReimbursementClaimItem> get _filteredClaims {
+    final q = _claimsSearchCtrl.text.trim().toLowerCase();
+    return _claims.where((c) {
+      final matchQ = q.isEmpty ||
+          c.claimId.toLowerCase().contains(q) ||
+          c.employee.toLowerCase().contains(q) ||
+          c.description.toLowerCase().contains(q);
+      final matchS = _claimsStatusFilter == 'All Claims' ||
+          c.status.toUpperCase() == _claimsStatusFilter;
+      return matchQ && matchS;
+    }).toList();
+  }
+
   final TextEditingController _searchCtrl = TextEditingController();
   String _selectedCategory = 'All Categories';
   String _selectedMode = 'All Modes';
@@ -776,7 +918,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             isMobile ? 12 : 24,
             isMobile ? 12 : 20,
             isMobile ? 12 : 24,
-            isMobile ? 80 : 40,
+            isMobile ? 168 : 40,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -847,7 +989,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 160),
               sliver: SliverToBoxAdapter(
                 child: Builder(
                   builder: (context) {
@@ -1823,7 +1965,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           ),
                         )
                       else
-                        ..._filteredExpenses.map((exp) {
+                        ..._paginateList(_filteredExpenses, _registryPage).map((exp) {
                           return Container(
                             padding: EdgeInsets.symmetric(
                               horizontal: isMobile ? 10 : 20,
@@ -1988,6 +2130,13 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               );
             },
           ),
+          if (!isMobile && _filteredExpenses.isNotEmpty)
+            _buildPaginationFooter(
+              totalItems: _filteredExpenses.length,
+              currentPage: _registryPage,
+              itemLabel: 'expenses',
+              onPageChanged: (p) => setState(() => _registryPage = p),
+            ),
         ],
       ),
     );
@@ -2177,7 +2326,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           ),
                         )
                       else
-                        ..._subscriptions.map((sub) {
+                        ..._paginateList(_subscriptions, _subscriptionsPage).map((sub) {
                           return Container(
                             padding: EdgeInsets.symmetric(
                               horizontal: isMobile ? 10 : 16,
@@ -2362,6 +2511,13 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               );
             },
           ),
+          if (!isMobile && _subscriptions.isNotEmpty)
+            _buildPaginationFooter(
+              totalItems: _subscriptions.length,
+              currentPage: _subscriptionsPage,
+              itemLabel: 'subscriptions',
+              onPageChanged: (p) => setState(() => _subscriptionsPage = p),
+            ),
         ],
       ),
     );
@@ -2608,6 +2764,13 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               );
             },
           ),
+          if (!isMobile && _filteredBudgets.isNotEmpty)
+            _buildPaginationFooter(
+              totalItems: _filteredBudgets.length,
+              currentPage: _budgetsPage,
+              itemLabel: 'budgets',
+              onPageChanged: (p) => setState(() => _budgetsPage = p),
+            ),
         ],
       ),
     );
@@ -2618,13 +2781,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
         _budgetMonthOptions.contains(_budgetMonthFilter)
             ? _budgetMonthFilter
             : 'All Months';
-    final filteredBudgets = _budgets
-        .where(
-          (b) =>
-              activeMonthFilter == 'All Months' ||
-              b.budgetMonth == activeMonthFilter,
-        )
-        .toList();
+    final filteredBudgets = _filteredBudgets;
     if (filteredBudgets.isEmpty) {
       return [
         _buildExpensesInlineState(
@@ -2638,7 +2795,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
         ),
       ];
     }
-    return filteredBudgets.map((b) {
+    return _paginateList(filteredBudgets, _budgetsPage).map((b) {
       final upperStatus = b.status.toUpperCase();
       final isExceeded =
           upperStatus.contains('EXCEED') || upperStatus.contains('OVER');
@@ -3111,16 +3268,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                           ),
                         )
                       else
-                        ..._claims.where((c) {
-                          final q = _claimsSearchCtrl.text.trim().toLowerCase();
-                          final matchQ = q.isEmpty ||
-                              c.claimId.toLowerCase().contains(q) ||
-                              c.employee.toLowerCase().contains(q) ||
-                              c.description.toLowerCase().contains(q);
-                          final matchS = _claimsStatusFilter == 'All Claims' ||
-                              c.status.toUpperCase() == _claimsStatusFilter;
-                          return matchQ && matchS;
-                        }).map((c) {
+                        ..._paginateList(_filteredClaims, _claimsPage).map((c) {
                           final isPaid = c.status.toUpperCase() == 'PAID';
                           final isApproved = c.status.toUpperCase() == 'APPROVED';
                           final statusBg = isPaid
@@ -3236,6 +3384,13 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               );
             },
           ),
+          if (!isMobile && _filteredClaims.isNotEmpty)
+            _buildPaginationFooter(
+              totalItems: _filteredClaims.length,
+              currentPage: _claimsPage,
+              itemLabel: 'claims',
+              onPageChanged: (p) => setState(() => _claimsPage = p),
+            ),
         ],
       ),
     );
@@ -3297,7 +3452,8 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     }
 
     return Column(
-      children: _filteredExpenses.map((exp) {
+      children: [
+        ..._paginateList(_filteredExpenses, _registryPage).map((exp) {
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
@@ -3466,7 +3622,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             ],
           ),
         );
-      }).toList(),
+      }),
+      _buildPaginationFooter(
+        totalItems: _filteredExpenses.length,
+        currentPage: _registryPage,
+        itemLabel: 'expenses',
+        onPageChanged: (p) => setState(() => _registryPage = p),
+      ),
+    ],
     );
   }
 
@@ -3514,7 +3677,8 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
     }
 
     return Column(
-      children: _subscriptions.map((sub) {
+      children: [
+        ..._paginateList(_subscriptions, _subscriptionsPage).map((sub) {
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
@@ -3694,7 +3858,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             ],
           ),
         );
-      }).toList(),
+      }),
+      _buildPaginationFooter(
+        totalItems: _subscriptions.length,
+        currentPage: _subscriptionsPage,
+        itemLabel: 'subscriptions',
+        onPageChanged: (p) => setState(() => _subscriptionsPage = p),
+      ),
+    ],
     );
   }
 
@@ -3737,7 +3908,8 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       );
     }
     return Column(
-      children: filteredBudgets.map((b) {
+      children: [
+        ..._paginateList(filteredBudgets, _budgetsPage).map((b) {
         final denom = b.effectiveLimit > 0 ? b.effectiveLimit : b.monthlyBudget;
         final spentPct = denom > 0
             ? (b.actualSpent / denom).clamp(0.0, 1.0)
@@ -4036,7 +4208,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             ],
           ),
         );
-      }).toList(),
+      }),
+      _buildPaginationFooter(
+        totalItems: filteredBudgets.length,
+        currentPage: _budgetsPage,
+        itemLabel: 'budgets',
+        onPageChanged: (p) => setState(() => _budgetsPage = p),
+      ),
+    ],
     );
   }
 
@@ -4083,8 +4262,10 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       );
     }
 
+    final claimsToShow = _filteredClaims;
     return Column(
-      children: _claims.map((c) {
+      children: [
+        ..._paginateList(claimsToShow, _claimsPage).map((c) {
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
@@ -4214,7 +4395,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
             ],
           ),
         );
-      }).toList(),
+      }),
+      _buildPaginationFooter(
+        totalItems: claimsToShow.length,
+        currentPage: _claimsPage,
+        itemLabel: 'claims',
+        onPageChanged: (p) => setState(() => _claimsPage = p),
+      ),
+    ],
     );
   }
 

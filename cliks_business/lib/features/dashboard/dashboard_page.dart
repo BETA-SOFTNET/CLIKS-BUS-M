@@ -14,6 +14,8 @@ import '../../data/repositories/payment_transaction_repository.dart';
 import '../../data/repositories/payments_repository.dart';
 import '../../models/account_model.dart';
 import '../billing/providers/accounting_provider.dart';
+import '../billing/reports/models/reports_models.dart';
+import '../billing/reports/services/reports_api_service.dart';
 import '../navigation/widgets/macos_showroom_menu_card.dart';
 import '../../widgets/bento/bento.dart';
 import 'widgets/configure_quick_actions_dialog.dart';
@@ -34,8 +36,25 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   List<CashFlowTransaction> _transactions = [];
   List<PaymentTransaction> _reportReceivables = [];
   List<PaymentTransaction> _reportPayables = [];
+  ReportsDashboardSummary? _dashboardSummary;
   bool _isLoadingData = false;
   int _loadVersion = 0;
+
+  String _apiPeriodFor(String tf) {
+    switch (tf) {
+      case 'today':
+        return 'today';
+      case 'this_month':
+        return 'this_month';
+      case 'all_time':
+        return 'all_time';
+      case 'calendar':
+        return 'custom';
+      case 'fy_2026_27':
+      default:
+        return 'financial_year';
+    }
+  }
 
   @override
   void initState() {
@@ -46,8 +65,24 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   Future<void> _loadDashboardData() async {
     final version = ++_loadVersion;
     if (mounted) setState(() => _isLoadingData = true);
+    final apiPeriod = _apiPeriodFor(_selectedTimeframe);
+    final activeEmail = ref.read(activeAccountProvider).email;
+    final branchId = ref.read(selectedShowroomScopeProvider);
     try {
       final results = await Future.wait([
+        ReportsApiService()
+            .getDashboardSummary(
+              accountEmail: activeEmail.isNotEmpty ? activeEmail : null,
+              branchId: branchId,
+              period: apiPeriod,
+              fromDate: _selectedTimeframe == 'calendar'
+                  ? _fmtIso(_fromDate)
+                  : null,
+              toDate: _selectedTimeframe == 'calendar'
+                  ? _fmtIso(_toDate)
+                  : null,
+            )
+            .catchError((_) => const ReportsDashboardSummary()),
         PaymentTransactionRepository.getTransactions().catchError(
           (_) => <CashFlowTransaction>[],
         ),
@@ -61,9 +96,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
       ]);
       if (version != _loadVersion || !mounted) return;
-      final txList = results[0] as List<CashFlowTransaction>;
-      final reports = results[1] as PaymentReports;
+      final summary = results[0] as ReportsDashboardSummary;
+      final txList = results[1] as List<CashFlowTransaction>;
+      final reports = results[2] as PaymentReports;
       setState(() {
+        if (summary.hasData) {
+          _dashboardSummary = summary;
+        }
         _transactions = txList;
         _reportReceivables = reports.receivables;
         _reportPayables = reports.payables;
@@ -153,6 +192,28 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   ({double sales, double purchases, double expenses, double netProfit})
   _computeMetrics(String tf, List<AccountingEntry> accountingEntries) {
+    final summary = _dashboardSummary;
+    if (summary != null && summary.hasData) {
+      final apiKey = _apiPeriodFor(tf);
+      final bd = summary.breakdown[apiKey];
+      if (bd != null) {
+        return (
+          sales: bd.sales,
+          purchases: bd.purchases,
+          expenses: bd.expenses,
+          netProfit: bd.netProfit,
+        );
+      }
+      if (summary.activePeriod == apiKey ||
+          (summary.activePeriod == null && tf == _selectedTimeframe)) {
+        final s = summary.totalSales ?? 0.0;
+        final p = summary.totalPurchases ?? 0.0;
+        final e = summary.totalExpenses ?? 0.0;
+        final np = summary.netProfit ?? (s - p - e);
+        return (sales: s, purchases: p, expenses: e, netProfit: np);
+      }
+    }
+
     double sales = 0.0;
     double purchases = 0.0;
     double expenses = 0.0;
@@ -606,7 +667,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           PopupMenuButton<String>(
             tooltip: 'Dashboard timeframe',
             initialValue: _selectedTimeframe,
-            onSelected: (value) => setState(() => _selectedTimeframe = value),
+            onSelected: (value) {
+              setState(() => _selectedTimeframe = value);
+              _loadDashboardData();
+            },
             itemBuilder: (context) => timeframeItems
                 .map(
                   (item) => PopupMenuItem(value: item.$1, child: Text(item.$2)),
@@ -661,7 +725,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 final icon = item.$3;
                 final isSelected = _selectedTimeframe == key;
                 return InkWell(
-                  onTap: () => setState(() => _selectedTimeframe = key),
+                  onTap: () {
+                    setState(() => _selectedTimeframe = key);
+                    _loadDashboardData();
+                  },
                   borderRadius: BorderRadius.circular(7),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
@@ -735,6 +802,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         _fromDate = picked;
                         if (_toDate.isBefore(_fromDate)) _toDate = _fromDate;
                       });
+                      _loadDashboardData();
                     }
                   },
                   borderRadius: BorderRadius.circular(6),
@@ -796,6 +864,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         _toDate = picked;
                         if (_fromDate.isAfter(_toDate)) _fromDate = _toDate;
                       });
+                      _loadDashboardData();
                     }
                   },
                   borderRadius: BorderRadius.circular(6),

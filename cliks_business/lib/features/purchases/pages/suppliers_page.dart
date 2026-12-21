@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_footer.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../suppliers/models/supplier_models.dart';
 import '../suppliers/providers/supplier_state_provider.dart';
@@ -112,6 +113,9 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   String _selectedType = 'Type: All';
   String _selectedBalanceFilter = 'Balance: All';
   String _ledgerBalanceFilter = 'Balance: All';
+
+  int _suppliersPage = 0;
+  int _ledgerPage = 0;
 
   _SupplierModel _mapRecord(SupplierRecord r) {
     return _SupplierModel(
@@ -1232,7 +1236,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
           // Responsive Data Table (Image 1)
           if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
-            _buildMobileSuppliersCardList(filtered)
+            _buildMobileSuppliersCardList(paginateItems(filtered, _suppliersPage))
           else
             LayoutBuilder(
               builder: (context, constraints) {
@@ -1272,13 +1276,24 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                           ),
                         )
                       else
-                        ...filtered.map((s) => _buildSupplierTableRow(s)),
+                        ...paginateItems(filtered, _suppliersPage).map((s) => _buildSupplierTableRow(s)),
                     ],
                   ),
                 ),
               );
             },
           ),
+
+          if (filtered.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: PaginationFooter(
+                totalItems: filtered.length,
+                currentPage: _suppliersPage,
+                itemLabel: 'suppliers',
+                onPageChanged: (p) => setState(() => _suppliersPage = p),
+              ),
+            ),
 
           const SizedBox(height: 12),
         ],
@@ -2451,7 +2466,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                     ),
                   )
                 else if (screenWidth < 768 && !AppColors.isDesktopPlatform(context))
-                  _buildMobileLedgerEntriesCardList(entries)
+                  _buildMobileLedgerEntriesCardList(paginateItems(entries, _ledgerPage))
                 else
                   LayoutBuilder(
                     builder: (context, constraints) {
@@ -2484,7 +2499,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                                   ],
                                 ),
                               ),
-                              ...entries.map((entry) {
+                              ...paginateItems(entries, _ledgerPage).map((entry) {
                                 return Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
                                   decoration: const BoxDecoration(
@@ -2539,6 +2554,16 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                         ),
                       );
                     },
+                  ),
+                if (entries.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: PaginationFooter(
+                      totalItems: entries.length,
+                      currentPage: _ledgerPage,
+                      itemLabel: 'entries',
+                      onPageChanged: (p) => setState(() => _ledgerPage = p),
+                    ),
                   ),
                 const SizedBox(height: 12),
               ],

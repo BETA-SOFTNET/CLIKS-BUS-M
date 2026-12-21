@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_footer.dart';
 import '../../../widgets/bento/bento.dart';
 import '../sales_orders/models/sales_order_models.dart';
 import '../sales_orders/providers/sales_orders_state_provider.dart';
@@ -28,6 +29,7 @@ class OrdersPage extends ConsumerStatefulWidget {
 class _OrdersPageState extends ConsumerState<OrdersPage>
     with SingleTickerProviderStateMixin {
   int _activeTab = 0;
+  int _ordersPage = 0;
   final TextEditingController _searchCtrl = TextEditingController();
 
   final List<_TabItem> _tabs = [
@@ -629,12 +631,32 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
             )
           else if (isMobile)
             Column(
-              children: orders
-                  .map((order) => _buildMobileOrderCard(order, state))
-                  .toList(),
+              children: [
+                ...paginateItems(orders, _ordersPage)
+                    .map((order) => _buildMobileOrderCard(order, state)),
+                PaginationFooter(
+                  totalItems: orders.length,
+                  currentPage: _ordersPage,
+                  itemLabel: 'orders',
+                  onPageChanged: (p) => setState(() => _ordersPage = p),
+                ),
+              ],
             )
           else
-            _buildDesktopOrdersTable(orders, state),
+            Column(
+              children: [
+                _buildDesktopOrdersTable(
+                  paginateItems(orders, _ordersPage),
+                  state,
+                ),
+                PaginationFooter(
+                  totalItems: orders.length,
+                  currentPage: _ordersPage,
+                  itemLabel: 'orders',
+                  onPageChanged: (p) => setState(() => _ordersPage = p),
+                ),
+              ],
+            ),
         ],
       ),
     );
