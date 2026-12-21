@@ -1,3 +1,4 @@
+import '../../../settings/data/business_settings_repository.dart';
 import '../models/sales_invoice_models.dart';
 import '../services/sales_invoice_api_service.dart';
 
@@ -135,6 +136,28 @@ class SalesInvoiceRepository {
       limit: limit,
       hasExplicitTotal: first.hasExplicitTotal,
     );
+  }
+
+  Future<String?> fetchInvoicePrefix({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    try {
+      final data = await _api.get(
+        '/settings',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      if (data is Map<String, dynamic>) {
+        final prefix = BusinessSettingsRepository.invoicePrefixFromSettings(
+          data,
+        );
+        if (prefix != null && prefix.isNotEmpty) return prefix;
+      }
+    } on SalesInvoiceApiException catch (error) {
+      if (!error.isNotFound) rethrow;
+    }
+    return null;
   }
 
   /// `GET /billing/next-number?type=invoice&prefix=INV`

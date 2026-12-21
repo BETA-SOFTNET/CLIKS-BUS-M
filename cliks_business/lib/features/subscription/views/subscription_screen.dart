@@ -29,9 +29,7 @@ class SubscriptionScreen extends ConsumerWidget {
     return _SubscriptionContent(
       key: ValueKey(scope),
       scope: scope,
-      activeSubscription: ref
-          .watch(activeSubscriptionProvider(scope))
-          .valueOrNull,
+      subscriptionState: ref.watch(activeSubscriptionProvider(scope)),
       repository: ref.watch(subscriptionRepositoryProvider(scope)),
       payments: ref.watch(subscriptionPaymentServiceProvider(scope)),
     );
@@ -42,13 +40,13 @@ class _SubscriptionContent extends ConsumerStatefulWidget {
   const _SubscriptionContent({
     super.key,
     required this.scope,
-    required this.activeSubscription,
+    required this.subscriptionState,
     required this.repository,
     required this.payments,
   });
 
   final SubscriptionScope scope;
-  final ActiveSubscription? activeSubscription;
+  final AsyncValue<ActiveSubscription?> subscriptionState;
   final SubscriptionRepository repository;
   final CashfreePaymentService payments;
 
@@ -242,7 +240,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
   TrialConfig? _trialConfig;
   String? _trialConfigError;
   ActiveSubscription? get _subscription {
-    final subscription = widget.activeSubscription;
+    final subscription = widget.subscriptionState.valueOrNull;
     return subscription?.isCurrent == true ? subscription : null;
   }
 
@@ -455,7 +453,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
   });
 
   Future<void> _retryPendingPayment() {
-    if (_pendingPayment?.checkoutSession == null ||
+    if (_pendingPayment?.hasSession != true ||
         !widget.payments.checkout.isSupported) {
       return _checkPendingPayment();
     }
@@ -754,6 +752,16 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
               SizedBox(height: isMobile ? 12 : 16),
 
               // ─── TRIAL PERIOD BANNER (All Features Unlocked) ───
+              if (widget.subscriptionState.hasError)
+                ListTile(
+                  title: const Text(
+                    'Could not load your current subscription.',
+                  ),
+                  trailing: TextButton(
+                    onPressed: _activeSubscriptionNotifier.reload,
+                    child: const Text('Retry'),
+                  ),
+                ),
               _buildTrialPeriodBanner(),
               if (_pendingPayment != null) _buildPendingPaymentCard(),
               SizedBox(height: isMobile ? 18 : 24),
@@ -997,7 +1005,11 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
     String activeRenewalAmount;
 
     if (_selectedMainTab == 0) {
-      activePlanName = _subscription?.tier ?? 'No confirmed plan';
+      activePlanName =
+          _subscription?.tier ??
+          (widget.subscriptionState.isLoading
+              ? 'Loading your subscription…'
+              : 'No confirmed plan');
       activePlanDesc = _hasCurrentSubscription
           ? 'Your workspace subscription is active.'
           : 'Choose a plan to activate your workspace subscription.';
@@ -2536,6 +2548,10 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('₹${_formatCurrency(amount)} · ${cycle.name} billing'),
+              if (widget.repository.usesRecurringCheckout)
+                const Text('Authorize recurring payments in Cashfree.')
+              else
+                const Text('One payment for this access period.'),
               const SizedBox(height: 8),
               Text(account.email),
               const SizedBox(height: 12),
@@ -2640,7 +2656,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
   }
 
   bool _canVerify(PendingSubscriptionPayment pending) =>
-      pending.orderId != null;
+      widget.payments.canVerify(pending);
 
   Widget _buildPendingPaymentCard() {
     final pending = _pendingPayment!;
@@ -2675,7 +2691,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 child: const Text('Check status'),
               ),
             if (canVerify &&
-                pending.checkoutSession != null &&
+                pending.hasSession &&
                 widget.payments.checkout.isSupported)
               FilledButton(
                 onPressed: _busy ? null : _retryPendingPayment,

@@ -536,12 +536,17 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
     }
   }
 
-  Future<String> fetchNextInvoiceNumber() {
+  Future<String> fetchNextInvoiceNumber() async {
     final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
     final branchId = SalesInvoiceApiService.sanitizeBranchId(
       _ref.read(selectedShowroomScopeProvider),
     );
+    final prefix = await _repo.fetchInvoicePrefix(
+      accountEmail: accountKey,
+      branchId: branchId,
+    );
     return _repo.fetchNextInvoiceNumber(
+      prefix: prefix ?? 'INV',
       accountEmail: accountKey,
       branchId: branchId,
     );

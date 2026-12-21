@@ -28,7 +28,7 @@ class PlanComparisonFeatureItem {
 /// Comprehensive 5-tier limit allocation matrix table matching Cliks Business.
 class PlanFeaturesComparisonTable extends StatefulWidget {
   final bool isMobile;
-  final int activeTierNumber; // 1: Micro, 2: Starter, 3: Standard, 4: Growth, 5: Elite Suite
+  final int activeTierNumber; // 1: Starter, 2: Micro, 3: Standard, 4: Growth, 5: Elite Suite
   final ValueChanged<int>? onUpgrade;
 
   const PlanFeaturesComparisonTable({
@@ -1644,8 +1644,8 @@ class _PlanFeaturesComparisonTableState
     List<PlanComparisonFeatureItem> features,
   ) {
     const tierLabels = <({int tier, String name})>[
-      (tier: 1, name: 'Micro'),
-      (tier: 2, name: 'Starter'),
+      (tier: 1, name: 'Starter'),
+      (tier: 2, name: 'Micro'),
       (tier: 3, name: 'Standard'),
       (tier: 4, name: 'Growth'),
       (tier: 5, name: 'Elite'),
@@ -1736,6 +1736,19 @@ class _PlanFeaturesComparisonTableState
               }).toList(),
             ),
           ),
+          if (widget.onUpgrade != null) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _mobileSelectedTier == widget.activeTierNumber
+                  ? null
+                  : () => widget.onUpgrade!(_mobileSelectedTier),
+              child: Text(
+                _mobileSelectedTier == widget.activeTierNumber
+                    ? 'Active Plan'
+                    : 'Select ${tierLabels[_mobileSelectedTier - 1].name}',
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           ...grouped.entries.map((entry) {
             final category = entry.key;
@@ -2584,11 +2597,11 @@ class _PlanFeaturesComparisonTableState
               ),
             ),
           ),
-          Expanded(child: _buildFooterActionButton(1, 'Select Micro', const Color(0xFF0F766E))),
-          Expanded(child: _buildFooterActionButton(2, 'Select Starter', const Color(0xFF16A34A))),
+          Expanded(child: _buildFooterActionButton(1, 'Select Starter', const Color(0xFF0F766E))),
+          Expanded(child: _buildFooterActionButton(2, 'Select Micro', const Color(0xFF16A34A))),
           Expanded(child: _buildFooterActionButton(3, 'Select Standard', const Color(0xFF2563EB))),
           Expanded(child: _buildFooterActionButton(4, 'Select Growth', const Color(0xFF0284C7))),
-          Expanded(child: _buildFooterActionButton(5, 'CURRENT PLAN', const Color(0xFF7C3AED))),
+          Expanded(child: _buildFooterActionButton(5, 'Select Elite', const Color(0xFF7C3AED))),
         ],
       ),
     );

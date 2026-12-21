@@ -33,18 +33,24 @@ final activeSubscriptionProvider =
 
 class ActiveSubscriptionNotifier
     extends StateNotifier<AsyncValue<ActiveSubscription?>> {
-  ActiveSubscriptionNotifier(SubscriptionRepository repository)
-    : super(const AsyncLoading()) {
-    unawaited(_load(repository));
+  ActiveSubscriptionNotifier(this._repository) : super(const AsyncLoading()) {
+    unawaited(reload());
   }
 
-  Future<void> _load(SubscriptionRepository repository) async {
-    final result = await AsyncValue.guard(repository.getActiveSubscription);
-    // A trial activation or verified purchase supersedes an in-flight profile read.
-    if (mounted && state.isLoading) state = result;
+  final SubscriptionRepository _repository;
+  int _revision = 0;
+
+  Future<void> reload() async {
+    final revision = ++_revision;
+    state = const AsyncLoading();
+    final result = await AsyncValue.guard(_repository.getActiveSubscription);
+    if (mounted && revision == _revision) state = result;
   }
 
   void applyActivation(ActiveSubscription subscription) {
-    if (mounted) state = AsyncData(subscription);
+    if (!mounted) return;
+    // A verified purchase or trial response supersedes an in-flight profile read.
+    _revision++;
+    state = AsyncData(subscription);
   }
 }

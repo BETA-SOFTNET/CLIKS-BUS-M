@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/network/cliks_auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/account_provider.dart';
+import '../../billing/loyalty/providers/loyalty_state_provider.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../data/business_settings_repository.dart';
 import '../widgets/settings_form_widgets.dart';
@@ -40,16 +41,16 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-class _SettingsEditor extends StatefulWidget {
+class _SettingsEditor extends ConsumerStatefulWidget {
   const _SettingsEditor({super.key, required this.repository});
 
   final BusinessSettingsRepository repository;
 
   @override
-  State<_SettingsEditor> createState() => _SettingsPageState();
+  ConsumerState<_SettingsEditor> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<_SettingsEditor>
+class _SettingsPageState extends ConsumerState<_SettingsEditor>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
@@ -127,6 +128,9 @@ class _SettingsPageState extends State<_SettingsEditor>
 
   // Billing Type
   String? _billingType;
+  bool? _allowCreditSales;
+  bool? _showProductPictures;
+  bool? _kioskMode;
 
   // General Tab State
   bool? _securityPasscode;
@@ -151,8 +155,7 @@ class _SettingsPageState extends State<_SettingsEditor>
   bool? _enableLoyaltyPoints;
   final TextEditingController _spendRequiredController =
       TextEditingController();
-  final TextEditingController _pointsPerDiscountController =
-      TextEditingController();
+  final TextEditingController _pointValueController = TextEditingController();
   final TextEditingController _maxClaimPercentageController =
       TextEditingController();
 
@@ -175,10 +178,12 @@ class _SettingsPageState extends State<_SettingsEditor>
   bool? _betaClubApplied;
   Map<String, dynamic>? _baseline;
   String? _loadError;
+  // Keep attempted edits in the next save if one of the endpoints failed.
+  final _pendingFields = <String>{};
 
   static const _loyaltyNumbers = {
     'loyaltyRsPer1Point',
-    'loyaltyPointsPer1Rs',
+    'pointValueCurrency',
     'loyaltyMaxClaimPercent',
   };
   static const _languages = {
@@ -189,13 +194,16 @@ class _SettingsPageState extends State<_SettingsEditor>
     'MR-IN': 'Marathi',
     'GU-IN': 'Gujarati',
   };
-  static const _paperSizes = [
+  static const _thermalPaperSizes = {
+    '58mm': '2 Inch (Thermal)',
+    '80mm': '3 Inch (Thermal)',
+    '100mm': '4 Inch (Thermal)',
+  };
+  static final _paperSizes = [
     'A4 Size',
     'Letter',
     'Legal',
-    '2 Inch (Thermal)',
-    '3 Inch (Thermal)',
-    '4 Inch (Thermal)',
+    ..._thermalPaperSizes.values,
   ];
 
   @override
@@ -219,8 +227,12 @@ class _SettingsPageState extends State<_SettingsEditor>
     }
   }
 
-  String _errorMessage(Object error) =>
-      error is CliksAuthException ? error.message : error.toString();
+  String _errorMessage(Object error) => switch (error) {
+    CliksAuthException(:final message) => message,
+    FormatException(:final message) => message,
+    StateError(:final message) => message,
+    _ => error.toString(),
+  };
 
   Future<void> _saveSettings({required String successMessage}) async {
     final baseline = _baseline;
@@ -229,7 +241,9 @@ class _SettingsPageState extends State<_SettingsEditor>
     try {
       final changes = <String, dynamic>{
         for (final field in _formValues().entries)
-          if (baseline[field.key] != field.value) field.key: field.value,
+          if (baseline[field.key] != field.value ||
+              _pendingFields.contains(field.key))
+            field.key: field.value,
       };
       if (changes.isEmpty) return;
       if (changes['companyName'] == '') {
@@ -245,27 +259,43 @@ class _SettingsPageState extends State<_SettingsEditor>
           );
         }
       }
-      if (changes.containsKey('loyaltyEnabled')) {
-        changes['loyalty'] = changes['loyaltyEnabled'];
-      }
       for (final key in _loyaltyNumbers) {
         if (!changes.containsKey(key)) continue;
         final number = num.tryParse(changes[key] as String);
         if (number == null ||
             !number.isFinite ||
             number < 0 ||
+            (key == 'loyaltyRsPer1Point' && number == 0) ||
             (key == 'loyaltyMaxClaimPercent' && number > 100)) {
           throw const FormatException(
-            'Enter valid loyalty amounts and a claim percentage from 0 to 100.',
+            'Enter a positive spend per point, a non-negative point value, '
+            'and a claim percentage from 0 to 100.',
           );
         }
         changes[key] = number;
       }
 
+      _pendingFields.addAll(changes.keys);
+      if (changes['paperSize'] case final String paperSize) {
+        for (final format in _thermalPaperSizes.entries) {
+          if (format.value == paperSize) {
+            changes.remove('paperSize');
+            changes['thermalFormat'] = format.key;
+            break;
+          }
+        }
+      }
+
       setState(() => _isSaving = true);
       final data = await widget.repository.save(changes);
       if (!mounted) return;
+      _pendingFields.clear();
       _applySettingsData(data);
+      if (changes.keys.any(_isLoyaltyField) &&
+          ref.exists(loyaltyStateProvider)) {
+        await ref.read(loyaltyStateProvider.notifier).loadSettings();
+      }
+      if (!mounted) return;
       AppSnackbar.show(context, successMessage, type: SnackType.success);
     } catch (error) {
       if (!mounted) return;
@@ -274,6 +304,9 @@ class _SettingsPageState extends State<_SettingsEditor>
       if (mounted && _isSaving) setState(() => _isSaving = false);
     }
   }
+
+  bool _isLoyaltyField(String field) =>
+      field == 'loyaltyEnabled' || _loyaltyNumbers.contains(field);
 
   Map<String, dynamic> _formValues() => {
     'companyName': _businessNameController.text.trim(),
@@ -312,7 +345,10 @@ class _SettingsPageState extends State<_SettingsEditor>
     'txnDiscount': _transactionWiseDiscount,
     'roundOff': _roundOffTotal,
     'billingType': _billingType?.toLowerCase(),
-    'prefixSale': _salePrefixController.text.trim(),
+    'allowCreditSales': _allowCreditSales,
+    'showProductPictures': _showProductPictures,
+    'kioskMode': _kioskMode,
+    'invoicePrefix': _salePrefixController.text.trim(),
     'prefixPurchase': _purchaseOrderPrefixController.text.trim(),
     'prefixCredit': _creditNotePrefixController.text.trim(),
     'prefixSaleOrder': _saleOrderPrefixController.text.trim(),
@@ -341,7 +377,7 @@ class _SettingsPageState extends State<_SettingsEditor>
     'loyaltyEnabled': _enableLoyaltyPoints,
     'payReminder': _autoReminders,
     'loyaltyRsPer1Point': _spendRequiredController.text.trim(),
-    'loyaltyPointsPer1Rs': _pointsPerDiscountController.text.trim(),
+    'pointValueCurrency': _pointValueController.text.trim(),
     'loyaltyMaxClaimPercent': _maxClaimPercentageController.text.trim(),
     'accountingModule': _enableAccountingModule,
     'paymentUpi': _instantUpiQr,
@@ -369,7 +405,8 @@ class _SettingsPageState extends State<_SettingsEditor>
       _phoneNumberController.text = data['phone']?.toString() ?? '';
       _gstinController.text = data['gstinRef']?.toString() ?? '';
       _emailController.text = data['email']?.toString() ?? '';
-      _booksDateController.text = data['booksBeginDate']?.toString() ?? '';
+      _booksDateController.text =
+          data['booksBeginDate']?.toString().split('T').first ?? '';
       _businessVertical = data['businessVerticalType']?.toString();
       _businessCategory = data['businessCategory']?.toString();
       _stateRegistered = data['stateRegistered']?.toString();
@@ -406,7 +443,10 @@ class _SettingsPageState extends State<_SettingsEditor>
         'full' => 'Full',
         _ => billingType,
       };
-      _salePrefixController.text = data['prefixSale']?.toString() ?? '';
+      _allowCreditSales = _readFlag(data['allowCreditSales']);
+      _showProductPictures = _readFlag(data['showProductPictures']);
+      _kioskMode = _readFlag(data['kioskMode']);
+      _salePrefixController.text = data['invoicePrefix']?.toString() ?? '';
       _purchaseOrderPrefixController.text =
           data['prefixPurchase']?.toString() ?? '';
       _creditNotePrefixController.text = data['prefixCredit']?.toString() ?? '';
@@ -428,7 +468,13 @@ class _SettingsPageState extends State<_SettingsEditor>
       _showProfitOnSale = _readFlag(data['showProfitSale']);
       _printerType = data['printerType']?.toString().toUpperCase();
       _repeatHeader = _readFlag(data['repeatHeader']);
+      final thermalWidth = data['thermalFormat']?.toString().toLowerCase();
+      final thermalSize = _thermalPaperSizes[thermalWidth];
       _pageDim = data['paperSize']?.toString();
+      if (thermalSize != null && _printerType != 'REGULAR') {
+        _printerType = 'THERMAL';
+        _pageDim = thermalSize;
+      }
       _displayTitleController.text =
           data['displayTitlePrint']?.toString() ?? '';
       _enableGstMode = _readFlag(data['enableGst']);
@@ -442,8 +488,13 @@ class _SettingsPageState extends State<_SettingsEditor>
       _autoReminders = _readFlag(data['payReminder']);
       _spendRequiredController.text =
           data['loyaltyRsPer1Point']?.toString() ?? '';
-      _pointsPerDiscountController.text =
-          data['loyaltyPointsPer1Rs']?.toString() ?? '';
+      final legacyPoints = double.tryParse('${data['loyaltyPointsPer1Rs']}');
+      final pointValue =
+          data['pointValueCurrency'] ??
+          (legacyPoints != null && legacyPoints.isFinite && legacyPoints > 0
+              ? 1 / legacyPoints
+              : null);
+      _pointValueController.text = pointValue?.toString() ?? '';
       _maxClaimPercentageController.text =
           data['loyaltyMaxClaimPercent']?.toString() ?? '';
       _enableAccountingModule = _readFlag(data['accountingModule']);
@@ -489,7 +540,7 @@ class _SettingsPageState extends State<_SettingsEditor>
 
     // Dispose loyalty program controllers
     _spendRequiredController.dispose();
-    _pointsPerDiscountController.dispose();
+    _pointValueController.dispose();
     _maxClaimPercentageController.dispose();
 
     super.dispose();
@@ -620,10 +671,10 @@ class _SettingsPageState extends State<_SettingsEditor>
                   ),
                   _buildDivider(),
                   _buildInputSettingRow(
-                    title: 'Points per ₹1 discount',
-                    subtitle: 'Number of points required to get a ₹1 discount.',
-                    controller: _pointsPerDiscountController,
-                    unitSuffix: 'pts',
+                    title: 'Value of 1 point',
+                    subtitle: 'Discount in ₹ a customer receives for 1 point.',
+                    controller: _pointValueController,
+                    unitSuffix: '₹',
                   ),
                   _buildDivider(),
                   _buildInputSettingRow(
@@ -677,13 +728,18 @@ class _SettingsPageState extends State<_SettingsEditor>
               Align(
                 alignment: Alignment.centerRight,
                 child: ElevatedButton.icon(
-                  onPressed: () => _saveSettings(
-                    successMessage: 'Settings saved successfully!',
-                  ),
+                  onPressed: _isSaving
+                      ? null
+                      : () => _saveSettings(
+                          successMessage: 'Settings saved successfully!',
+                        ),
                   icon: const Icon(LucideIcons.save, size: 16),
-                  label: const Text(
-                    'Save Changes',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  label: Text(
+                    _isSaving ? 'Saving...' : 'Save Changes',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF166534),
@@ -1206,6 +1262,31 @@ class _SettingsPageState extends State<_SettingsEditor>
           _buildTransactionPrefixesSection(),
           const SizedBox(height: 16),
           _buildBillingTypeSection(),
+          const SizedBox(height: 16),
+          SettingsSectionCard(
+            title: 'Sales Options',
+            child: Column(
+              children: [
+                SettingsSwitchTile(
+                  title: 'Allow Credit Sales',
+                  value: _allowCreditSales,
+                  onChanged: (value) =>
+                      setState(() => _allowCreditSales = value),
+                ),
+                SettingsSwitchTile(
+                  title: 'Show Product Pictures',
+                  value: _showProductPictures,
+                  onChanged: (value) =>
+                      setState(() => _showProductPictures = value),
+                ),
+                SettingsSwitchTile(
+                  title: 'Kiosk Mode',
+                  value: _kioskMode,
+                  onChanged: (value) => setState(() => _kioskMode = value),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 32),
         ],
       ).animate().fadeIn(duration: 400.ms),

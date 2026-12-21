@@ -6,6 +6,9 @@
         android:label="Cliks Business"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
+        <meta-data
+            android:name="cashfree_subscription_flow_enable"
+            android:value="true" />
         <!-- Disable Impeller renderer to prevent NullPointerException crash on some devices -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"

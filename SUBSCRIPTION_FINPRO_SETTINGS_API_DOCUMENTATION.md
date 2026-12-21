@@ -96,6 +96,19 @@ The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The si
 
 Flutter passes the backend's order ID and payment session ID to Cashfree. The SDK callback prompts verification of that order. Access is updated only after Cliks returns `PAID` with a tier and expiry. Pending orders and unresolved verification errors retain their references for retry or support.
 
+### 1.5 Recurring subscription checkout for Android and iOS
+
+The Cashfree Flutter subscription SDK uses a mandate session. The existing order endpoints in sections 1.3 and 1.4 buy fixed-term access. The Cliks recurring endpoints are a backend dependency. The following is the client contract for that integration.
+
+Set both paths in the Flutter build when the Cliks backend owner confirms they are available:
+
+- `CLIKS_SUBSCRIPTION_CREATE_PATH` is an authenticated POST path relative to the existing Cliks API base. The app sends `planName`, `billingCycle` (`monthly` or `yearly`), `customerName`, `customerEmail`, and `customerPhone`. Resolve and validate the plan and price on the backend. Return `{"success":true,"data":{"subscription_id":"...","subscription_session_id":"...","cf_environment":"sandbox"}}`. Use `production` for a production session.
+- `CLIKS_SUBSCRIPTION_VERIFY_PATH` is an authenticated POST path relative to the same base. The app sends `{"subscription_id":"..."}`. Verify ownership and query Cashfree on the server. Return `{"success":true,"data":{"status":"ACTIVE","tier":"Standard Plan","expires_at":"2027-12-18T00:00:00.000Z"}}` only once Cliks has granted that account access. Return the current status without activation fields while authorization or payment is pending. Keep the verified entitlement available via `GET /profile`.
+
+Verification should be safe to repeat. The backend should handle renewal and cancellation events and deduplicate mandate creation and entitlement updates. Keep Cashfree credentials on the backend. The app stores the pending reference before opening checkout and routes it back to the matching verification endpoint.
+
+With neither recurring path set, the app uses fixed-term checkout. Build environments with both paths set use native mandate checkout. The project already resolves the iOS Cashfree SDK through Swift Package Manager and declares the UPI URL schemes in `Runner/Info.plist`.
+
 ---
 
 ## 2. Fin-Pro (`/ca` — `BusinessCA.jsx`)

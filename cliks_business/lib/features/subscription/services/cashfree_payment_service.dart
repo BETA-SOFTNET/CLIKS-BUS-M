@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfpayment.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfsubscriptioncheckoutpayment.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfwebcheckoutpayment.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayservice.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsession.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsubssession.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/subscription_models.dart';
@@ -21,16 +24,16 @@ class CheckoutException implements Exception {
 }
 
 class UnpaidSubscriptionException implements Exception {
-  const UnpaidSubscriptionException(this.status);
+  const UnpaidSubscriptionException(this.status, {this.canResume = false});
   final String status;
-  bool get canRetryOrder => status == 'ACTIVE' || status == 'UNPAID';
+  final bool canResume;
 
   @override
   String toString() => switch (status) {
-    'PENDING' =>
-      'Your payment is still pending. Check its status before paying again.',
+    'PENDING' || 'BANK_APPROVAL_PENDING' =>
+      'Confirmation is pending. Check the saved checkout status before trying again.',
     'FAILED' => 'Cliks reported that the payment failed.',
-    _ => 'Cliks has not confirmed payment. Order status: $status.',
+    _ => 'Cliks has yet to confirm access. Checkout status: $status.',
   };
 }
 
@@ -38,21 +41,33 @@ class PendingSubscriptionPayment {
   PendingSubscriptionPayment.fromOrder(CreateOrderResponse order, this.planName)
     : orderId = order.orderId,
       checkoutSession = order,
-      previousMandateId = null;
+      subscriptionId = null,
+      subscriptionSession = null;
+
+  PendingSubscriptionPayment.fromSubscription(
+    CreateSubscriptionResponse subscription,
+    this.planName,
+  ) : subscriptionId = subscription.subscriptionId,
+      subscriptionSession = subscription,
+      orderId = null,
+      checkoutSession = null;
 
   const PendingSubscriptionPayment._({
     required this.planName,
     this.orderId,
     this.checkoutSession,
-    this.previousMandateId,
+    this.subscriptionId,
+    this.subscriptionSession,
   });
 
   final String planName;
   final String? orderId;
   final CreateOrderResponse? checkoutSession;
-  final String? previousMandateId;
+  final String? subscriptionId;
+  final CreateSubscriptionResponse? subscriptionSession;
 
-  String get reference => orderId ?? previousMandateId!;
+  String get reference => orderId ?? subscriptionId!;
+  bool get hasSession => checkoutSession != null || subscriptionSession != null;
 
   factory PendingSubscriptionPayment.fromJson(Map<String, dynamic> json) {
     final planName = json['planName'] as String;
@@ -67,13 +82,14 @@ class PendingSubscriptionPayment {
       );
     }
 
-    // A previous app build could store a mandate reference. Retain it for
-    // support and never send it to the standard order verification API.
-    final mandateId = json['subscription_id'];
-    if (mandateId is String && mandateId.isNotEmpty) {
+    final subscriptionId = json['subscription_id'];
+    if (subscriptionId is String && subscriptionId.isNotEmpty) {
       return PendingSubscriptionPayment._(
         planName: planName,
-        previousMandateId: mandateId,
+        subscriptionId: subscriptionId,
+        subscriptionSession: json['subscription_session_id'] is String
+            ? CreateSubscriptionResponse.fromJson(json)
+            : null,
       );
     }
     throw const FormatException('Pending payment is missing its reference.');
@@ -82,7 +98,8 @@ class PendingSubscriptionPayment {
   Map<String, dynamic> toJson() => {
     if (checkoutSession != null) ...checkoutSession!.toJson(),
     if (orderId != null) 'order_id': orderId,
-    if (previousMandateId != null) 'subscription_id': previousMandateId,
+    if (subscriptionSession != null) ...subscriptionSession!.toJson(),
+    if (subscriptionId != null) 'subscription_id': subscriptionId,
     'planName': planName,
   };
 }
@@ -95,7 +112,30 @@ class CashfreeCheckout {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  Future<String> launch(CreateOrderResponse order) async {
+  Future<String> launch(CreateOrderResponse order) =>
+      _launch(order.orderId, () {
+        final session = CFSessionBuilder()
+            .setEnvironment(order.environment)
+            .setOrderId(order.orderId)
+            .setPaymentSessionId(order.paymentSessionId)
+            .build();
+        return CFWebCheckoutPaymentBuilder().setSession(session).build();
+      });
+
+  Future<String> launchSubscription(CreateSubscriptionResponse subscription) =>
+      _launch(subscription.subscriptionId, () {
+        final session = CFSubscriptionSessionBuilder()
+            .setEnvironment(subscription.environment)
+            .setSubscriptionId(subscription.subscriptionId)
+            .setSubscriptionSessionId(subscription.subscriptionSessionId)
+            .build();
+        return CFSubscriptionPaymentBuilder().setSession(session).build();
+      });
+
+  Future<String> _launch(
+    String reference,
+    CFPayment Function() buildPayment,
+  ) async {
     if (!isSupported) {
       throw const CheckoutException(
         'Cashfree checkout is available on Android and iOS.',
@@ -115,25 +155,17 @@ class CashfreeCheckout {
     // Capture asynchronous launch errors as well as native failure callbacks.
     runZonedGuarded(
       () {
-        final session = CFSessionBuilder()
-            .setEnvironment(order.environment)
-            .setOrderId(order.orderId)
-            .setPaymentSessionId(order.paymentSessionId)
-            .build();
-        final payment = CFWebCheckoutPaymentBuilder()
-            .setSession(session)
-            .build();
         final gateway = CFPaymentGatewayService();
         gateway.setCallback(
-          (verifiedOrderId) {
-            if (verifiedOrderId == order.orderId && !result.isCompleted) {
-              result.complete(verifiedOrderId);
+          (verifiedReference) {
+            if (verifiedReference == reference && !result.isCompleted) {
+              result.complete(verifiedReference);
             }
           },
-          (error, orderId) {
-            if (orderId == order.orderId ||
-                orderId.isEmpty ||
-                orderId == 'order_id_not_found') {
+          (error, failedReference) {
+            if (failedReference == reference ||
+                failedReference.isEmpty ||
+                failedReference == 'order_id_not_found') {
               final message = error.getMessage()?.trim();
               fail(
                 message?.isNotEmpty == true
@@ -143,7 +175,7 @@ class CashfreeCheckout {
             }
           },
         );
-        gateway.doPayment(payment);
+        gateway.doPayment(buildPayment());
       },
       (error, stack) {
         fail(
@@ -162,7 +194,7 @@ class CashfreeCheckout {
     } finally {
       // Ignore any late callback for this checkout. Verification can still be
       // retried from the saved order on the subscription screen.
-      if (!result.isCompleted) result.complete(order.orderId);
+      if (!result.isCompleted) result.complete(reference);
       _checkoutActive = false;
     }
   }
@@ -199,11 +231,15 @@ class CashfreePaymentService {
         'A previous payment is unresolved. Check its status before starting another.',
       );
     }
-    final order = await repository.createOrder(request);
-    final pending = PendingSubscriptionPayment.fromOrder(
-      order,
-      request.planName,
-    );
+    final pending = repository.usesRecurringCheckout
+        ? PendingSubscriptionPayment.fromSubscription(
+            await repository.createSubscription(request),
+            request.planName,
+          )
+        : PendingSubscriptionPayment.fromOrder(
+            await repository.createOrder(request),
+            request.planName,
+          );
     await _storage.write(key: _pendingKey, value: jsonEncode(pending.toJson()));
     return _launchAndVerify(pending, onStage);
   });
@@ -217,6 +253,9 @@ class CashfreePaymentService {
           );
   }
 
+  bool canVerify(PendingSubscriptionPayment pending) =>
+      pending.orderId != null || repository.canVerifyRecurring;
+
   Future<VerifyPaymentResponse> checkPendingPayment() =>
       _exclusive(() async => _verify(await _requirePending()));
 
@@ -229,10 +268,10 @@ class CashfreePaymentService {
     try {
       return await _verify(pending);
     } on UnpaidSubscriptionException catch (error) {
-      if (!error.canRetryOrder) rethrow;
-      if (pending.checkoutSession == null) {
+      if (!error.canResume) rethrow;
+      if (!pending.hasSession) {
         throw const CheckoutException(
-          'This order has no saved checkout session. Contact Cliks support before paying again.',
+          'This payment has no saved checkout session. Contact Cliks support before paying again.',
         );
       }
       return _launchAndVerify(pending, onStage);
@@ -256,34 +295,49 @@ class CashfreePaymentService {
     ValueChanged<SubscriptionPaymentStage> onStage,
   ) async {
     onStage(SubscriptionPaymentStage.checkout);
-    // The SDK callback confirms only which order returned from checkout.
-    // Check the backend immediately for that same order before granting access.
-    final verifiedOrderId = await checkout.launch(pending.checkoutSession!);
-    if (verifiedOrderId != pending.orderId) {
-      throw const CheckoutException(
-        'Cashfree returned a different order. Check the saved order status.',
+    final subscription = pending.subscriptionSession;
+    final reference = subscription == null
+        ? await checkout.launch(pending.checkoutSession!)
+        : await checkout.launchSubscription(subscription);
+    if (reference != pending.reference) {
+      throw CheckoutException(
+        pending.orderId == null
+            ? 'Cashfree returned a different subscription. Check the saved subscription status.'
+            : 'Cashfree returned a different order. Check the saved order status.',
       );
     }
     onStage(SubscriptionPaymentStage.verifying);
-    return _verify(pending, verifiedOrderId: verifiedOrderId);
+    return _verify(pending);
   }
 
   Future<VerifyPaymentResponse> _verify(
-    PendingSubscriptionPayment pending, {
-    String? verifiedOrderId,
-  }) async {
-    final orderId = verifiedOrderId ?? pending.orderId;
-    if (orderId == null) {
+    PendingSubscriptionPayment pending,
+  ) async {
+    if (!canVerify(pending)) {
       throw const CheckoutException(
-        'This earlier mandate needs reconciliation by Cliks support. Keep the reference before making another payment.',
+        'Cliks support needs to reconcile this subscription. Keep the reference before making another payment.',
       );
     }
-
-    final result = await repository.verifyPayment(orderId, pending.planName);
-    if (result.isPaid || result.isTerminalFailure) {
+    final orderId = pending.orderId;
+    final result = orderId == null
+        ? await repository.verifySubscription(pending.reference)
+        : await repository.verifyPayment(orderId, pending.planName);
+    if (result.isActivated && !result.expiresAt!.isAfter(DateTime.now())) {
+      throw const CheckoutException(
+        'Cliks returned an expired plan. Keep the checkout reference and check its status.',
+      );
+    }
+    if (result.isActivated || result.isTerminalFailure) {
       await _storage.delete(key: _pendingKey);
     }
-    if (!result.isPaid) throw UnpaidSubscriptionException(result.status);
+    if (!result.isActivated) {
+      throw UnpaidSubscriptionException(
+        result.status,
+        canResume: orderId == null
+            ? result.status == 'INITIALIZED'
+            : result.status == 'ACTIVE' || result.status == 'UNPAID',
+      );
+    }
     return result;
   }
 

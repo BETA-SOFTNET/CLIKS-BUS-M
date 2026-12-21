@@ -16,6 +16,18 @@ DateTime _requiredDate(Map<String, dynamic> json, String key) =>
     DateTime.tryParse(_requiredString(json, key)) ??
     (throw FormatException('Invalid $key.'));
 
+CFEnvironment _cashfreeEnvironment(Map<String, dynamic> json) {
+  final environment = (json['cf_environment'] ?? json['mode'])
+      ?.toString()
+      .trim()
+      .toLowerCase();
+  return switch (environment) {
+    'production' => CFEnvironment.PRODUCTION,
+    'sandbox' => CFEnvironment.SANDBOX,
+    _ => throw const FormatException('Invalid Cashfree environment.'),
+  };
+}
+
 enum SubscriptionBillingCycle { monthly, yearly }
 
 class TrialConfig {
@@ -127,11 +139,7 @@ class CreateOrderResponse {
       CreateOrderResponse(
         orderId: _requiredString(json, 'order_id'),
         paymentSessionId: _requiredString(json, 'payment_session_id'),
-        environment:
-            json['cf_environment']?.toString().trim().toLowerCase() ==
-                'production'
-            ? CFEnvironment.PRODUCTION
-            : CFEnvironment.SANDBOX,
+        environment: _cashfreeEnvironment(json),
         mode: json['mode']?.toString(),
       );
 
@@ -140,6 +148,31 @@ class CreateOrderResponse {
     'payment_session_id': paymentSessionId,
     'cf_environment': environment.name.toLowerCase(),
     if (mode != null) 'mode': mode,
+  };
+}
+
+class CreateSubscriptionResponse {
+  const CreateSubscriptionResponse({
+    required this.subscriptionId,
+    required this.subscriptionSessionId,
+    required this.environment,
+  });
+
+  final String subscriptionId;
+  final String subscriptionSessionId;
+  final CFEnvironment environment;
+
+  factory CreateSubscriptionResponse.fromJson(Map<String, dynamic> json) =>
+      CreateSubscriptionResponse(
+        subscriptionId: _requiredString(json, 'subscription_id'),
+        subscriptionSessionId: _requiredString(json, 'subscription_session_id'),
+        environment: _cashfreeEnvironment(json),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'subscription_id': subscriptionId,
+    'subscription_session_id': subscriptionSessionId,
+    'cf_environment': environment.name.toLowerCase(),
   };
 }
 
@@ -155,6 +188,7 @@ class VerifyPaymentResponse {
   final DateTime? expiresAt;
 
   bool get isPaid => status == 'PAID';
+  bool get isActivated => tier != null && expiresAt != null;
   bool get isTerminalFailure => const {
     'FAILED',
     'CANCELLED',
@@ -163,12 +197,23 @@ class VerifyPaymentResponse {
     'TERMINATED',
   }.contains(status);
 
-  factory VerifyPaymentResponse.fromJson(Map<String, dynamic> json) {
+  factory VerifyPaymentResponse.fromJson(Map<String, dynamic> json) =>
+      VerifyPaymentResponse._parse(json, activationStatus: 'PAID');
+
+  factory VerifyPaymentResponse.fromSubscriptionJson(
+    Map<String, dynamic> json,
+  ) => VerifyPaymentResponse._parse(json, activationStatus: 'ACTIVE');
+
+  factory VerifyPaymentResponse._parse(
+    Map<String, dynamic> json, {
+    required String activationStatus,
+  }) {
     final status = _requiredString(json, 'status').toUpperCase();
+    final activated = status == activationStatus;
     return VerifyPaymentResponse._(
       status: status,
-      tier: status == 'PAID' ? _requiredString(json, 'tier') : null,
-      expiresAt: status == 'PAID' ? _requiredDate(json, 'expires_at') : null,
+      tier: activated ? _requiredString(json, 'tier') : null,
+      expiresAt: activated ? _requiredDate(json, 'expires_at') : null,
     );
   }
 

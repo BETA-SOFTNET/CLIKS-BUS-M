@@ -7,6 +7,7 @@ import 'package:clicks_business_frontend/features/subscription/models/subscripti
 import 'package:clicks_business_frontend/features/subscription/repositories/subscription_repository.dart';
 import 'package:clicks_business_frontend/features/subscription/services/cashfree_payment_service.dart';
 import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/features/billing/widgets/plan_features_comparison_table.dart';
 import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/navigation/widgets/macos_showroom_menu_card.dart';
 import 'package:clicks_business_frontend/features/subscription/views/subscription_screen.dart';
@@ -37,6 +38,16 @@ const _orderJson = {
   'mode': 'production',
   'cf_environment': 'sandbox',
 };
+const _subscriptionJson = {
+  'subscription_id': 'mandate_42',
+  'subscription_session_id': 'subs_session_42',
+  'cf_environment': 'sandbox',
+};
+const _activeJson = {
+  'status': 'ACTIVE',
+  'tier': 'Standard Plan',
+  'expires_at': '2027-12-18T00:00:00.000Z',
+};
 const _paidJson = {
   'status': 'PAID',
   'tier': 'Standard Plan',
@@ -50,6 +61,7 @@ class _TestCheckout extends CashfreeCheckout {
   final bool cancel;
   final String? returnedOrderId;
   final orders = <CreateOrderResponse>[];
+  final subscriptions = <CreateSubscriptionResponse>[];
 
   @override
   bool get isSupported => true;
@@ -59,6 +71,14 @@ class _TestCheckout extends CashfreeCheckout {
     orders.add(order);
     if (cancel) throw const CheckoutException('Checkout was cancelled.');
     return returnedOrderId ?? order.orderId;
+  }
+
+  @override
+  Future<String> launchSubscription(
+    CreateSubscriptionResponse subscription,
+  ) async {
+    subscriptions.add(subscription);
+    return subscription.subscriptionId;
   }
 }
 
@@ -90,12 +110,16 @@ void main() {
   SubscriptionRepository repository(
     MockClient client, {
     Duration timeout = const Duration(seconds: 1),
+    String recurringCreatePath = '',
+    String recurringVerifyPath = '',
   }) => SubscriptionRepository(
     accountEmail: _email,
     branchId: _branch,
     client: client,
     auth: CliksAuthService(client: client),
     timeout: timeout,
+    recurringCreatePath: recurringCreatePath,
+    recurringVerifyPath: recurringVerifyPath,
   );
 
   test(
@@ -168,33 +192,38 @@ void main() {
     },
   );
 
-  test(
-    'maps production to PRODUCTION and every other environment to SANDBOX',
-    () {
+  test('honors the backend environment and rejects invalid configuration', () {
+    expect(
+      CreateOrderResponse.fromJson({
+        ..._orderJson,
+        'cf_environment': 'production',
+        'mode': 'sandbox',
+      }).environment,
+      CFEnvironment.PRODUCTION,
+    );
+    expect(
+      CreateOrderResponse.fromJson({
+        ..._orderJson,
+        'cf_environment': null,
+      }).environment,
+      CFEnvironment.PRODUCTION,
+    );
+    for (final environment in ['staging', null]) {
       expect(
-        CreateOrderResponse.fromJson({
+        () => CreateOrderResponse.fromJson({
           ..._orderJson,
-          'cf_environment': 'production',
-          'mode': 'sandbox',
-        }).environment,
-        CFEnvironment.PRODUCTION,
-      );
-      for (final environment in ['sandbox', 'staging', null]) {
-        expect(
-          CreateOrderResponse.fromJson({
-            ..._orderJson,
-            'cf_environment': environment,
-          }).environment,
-          CFEnvironment.SANDBOX,
-        );
-      }
-      expect(CreateOrderResponse.fromJson(_orderJson).toJson(), _orderJson);
-      expect(
-        () => CreateOrderResponse.fromJson({..._orderJson, 'order_id': null}),
+          'cf_environment': environment,
+          'mode': null,
+        }),
         throwsFormatException,
       );
-    },
-  );
+    }
+    expect(CreateOrderResponse.fromJson(_orderJson).toJson(), _orderJson);
+    expect(
+      () => CreateOrderResponse.fromJson({..._orderJson, 'order_id': null}),
+      throwsFormatException,
+    );
+  });
 
   test('reports API rejection, HTTP errors and timeouts', () async {
     for (final status in [200, 503]) {
@@ -400,6 +429,142 @@ void main() {
     );
   });
 
+  test('Cashfree adapter opens a native subscription session', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('flutter_cashfree_pg_sdk');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'response') return null;
+      expect(call.method, 'doSubscriptionPayment');
+      expect((call.arguments as Map)['session'], {
+        'subscription_id': 'mandate_42',
+        'subscription_session_id': 'subs_session_42',
+        'environment': 'SANDBOX',
+      });
+      return jsonEncode({
+        'status': 'success',
+        'data': {'subscriptionId': 'mandate_42'},
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(
+      await CashfreeCheckout().launchSubscription(
+        CreateSubscriptionResponse.fromJson(_subscriptionJson),
+      ),
+      'mandate_42',
+    );
+  });
+
+  test(
+    'recurring checkout retains bank approval pending and verifies after restart',
+    () async {
+      var verifiedData = {'status': 'BANK_APPROVAL_PENDING'};
+      final paths = <String>[];
+      final repo = repository(
+        MockClient((request) async {
+          paths.add(request.url.path);
+          expect(request.headers['authorization'], startsWith('Bearer '));
+          expect(request.headers['x-branch-id'], _branch);
+          expect(request.method, 'POST');
+          final body = jsonDecode(request.body);
+          if (request.url.path == '/api/v1/test/create-mandate') {
+            expect(body, _request.toJson()..remove('amount'));
+            return _success(_subscriptionJson);
+          }
+          expect(request.url.path, '/api/v1/test/verify-mandate');
+          expect(body, {'subscription_id': 'mandate_42'});
+          return _success(verifiedData);
+        }),
+        recurringCreatePath: '/test/create-mandate',
+        recurringVerifyPath: '/test/verify-mandate',
+      );
+      final checkout = _TestCheckout();
+      final service = CashfreePaymentService(
+        repository: repo,
+        checkout: checkout,
+      );
+      await expectLater(
+        service.startSubscriptionCheckout(_request, onStage: (_) {}),
+        throwsA(isA<UnpaidSubscriptionException>()),
+      );
+      expect(checkout.orders, isEmpty);
+      expect(checkout.subscriptions.single.subscriptionId, 'mandate_42');
+
+      final restarted = CashfreePaymentService(
+        repository: repo,
+        checkout: checkout,
+      );
+      expect(
+        (await restarted.getPendingPayment())
+            ?.subscriptionSession
+            ?.subscriptionSessionId,
+        'subs_session_42',
+      );
+      await expectLater(
+        restarted.resumePendingPayment(onStage: (_) {}),
+        throwsA(isA<UnpaidSubscriptionException>()),
+      );
+      expect(checkout.subscriptions, hasLength(1));
+
+      verifiedData = _activeJson;
+      final active = await restarted.checkPendingPayment();
+      expect(active.isActivated, isTrue);
+      expect(active.tier, 'Standard Plan');
+      expect(await restarted.getPendingPayment(), isNull);
+      expect(paths, [
+        '/api/v1/test/create-mandate',
+        '/api/v1/test/verify-mandate',
+        '/api/v1/test/verify-mandate',
+        '/api/v1/test/verify-mandate',
+      ]);
+    },
+  );
+
+  test(
+    'recurring checkout requires both endpoints before making a request',
+    () async {
+      final repo = repository(
+        MockClient(
+          (request) async => fail('Unexpected call to ${request.url}'),
+        ),
+        recurringCreatePath: '/test/create-mandate',
+      );
+      final checkout = _TestCheckout();
+      final service = CashfreePaymentService(
+        repository: repo,
+        checkout: checkout,
+      );
+
+      await expectLater(
+        service.startSubscriptionCheckout(_request, onStage: (_) {}),
+        throwsA(isA<SubscriptionApiException>()),
+      );
+      expect(await service.getPendingPayment(), isNull);
+      expect(checkout.subscriptions, isEmpty);
+      expect(checkout.orders, isEmpty);
+    },
+  );
+
+  test(
+    'a raw mandate status cannot activate a plan without Cliks entitlement data',
+    () {
+      expect(
+        () => VerifyPaymentResponse.fromSubscriptionJson({'status': 'ACTIVE'}),
+        throwsFormatException,
+      );
+      expect(
+        VerifyPaymentResponse.fromSubscriptionJson({
+          ..._activeJson,
+          'status': 'PENDING',
+        }).isActivated,
+        isFalse,
+      );
+      expect(VerifyPaymentResponse.fromJson(_activeJson).isActivated, isFalse);
+    },
+  );
+
   test('Cashfree callback without status fails cleanly', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -526,6 +691,74 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
   }
+
+  testWidgets('Every business plan opens its own checkout confirmation', (
+    tester,
+  ) async {
+    final repo = repository(
+      MockClient((request) async {
+        if (request.url.path.endsWith('/public/trial-config')) {
+          return _success({'default_trial_days': 14, 'trial_enabled': true});
+        }
+        expect(request.url.path, '/api/v1/profile');
+        return _success({'tier': 'Free Plan'});
+      }),
+    );
+    await mountScreen(tester, repo, _TestCheckout());
+
+    const plans = [
+      ('Starter Plan', '3,000'),
+      ('Micro Plan', '6,996'),
+      ('Standard Plan', '10,788'),
+      ('Growth Plan', '17,988'),
+      ('Elite Suite', '29,988'),
+    ];
+    for (final (index, (name, amount)) in plans.indexed) {
+      final number = index + 1;
+      final tier = find.byKey(ValueKey('subscription-tier-$number'));
+      await tester.ensureVisible(tier);
+      await tester.tap(tier);
+      await tester.pump();
+      final subscribe = find.byKey(ValueKey('subscribe-$number'));
+      await tester.ensureVisible(subscribe);
+      await tester.tap(subscribe);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Upgrade to $name'), findsOneWidget);
+      expect(find.text('₹$amount · yearly billing'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+  });
+
+  testWidgets('Mobile comparison opens checkout for the displayed plan', (
+    tester,
+  ) async {
+    final repo = repository(
+      MockClient((request) async {
+        if (request.url.path.endsWith('/public/trial-config')) {
+          return _success({'default_trial_days': 14, 'trial_enabled': true});
+        }
+        expect(request.url.path, '/api/v1/profile');
+        return _success({'tier': 'Free Plan'});
+      }),
+    );
+    await mountScreen(tester, repo, _TestCheckout());
+
+    final comparison = find.byType(PlanFeaturesComparisonTable);
+    final micro = find.descendant(of: comparison, matching: find.text('Micro'));
+    await tester.ensureVisible(micro);
+    await tester.tap(micro);
+    await tester.pump();
+    final select = find.widgetWithText(FilledButton, 'Select Micro');
+    await tester.ensureVisible(select);
+    await tester.tap(select);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Upgrade to Micro Plan'), findsOneWidget);
+    expect(find.text('₹6,996 · yearly billing'), findsOneWidget);
+  });
 
   testWidgets('Monthly plan activates only after backend verification', (
     tester,

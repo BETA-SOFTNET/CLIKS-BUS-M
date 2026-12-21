@@ -14,76 +14,142 @@ class BusinessSettingsRepository {
   final String? branchId;
   final CliksAuthService _auth;
 
+  static const _settingsEndpoint = '/settings';
+  static const _profileEndpoint = '/profile';
+  static const _loyaltyEndpoint = '/loyalty/program-settings';
+
   static const _profileFields = {
     'companyName': 'business_name',
     'gstinRef': 'gstin',
-    'stateRegistered': 'state_registered',
+    'phone': 'phone',
     'registeredAddress': 'address',
-    'pincode': 'pincode',
   };
 
   static const _loyaltyFields = {
-    'loyaltyEnabled',
-    'loyalty',
-    'loyaltyRsPer1Point',
-    'loyaltyPointsPer1Rs',
-    'loyaltyMaxClaimPercent',
+    'loyaltyEnabled': 'loyalty_enabled',
+    'loyaltyRsPer1Point': 'loyalty_rs_per_1_point',
+    'pointValueCurrency': 'point_value_currency',
+    'loyaltyMaxClaimPercent': 'loyalty_max_claim_percent',
   };
 
   Future<Map<String, dynamic>> load() async {
-    final responses = await Future.wait([
-      _request('GET', '/settings'),
-      _request('GET', '/profile'),
-    ]);
-    final settings = _configuration(responses[0]);
-    final profile = responses[1];
-    final profileSettings = _configuration(_asMap(profile['settings']));
-    return {
-      for (final field in {
-        ..._profileFields,
-        'phone': 'phone',
-        'email': 'email',
-      }.entries)
-        if (profile.containsKey(field.value)) field.key: profile[field.value],
-      ...profileSettings,
-      ...settings,
-    };
+    final (settings, profile, loyalty) = await _readAll();
+    return _combine(settings, profile, loyalty);
   }
 
   Future<Map<String, dynamic>> save(Map<String, dynamic> changes) async {
-    await _writeAndVerify('/settings', changes, configuration: true);
-
-    final profile = {
-      for (final field in _profileFields.entries)
-        if (changes.containsKey(field.key)) field.value: changes[field.key],
-    };
-    await _writeAndVerify('/profile', profile);
-
-    final loyalty = {
-      for (final key in _loyaltyFields)
-        if (changes.containsKey(key)) key: changes[key],
-    };
-    // The web Settings page also updates the program used when awarding points.
-    if (loyalty.isNotEmpty) {
-      await _request('PATCH', '/loyalty/program-settings', body: loyalty);
+    final settings = <String, dynamic>{};
+    final profile = <String, dynamic>{};
+    final loyalty = <String, dynamic>{};
+    for (final MapEntry(:key, :value) in changes.entries) {
+      if (_profileFields[key] case final field?) {
+        profile[field] = value;
+      } else if (_loyaltyFields.containsKey(key)) {
+        loyalty[key] = value;
+      } else {
+        settings[key] = value;
+      }
     }
-    return load();
+
+    // Wait for each write to complete before beginning the next one. Both
+    // settings and profile may be stored on the same record by the API.
+    if (settings.isNotEmpty) {
+      try {
+        await _request('PUT', _settingsEndpoint, body: settings);
+      } on CliksAuthException catch (error) {
+        if (error.statusCode != 405 && error.statusCode != 501) rethrow;
+        await _request('PATCH', _settingsEndpoint, body: settings);
+      }
+    }
+    if (profile.isNotEmpty) {
+      await _request('PUT', _profileEndpoint, body: profile);
+    }
+    if (loyalty.isNotEmpty) {
+      await _request('PATCH', _loyaltyEndpoint, body: loyalty);
+    }
+
+    final (savedSettings, savedProfile, savedLoyalty) = await _readAll(
+      requireLoyalty: loyalty.isNotEmpty,
+    );
+    _verify(_settingsEndpoint, settings, savedSettings);
+    _verify(_profileEndpoint, profile, savedProfile);
+    _verify(_loyaltyEndpoint, loyalty, savedLoyalty);
+    return _combine(savedSettings, savedProfile, savedLoyalty);
   }
 
-  Future<void> _writeAndVerify(
-    String endpoint,
-    Map<String, dynamic> changes, {
-    bool configuration = false,
+  Future<(Map<String, dynamic>, Map<String, dynamic>, Map<String, dynamic>)>
+  _readAll({bool requireLoyalty = false}) async {
+    final responses = await Future.wait([
+      _request('GET', _settingsEndpoint),
+      _request('GET', _profileEndpoint),
+      _readLoyalty(requireLoyalty: requireLoyalty),
+    ]);
+    return (_configuration(responses[0]), responses[1], responses[2]);
+  }
+
+  Future<Map<String, dynamic>> _readLoyalty({
+    required bool requireLoyalty,
   }) async {
-    if (changes.isEmpty) return;
-    await _request('PATCH', endpoint, body: changes);
-    final response = await _request('GET', endpoint);
-    final persisted = configuration ? _configuration(response) : response;
-    final missing = changes.keys.where(
-      (key) =>
-          !persisted.containsKey(key) ||
-          !_matches(persisted[key], changes[key]),
-    );
+    try {
+      final data = await _request('GET', _loyaltyEndpoint);
+      return {
+        for (final field in _loyaltyFields.entries)
+          if (data.containsKey(field.key) || data.containsKey(field.value))
+            field.key: data[field.key] ?? data[field.value],
+      };
+    } on CliksAuthException catch (error) {
+      // The program can be unavailable for accounts without Rewards access.
+      if (!requireLoyalty && {403, 404, 501}.contains(error.statusCode)) {
+        return {};
+      }
+      rethrow;
+    }
+  }
+
+  static Map<String, dynamic> _combine(
+    Map<String, dynamic> settings,
+    Map<String, dynamic> profile,
+    Map<String, dynamic> loyalty,
+  ) {
+    final combined = {
+      for (final field in {
+        'stateRegistered': 'state_registered',
+        'pincode': 'pincode',
+        'email': 'email',
+      }.entries)
+        if (profile.containsKey(field.value)) field.key: profile[field.value],
+      ..._configuration(_storedSettings(profile['settings'])),
+      ...settings,
+      for (final field in _profileFields.entries)
+        if (profile.containsKey(field.value)) field.key: profile[field.value],
+      ...loyalty,
+    };
+    combined['invoicePrefix'] = _invoicePrefix(combined);
+    return combined;
+  }
+
+  static String? invoicePrefixFromSettings(Map<String, dynamic> response) =>
+      _invoicePrefix(_configuration(response));
+
+  static String? _invoicePrefix(Map<String, dynamic> settings) =>
+      (settings.containsKey('invoicePrefix')
+              ? settings['invoicePrefix']
+              : settings['prefixSale'])
+          ?.toString()
+          .trim();
+
+  static void _verify(
+    String endpoint,
+    Map<String, dynamic> changes,
+    Map<String, dynamic> persisted,
+  ) {
+    final missing = changes.keys.where((key) {
+      final value = persisted[key];
+      final saved = key == 'booksBeginDate' && value is String
+          ? value.split('T').first
+          : value;
+      return !persisted.containsKey(key) || !_matches(saved, changes[key]);
+    });
     if (missing.isNotEmpty) {
       throw StateError('$endpoint did not persist ${missing.join(', ')}.');
     }
@@ -91,8 +157,9 @@ class BusinessSettingsRepository {
 
   static bool _matches(Object? saved, Object? requested) {
     if (saved == requested) return true;
-    if (requested is num && saved is String) {
-      return num.tryParse(saved) == requested;
+    if (requested is num) {
+      final number = num.tryParse(saved?.toString() ?? '');
+      return number == requested;
     }
     if (requested is bool) {
       final value = saved?.toString().toLowerCase();
@@ -105,18 +172,37 @@ class BusinessSettingsRepository {
   }
 
   static Map<String, dynamic> _configuration(Map<String, dynamic> response) {
-    final settings = _asMap(response['settings']);
     return {
       ...response,
-      ...settings,
-      for (final key in ['deliveryChallan', 'logoUrl', 'signatureUrl'])
+      ..._storedSettings(response['settings']),
+      for (final key in [
+        'allowCreditSales',
+        'deliveryChallan',
+        'ewayBill',
+        'invoicePrefix',
+        'kioskMode',
+        'logoUrl',
+        'showProductPictures',
+        'signatureUrl',
+        'thermalFormat',
+      ])
         if (response.containsKey(key)) key: response[key],
     }..remove('settings');
   }
 
-  static Map<String, dynamic> _asMap(Object? value) {
-    if (value is String && value.trim().isNotEmpty) value = jsonDecode(value);
+  static Map<String, dynamic> _storedSettings(Object? value) {
+    if (value is String && value.trim().isNotEmpty) {
+      value = _decode(value);
+    }
     return value is Map<String, dynamic> ? value : {};
+  }
+
+  static Object? _decode(String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> _request(
@@ -131,24 +217,33 @@ class BusinessSettingsRepository {
       accountEmail: accountEmail,
       branchId: branchId,
     );
-    final result = response.body.trim().isEmpty
-        ? <String, dynamic>{}
-        : _asMap(response.body);
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300 ||
-        result['success'] == false) {
+    final result = _decode(response.body);
+    final payload = result is Map<String, dynamic> ? result : null;
+    final status = response.statusCode;
+    if (status < 200 || status >= 300 || payload?['success'] == false) {
+      final error = payload?['error'];
+      final message =
+          payload?['message'] ?? (error is Map ? error['message'] : error);
       throw CliksAuthException(
-        statusCode: response.statusCode,
-        message:
-            (result['message'] ?? result['error'])?.toString() ??
-            '$method $endpoint failed (HTTP ${response.statusCode}).',
+        statusCode: status,
+        message: message is String && message.trim().isNotEmpty
+            ? message
+            : '$method $endpoint failed (HTTP $status).',
       );
     }
-    if (method == 'GET' && result.isEmpty) {
-      throw FormatException('Empty response from $endpoint.');
+
+    if (method != 'GET') {
+      if (response.body.trim().isEmpty || payload != null) return {};
+    } else if (payload != null) {
+      if (payload['data'] case final Map<String, dynamic> data) return data;
+      if (!payload.containsKey('data')) {
+        if (!payload.containsKey('success')) return payload;
+        final fields = Map.of(payload)
+          ..remove('success')
+          ..remove('message');
+        if (fields.isNotEmpty) return fields;
+      }
     }
-    return result['data'] is Map<String, dynamic>
-        ? result['data'] as Map<String, dynamic>
-        : result;
+    throw FormatException('Invalid response from $method $endpoint.');
   }
 }

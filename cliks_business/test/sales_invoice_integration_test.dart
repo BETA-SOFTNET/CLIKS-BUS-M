@@ -586,11 +586,18 @@ void main() {
                 200,
               );
             }
+            if (req.url.path == '/api/v1/settings') {
+              return http.Response(
+                '{"success":true,"data":{"invoicePrefix":"STORE"}}',
+                200,
+              );
+            }
             if (req.url.path == '/api/v1/billing/next-number') {
+              expect(req.url.queryParameters['prefix'], 'STORE');
               return http.Response(
                 json.encode({
                   'success': true,
-                  'data': {'next_number': 'INV-00999'},
+                  'data': {'next_number': 'STORE-00999'},
                 }),
                 200,
               );
@@ -839,7 +846,7 @@ void main() {
       expect(find.text('Cash Customer'), findsNothing);
       expect(find.text('INV-918366'), findsNothing);
       expect(find.text('PO-12345'), findsNothing);
-      expect(find.text('INV-00999'), findsWidgets);
+      expect(find.text('STORE-00999'), findsWidgets);
     });
 
     testWidgets('BillingPage renders on 360px Mobile without overflow across all 6 tabs and modals', (tester) async {

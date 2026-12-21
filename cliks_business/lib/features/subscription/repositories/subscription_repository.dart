@@ -25,6 +25,12 @@ class SubscriptionRepository {
     this.client,
     CliksAuthService? auth,
     this.baseUrl = defaultBaseUrl,
+    this.recurringCreatePath = const String.fromEnvironment(
+      'CLIKS_SUBSCRIPTION_CREATE_PATH',
+    ),
+    this.recurringVerifyPath = const String.fromEnvironment(
+      'CLIKS_SUBSCRIPTION_VERIFY_PATH',
+    ),
     this.timeout = const Duration(seconds: 20),
   }) : _auth = auth ?? CliksAuthService.instance;
 
@@ -39,6 +45,25 @@ class SubscriptionRepository {
   final CliksAuthService _auth;
   final String baseUrl;
   final Duration timeout;
+  final String recurringCreatePath;
+  final String recurringVerifyPath;
+
+  bool get usesRecurringCheckout =>
+      recurringCreatePath.isNotEmpty || recurringVerifyPath.isNotEmpty;
+
+  bool get canVerifyRecurring =>
+      _isApiPath(recurringCreatePath) && _isApiPath(recurringVerifyPath);
+
+  static bool _isApiPath(String path) =>
+      RegExp(r'^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$').hasMatch(path);
+
+  void _requireRecurringEndpoints() {
+    if (!canVerifyRecurring) {
+      throw const SubscriptionApiException(
+        'Recurring checkout is unavailable. Cliks must configure its subscription endpoints.',
+      );
+    }
+  }
 
   Future<TrialConfig> getTrialConfig() async => TrialConfig.fromJson(
     await _request('GET', '/public/trial-config', public: true),
@@ -72,6 +97,40 @@ class SubscriptionRepository {
           'Cliks could not find this order or its verification endpoint (HTTP 404). Keep your order reference and contact support before paying again.',
     ),
   );
+
+  Future<CreateSubscriptionResponse> createSubscription(
+    CreateOrderRequest request,
+  ) async {
+    _requireRecurringEndpoints();
+    return CreateSubscriptionResponse.fromJson(
+      await _request(
+        'POST',
+        recurringCreatePath,
+        body: {
+          'planName': request.planName,
+          'billingCycle': request.billingCycle.name,
+          'customerName': request.customerName,
+          'customerEmail': request.customerEmail,
+          'customerPhone': request.customerPhone,
+        },
+      ),
+    );
+  }
+
+  Future<VerifyPaymentResponse> verifySubscription(
+    String subscriptionId,
+  ) async {
+    _requireRecurringEndpoints();
+    return VerifyPaymentResponse.fromSubscriptionJson(
+      await _request(
+        'POST',
+        recurringVerifyPath,
+        body: {'subscription_id': subscriptionId},
+        missingMessage:
+            'Cliks could not find this subscription. Keep the reference and contact support before starting another checkout.',
+      ),
+    );
+  }
 
   Future<ActiveSubscription?> getActiveSubscription() async =>
       accountEmail.trim().isEmpty
