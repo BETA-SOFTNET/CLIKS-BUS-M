@@ -511,14 +511,17 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                           });
                           try {
                             await openCheckout();
-                            if (dialogContext.mounted)
+                            if (dialogContext.mounted) {
                               update(() => opened = true);
+                            }
                           } on CheckoutException catch (failure) {
-                            if (dialogContext.mounted)
+                            if (dialogContext.mounted) {
                               update(() => error = failure.message);
+                            }
                           } finally {
-                            if (dialogContext.mounted)
+                            if (dialogContext.mounted) {
                               update(() => opening = false);
+                            }
                           }
                         },
                   child: Text(

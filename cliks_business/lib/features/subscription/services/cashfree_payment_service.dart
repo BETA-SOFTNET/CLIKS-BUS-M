@@ -117,6 +117,8 @@ class CheckoutDeferred implements Exception {
 class CashfreeCheckout {
   CashfreeCheckout({
     CFPaymentGatewayService? cfService,
+    this.browserPage,
+    this.openBrowser,
   }) : _cfService = cfService ?? CFPaymentGatewayService() {
     if (_isMobileNative) {
       _cfService.setCallback(_onPaymentVerify, _onPaymentError);
@@ -124,6 +126,8 @@ class CashfreeCheckout {
   }
 
   final CFPaymentGatewayService _cfService;
+  final String? browserPage;
+  final Future<bool> Function(Uri uri)? openBrowser;
   Completer<String>? _pendingCompleter;
 
   static bool get _isMobileNative =>
@@ -232,6 +236,13 @@ class CashfreeCheckout {
     final Uri target;
     if (hosted != null && hosted.scheme == 'https' && hosted.host.isNotEmpty) {
       target = hosted;
+    } else if (browserPage != null && browserPage!.trim().isNotEmpty) {
+      final mode = environment == CashfreeEnvironment.sandbox
+          ? 'sandbox'
+          : 'production';
+      final key = isSubscription ? 'subscriptionSessionId' : 'paymentSessionId';
+      final fragment = Uri(queryParameters: {'mode': mode, key: sessionId}).query;
+      target = Uri.parse(browserPage!).replace(fragment: fragment);
     } else {
       final cfHost = environment == CashfreeEnvironment.sandbox
           ? 'payments-test.cashfree.com'
@@ -239,11 +250,13 @@ class CashfreeCheckout {
       final cfPath = isSubscription ? '/subscriptions/' : '/order/';
       target = Uri.https(cfHost, cfPath).replace(fragment: sessionId);
     }
-    final launched = await launchUrl(
-      target,
-      mode: LaunchMode.externalApplication,
-      webOnlyWindowName: '_blank',
-    );
+    final launched = openBrowser != null
+        ? await openBrowser!(target)
+        : await launchUrl(
+            target,
+            mode: LaunchMode.externalApplication,
+            webOnlyWindowName: '_blank',
+          );
     if (!launched) {
       throw const CheckoutException('Cashfree could not open in your browser.');
     }

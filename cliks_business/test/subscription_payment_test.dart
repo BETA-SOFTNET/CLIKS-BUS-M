@@ -11,7 +11,6 @@ import 'package:clicks_business_frontend/features/billing/widgets/plan_features_
 import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/navigation/widgets/macos_showroom_menu_card.dart';
 import 'package:clicks_business_frontend/features/subscription/views/subscription_screen.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
