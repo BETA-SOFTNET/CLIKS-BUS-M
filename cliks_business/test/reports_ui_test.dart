@@ -33,7 +33,7 @@ ReportsApiService _buildMockApi({bool forceError = false}) {
           200,
         );
       }
-      if (path.endsWith('/gst/invoices')) {
+      if (path.endsWith('/gst/invoices') || path.endsWith('/billing/invoices')) {
         return http.Response(
           jsonEncode({
             'success': true,

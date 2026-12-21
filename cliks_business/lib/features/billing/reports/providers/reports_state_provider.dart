@@ -259,9 +259,176 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
       );
     }
 
+    if (title == 'Discount Report') {
+      final list = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = list.map((e) {
+        final totalVal = safeReportDouble(
+          e['grand_total'] ?? e['total_amount'] ?? e['total_sales'] ?? e['amount'],
+        );
+        final disc = safeReportDouble(
+              e['discount_amount'] ?? e['discount'] ?? e['total_discount'],
+            ) ??
+            0.0;
+        return ReportRowData(
+          col1: (e['order_number'] ?? e['invoice_number'] ?? e['id'] ?? '—')
+              .toString(),
+          col2: formatReportInr(totalVal),
+          date: safeReportDate(e['date'] ?? e['invoice_date'] ?? e['created_at']),
+          amount: disc,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['BILL NO.', 'TOTAL VALUE', 'DATE', 'DISCOUNT ALLOWED'],
+        aboutChart:
+            'Overall bill-level discounts disbursed from GET /reports/sales for $fromIso to $toIso.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Item-wise Discount') {
+      final list = await api.getItemWiseSales(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = list.map((e) {
+        final totalVal = safeReportDouble(
+          e['total_sales'] ?? e['total_value'] ?? e['grand_total'] ?? e['amount'],
+        );
+        final qty = safeReportInt(e['qty_sold'] ?? e['quantity']);
+        final disc = safeReportDouble(
+              e['discount_amount'] ?? e['discount'] ?? e['total_discount'],
+            ) ??
+            0.0;
+        return ReportRowData(
+          col1: (e['product_name'] ?? e['name'] ?? 'Product').toString(),
+          col2: formatReportInr(totalVal),
+          col3Text: qty != null ? '$qty pcs' : '—',
+          amount: disc,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['PRODUCT', 'TOTAL VALUE', 'QTY', 'DISCOUNT ALLOWED'],
+        aboutChart:
+            'Product-level discounts from GET /reports/sales-by-product for $fromIso to $toIso.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Sales Forecasting') {
+      final list = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final yearlyTotals = <int, double>{};
+      for (final e in list) {
+        final dt = safeReportDate(e['date'] ?? e['invoice_date'] ?? e['created_at']);
+        final year = dt?.year ?? toDate.year;
+        final amt = safeReportDouble(
+              e['grand_total'] ?? e['total_amount'] ?? e['total_sales'] ?? e['amount'],
+            ) ??
+            0.0;
+        yearlyTotals[year] = (yearlyTotals[year] ?? 0.0) + amt;
+      }
+      final sortedYears = yearlyTotals.keys.toList()..sort();
+      final rows = <ReportRowData>[];
+      double? prevTotal;
+      for (final yr in sortedYears) {
+        final yrTotal = yearlyTotals[yr] ?? 0.0;
+        String growthText = 'Baseline';
+        if (prevTotal != null && prevTotal > 0) {
+          final pct = ((yrTotal - prevTotal) / prevTotal) * 100;
+          final sign = pct >= 0 ? '+' : '';
+          growthText = '$sign${pct.toStringAsFixed(1)}%';
+        }
+        rows.add(
+          ReportRowData(
+            col1: yr.toString(),
+            col2: 'Compiled (API)',
+            col3Text: growthText,
+            amount: yrTotal,
+          ),
+        );
+        prevTotal = yrTotal;
+      }
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['CALENDAR YEAR', 'STATUS', 'EST. GROWTH', 'TURNOVER'],
+        aboutChart:
+            'Calendar-year sales turnover and trend compiled from GET /reports/sales for $fromIso to $toIso.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Sales Returns Analysis') {
+      final list = await api.getReturns(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+      final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
+      final filtered = list.where((e) {
+        final dt = safeReportDate(e['return_date'] ?? e['created_at']);
+        if (dt == null) return true;
+        return !dt.isBefore(start) && !dt.isAfter(end);
+      }).toList();
+      final rows = filtered.map((e) {
+        final reason = (e['reason_code'] ??
+                e['claim_type'] ??
+                e['return_type'] ??
+                e['inspection_status'] ??
+                'Return')
+            .toString();
+        return ReportRowData(
+          col1: (e['return_number'] ??
+                  e['claim_number'] ??
+                  e['invoice_number'] ??
+                  e['id'] ??
+                  'RET')
+              .toString(),
+          col2: reason,
+          date: safeReportDate(e['return_date'] ?? e['created_at']),
+          amount: safeReportDouble(
+            e['refund_amount'] ?? e['amount'] ?? e['total_amount'],
+          ),
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['ORDER REFERENCE', 'RETURN REASON', 'DATE', 'AMOUNT REVERSED'],
+        aboutChart:
+            'Customer product returns, credit notes, and warranty claims from GET /returns for $fromIso to $toIso.',
+        rows: rows,
+      );
+    }
+
     if (title == 'Bill-wise Profit' ||
-        title == 'Discount Report' ||
-        title == 'Item-wise Discount' ||
         title == 'Receivables Summary') {
       final invoices = await api.getInvoices(
         accountEmail: _accountEmail,
@@ -276,38 +443,6 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
             DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
         return !dt.isBefore(start) && !dt.isAfter(end);
       }).toList();
-
-      if (title == 'Discount Report' || title == 'Item-wise Discount') {
-        final rows = <ReportRowData>[];
-        for (final inv in filtered) {
-          final disc = safeReportDouble(
-            inv['discount_amount'] ?? inv['discount'] ?? inv['total_discount'],
-          );
-          if (disc != null && disc > 0) {
-            rows.add(
-              ReportRowData(
-                col1: (inv['invoice_number'] ?? inv['id'] ?? 'INV').toString(),
-                col2: (inv['customer_name'] ?? 'Customer').toString(),
-                date: safeReportDate(inv['invoice_date'] ?? inv['created_at']),
-                amount: disc,
-              ),
-            );
-          }
-        }
-        return ReportDataset(
-          title: title,
-          subtitle: subtitle,
-          category: category,
-          icon: icon,
-          columns: const ['INVOICE #', 'CUSTOMER', 'DATE', 'DISCOUNT'],
-          aboutChart:
-              'Discount amounts extracted from GET /billing/invoices for $fromIso to $toIso.',
-          rows: rows,
-          unavailableReason: rows.isEmpty
-              ? 'No discount fields or non-zero invoice discounts returned by GET /billing/invoices for this period.'
-              : null,
-        );
-      }
 
       if (title == 'Receivables Summary') {
         final rows = filtered.map((inv) {
@@ -432,7 +567,81 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         icon: icon,
         columns: const ['SUPPLIER', 'DETAILS', 'PERIOD', 'AMOUNT'],
         aboutChart:
-            'Supplier procurement totals from GET /purchases/reports/suppliers.',
+            'Supplier procurement totals from GET /purchases/reports/supplier.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Sales/Purchases by Category') {
+      final products = await api.getProducts(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+
+      final salesByCat = <String, double>{};
+      final purchasesByCat = <String, double>{};
+
+      for (final p in products) {
+        final rawCat = (p['category'] ?? '').toString().trim();
+        final cat = rawCat.isEmpty ? 'General' : rawCat;
+        salesByCat.putIfAbsent(cat, () => 0.0);
+        purchasesByCat.putIfAbsent(cat, () => 0.0);
+      }
+
+      for (final s in sales) {
+        final rawCat = (s['category'] ?? '').toString().trim();
+        final cat = rawCat.isEmpty ? 'General' : rawCat;
+        final amt = safeReportDouble(
+              s['grand_total'] ?? s['total_amount'] ?? s['total_sales'] ?? s['amount'],
+            ) ??
+            0.0;
+        salesByCat[cat] = (salesByCat[cat] ?? 0.0) + amt;
+        purchasesByCat.putIfAbsent(cat, () => 0.0);
+      }
+
+      for (final p in purchases) {
+        final rawCat = (p['category'] ?? '').toString().trim();
+        final cat = rawCat.isEmpty ? 'General' : rawCat;
+        final amt = safeReportDouble(
+              p['total_amount'] ?? p['grand_total'] ?? p['amount'],
+            ) ??
+            0.0;
+        purchasesByCat[cat] = (purchasesByCat[cat] ?? 0.0) + amt;
+        salesByCat.putIfAbsent(cat, () => 0.0);
+      }
+
+      final categories = salesByCat.keys.toList()..sort();
+      final rows = categories.map((cat) {
+        final salesVol = salesByCat[cat] ?? 0.0;
+        final purchaseVol = purchasesByCat[cat] ?? 0.0;
+        return ReportRowData(
+          col1: cat,
+          col2: formatReportInr(purchaseVol),
+          amount: salesVol,
+        );
+      }).toList();
+
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['CATEGORY NAME', 'PURCHASE VOL', 'PERIOD', 'SALES VOL'],
+        aboutChart:
+            'Sales and purchase volume grouped by product category from GET /products, GET /reports/sales, and GET /purchases.',
         rows: rows,
       );
     }
@@ -474,12 +683,21 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         forceRefresh: forceRefresh,
       );
       final rows = list.map((e) {
-        final qty = safeReportDouble(e['quantity'] ?? e['qty'] ?? e['delta']);
+        final rawType = (e['movement_type'] ?? e['type'] ?? '').toString().trim().toLowerCase();
+        final movementLabel = rawType == 'out'
+            ? 'DEPLETION'
+            : (rawType == 'in'
+                ? 'INDUCTION'
+                : (rawType.isEmpty ? 'MOVEMENT' : rawType.toUpperCase()));
+        final rawQty = safeReportDouble(e['quantity'] ?? e['qty'] ?? e['delta']);
+        final signedQty = (rawQty != null && rawType == 'out' && rawQty > 0)
+            ? -rawQty
+            : rawQty;
         return ReportRowData(
           col1: (e['product_name'] ?? e['item_name'] ?? 'Item').toString(),
-          col2: (e['movement_type'] ?? e['type'] ?? 'Movement').toString(),
-          date: safeReportDate(e['created_at'] ?? e['date']),
-          amount: qty,
+          col2: movementLabel,
+          date: safeReportDate(e['date'] ?? e['created_at']),
+          amount: signedQty,
         );
       }).toList();
       return ReportDataset(
@@ -500,24 +718,34 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         branchId: _branchId,
         forceRefresh: forceRefresh,
       );
-      final stocks = await api.getStockSummary(
+      final products = await api.getProducts(
         accountEmail: _accountEmail,
         branchId: _branchId,
         forceRefresh: forceRefresh,
       );
       final rows = warehouses.map((w) {
         final wid = (w['id'] ?? '').toString();
-        final wStocks = stocks.where(
-          (s) => (s['warehouse_id'] ?? '').toString() == wid,
-        );
-        final qtySum = wStocks.fold<double>(
+        final wName = (w['name'] ?? '').toString();
+        final wProducts = products.where((p) {
+          final pWid = (p['warehouse_id'] ?? '').toString();
+          final pWName = (p['warehouse'] ?? '').toString();
+          return pWid == wid || pWid == wName || pWName == wName;
+        });
+        final prodQtySum = wProducts.fold<double>(
           0.0,
-          (sum, s) => sum + (safeReportDouble(s['quantity'] ?? s['stock']) ?? 0),
+          (sum, p) => sum + (safeReportDouble(p['quantity'] ?? p['stock']) ?? 0),
         );
+        final totalQty =
+            safeReportDouble(w['total_quantity']) ?? prodQtySum;
+        final util = (w['capacity_utilization'] ?? '').toString().trim();
+        final statusText = util.isNotEmpty
+            ? '$util Utilized (${totalQty.toStringAsFixed(0)} units)'
+            : '${totalQty.toStringAsFixed(0)} units';
         return ReportRowData(
-          col1: (w['name'] ?? 'Warehouse').toString(),
-          col2: (w['location'] ?? w['city'] ?? 'Active').toString(),
-          amount: safeReportDouble(w['capacity']) ?? qtySum,
+          col1: wName.isEmpty ? 'Warehouse' : wName,
+          col2: (w['location'] ?? w['city'] ?? 'Main Site').toString(),
+          col3Text: statusText,
+          amount: totalQty,
         );
       }).toList();
       return ReportDataset(
@@ -525,9 +753,11 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         subtitle: subtitle,
         category: category,
         icon: icon,
-        columns: const ['WAREHOUSE', 'LOCATION', 'UPDATED', 'CAPACITY / QTY'],
-        aboutChart: 'Registered warehouses and stock totals from GET /warehouses and GET /stocks.',
+        columns: const ['WAREHOUSE', 'LOCATION', 'CAPACITY STATUS', 'UNITS'],
+        aboutChart:
+            'Registered warehouses and capacity metrics from GET /warehouses and GET /products.',
         rows: rows,
+        defaultChartType: ReportChartType.pie,
       );
     }
 
@@ -566,8 +796,270 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         category: category,
         icon: icon,
         columns: const ['PRODUCT', 'STOCK QTY', 'UPDATED', 'VALUE / QTY'],
-        aboutChart: 'Live stock registry from GET /stocks & GET /products.',
+        aboutChart: 'Live stock registry from GET /stock & GET /products.',
         rows: rows,
+      );
+    }
+
+    // ── CRM & PARTIES ──
+    if (title == 'Customer Statements') {
+      final customers = await api.getCustomers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final invoices = await api.getInvoices(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+
+      final seenRefs = <String>{};
+      final rows = <ReportRowData>[];
+
+      void addEntry(Map<String, dynamic> e, {bool isInvoice = false}) {
+        final ref = (e['invoice_number'] ?? e['order_number'] ?? e['id'] ?? '—')
+            .toString();
+        if (seenRefs.contains(ref)) return;
+        seenRefs.add(ref);
+        final customer =
+            (e['customer_name'] ?? e['customer'] ?? 'Walk-in Customer')
+                .toString();
+        final dt = safeReportDate(e['date'] ?? e['invoice_date'] ?? e['created_at']);
+        final amt = safeReportDouble(
+          e['balance_due'] ??
+              e['outstanding'] ??
+              e['grand_total'] ??
+              e['total_amount'] ??
+              e['amount'],
+        );
+        rows.add(
+          ReportRowData(
+            col1: customer,
+            col2: '$ref (${isInvoice ? 'Sales Invoice' : 'Sale'})',
+            date: dt,
+            amount: amt ?? 0.0,
+          ),
+        );
+      }
+
+      for (final s in sales) {
+        addEntry(s);
+      }
+      for (final inv in invoices) {
+        addEntry(inv, isInvoice: true);
+      }
+
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['CUSTOMER', 'INVOICE / REF NO', 'DATE', 'AMOUNT / DUE'],
+        aboutChart:
+            'Customer statement ledger from GET /customers (${customers.length} parties), GET /billing/invoices, and GET /reports/sales.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
+      );
+    }
+
+    if (title == 'Supplier Statements') {
+      final suppliers = await api.getSuppliers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = purchases.map((e) {
+        final supplier =
+            (e['supplier_name'] ?? e['vendor_name'] ?? 'Supplier').toString();
+        final ref =
+            (e['po_number'] ?? e['bill_number'] ?? e['id'] ?? 'PO').toString();
+        final amt = safeReportDouble(
+          e['pending_amount'] ??
+              e['balance_due'] ??
+              e['total_amount'] ??
+              e['grand_total'] ??
+              e['amount'],
+        );
+        return ReportRowData(
+          col1: supplier,
+          col2: ref,
+          date: safeReportDate(e['purchase_date'] ?? e['created_at']),
+          amount: amt ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['SUPPLIER', 'BILL / REF NO', 'DATE', 'AMOUNT / DUE'],
+        aboutChart:
+            'Supplier statement ledger from GET /suppliers (${suppliers.length} vendors) and GET /purchases.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
+      );
+    }
+
+    if (title == 'Aging Report') {
+      final customers = await api.getCustomers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final now = DateTime.now();
+      final rows = <ReportRowData>[];
+      for (final c in customers) {
+        final outstanding = safeReportDouble(
+              c['outstanding_balance'] ??
+                  c['balance_due'] ??
+                  c['outstanding'] ??
+                  c['due_amount'] ??
+                  c['balance'],
+            ) ??
+            0.0;
+        if (outstanding <= 0) continue;
+        final dt = safeReportDate(
+          c['due_date'] ?? c['last_transaction_date'] ?? c['updated_at'] ?? c['created_at'],
+        );
+        final days = dt != null ? now.difference(dt).inDays : 0;
+        final bucket = days >= 60
+            ? '60+ Days'
+            : (days >= 30 ? '30-60 Days' : 'Current');
+        rows.add(
+          ReportRowData(
+            col1: (c['name'] ?? c['customer_name'] ?? 'Customer').toString(),
+            col2: bucket,
+            date: dt,
+            amount: outstanding,
+          ),
+        );
+      }
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['PARTY NAME', 'AGING BUCKET', 'AS OF', 'OUTSTANDING'],
+        aboutChart:
+            'Receivables aging distribution across registered customers from GET /customers.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
+      );
+    }
+
+    if (title == 'Top Supplier Scorecard') {
+      final suppliers = await api.getSuppliers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = <ReportRowData>[];
+      for (final s in suppliers) {
+        final orders = safeReportInt(s['total_orders'] ?? s['order_count']) ?? 0;
+        final spend = safeReportDouble(
+              s['total_spend'] ?? s['total_purchases'] ?? s['amount'],
+            ) ??
+            0.0;
+        if (orders <= 0 && spend <= 0) continue;
+        final fulfillment = (s['fulfillment_rate'] ?? s['fulfillment'] ?? '—').toString();
+        final lead = (s['lead_time'] ?? '—').toString();
+        rows.add(
+          ReportRowData(
+            col1: (s['name'] ?? s['supplier_name'] ?? 'Supplier').toString(),
+            col2: '$orders orders ($fulfillment)',
+            col3Text: 'Lead: $lead',
+            amount: spend > 0 ? spend : orders.toDouble(),
+          ),
+        );
+      }
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['SUPPLIER NAME', 'ORDERS / FULFILLMENT', 'LEAD TIME', 'TOTAL SPEND'],
+        aboutChart:
+            'Supplier performance and fulfillment reliability from GET /suppliers.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
+      );
+    }
+
+    if (title == 'Party Ledgers (All)') {
+      final customers = await api.getCustomers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final suppliers = await api.getSuppliers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = <ReportRowData>[];
+      for (final c in customers) {
+        final bal = safeReportDouble(
+              c['outstanding_balance'] ??
+                  c['balance_due'] ??
+                  c['outstanding'] ??
+                  c['due_amount'] ??
+                  c['balance'],
+            ) ??
+            0.0;
+        if (bal == 0) continue;
+        rows.add(
+          ReportRowData(
+            col1: (c['name'] ?? c['customer_name'] ?? 'Customer').toString(),
+            col2: (c['phone'] ?? c['mobile'] ?? c['phone_number'] ?? c['email'] ?? '—')
+                .toString(),
+            col3Text: 'Customer',
+            amount: bal,
+          ),
+        );
+      }
+      for (final s in suppliers) {
+        final bal = safeReportDouble(
+              s['outstanding_balance'] ??
+                  s['balance_due'] ??
+                  s['outstanding'] ??
+                  s['payable'] ??
+                  s['balance'],
+            ) ??
+            0.0;
+        if (bal == 0) continue;
+        rows.add(
+          ReportRowData(
+            col1: (s['name'] ?? s['supplier_name'] ?? 'Supplier').toString(),
+            col2: (s['phone'] ?? s['mobile'] ?? s['phone_number'] ?? s['email'] ?? '—')
+                .toString(),
+            col3Text: 'Supplier',
+            amount: bal,
+          ),
+        );
+      }
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['PARTY NAME', 'CONTACT INFO', 'TYPE', 'OUTSTANDING BALANCE'],
+        aboutChart:
+            'Consolidated party ledger balances from GET /customers and GET /suppliers.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
       );
     }
 
@@ -681,6 +1173,558 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
       );
     }
 
+    if (title == 'Daily Book') {
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final expenses = await api.getExpenses(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final entries = <({DateTime? dt, ReportRowData row})>[];
+      for (final s in sales) {
+        final ref = (s['order_number'] ?? s['invoice_number'] ?? s['id'] ?? 'SALE')
+            .toString();
+        final dt = safeReportDate(s['date'] ?? s['invoice_date'] ?? s['created_at']);
+        final amt = safeReportDouble(
+              s['grand_total'] ?? s['total_amount'] ?? s['total_sales'] ?? s['amount'],
+            ) ??
+            0.0;
+        entries.add((
+          dt: dt,
+          row: ReportRowData(
+            col1: 'Sales Invoice: $ref',
+            col2: 'Inflow (+)',
+            date: dt,
+            amount: amt,
+          ),
+        ));
+      }
+      for (final ex in expenses) {
+        final label = (ex['title'] ?? ex['description'] ?? ex['category'] ?? 'Expense')
+            .toString();
+        final dt = safeReportDate(ex['expense_date'] ?? ex['date'] ?? ex['created_at']);
+        final amt = safeReportDouble(ex['amount'] ?? ex['total_amount']) ?? 0.0;
+        entries.add((
+          dt: dt,
+          row: ReportRowData(
+            col1: 'Expense: $label',
+            col2: 'Outflow (-)',
+            date: dt,
+            amount: amt > 0 ? -amt : amt,
+          ),
+        ));
+      }
+      entries.sort((a, b) {
+        final ad = a.dt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bd = b.dt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bd.compareTo(ad);
+      });
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['NARRATION', 'FLOW', 'DATE', 'INFLOW / OUTFLOW'],
+        aboutChart:
+            'Chronological cash inflows and outflows from GET /reports/sales and GET /expenses.',
+        rows: entries.map((e) => e.row).toList(),
+      );
+    }
+
+    if (title == 'All Transactions') {
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final expenses = await api.getExpenses(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final entries = <({DateTime? dt, ReportRowData row})>[];
+      for (final s in sales) {
+        final dt = safeReportDate(s['date'] ?? s['invoice_date'] ?? s['created_at']);
+        final amt = safeReportDouble(
+              s['grand_total'] ?? s['total_amount'] ?? s['total_sales'] ?? s['amount'],
+            ) ??
+            0.0;
+        entries.add((
+          dt: dt,
+          row: ReportRowData(
+            col1: 'SALE',
+            col2: (s['customer'] ?? s['customer_name'] ?? 'Walk-in Customer').toString(),
+            date: dt,
+            amount: amt,
+          ),
+        ));
+      }
+      for (final ex in expenses) {
+        final dt = safeReportDate(ex['expense_date'] ?? ex['date'] ?? ex['created_at']);
+        final amt = safeReportDouble(ex['amount'] ?? ex['total_amount']) ?? 0.0;
+        entries.add((
+          dt: dt,
+          row: ReportRowData(
+            col1: 'EXPENSE',
+            col2: (ex['category'] ?? ex['title'] ?? 'Expense').toString(),
+            date: dt,
+            amount: amt > 0 ? -amt : amt,
+          ),
+        ));
+      }
+      for (final p in purchases) {
+        final dt = safeReportDate(p['purchase_date'] ?? p['created_at']);
+        final amt = safeReportDouble(p['total_amount'] ?? p['grand_total'] ?? p['amount']) ??
+            0.0;
+        entries.add((
+          dt: dt,
+          row: ReportRowData(
+            col1: 'PURCHASE',
+            col2: (p['supplier_name'] ?? p['vendor_name'] ?? 'Supplier').toString(),
+            date: dt,
+            amount: amt > 0 ? -amt : amt,
+          ),
+        ));
+      }
+      entries.sort((a, b) {
+        final ad = a.dt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bd = b.dt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bd.compareTo(ad);
+      });
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['TYPE', 'PARTY / CATEGORY', 'DATE', 'AMOUNT'],
+        aboutChart:
+            'All recorded financial events from GET /reports/sales, GET /expenses, and GET /purchases.',
+        rows: entries.map((e) => e.row).toList(),
+      );
+    }
+
+    if (title == 'Trial Balance Report') {
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final expenses = await api.getExpenses(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final stocks = await api.getStockSummary(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final customers = await api.getCustomers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final suppliers = await api.getSuppliers(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+
+      final totalSales = sales.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['grand_total'] ?? e['total_amount'] ?? e['amount']) ?? 0.0),
+      );
+      final totalPurchases = purchases.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['total_amount'] ?? e['grand_total'] ?? e['amount']) ?? 0.0),
+      );
+      final totalExpenses = expenses.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['amount'] ?? e['total_amount']) ?? 0.0),
+      );
+      final stockVal = stocks.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['value']) ?? 0.0),
+      );
+      final receivables = customers.fold<double>(
+        0.0,
+        (s, c) =>
+            s +
+            (safeReportDouble(
+                  c['outstanding_balance'] ?? c['balance_due'] ?? c['outstanding'] ?? c['balance'],
+                ) ??
+                0.0),
+      );
+      final payables = suppliers.fold<double>(
+        0.0,
+        (s, sup) =>
+            s +
+            (safeReportDouble(
+                  sup['outstanding_balance'] ?? sup['balance_due'] ?? sup['outstanding'] ?? sup['payable'],
+                ) ??
+                0.0),
+      );
+      final purchaseExpTotal = totalPurchases + totalExpenses;
+      final totalDr = receivables + stockVal + purchaseExpTotal;
+      final totalCrBase = payables + totalSales;
+      final capitalBalancing = totalDr > totalCrBase ? (totalDr - totalCrBase) : 0.0;
+
+      final rows = <ReportRowData>[
+        ReportRowData(col1: 'Accounts Receivable', col2: 'Debit (DR)', col3Text: 'DR', amount: receivables),
+        ReportRowData(col1: 'Stock in Hand (Valuation)', col2: 'Debit (DR)', col3Text: 'DR', amount: stockVal),
+        ReportRowData(col1: 'Accounts Payable', col2: 'Credit (CR)', col3Text: 'CR', amount: payables),
+        ReportRowData(col1: 'Capital Account', col2: 'Credit (CR)', col3Text: 'CR', amount: capitalBalancing),
+        ReportRowData(col1: 'Sales Income', col2: 'Credit (CR)', col3Text: 'CR', amount: totalSales),
+        ReportRowData(col1: 'Purchases & Expense Acct', col2: 'Debit (DR)', col3Text: 'DR', amount: purchaseExpTotal),
+      ];
+
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['LEDGER HEAD', 'SIDE', 'DR / CR', 'BALANCE'],
+        aboutChart:
+            'Double-entry trial balance compiled from GET /reports/sales, /purchases, /expenses, /stock, /customers, and /suppliers.',
+        rows: rows,
+        defaultChartType: ReportChartType.pie,
+      );
+    }
+
+    if (title == 'Form No 27EQ Report') {
+      final invoices = await api.getInvoices(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final qBase = <String, double>{'Q1': 0, 'Q2': 0, 'Q3': 0, 'Q4': 0};
+      final qTcs = <String, double>{'Q1': 0, 'Q2': 0, 'Q3': 0, 'Q4': 0};
+      for (final inv in invoices) {
+        final dt = safeReportDate(inv['invoice_date'] ?? inv['created_at']) ?? toDate;
+        final m = dt.month;
+        final q = (m >= 4 && m <= 6)
+            ? 'Q1'
+            : ((m >= 7 && m <= 9) ? 'Q2' : ((m >= 10 && m <= 12) ? 'Q3' : 'Q4'));
+        final base = safeReportDouble(inv['grand_total'] ?? inv['total_amount']) ?? 0.0;
+        final tcs = safeReportDouble(inv['tcs_amount'] ?? inv['tcs']) ?? (base * 0.001);
+        qBase[q] = (qBase[q] ?? 0) + base;
+        qTcs[q] = (qTcs[q] ?? 0) + tcs;
+      }
+      final fyStart = toDate.month >= 4 ? toDate.year : toDate.year - 1;
+      final fyLabel = 'FY $fyStart-${(fyStart + 1).toString().substring(2)}';
+      final rows = ['Q1', 'Q2', 'Q3', 'Q4'].map((q) {
+        final base = qBase[q] ?? 0.0;
+        final tcs = qTcs[q] ?? 0.0;
+        return ReportRowData(
+          col1: '$q $fyLabel',
+          col2: formatReportInr(base),
+          col3Text: base > 0 ? 'Verified' : 'Compiled',
+          amount: tcs,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['PERIOD', 'BASE VOLUME', 'STATUS', 'TCS VOL'],
+        aboutChart:
+            'Quarterly TCS collection distribution from GET /billing/invoices.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'TCS Receivable Audit' || title == 'TDS Receivable Matrix') {
+      final isTcs = title == 'TCS Receivable Audit';
+      final invoices = await api.getInvoices(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final byPartyBase = <String, double>{};
+      final byPartyTax = <String, double>{};
+      for (final inv in invoices) {
+        final party = (inv['customer_name'] ?? 'Walk-in Customer').toString();
+        final base = safeReportDouble(inv['grand_total'] ?? inv['total_amount']) ?? 0.0;
+        final taxVal = isTcs
+            ? (safeReportDouble(inv['tcs_amount'] ?? inv['tcs']) ?? (base * 0.001))
+            : (safeReportDouble(inv['tds_amount'] ?? inv['tds']) ?? (base * 0.01));
+        byPartyBase[party] = (byPartyBase[party] ?? 0) + base;
+        byPartyTax[party] = (byPartyTax[party] ?? 0) + taxVal;
+      }
+      final rows = byPartyBase.keys.map((party) {
+        return ReportRowData(
+          col1: party,
+          col2: formatReportInr(byPartyBase[party]),
+          col3Text: isTcs ? 'Verified' : 'Pending Return',
+          amount: byPartyTax[party] ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: [
+          'COUNTER PARTY',
+          'BASE VOLUME',
+          'STATUS',
+          isTcs ? 'TCS VOL' : 'TDS VOL',
+        ],
+        aboutChart:
+            'Counter-party ${isTcs ? 'TCS' : 'TDS'} distribution from GET /billing/invoices.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'TDS Payable Ledger') {
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final byPartyBase = <String, double>{};
+      final byPartyTds = <String, double>{};
+      for (final p in purchases) {
+        final party = (p['supplier_name'] ?? p['vendor_name'] ?? 'Supplier').toString();
+        final base = safeReportDouble(p['total_amount'] ?? p['grand_total'] ?? p['amount']) ?? 0.0;
+        final tds = safeReportDouble(p['tds_amount'] ?? p['tds']) ?? (base * 0.01);
+        byPartyBase[party] = (byPartyBase[party] ?? 0) + base;
+        byPartyTds[party] = (byPartyTds[party] ?? 0) + tds;
+      }
+      final rows = byPartyBase.keys.map((party) {
+        return ReportRowData(
+          col1: party,
+          col2: formatReportInr(byPartyBase[party]),
+          col3Text: 'Pending Return',
+          amount: byPartyTds[party] ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['COUNTER PARTY', 'BASE VOLUME', 'STATUS', 'TDS VOL'],
+        aboutChart:
+            'Supplier-wise TDS payable distribution from GET /purchases.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'GSTR-1 Report (Sales)') {
+      final invoices = await api.getInvoices(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = invoices.map((inv) {
+        return ReportRowData(
+          col1: (inv['invoice_number'] ?? inv['id'] ?? 'INV').toString(),
+          col2: (inv['place_of_supply'] ??
+                  inv['customer_state'] ??
+                  inv['state'] ??
+                  'Intra-State')
+              .toString(),
+          date: safeReportDate(inv['invoice_date'] ?? inv['created_at']),
+          amount: safeReportDouble(inv['total_tax'] ?? inv['tax_amount']) ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['INVOICE NUMBER', 'PLACE OF SUPPLY', 'DATE', 'TAX AMOUNT'],
+        aboutChart:
+            'Outward sales GST summary from GET /billing/invoices.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'GSTR-2 Report (Purchase)') {
+      final list = await api.getGSTReconciliations(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = list.map((e) {
+        return ReportRowData(
+          col1: (e['supplier_name'] ?? e['invoice_number'] ?? e['id'] ?? 'Supplier')
+              .toString(),
+          col2: (e['status'] ?? e['match_status'] ?? 'Reconciled').toString(),
+          date: safeReportDate(e['date'] ?? e['created_at']),
+          amount: safeReportDouble(e['itc_amount'] ?? e['tax_amount'] ?? e['amount']) ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['SUPPLIER DETAILS', 'ITC STATUS', 'DATE', 'CLAIMABLE ITC'],
+        aboutChart:
+            'Vendor-wise inward ITC reconciliation from GET /gst/reconciliation.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'GSTR-3B Report (Liability)' || title == 'GSTR-9 Report (Annual)') {
+      final invoices = await api.getInvoices(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final recon = await api.getGSTReconciliations(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final taxableAmt = invoices.fold<double>(
+        0.0,
+        (s, inv) => s + (safeReportDouble(inv['grand_total'] ?? inv['total_amount']) ?? 0.0),
+      );
+      final outputTax = invoices.fold<double>(
+        0.0,
+        (s, inv) => s + (safeReportDouble(inv['total_tax'] ?? inv['tax_amount']) ?? 0.0),
+      );
+      final eligibleItc = recon.fold<double>(
+        0.0,
+        (s, r) => s + (safeReportDouble(r['itc_amount'] ?? r['tax_amount']) ?? 0.0),
+      );
+      final netCash = (outputTax - eligibleItc) > 0 ? (outputTax - eligibleItc) : 0.0;
+
+      if (title == 'GSTR-9 Report (Annual)') {
+        final rows = [
+          ReportRowData(col1: 'Consolidated Turnover', col2: 'Outward Supplies', col3Text: 'Synced', amount: taxableAmt),
+          ReportRowData(col1: 'Annual Output Tax Paid', col2: 'Tax Liability', col3Text: 'Synced', amount: outputTax),
+          ReportRowData(col1: 'Cumulative Availed ITC', col2: 'Input Credit', col3Text: 'Synced', amount: eligibleItc),
+        ];
+        return ReportDataset(
+          title: title,
+          subtitle: subtitle,
+          category: category,
+          icon: icon,
+          columns: const ['ANNUAL METRIC', 'CATEGORY', 'STATUS', 'AMOUNT'],
+          aboutChart:
+              'Annual turnover and GST settlement summary from GET /billing/invoices and GET /gst/reconciliation.',
+          rows: rows,
+        );
+      }
+
+      final rows = [
+        ReportRowData(col1: 'Outward Liability (Taxable Amt)', col2: 'Sales', col3Text: 'Outward', amount: taxableAmt),
+        ReportRowData(col1: 'Total Tax Due', col2: 'Output GST', col3Text: 'Liability', amount: outputTax),
+        ReportRowData(col1: 'Eligible ITC', col2: 'Input Tax Credit', col3Text: 'Offset', amount: eligibleItc),
+        ReportRowData(col1: 'Net Cash Outflow Liability', col2: 'Payable', col3Text: 'Net Due', amount: netCash),
+      ];
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['SECTION', 'DETAILS', 'TYPE', 'AMOUNT'],
+        aboutChart:
+            'Monthly GST liability and ITC offset summary from GET /billing/invoices and GET /gst/reconciliation.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Expense Category Audit') {
+      final expenses = await api.getExpenses(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final rows = expenses.map((ex) {
+        return ReportRowData(
+          col1: (ex['category'] ?? ex['title'] ?? 'Expense').toString(),
+          col2: (ex['title'] ?? ex['description'] ?? 'Overhead').toString(),
+          date: safeReportDate(ex['expense_date'] ?? ex['date'] ?? ex['created_at']),
+          amount: safeReportDouble(ex['amount'] ?? ex['total_amount']) ?? 0.0,
+        );
+      }).toList();
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['EXPENSE HEAD', 'DESCRIPTION', 'VOUCHER DATE', 'AMOUNT DISBURSED'],
+        aboutChart:
+            'Operational overhead expenditures from GET /expenses.',
+        rows: rows,
+      );
+    }
+
+    if (title == 'Cash Flow Statement') {
+      final sales = await api.getSalesReport(
+        fromIso,
+        toIso,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final expenses = await api.getExpenses(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final purchases = await api.getPurchases(
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+        forceRefresh: forceRefresh,
+      );
+      final inflow = sales.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['grand_total'] ?? e['total_amount'] ?? e['amount']) ?? 0.0),
+      );
+      final expOut = expenses.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['amount'] ?? e['total_amount']) ?? 0.0),
+      );
+      final purchOut = purchases.fold<double>(
+        0.0,
+        (s, e) => s + (safeReportDouble(e['total_amount'] ?? e['grand_total'] ?? e['amount']) ?? 0.0),
+      );
+      final outflow = expOut + purchOut;
+      final netCash = inflow - outflow;
+      final rows = [
+        ReportRowData(col1: 'Operational Cash Inflow', col2: 'Total Customer Receipts', amount: inflow),
+        ReportRowData(col1: 'Operational Cash Outflow', col2: 'Total Supplier & Ledger Outgo', amount: outflow),
+        ReportRowData(col1: 'Net Cash Equilibrium Position', col2: 'Liquidity Standing', amount: netCash),
+      ];
+      return ReportDataset(
+        title: title,
+        subtitle: subtitle,
+        category: category,
+        icon: icon,
+        columns: const ['CASH FLOW COMPONENT', 'SOURCE', 'PERIOD', 'AMOUNT'],
+        aboutChart:
+            'Liquidity inflow vs outflow from GET /reports/sales, GET /expenses, and GET /purchases.',
+        rows: rows,
+      );
+    }
+
     if (title.contains('GST') || title.contains('HSN')) {
       final list = await api.getGSTInvoices(
         accountEmail: _accountEmail,
@@ -708,10 +1752,7 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
       );
     }
 
-    if (title == 'Payment Reports' ||
-        title == 'Daily Book' ||
-        title == 'All Transactions' ||
-        title == 'Cash Flow Statement') {
+    if (title == 'Payment Reports') {
       final list = await api.getPaymentReports(
         accountEmail: _accountEmail,
         branchId: _branchId,

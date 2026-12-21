@@ -11,6 +11,7 @@ class BarcodeState {
   final int generation;
   final bool isLoading;
   final bool isBackfilling;
+  final bool isSavingBarcode;
   final String? errorMessage;
   final List<BarcodeProductModel> products;
   final int? totalCatalogCount;
@@ -24,6 +25,7 @@ class BarcodeState {
     this.generation = 0,
     this.isLoading = false,
     this.isBackfilling = false,
+    this.isSavingBarcode = false,
     this.errorMessage,
     this.products = const [],
     this.totalCatalogCount,
@@ -53,6 +55,7 @@ class BarcodeState {
     int? generation,
     bool? isLoading,
     bool? isBackfilling,
+    bool? isSavingBarcode,
     String? errorMessage,
     bool clearError = false,
     List<BarcodeProductModel>? products,
@@ -69,6 +72,7 @@ class BarcodeState {
       generation: generation ?? this.generation,
       isLoading: isLoading ?? this.isLoading,
       isBackfilling: isBackfilling ?? this.isBackfilling,
+      isSavingBarcode: isSavingBarcode ?? this.isSavingBarcode,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       products: products ?? this.products,
       totalCatalogCount: clearTotalCount
@@ -212,6 +216,50 @@ class BarcodeStateNotifier extends StateNotifier<BarcodeState> {
     } catch (e) {
       if (gen == _generation) {
         state = state.copyWith(isBackfilling: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<BarcodeAssignResult> saveBarcode({
+    required String productId,
+    required String barcode,
+  }) async {
+    if (state.isSavingBarcode) {
+      throw const BarcodeApiException(
+        statusCode: 409,
+        message: 'Barcode save is already in progress.',
+      );
+    }
+    final gen = _generation;
+    state = state.copyWith(isSavingBarcode: true, clearError: true);
+    try {
+      final result = await api.assignProductBarcode(
+        productId: productId,
+        barcode: barcode,
+        accountEmail: _accountEmail,
+        branchId: _branchId,
+      );
+      if (gen != _generation) return result;
+      final assignedCode =
+          result.barcode.isNotEmpty ? result.barcode : barcode.trim();
+      final updatedProducts = state.products
+          .map(
+            (p) => p.id == productId ? p.copyWith(barcode: assignedCode) : p,
+          )
+          .toList();
+      final updatedSelected = state.selectedProduct?.id == productId
+          ? state.selectedProduct!.copyWith(barcode: assignedCode)
+          : state.selectedProduct;
+      state = state.copyWith(
+        isSavingBarcode: false,
+        products: updatedProducts,
+        selectedProduct: updatedSelected,
+      );
+      return result;
+    } catch (e) {
+      if (gen == _generation) {
+        state = state.copyWith(isSavingBarcode: false);
       }
       rethrow;
     }

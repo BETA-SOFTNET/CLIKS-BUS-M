@@ -46,6 +46,48 @@ class BarcodeProductModel {
       if (mrp != null) 'mrp': mrp,
     };
   }
+
+  BarcodeProductModel copyWith({
+    String? id,
+    String? name,
+    String? sku,
+    String? barcode,
+    double? sellingPrice,
+    double? mrp,
+  }) {
+    return BarcodeProductModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      sku: sku ?? this.sku,
+      barcode: barcode ?? this.barcode,
+      sellingPrice: sellingPrice ?? this.sellingPrice,
+      mrp: mrp ?? this.mrp,
+    );
+  }
+}
+
+class BarcodeAssignResult {
+  final String id;
+  final String barcode;
+  final String message;
+
+  const BarcodeAssignResult({
+    required this.id,
+    required this.barcode,
+    this.message = 'Barcode assigned successfully',
+  });
+
+  factory BarcodeAssignResult.fromJson(Map<String, dynamic> json) {
+    final rawData = json['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : <String, dynamic>{};
+    return BarcodeAssignResult(
+      id: (data['id'] ?? json['id'] ?? '').toString().trim(),
+      barcode: (data['barcode'] ?? json['barcode'] ?? '').toString().trim(),
+      message: (json['message'] ?? 'Barcode assigned successfully').toString(),
+    );
+  }
 }
 
 class BarcodeProductsPageResult {

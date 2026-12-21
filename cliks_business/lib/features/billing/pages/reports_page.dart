@@ -103,16 +103,16 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       icon: LucideIcons.pieChart,
     ),
     _ReportCardData(
-      title: 'Sales Agent Commissions',
-      subtitle: 'Commission breakdown earned by field sales representatives.',
-      category: 'Sales & Revenue',
-      icon: LucideIcons.award,
-    ),
-    _ReportCardData(
       title: 'Sales Returns Analysis',
       subtitle: 'Credit notes issued and return rate tracking.',
       category: 'Sales & Revenue',
       icon: LucideIcons.arrowDownRight,
+    ),
+    _ReportCardData(
+      title: 'Sales Forecasting',
+      subtitle: 'Multi-year predictive sales projection across calendar years.',
+      category: 'Sales & Revenue',
+      icon: LucideIcons.lineChart,
     ),
   ];
 

@@ -420,6 +420,48 @@ class _MacOsBarcodeGenPageState extends ConsumerState<MacOsBarcodeGenPage> {
     }
   }
 
+  Future<void> _handleSaveBarcode(BarcodeState barcodeState) async {
+    final selected = barcodeState.selectedProduct;
+    if (selected == null) {
+      AppSnackbar.show(
+        context,
+        'Select a product first before saving a barcode.',
+        type: SnackType.warning,
+      );
+      return;
+    }
+    final code = _codeValueController.text.trim();
+    if (code.isEmpty) {
+      AppSnackbar.show(
+        context,
+        'Enter a barcode value before saving.',
+        type: SnackType.warning,
+      );
+      return;
+    }
+    try {
+      final result = await ref
+          .read(barcodeStateProvider.notifier)
+          .saveBarcode(productId: selected.id, barcode: code);
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        result.message,
+        type: SnackType.success,
+      );
+    } on BarcodeApiException catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, e.message, type: SnackType.error);
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Failed to save barcode: $e',
+        type: SnackType.error,
+      );
+    }
+  }
+
   void _addCustomField([String initialKey = '', String initialValue = '']) {
     if (_customFields.length >= 25) {
       AppSnackbar.show(
@@ -1384,6 +1426,44 @@ class _MacOsBarcodeGenPageState extends ConsumerState<MacOsBarcodeGenPage> {
               style: OutlinedButton.styleFrom(
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: Color(0xFF16A34A), width: 1.1),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: barcodeState.isSavingBarcode
+                  ? null
+                  : () => _handleSaveBarcode(barcodeState),
+              icon: barcodeState.isSavingBarcode
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF2563EB),
+                      ),
+                    )
+                  : const Icon(
+                      LucideIcons.save,
+                      size: 14,
+                      color: Color(0xFF2563EB),
+                    ),
+              label: Text(
+                barcodeState.isSavingBarcode ? 'Saving...' : 'Save Barcode',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF2563EB),
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: const Color(0xFFEFF6FF),
+                side: const BorderSide(color: Color(0xFF3B82F6), width: 1.1),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 11,

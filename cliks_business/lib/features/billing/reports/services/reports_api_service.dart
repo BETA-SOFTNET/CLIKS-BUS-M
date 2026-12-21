@@ -366,6 +366,20 @@ class ReportsApiService {
     return extractList(data);
   }
 
+  Future<List<Map<String, dynamic>>> getReturns({
+    String? accountEmail,
+    String? branchId,
+    bool forceRefresh = false,
+  }) async {
+    final data = await _get(
+      '/returns',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      forceRefresh: forceRefresh,
+    );
+    return extractList(data);
+  }
+
   // ── 3. PURCHASE REPORTS ──
   Future<List<Map<String, dynamic>>> getPurchases({
     String? accountEmail,
@@ -401,7 +415,7 @@ class ReportsApiService {
     bool forceRefresh = false,
   }) async {
     final data = await _get(
-      '/purchases/reports/suppliers',
+      '/purchases/reports/supplier',
       accountEmail: accountEmail,
       branchId: branchId,
       forceRefresh: forceRefresh,
@@ -430,7 +444,7 @@ class ReportsApiService {
     bool forceRefresh = false,
   }) async {
     final data = await _get(
-      '/stocks',
+      '/stock',
       accountEmail: accountEmail,
       branchId: branchId,
       forceRefresh: forceRefresh,
@@ -535,6 +549,49 @@ class ReportsApiService {
   }) async {
     final data = await _get(
       '/payments/reports',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      forceRefresh: forceRefresh,
+    );
+    return extractList(data);
+  }
+
+  // ── 6. CRM & PARTIES ──
+  Future<List<Map<String, dynamic>>> getCustomers({
+    String? accountEmail,
+    String? branchId,
+    bool forceRefresh = false,
+  }) async {
+    final data = await _get(
+      '/customers',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      forceRefresh: forceRefresh,
+    );
+    return extractList(data);
+  }
+
+  Future<List<Map<String, dynamic>>> getSuppliers({
+    String? accountEmail,
+    String? branchId,
+    bool forceRefresh = false,
+  }) async {
+    final data = await _get(
+      '/suppliers',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      forceRefresh: forceRefresh,
+    );
+    return extractList(data);
+  }
+
+  Future<List<Map<String, dynamic>>> getExpenses({
+    String? accountEmail,
+    String? branchId,
+    bool forceRefresh = false,
+  }) async {
+    final data = await _get(
+      '/expenses',
       accountEmail: accountEmail,
       branchId: branchId,
       forceRefresh: forceRefresh,

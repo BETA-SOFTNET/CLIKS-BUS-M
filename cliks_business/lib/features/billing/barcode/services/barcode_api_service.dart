@@ -353,4 +353,43 @@ class BarcodeApiService {
     invalidateCacheForContext(accountEmail: accountEmail, branchId: branchId);
     return BarcodeBackfillResult.fromJson(envelope);
   }
+
+  /// Assigns or updates a barcode for a single product via
+  /// `POST /api/v1/products/:id/barcodes`.
+  Future<BarcodeAssignResult> assignProductBarcode({
+    required String productId,
+    required String barcode,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final cleanId = productId.trim();
+    final cleanCode = barcode.trim();
+    if (cleanId.isEmpty) {
+      throw const BarcodeApiException(
+        statusCode: 400,
+        message: 'Select a product before saving a barcode.',
+      );
+    }
+    if (cleanCode.isEmpty) {
+      throw const BarcodeApiException(
+        statusCode: 400,
+        message: 'Enter a barcode value before saving.',
+      );
+    }
+    final uri = _buildUri('/products/$cleanId/barcodes');
+    final response = await _sendWithAuthRetry(
+      'POST',
+      uri,
+      accountEmail: accountEmail,
+      branchId: branchId,
+      fn: (headers) => _client.post(
+        uri,
+        headers: headers,
+        body: jsonEncode({'barcode': cleanCode}),
+      ),
+    );
+    final envelope = _decodeObject(response);
+    invalidateCacheForContext(accountEmail: accountEmail, branchId: branchId);
+    return BarcodeAssignResult.fromJson(envelope);
+  }
 }
