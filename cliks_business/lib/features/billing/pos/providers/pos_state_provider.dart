@@ -1,3 +1,6 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
+import '../../sales_invoice/providers/sales_invoice_state_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -263,6 +266,7 @@ final posRepositoryProvider = Provider<PosRepository>((ref) {
 
 class PosStateNotifier extends StateNotifier<PosState> {
   final PosRepository _repo;
+  final Ref? ref;
   bool _initialized = false;
   Timer? _sessionSyncTimer;
 
@@ -295,6 +299,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
     required PosRepository repository,
     String accountKey = '',
     String branchScope = 'All Showrooms',
+    this.ref,
   })  : _repo = repository,
         super(
           PosState.fresh(
@@ -557,6 +562,18 @@ class PosStateNotifier extends StateNotifier<PosState> {
   }
 
   Future<void> saveSettings(PosSystemSettings settings) async {
+    final access = ref?.read(subscriptionAccessProvider);
+    final previous = state.settings;
+    if (settings.kioskModeEnabled && !previous.kioskModeEnabled) {
+      await access?.requireTier(BusinessTier.growth, 'Kiosk mode');
+    }
+    if (settings.kioskStoreTitle != previous.kioskStoreTitle ||
+        settings.kioskSubtitle != previous.kioskSubtitle ||
+        settings.kioskEmoji != previous.kioskEmoji ||
+        settings.kioskHeaderColor != previous.kioskHeaderColor ||
+        settings.kioskAccentColor != previous.kioskAccentColor) {
+      await access?.requireTier(BusinessTier.elite, 'Kiosk customization');
+    }
     state = state.copyWith(settings: settings);
     await _repo.saveSettings(
       settings: settings,
@@ -961,9 +978,18 @@ class PosStateNotifier extends StateNotifier<PosState> {
       }
     }
 
+    final generation = state.generation;
     state = state.copyWith(isCheckingOut: true);
     try {
-      final order = await _repo.checkout(
+      final access = ref?.read(subscriptionAccessProvider);
+      await access?.requireTier(
+        state.loyaltyPointsRedeemed > 0 ? BusinessTier.standard : BusinessTier.micro,
+        state.loyaltyPointsRedeemed > 0 ? 'Loyalty points' : 'POS checkout',
+      );
+      if (!mounted || generation != state.generation) {
+        throw StateError('The account or branch changed. Open checkout again.');
+      }
+      Future<PosOrderModel> submit() => _repo.checkout(
         customerId: state.selectedCustomer?.id,
         customerName: state.selectedCustomer?.name ?? 'Walk-in Customer',
         paymentMode: paymentMode,
@@ -983,6 +1009,11 @@ class PosStateNotifier extends StateNotifier<PosState> {
         branchId: _activeBranchId,
         accountEmail: _activeAccountEmail,
       );
+      final sales = ref?.read(salesInvoiceStateProvider.notifier);
+      final order = sales == null
+          ? await submit()
+          : await sales.createWithinSalesQuota(submit);
+      if (!mounted || generation != state.generation) return order;
 
       clearCart();
       await Future.wait([
@@ -994,7 +1025,9 @@ class PosStateNotifier extends StateNotifier<PosState> {
       ]);
       return order;
     } finally {
-      state = state.copyWith(isCheckingOut: false);
+      if (mounted && generation == state.generation) {
+        state = state.copyWith(isCheckingOut: false);
+      }
     }
   }
 }
@@ -1006,6 +1039,7 @@ final posStateProvider = StateNotifierProvider<PosStateNotifier, PosState>((ref)
 
   final notifier = PosStateNotifier(
     repository: repo,
+    ref: ref,
     accountKey: account.email,
     branchScope: branch,
   );

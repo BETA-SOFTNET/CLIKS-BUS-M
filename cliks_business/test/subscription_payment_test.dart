@@ -13,9 +13,7 @@ import 'package:clicks_business_frontend/features/navigation/widgets/macos_showr
 import 'package:clicks_business_frontend/features/subscription/views/subscription_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -37,6 +35,8 @@ const _orderJson = {
   'payment_session_id': 'session_42',
   'mode': 'production',
   'cf_environment': 'sandbox',
+  'order_amount': 12729.84,
+  'order_currency': 'INR',
 };
 const _subscriptionJson = {
   'subscription_id': 'mandate_42',
@@ -57,29 +57,16 @@ http.Response _success(Map<String, dynamic> data) =>
     http.Response(jsonEncode({'success': true, 'data': data}), 200);
 
 class _TestCheckout extends CashfreeCheckout {
-  _TestCheckout({this.cancel = false, this.returnedOrderId});
-  final bool cancel;
-  final String? returnedOrderId;
   final orders = <CreateOrderResponse>[];
   final subscriptions = <CreateSubscriptionResponse>[];
 
   @override
-  bool get isSupported => true;
+  Future<void> launch(CreateOrderResponse order) async => orders.add(order);
 
   @override
-  Future<String> launch(CreateOrderResponse order) async {
-    orders.add(order);
-    if (cancel) throw const CheckoutException('Checkout was cancelled.');
-    return returnedOrderId ?? order.orderId;
-  }
-
-  @override
-  Future<String> launchSubscription(
+  Future<void> launchSubscription(
     CreateSubscriptionResponse subscription,
-  ) async {
-    subscriptions.add(subscription);
-    return subscription.subscriptionId;
-  }
+  ) async => subscriptions.add(subscription);
 }
 
 void main() {
@@ -110,11 +97,13 @@ void main() {
   SubscriptionRepository repository(
     MockClient client, {
     Duration timeout = const Duration(seconds: 1),
+    String baseUrl = SubscriptionRepository.productionBaseUrl,
     String recurringCreatePath = '',
     String recurringVerifyPath = '',
   }) => SubscriptionRepository(
     accountEmail: _email,
     branchId: _branch,
+    baseUrl: baseUrl,
     client: client,
     auth: CliksAuthService(client: client),
     timeout: timeout,
@@ -176,7 +165,7 @@ void main() {
       );
       expect(order.orderId, 'order_42');
       expect(order.paymentSessionId, 'session_42');
-      expect(order.environment, CFEnvironment.SANDBOX);
+      expect(order.environment, CashfreeEnvironment.sandbox);
       final verified = await repo.verifyPayment(
         order.orderId,
         _request.planName,
@@ -192,30 +181,22 @@ void main() {
     },
   );
 
-  test('honors the backend environment and rejects invalid configuration', () {
+  test('uses production only when cf_environment is production', () {
     expect(
       CreateOrderResponse.fromJson({
         ..._orderJson,
         'cf_environment': 'production',
         'mode': 'sandbox',
       }).environment,
-      CFEnvironment.PRODUCTION,
+      CashfreeEnvironment.production,
     );
-    expect(
-      CreateOrderResponse.fromJson({
-        ..._orderJson,
-        'cf_environment': null,
-      }).environment,
-      CFEnvironment.PRODUCTION,
-    );
-    for (final environment in ['staging', null]) {
+    for (final environment in ['sandbox', 'staging', null]) {
       expect(
-        () => CreateOrderResponse.fromJson({
+        CreateOrderResponse.fromJson({
           ..._orderJson,
           'cf_environment': environment,
-          'mode': null,
-        }),
-        throwsFormatException,
+        }).environment,
+        CashfreeEnvironment.sandbox,
       );
     }
     expect(CreateOrderResponse.fromJson(_orderJson).toJson(), _orderJson);
@@ -261,7 +242,7 @@ void main() {
   });
 
   test(
-    'cancelled checkout preserves the order for retry without verifying the callback',
+    'leaving browser checkout preserves the order without verifying',
     () async {
       var created = 0;
       var verified = 0;
@@ -279,25 +260,24 @@ void main() {
           return _success(verified == 1 ? {'status': 'ACTIVE'} : _paidJson);
         }),
       );
-      final firstCheckout = _TestCheckout(cancel: true);
       final service = CashfreePaymentService(
         repository: repo,
-        checkout: firstCheckout,
+        checkout: _TestCheckout(),
       );
       final stages = <SubscriptionPaymentStage>[];
 
       await expectLater(
-        service.startSubscriptionCheckout(_request, onStage: stages.add),
-        throwsA(
-          isA<CheckoutException>().having(
-            (error) => error.message,
-            'message',
-            'Checkout was cancelled.',
-          ),
+        service.startSubscriptionCheckout(
+          _request,
+          onStage: stages.add,
+          onCheckout: (_, open) async {
+            await open();
+            return false;
+          },
         ),
+        throwsA(isA<CheckoutDeferred>()),
       );
       expect(verified, 0);
-      expect(firstCheckout.orders.single.orderId, 'order_42');
       expect(stages, [
         SubscriptionPaymentStage.creatingOrder,
         SubscriptionPaymentStage.checkout,
@@ -318,34 +298,6 @@ void main() {
       expect(created, 1);
       expect(verified, 2);
       expect(await restartedService.getPendingPayment(), isNull);
-    },
-  );
-
-  test(
-    'an SDK callback for a different order cannot trigger verification',
-    () async {
-      final repo = repository(
-        MockClient((request) async {
-          expect(request.url.path, '/api/v1/payments/create-order');
-          return _success(_orderJson);
-        }),
-      );
-      final service = CashfreePaymentService(
-        repository: repo,
-        checkout: _TestCheckout(returnedOrderId: 'other_order'),
-      );
-
-      await expectLater(
-        service.startSubscriptionCheckout(_request, onStage: (_) {}),
-        throwsA(
-          isA<CheckoutException>().having(
-            (error) => error.message,
-            'message',
-            contains('different order'),
-          ),
-        ),
-      );
-      expect((await service.getPendingPayment())?.orderId, 'order_42');
     },
   );
 
@@ -404,58 +356,91 @@ void main() {
     },
   );
 
-  test('Cashfree adapter passes through the backend session', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const channel = MethodChannel('flutter_cashfree_pg_sdk');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'response') return null;
-      expect(call.method, 'doWebPayment');
-      final session = (call.arguments as Map)['session'] as Map;
-      expect(session['order_id'], 'order_42');
-      expect(session['payment_session_id'], 'session_42');
-      expect(session['environment'], 'SANDBOX');
-      return jsonEncode({
-        'status': 'success',
-        'data': {'order_id': 'order_42'},
-      });
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    expect(
-      await CashfreeCheckout().launch(CreateOrderResponse.fromJson(_orderJson)),
-      'order_42',
-    );
-  });
+  test(
+    'sandbox browser checkout verifies the saved order after the user returns',
+    () async {
+      const staging = 'https://api-test.cliksbusiness.com/api/v1';
+      final opened = <Uri>[];
+      final paths = <String>[];
+      final repo = repository(
+        MockClient((request) async {
+          expect(request.url.host, 'api-test.cliksbusiness.com');
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/create-order')) {
+            expect(jsonDecode(request.body), _request.toJson());
+            return _success(_orderJson);
+          }
+          expect(jsonDecode(request.body), {
+            'order_id': 'order_42',
+            'planName': _request.planName,
+          });
+          return _success(_paidJson);
+        }),
+        baseUrl: staging,
+      );
+      final service = CashfreePaymentService(
+        repository: repo,
+        checkout: CashfreeCheckout(
+          browserPage: 'https://test.cliksbusiness.com/cashfree-checkout.html',
+          openBrowser: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
 
-  test('Cashfree adapter opens a native subscription session', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const channel = MethodChannel('flutter_cashfree_pg_sdk');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'response') return null;
-      expect(call.method, 'doSubscriptionPayment');
-      expect((call.arguments as Map)['session'], {
-        'subscription_id': 'mandate_42',
-        'subscription_session_id': 'subs_session_42',
-        'environment': 'SANDBOX',
+      final result = await service.startSubscriptionCheckout(
+        _request,
+        onStage: (_) {},
+        onCheckout: (pending, open) async {
+          expect(pending.checkoutSession?.orderAmount, 12729.84);
+          expect((await service.getPendingPayment())?.reference, 'order_42');
+          await open();
+          expect(paths, ['/api/v1/payments/create-order']);
+          return true;
+        },
+      );
+
+      expect(opened.single.host, 'test.cliksbusiness.com');
+      expect(opened.single.query, isEmpty);
+      expect(Uri.splitQueryString(opened.single.fragment), {
+        'mode': 'sandbox',
+        'paymentSessionId': 'session_42',
       });
-      return jsonEncode({
-        'status': 'success',
-        'data': {'subscriptionId': 'mandate_42'},
-      });
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    expect(
-      await CashfreeCheckout().launchSubscription(
+      expect(result.isPaid, isTrue);
+      expect(paths, [
+        '/api/v1/payments/create-order',
+        '/api/v1/payments/verify',
+      ]);
+      expect(await service.getPendingPayment(), isNull);
+    },
+  );
+
+  test(
+    'uses the returned hosted URL and supports browser mandate sessions',
+    () async {
+      final opened = <Uri>[];
+      final checkout = CashfreeCheckout(
+        browserPage: 'https://cliksbusiness.com/cashfree-checkout.html',
+        openBrowser: (uri) async {
+          opened.add(uri);
+          return true;
+        },
+      );
+      const hosted = 'https://payments.cashfree.com/checkout/session_42';
+      await checkout.launch(
+        CreateOrderResponse.fromJson({..._orderJson, 'checkout_url': hosted}),
+      );
+      await checkout.launchSubscription(
         CreateSubscriptionResponse.fromJson(_subscriptionJson),
-      ),
-      'mandate_42',
-    );
-  });
+      );
+      expect(opened.first.toString(), hosted);
+      expect(Uri.splitQueryString(opened.last.fragment), {
+        'mode': 'sandbox',
+        'subsSessionId': 'subs_session_42',
+      });
+    },
+  );
 
   test(
     'recurring checkout retains bank approval pending and verifies after restart',
@@ -565,25 +550,30 @@ void main() {
     },
   );
 
-  test('Cashfree callback without status fails cleanly', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const channel = MethodChannel('flutter_cashfree_pg_sdk');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'response') return null;
-      return jsonEncode({
-        'status': 'failed',
-        'data': {'message': 'Checkout closed'},
+  test(
+    'rejects an untrusted checkout link and handles browser failure',
+    () async {
+      final order = CreateOrderResponse.fromJson({
+        ..._orderJson,
+        'checkout_url': 'https://cashfree.com.example.test/checkout',
       });
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await expectLater(
-      CashfreeCheckout().launch(CreateOrderResponse.fromJson(_orderJson)),
-      throwsA(isA<CheckoutException>()),
-    );
-  });
+      await expectLater(
+        CashfreeCheckout(
+          openBrowser: (_) async {
+            fail('An untrusted checkout URL must not be opened.');
+          },
+        ).launch(order),
+        throwsA(isA<CheckoutException>()),
+      );
+      await expectLater(
+        CashfreeCheckout(
+          browserPage: 'https://cliksbusiness.com/cashfree-checkout.html',
+          openBrowser: (_) async => false,
+        ).launch(order),
+        throwsA(isA<CheckoutException>()),
+      );
+    },
+  );
 
   test(
     'preserves a previously saved mandate without submitting it as an order',
@@ -725,7 +715,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Upgrade to $name'), findsOneWidget);
-      expect(find.text('₹$amount · yearly billing'), findsOneWidget);
+      expect(find.text('Plan price ₹$amount · yearly billing'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -757,7 +747,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Upgrade to Micro Plan'), findsOneWidget);
-    expect(find.text('₹6,996 · yearly billing'), findsOneWidget);
+    expect(find.text('Plan price ₹6,996 · yearly billing'), findsOneWidget);
   });
 
   testWidgets('Monthly plan activates only after backend verification', (
@@ -801,7 +791,7 @@ void main() {
     await tester.tap(subscribe);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('₹899 · monthly billing'), findsOneWidget);
+    expect(find.text('Plan price ₹899 · monthly billing'), findsOneWidget);
 
     await tester.tap(find.text('Continue to Cashfree'));
     await tester.pump();
@@ -812,7 +802,15 @@ void main() {
     createOrder.complete(_success(_orderJson));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Total due: INR 12729.84'), findsOneWidget);
+    expect(checkout.orders, isEmpty);
+
+    await tester.tap(find.text('Open Cashfree'));
+    await tester.pump();
     expect(checkout.orders.single.orderId, 'order_42');
+    await tester.tap(find.text('Check payment'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(
       find.text('Verifying payment, please do not close...'),
       findsOneWidget,

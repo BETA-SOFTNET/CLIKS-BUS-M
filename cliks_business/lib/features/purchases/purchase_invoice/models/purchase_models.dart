@@ -129,6 +129,7 @@ class PurchaseOrderModel {
   final String id;
   final String purchaseNumber;
   final String purchaseDate;
+  final DateTime? createdAt;
   final String dueDate;
   final String supplierId;
   final String supplierName;
@@ -163,6 +164,7 @@ class PurchaseOrderModel {
     required this.id,
     required this.purchaseNumber,
     this.purchaseDate = '',
+    this.createdAt,
     this.dueDate = '',
     this.supplierId = '',
     this.supplierName = '',
@@ -326,6 +328,7 @@ class PurchaseOrderModel {
         json['purchase_number'] ?? json['purchaseNumber'] ?? json['po_number'] ?? json['bill_number'],
         'PO-${_pToStr(json['id'], '0')}',
       ),
+      createdAt: DateTime.tryParse(_pToStr(json['created_at'] ?? json['createdAt'])),
       purchaseDate: _pToStr(
         json['purchase_date'] ?? json['purchaseDate'] ?? json['date'] ?? json['created_at'],
       ).split('T').first,

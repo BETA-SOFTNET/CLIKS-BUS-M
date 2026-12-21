@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -299,6 +302,13 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
         ? activeAccount.email
         : 'ravinew2004@bnxmail.com';
 
+    if (!await confirmSubscriptionQuota(
+      context, ref, BusinessQuota.splits,
+      count: (_) async => (await SplitCollectRepository.getSplitExpenses(email: currentEmail)).length,
+    ) || !mounted) {
+      return;
+    }
+
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => CreateSplitTicketDialog(
@@ -307,7 +317,7 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
       ),
     );
 
-    if (result != null) {
+    if (mounted && result != null) {
       final activeEmail = ref.read(activeAccountProvider).email.trim().toLowerCase();
       try {
         final participants = (result['members'] as List? ?? [])
@@ -332,7 +342,13 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
                   .map((p) => {'name': p.toString(), 'share_amount': 0.0})
                   .toList(),
         );
-        final createdTicket = await SplitCollectRepository.createSplitExpense(req, email: activeEmail);
+        if (activeEmail != currentEmail.trim().toLowerCase()) return;
+        final createdTicket = await ref.read(subscriptionAccessProvider).create(
+          BusinessQuota.splits,
+          (_) async => (await SplitCollectRepository.getSplitExpenses(email: activeEmail)).length,
+          () => SplitCollectRepository.createSplitExpense(req, email: activeEmail),
+        );
+        if (!mounted) return;
         setState(() {
           _tickets.insert(0, createdTicket.toMap());
           _selectedTicketId = createdTicket.id;
@@ -343,6 +359,8 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
           "Split ticket '${createdTicket.title}' created successfully!",
           type: SnackType.success,
         );
+      } on SubscriptionLimitException catch (error) {
+        if (mounted) await showSubscriptionLimit(context, error);
       } catch (e) {
         AppSnackbar.show(
           context,

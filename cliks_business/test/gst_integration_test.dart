@@ -1,3 +1,4 @@
+import 'support/subscription_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -512,6 +513,7 @@ void main() {
 
       return ProviderContainer(
         overrides: [
+          standardPlan,
           activeAccountProvider.overrideWithValue(
             const AccountModel(
               id: 'live-gst',

@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
 import '../../../../models/account_model.dart';
@@ -161,7 +163,9 @@ class PurchaseStateNotifier extends StateNotifier<PurchaseState> {
   final PurchaseRepository _repo;
   bool _initialized = false;
 
-  PurchaseStateNotifier(this._repo) : super(const PurchaseState());
+  final SubscriptionAccess? _subscriptionAccess;
+
+  PurchaseStateNotifier(this._repo, [this._subscriptionAccess]) : super(const PurchaseState());
 
   String? get _effectiveAccountEmail =>
       state.accountKey.trim().isNotEmpty ? state.accountKey.trim() : null;
@@ -463,17 +467,57 @@ class PurchaseStateNotifier extends StateNotifier<PurchaseState> {
 
   // ── Mutations ──
 
+  Future<int> _purchaseBillCount(SubscriptionLimits limits, String? account) async {
+    final rows = await _repo.getPurchases(
+          accountEmail: account,
+          branchId: allShowroomsForSubscriptionUsage,
+        );
+    return limits.annualCount(
+      rows.where((row) => row.isBillRecord && !row.isIncoming)
+          .map((row) => row.createdAt ?? DateTime.tryParse(row.purchaseDate)),
+      DateTime.now(),
+    );
+  }
+
+  Future<void> checkPurchaseBillQuota() async {
+    final account = _effectiveAccountEmail;
+    await _subscriptionAccess?.checkQuota(
+      BusinessQuota.purchaseBills,
+      count: (limits) => _purchaseBillCount(limits, account),
+    );
+  }
+
   Future<PurchaseOrderModel> createPurchase(Map<String, dynamic> payload) async {
     if (state.isSubmitting) {
       throw const PurchaseApiException(statusCode: 409, message: 'Submission already in progress.');
     }
     state = state.copyWith(isSubmitting: true);
     try {
-      final created = await _repo.createPurchase(
+      final account = _effectiveAccountEmail;
+      final branch = _effectiveBranchId;
+      final access = _subscriptionAccess;
+      final type = payload['order_type']?.toString().toUpperCase();
+      Future<PurchaseOrderModel> submit() => _repo.createPurchase(
         payload: payload,
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
+        accountEmail: account,
+        branchId: branch,
       );
+      final PurchaseOrderModel created;
+      if (access == null) {
+        created = await submit();
+      } else if (type == 'BILL' || type == 'INVOICE') {
+        created = await access.create(
+          BusinessQuota.purchaseBills,
+          (limits) => _purchaseBillCount(limits, account),
+          submit,
+        );
+      } else {
+        await access.requireTier(
+          type == 'INTERNAL_REQUISITION' ? BusinessTier.standard : BusinessTier.micro,
+          type == 'INTERNAL_REQUISITION' ? 'Stock requests' : 'Purchase orders',
+        );
+        created = await submit();
+      }
       if (!mounted) return created;
       state = state.copyWith(isSubmitting: false);
       await fetchPurchases(force: true);
@@ -706,6 +750,7 @@ class PurchaseStateNotifier extends StateNotifier<PurchaseState> {
   Future<void> importPurchases(Map<String, dynamic> payload) async {
     state = state.copyWith(isSubmitting: true);
     try {
+      await _subscriptionAccess?.requireTier(BusinessTier.micro, 'Bulk CSV import');
       await _repo.importPurchases(
         payload: payload,
         accountEmail: _effectiveAccountEmail,
@@ -744,7 +789,7 @@ class PurchaseStateNotifier extends StateNotifier<PurchaseState> {
 final purchaseStateProvider =
     StateNotifierProvider<PurchaseStateNotifier, PurchaseState>((ref) {
   final repo = ref.watch(purchaseRepositoryProvider);
-  final notifier = PurchaseStateNotifier(repo);
+  final notifier = PurchaseStateNotifier(repo, ref.read(subscriptionAccessProvider));
 
   void syncNow() {
     final activeAcc = ref.read(activeAccountProvider);

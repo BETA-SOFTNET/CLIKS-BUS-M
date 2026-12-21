@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/token_service.dart';
 import '../../../../data/account_provider.dart';
@@ -459,6 +461,7 @@ class SupplierStateNotifier extends StateNotifier<SupplierState> {
   Future<SupplierRecord> createSupplier(Map<String, dynamic> payload) async {
     state = state.copyWith(isSubmitting: true);
     try {
+      await _ref.read(subscriptionAccessProvider).requireTier(BusinessTier.starter, 'Supplier creation');
       final created = await _repo.createSupplier(
         payload: payload,
         accountEmail: _effectiveAccountEmail,

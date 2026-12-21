@@ -174,6 +174,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           AppRoute.billing,
                           AppRoute.simpleBilling,
                           AppRoute.sales,
+                          AppRoute.newSalesOrder,
                           AppRoute.customers,
                           AppRoute.returns,
                           AppRoute.purchase,
@@ -306,7 +307,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   case AppRoute.simpleBilling:
                                     return 'Simple Billing';
                                   case AppRoute.sales:
-                                    return 'Sales Orders';
+                                  case AppRoute.newSalesOrder:
+                                    return 'Sales Invoice';
                                   case AppRoute.customers:
                                     return 'Customers';
                                   case AppRoute.returns:
@@ -599,6 +601,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   AppRoute.billing,
                   AppRoute.simpleBilling,
                   AppRoute.sales,
+                  AppRoute.newSalesOrder,
                   AppRoute.customers,
                   AppRoute.returns,
                   AppRoute.purchase,

@@ -9,315 +9,7 @@ export 'dispatch_challan_modal.dart';
 export 'eway_bill_modal.dart';
 export 'invoice_templates_dialog.dart';
 
-/// 1. Create Sales Return / Credit Note Dialog (`POST /returns`)
-class CreateSalesReturnDialog extends ConsumerStatefulWidget {
-  const CreateSalesReturnDialog({super.key});
-
-  static Future<void> show(BuildContext context) {
-    return showDialog<void>(
-      context: context,
-      builder: (_) => const CreateSalesReturnDialog(),
-    );
-  }
-
-  @override
-  ConsumerState<CreateSalesReturnDialog> createState() =>
-      _CreateSalesReturnDialogState();
-}
-
-class _CreateSalesReturnDialogState extends ConsumerState<CreateSalesReturnDialog> {
-  SalesInvoiceModel? _selectedInvoice;
-  final _reasonCtrl = TextEditingController(text: 'Defective / Customer Return');
-  final _qtyCtrl = TextEditingController(text: '1');
-  final _rateCtrl = TextEditingController(text: '0');
-  double _gstRate = 18.0;
-  String? _selectedProductId;
-  final DateTime _returnDate = DateTime.now();
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() {
-      if (mounted) {
-        ref.read(salesInvoiceStateProvider.notifier).ensureCatalogsLoaded();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _reasonCtrl.dispose();
-    _qtyCtrl.dispose();
-    _rateCtrl.dispose();
-    super.dispose();
-  }
-
-  double get _computedTotal {
-    final q = double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
-    final r = double.tryParse(_rateCtrl.text.trim()) ?? 0.0;
-    return computeInvoiceLineTax(qty: q, rate: r, gstRate: _gstRate).total;
-  }
-
-  Future<void> _submit() async {
-    final inv = _selectedInvoice;
-    if (inv == null) {
-      setState(() => _error = 'Select an original invoice.');
-      return;
-    }
-    final q = double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
-    final r = double.tryParse(_rateCtrl.text.trim()) ?? 0.0;
-    if (q <= 0 || r <= 0) {
-      setState(() => _error = 'Enter valid returned quantity and rate (> 0).');
-      return;
-    }
-    if (_computedTotal > inv.grandTotal + 0.01 && inv.grandTotal > 0) {
-      setState(
-        () => _error =
-            'Return amount cannot exceed invoice total (${formatIndianCurrency(inv.grandTotal)}).',
-      );
-      return;
-    }
-
-    setState(() => _error = null);
-    try {
-      final ret = await ref
-          .read(salesInvoiceStateProvider.notifier)
-          .createSalesReturn(
-            invoiceId: inv.id,
-            customerId: inv.customerId ?? '',
-            customerName: inv.customerName,
-            returnDate: formatIsoDate(_returnDate),
-            reason: _reasonCtrl.text.trim().isEmpty
-                ? 'Customer return'
-                : _reasonCtrl.text.trim(),
-            totalAmount: _computedTotal,
-            items: [
-              SalesReturnItemModel(
-                productId: _selectedProductId,
-                qty: q,
-                rate: r,
-                gstRate: _gstRate,
-                total: _computedTotal,
-              ),
-            ],
-          );
-      if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Credit note ${ret.returnNumber} created.'),
-          backgroundColor: const Color(0xFF166534),
-        ),
-      );
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(salesInvoiceStateProvider);
-    final eligibleInvoices =
-        state.invoices.where((i) => !i.isCancelled).toList();
-
-    return Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Create Sales Return',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(LucideIcons.x, size: 18),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (_error != null) ...[
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12),
-                ),
-                const SizedBox(height: 8),
-              ],
-              DropdownButtonFormField<String>(
-                value: _selectedInvoice?.id,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Original Invoice *',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                items: eligibleInvoices
-                    .map(
-                      (i) => DropdownMenuItem(
-                        value: i.id,
-                        child: Text(
-                          '${i.invoiceNumber} — ${i.customerName} (${formatIndianCurrency(i.grandTotal)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (id) {
-                  final inv =
-                      eligibleInvoices.where((i) => i.id == id).firstOrNull;
-                  if (inv == null) return;
-                  setState(() {
-                    _selectedInvoice = inv;
-                    if (inv.items.isNotEmpty) {
-                      _selectedProductId = inv.items.first.productId;
-                      _rateCtrl.text = inv.items.first.rate.toStringAsFixed(2);
-                      _gstRate = inv.items.first.gstRate;
-                    }
-                  });
-                },
-              ),
-              const SizedBox(height: 10),
-              if (state.products.isNotEmpty) ...[
-                DropdownButtonFormField<String>(
-                  value: state.products.any((p) => p.id == _selectedProductId)
-                      ? _selectedProductId
-                      : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Returned Product',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  items: state.products
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p.id,
-                          child: Text(p.name, overflow: TextOverflow.ellipsis),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (pid) {
-                    final prod =
-                        state.products.where((p) => p.id == pid).firstOrNull;
-                    if (prod != null) {
-                      setState(() {
-                        _selectedProductId = prod.id;
-                        _rateCtrl.text = prod.sellingPrice.toStringAsFixed(2);
-                        _gstRate = prod.gstRate;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _qtyCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Return Qty *',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _rateCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Unit Rate (₹) *',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonFormField<double>(
-                      value: [0.0, 5.0, 12.0, 18.0, 28.0].contains(_gstRate)
-                          ? _gstRate
-                          : 18.0,
-                      decoration: const InputDecoration(
-                        labelText: 'GST %',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [0.0, 5.0, 12.0, 18.0, 28.0]
-                          .map(
-                            (g) => DropdownMenuItem(
-                              value: g,
-                              child: Text('${g.toStringAsFixed(0)}%'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _gstRate = v);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _reasonCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Return Reason *',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Credit Note Total: ${formatIndianCurrency(_computedTotal)}',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFFBE123C),
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: state.isSubmitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE11D48),
-                    foregroundColor: Colors.white,
-                  ),
-                  child: Text(
-                    state.isSubmitting
-                        ? 'Submitting...'
-                        : 'Submit & Save Record',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+export 'sales_return_dialog.dart';
 
 /// 2. Generate GST e-Invoice Modal (`POST /compliance/einvoice/generate`)
 class GenerateEInvoiceDialog extends ConsumerStatefulWidget {
@@ -552,14 +244,15 @@ class _GenerateEInvoiceDialogState extends ConsumerState<GenerateEInvoiceDialog>
 
 /// 3. Sales Return Details Modal (`View Details` action in Sales Returns table)
 class SalesReturnDetailsDialog extends StatelessWidget {
-  const SalesReturnDetailsDialog({super.key, required this.ret});
+  const SalesReturnDetailsDialog({super.key, required this.ret, this.warrantyPeriod});
 
   final SalesReturnModel ret;
+  final String? warrantyPeriod;
 
-  static Future<void> show(BuildContext context, SalesReturnModel ret) {
+  static Future<void> show(BuildContext context, SalesReturnModel ret, {String? warrantyPeriod}) {
     return showDialog<void>(
       context: context,
-      builder: (_) => SalesReturnDetailsDialog(ret: ret),
+      builder: (_) => SalesReturnDetailsDialog(ret: ret, warrantyPeriod: warrantyPeriod),
     );
   }
 
@@ -605,7 +298,7 @@ class SalesReturnDetailsDialog extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Credit Note & Customer Return Details',
+                          ret.isWarranty ? 'Warranty Claim Details' : 'Credit Note & Customer Return Details',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: Color(0xFF64748B),
@@ -631,14 +324,22 @@ class SalesReturnDetailsDialog extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    _detailRow('Customer / Client', ret.customerName),
+                    _detailRow('Customer / Client', ret.customerName.isEmpty ? '—' : ret.customerName),
+                    if (ret.isWarranty) ...[
+                      _detailRow('Claim type', ret.claimLabel),
+                      _detailRow('Serial / IMEI', ret.serialNumber.isEmpty ? '—' : ret.serialNumber),
+                      _detailRow('Warranty period', warrantyPeriod?.isNotEmpty == true
+                          ? warrantyPeriod! : ret.warrantyPeriod.isEmpty ? '—' : ret.warrantyPeriod),
+                    ],
+                    if (ret.refundStatus.isNotEmpty) _detailRow('Refund status', ret.refundStatus),
+                    if (ret.inspectionStatus.isNotEmpty) _detailRow('Inspection', ret.inspectionStatus),
                     _detailRow(
                       'Original Invoice',
                       ret.invoiceNumber.isEmpty ? '—' : ret.invoiceNumber,
                     ),
                     _detailRow(
                       'Return Date',
-                      ret.returnDate.isEmpty ? '—' : ret.returnDate,
+                      formatDateDisplay(DateTime.tryParse(ret.returnDate)?.toLocal(), ret.returnDate),
                     ),
                     _detailRow(
                       'Refund / Credit Amount',
@@ -675,7 +376,7 @@ class SalesReturnDetailsDialog extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              ret.status.toUpperCase(),
+                              ret.status.isEmpty ? '—' : ret.status,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,

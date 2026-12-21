@@ -209,6 +209,8 @@ InvoiceTaxComputation computeInvoiceLineTax({
 class SalesInvoiceItemModel {
   final String? productId;
   final String name;
+  final String warrantyPeriod;
+  final String serialNumber;
   final String hsnCode;
   final double qty;
   final String unit;
@@ -223,6 +225,8 @@ class SalesInvoiceItemModel {
   const SalesInvoiceItemModel({
     this.productId,
     required this.name,
+    this.warrantyPeriod = '',
+    this.serialNumber = '',
     this.hsnCode = '',
     required this.qty,
     this.unit = 'Pcs',
@@ -273,9 +277,9 @@ class SalesInvoiceItemModel {
 
   factory SalesInvoiceItemModel.fromJson(Map<String, dynamic> json) {
     final pId = _strVal(json, ['product_id', 'productId', 'item_id']);
-    final qty = _numVal(json['qty'] ?? json['quantity'], 1.0);
+    final qty = _numVal(json['qty'] ?? json['quantity']);
     final rate = _numVal(json['rate'] ?? json['price'] ?? json['unit_price'], 0.0);
-    final gst = _numVal(json['gst_rate'] ?? json['gstRate'] ?? json['tax_rate'], 18.0);
+    final gst = _numVal(json['gst_percentage'] ?? json['gst_rate'] ?? json['gstRate'] ?? json['tax_rate']);
     final disc = _numVal(json['discount'], 0.0);
     final cgst = _numVal(json['cgst'], 0.0);
     final sgst = _numVal(json['sgst'], 0.0);
@@ -287,6 +291,8 @@ class SalesInvoiceItemModel {
 
     return SalesInvoiceItemModel(
       productId: pId.isEmpty ? null : pId,
+      serialNumber: _strVal(json, ['serial_number', 'serialNumber', 'imei']),
+      warrantyPeriod: _strVal(json, ['warranty_period', 'warrantyPeriod']),
       name: _strVal(json, ['name', 'product_name', 'description', 'title'], 'Item'),
       hsnCode: _strVal(json, ['hsn_code', 'hsn', 'sac']),
       qty: qty <= 0 ? 1.0 : qty,
@@ -327,12 +333,14 @@ class SalesInvoiceModel {
   final String invoiceNumber;
   final String? customerId;
   final String customerName;
+  final String billedBy;
   final String customerEmail;
   final String customerGstin;
   final String billingAddress;
   final String shippingAddress;
   final String customerPoNumber;
   final DateTime? invoiceDate;
+  final DateTime? createdAt;
   final DateTime? dueDate;
   final String rawInvoiceDate;
   final String rawDueDate;
@@ -361,12 +369,14 @@ class SalesInvoiceModel {
     required this.invoiceNumber,
     this.customerId,
     required this.customerName,
+    this.billedBy = '',
     this.customerEmail = '',
     this.customerGstin = '',
     this.billingAddress = '',
     this.shippingAddress = '',
     this.customerPoNumber = '',
     this.invoiceDate,
+    this.createdAt,
     this.dueDate,
     this.rawInvoiceDate = '',
     this.rawDueDate = '',
@@ -396,7 +406,8 @@ class SalesInvoiceModel {
   bool get isPos {
     final s = source.toLowerCase();
     final no = invoiceNumber.toUpperCase();
-    return s.contains('pos') || no.startsWith('POS-');
+    return invoiceType.trim().toLowerCase() == 'pos' ||
+        s.contains('pos') || no.startsWith('POS-');
   }
 
   bool get isCancelled =>
@@ -467,12 +478,14 @@ class SalesInvoiceModel {
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
       customerId: customerId ?? this.customerId,
       customerName: customerName ?? this.customerName,
+      billedBy: billedBy,
       customerEmail: customerEmail ?? this.customerEmail,
       customerGstin: customerGstin ?? this.customerGstin,
       billingAddress: billingAddress ?? this.billingAddress,
       shippingAddress: shippingAddress ?? this.shippingAddress,
       customerPoNumber: customerPoNumber ?? this.customerPoNumber,
       invoiceDate: invoiceDate ?? this.invoiceDate,
+      createdAt: createdAt,
       dueDate: dueDate ?? this.dueDate,
       rawInvoiceDate: rawInvoiceDate ?? this.rawInvoiceDate,
       rawDueDate: rawDueDate ?? this.rawDueDate,
@@ -507,10 +520,10 @@ class SalesInvoiceModel {
     final items = rawItems.map(SalesInvoiceItemModel.fromJson).toList();
 
     final grand = _numVal(
-      json['grand_total'] ?? json['grandTotal'] ?? json['total_amount'] ?? json['total'],
+      json['grand_total'] ?? json['grandTotal'] ?? json['total_amount'] ?? json['total'] ?? json['amount'],
     );
     final subtotal = _numVal(json['subtotal'] ?? json['sub_total'], grand);
-    final taxTotal = _numVal(json['tax_total'] ?? json['taxTotal'] ?? json['gst_total']);
+    final taxTotal = _numVal(json['tax_total'] ?? json['taxTotal'] ?? json['gst_total'] ?? json['tax_amount']);
     final paid = _numVal(json['amount_paid'] ?? json['paid_amount'] ?? json['paid']);
     final rawBalance = json['balance_due'] ?? json['balanceDue'] ?? json['due_amount'];
     final balance = rawBalance != null
@@ -545,14 +558,15 @@ class SalesInvoiceModel {
         ['customer_name', 'customerName', 'client_name'],
         _strVal(custObj, ['name', 'customer_name'], 'Customer'),
       ),
+      billedBy: _strVal(json, ['billed_by', 'billedBy']),
       customerEmail: _strVal(
         json,
-        ['customer_email', 'email'],
+        ['customer_email', 'client_email', 'email'],
         _strVal(custObj, ['email']),
       ),
       customerGstin: _strVal(
         json,
-        ['customer_gstin', 'gstin', 'gst'],
+        ['customer_gstin', 'client_gstin', 'gstin', 'gst'],
         _strVal(custObj, ['gstin', 'gst']),
       ),
       billingAddress: _strVal(
@@ -567,15 +581,16 @@ class SalesInvoiceModel {
       ),
       customerPoNumber: _strVal(json, ['po_number', 'customer_po_number']),
       invoiceDate: _dateVal(invDateStr),
+      createdAt: _dateVal(_strVal(json, ['created_at', 'createdAt'])),
       dueDate: _dateVal(dueDateStr),
       rawInvoiceDate: invDateStr,
       rawDueDate: dueDateStr,
-      invoiceType: _strVal(json, ['type', 'invoice_type'], 'GST'),
+      invoiceType: _strVal(json, ['invoice_type', 'type'], 'GST'),
       paymentMode: _strVal(json, ['payment_mode', 'paymentMode'], 'Cash'),
       status: statusStr,
       source: _strVal(json, ['source', 'channel', 'origin'], invNo.startsWith('POS-') ? 'pos' : 'invoice'),
       subtotal: subtotal,
-      discountTotal: _numVal(json['discount_total'] ?? json['discount']),
+      discountTotal: _numVal(json['discount_total'] ?? json['discount_amount'] ?? json['discount']),
       taxTotal: taxTotal,
       grandTotal: grand,
       amountPaid: paid,
@@ -601,9 +616,9 @@ class SalesInvoiceModel {
             : (json['e_invoice'] is Map
                 ? Map<String, dynamic>.from(json['e_invoice'] as Map)
                 : const <String, dynamic>{});
-        final v = _strVal(json, ['ack_no', 'ackNo', 'AckNo']);
+        final v = _strVal(json, ['ack_no', 'ackno', 'ackNo', 'AckNo']);
         if (v.isNotEmpty) return v;
-        final nested = _strVal(eInv, ['ack_no', 'ackNo', 'AckNo']);
+        final nested = _strVal(eInv, ['ack_no', 'ackno', 'ackNo', 'AckNo']);
         return nested.isEmpty ? null : nested;
       }(),
       ackDate: () {
@@ -612,9 +627,9 @@ class SalesInvoiceModel {
             : (json['e_invoice'] is Map
                 ? Map<String, dynamic>.from(json['e_invoice'] as Map)
                 : const <String, dynamic>{});
-        final v = _strVal(json, ['ack_date', 'ackDate', 'AckDt']);
+        final v = _strVal(json, ['ack_date', 'ackdt', 'ackDate', 'AckDt']);
         if (v.isNotEmpty) return v;
-        final nested = _strVal(eInv, ['ack_date', 'ackDate', 'AckDt']);
+        final nested = _strVal(eInv, ['ack_date', 'ackdt', 'ackDate', 'AckDt']);
         return nested.isEmpty ? null : nested;
       }(),
       qrCode: () {
@@ -623,9 +638,9 @@ class SalesInvoiceModel {
             : (json['e_invoice'] is Map
                 ? Map<String, dynamic>.from(json['e_invoice'] as Map)
                 : const <String, dynamic>{});
-        final v = _strVal(json, ['qr_code', 'qrCode', 'SignedQRCode']);
+        final v = _strVal(json, ['qr_code', 'signedqrcode', 'qrCode', 'SignedQRCode']);
         if (v.isNotEmpty) return v;
-        final nested = _strVal(eInv, ['qr_code', 'qrCode', 'SignedQRCode']);
+        final nested = _strVal(eInv, ['qr_code', 'signedqrcode', 'qrCode', 'SignedQRCode']);
         return nested.isEmpty ? null : nested;
       }(),
       ewayBillNo: () {
@@ -721,10 +736,14 @@ class InvoicePaymentModel {
   }
 }
 
+enum SalesReturnKind { sales, warranty }
+
 @immutable
 class SalesReturnItemModel {
   final String? productId;
   final String name;
+  final String serialNumber;
+  final String warrantyPeriod;
   final double qty;
   final double rate;
   final double gstRate;
@@ -733,16 +752,18 @@ class SalesReturnItemModel {
   const SalesReturnItemModel({
     this.productId,
     this.name = '',
+    this.serialNumber = '',
+    this.warrantyPeriod = '',
     required this.qty,
     required this.rate,
-    this.gstRate = 18.0,
+    this.gstRate = 0,
     required this.total,
   });
 
   factory SalesReturnItemModel.fromJson(Map<String, dynamic> json) {
-    final qty = _numVal(json['qty'] ?? json['quantity'], 1.0);
-    final rate = _numVal(json['rate'] ?? json['price']);
-    final gst = _numVal(json['gst_rate'] ?? json['gstRate'], 18.0);
+    final qty = _numVal(json['return_quantity'] ?? json['quantity'] ?? json['qty']);
+    final rate = _numVal(json['price'] ?? json['rate']);
+    final gst = _numVal(json['gst_percentage'] ?? json['gst_rate'] ?? json['gstRate']);
     final total = json['total'] != null
         ? _numVal(json['total'])
         : (qty * rate) * (1 + gst / 100.0);
@@ -750,7 +771,9 @@ class SalesReturnItemModel {
       productId: _strVal(json, ['product_id', 'productId']).isEmpty
           ? null
           : _strVal(json, ['product_id', 'productId']),
-      name: _strVal(json, ['name', 'product_name']),
+      name: _strVal(json, ['product_name', 'name']),
+      serialNumber: _strVal(json, ['serial_number', 'serialNumber', 'imei']),
+      warrantyPeriod: _strVal(json, ['warranty_period', 'warrantyPeriod']),
       qty: qty,
       rate: rate,
       gstRate: gst,
@@ -758,15 +781,24 @@ class SalesReturnItemModel {
     );
   }
 
-  Map<String, dynamic> toApiJson() {
+  Map<String, dynamic> toApiJson({bool legacySalesFields = true}) {
     final parsedId = productId != null ? int.tryParse(productId!) : null;
     return {
       if (productId != null && productId!.isNotEmpty)
         'product_id': parsedId ?? productId,
-      if (name.isNotEmpty) 'name': name,
-      'qty': qty,
-      'rate': rate,
-      'gst_rate': gstRate,
+      if (name.isNotEmpty) 'product_name': name,
+      if (serialNumber.isNotEmpty) 'serial_number': serialNumber,
+      if (warrantyPeriod.isNotEmpty) 'warranty_period': warrantyPeriod,
+      'return_quantity': qty,
+      'quantity': qty,
+      'price': rate,
+      'gst_percentage': gstRate,
+      if (legacySalesFields) ...{
+        if (name.isNotEmpty) 'name': name,
+        'qty': qty,
+        'rate': rate,
+        'gst_rate': gstRate,
+      },
       'total': double.parse(total.toStringAsFixed(2)),
     };
   }
@@ -785,6 +817,12 @@ class SalesReturnModel {
   final double totalAmount;
   final String status;
   final String warehouseName;
+  final String productName;
+  final String serialNumber;
+  final String warrantyPeriod;
+  final String claimType;
+  final String refundStatus;
+  final String inspectionStatus;
   final String type;
   final List<SalesReturnItemModel> items;
 
@@ -800,9 +838,24 @@ class SalesReturnModel {
     required this.totalAmount,
     required this.status,
     this.warehouseName = '',
+    this.productName = '',
+    this.serialNumber = '',
+    this.warrantyPeriod = '',
+    this.claimType = '',
+    this.refundStatus = '',
+    this.inspectionStatus = '',
     this.type = 'sales',
     this.items = const [],
   });
+
+  bool get isWarranty => const {'warranty', 'replacement', 'warranty_claim'}
+      .contains(type.trim().toLowerCase());
+
+  String get claimLabel {
+    if (claimType.isNotEmpty) return claimType;
+    if (!isWarranty) return '';
+    return type.trim().toLowerCase() == 'replacement' ? 'Replacement' : 'Warranty';
+  }
 
   bool get isPurchaseReturn {
     final t = type.toLowerCase();
@@ -825,17 +878,17 @@ class SalesReturnModel {
     final refNo = _strVal(
       json,
       ['return_number', 'credit_note_no', 'reference', 'number'],
-      id.isNotEmpty ? 'CN-$id' : 'CN',
+      id,
     );
     final invNo = _strVal(
       json,
       ['invoice_number', 'invoiceNumber', 'original_invoice'],
-      _strVal(invObj, ['invoice_number', 'number']),
+      _strVal(invObj, ['invoice_number', 'number'], _strVal(json, ['invoice_id'])),
     );
     final custName = _strVal(
       json,
-      ['customer_name', 'customerName', 'client_name'],
-      _strVal(custObj, ['name', 'customer_name'], 'Customer'),
+      ['customer_name', 'customerName', 'client_name', 'supplier_name'],
+      _strVal(custObj, ['name', 'customer_name']),
     );
 
     return SalesReturnModel(
@@ -844,20 +897,63 @@ class SalesReturnModel {
       invoiceId: _strVal(json, ['invoice_id', 'invoiceId']).isEmpty
           ? null
           : _strVal(json, ['invoice_id', 'invoiceId']),
-      invoiceNumber: invNo.isEmpty ? 'Direct Return' : invNo,
+      invoiceNumber: invNo,
       customerId: _strVal(json, ['customer_id', 'customerId']).isEmpty
           ? null
           : _strVal(json, ['customer_id', 'customerId']),
       customerName: custName,
       returnDate: _strVal(json, ['return_date', 'returnDate', 'date', 'created_at']),
       reason: _strVal(json, ['reason', 'notes', 'remarks']),
-      totalAmount: _numVal(json['total_amount'] ?? json['amount'] ?? json['total']),
-      status: _strVal(json, ['status'], 'pending').toUpperCase(),
+      totalAmount: _numVal(json['refund_amount'] ?? json['total_amount'] ?? json['amount'] ?? json['total']),
+      status: _strVal(json, ['status']).toUpperCase(),
       warehouseName: _strVal(json, ['warehouse_name', 'godown_name', 'warehouse']),
-      type: _strVal(json, ['type', 'return_type'], 'sales'),
+      type: _strVal(json, ['return_type', 'type'], 'sales'),
+      productName: _strVal(json, ['product_name', 'productName'],
+        items.map((item) => item.name).where((name) => name.isNotEmpty).toSet().join(', ')),
+      serialNumber: _strVal(json, ['serial_number', 'serialNumber', 'imei'],
+        items.map((item) => item.serialNumber).where((serial) => serial.isNotEmpty).toSet().join(', ')),
+      warrantyPeriod: _strVal(json, ['warranty_period', 'warrantyPeriod'],
+        items.map((item) => item.warrantyPeriod).where((period) => period.isNotEmpty).toSet().join(', ')),
+      claimType: _strVal(json, ['claim_type', 'claimType']),
+      refundStatus: _strVal(json, ['refund_status', 'refundStatus']),
+      inspectionStatus: _strVal(json, ['inspection_status', 'inspectionStatus']),
       items: items,
     );
   }
+}
+
+@immutable
+class DeliveryDriver {
+  const DeliveryDriver({
+    required this.name,
+    required this.vehicleNumber,
+    required this.vehicleType,
+    required this.mobile,
+    required this.status,
+  });
+
+  final String name;
+  final String vehicleNumber;
+  final String vehicleType;
+  final String mobile;
+  final String status;
+
+  factory DeliveryDriver.fromJson(Map<String, dynamic> json) => DeliveryDriver(
+    name: _strVal(json, ['name', 'driver_name']),
+    vehicleNumber: _strVal(json, ['vehicle_number', 'vehicle']),
+    vehicleType: _strVal(json, ['vehicle_type']),
+    mobile: _strVal(json, ['mobile', 'phone']),
+    status: _strVal(json, ['status']),
+  );
+
+  Map<String, String> toApiJson() => {
+    'name': name,
+    'vehicle_number': vehicleNumber,
+    'vehicle': vehicleNumber,
+    'vehicle_type': vehicleType,
+    'mobile': mobile.isEmpty ? 'N/A' : mobile,
+    'status': status,
+  };
 }
 
 @immutable
@@ -1191,6 +1287,7 @@ class SalesInvoiceCustomerModel {
 class SalesInvoiceProductModel {
   final String id;
   final String name;
+  final String warrantyPeriod;
   final String sku;
   final String barcode;
   final String hsnCode;
@@ -1201,6 +1298,7 @@ class SalesInvoiceProductModel {
   const SalesInvoiceProductModel({
     required this.id,
     required this.name,
+    this.warrantyPeriod = '',
     this.sku = '',
     this.barcode = '',
     this.hsnCode = '',
@@ -1212,6 +1310,7 @@ class SalesInvoiceProductModel {
   factory SalesInvoiceProductModel.fromJson(Map<String, dynamic> json) {
     return SalesInvoiceProductModel(
       id: _strVal(json, ['id', 'product_id', 'productId']),
+      warrantyPeriod: _strVal(json, ['warranty_period', 'warrantyPeriod']),
       name: _strVal(json, ['name', 'product_name', 'title'], 'Product'),
       sku: _strVal(json, ['sku', 'product_code', 'code']),
       barcode: _strVal(json, ['barcode', 'ean', 'upc', 'sku']),

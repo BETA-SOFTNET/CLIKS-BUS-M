@@ -3796,9 +3796,6 @@ class _RegisterVendorMasterProfileModalState
   String _paymentTerms = 'Net 30';
 
   bool _isSubmitting = false;
-  bool _isVerifyingGstin = false;
-  String? _gstinStatusMessage;
-  bool _gstinVerifiedOk = false;
 
   @override
   void dispose() {
@@ -4076,67 +4073,6 @@ class _RegisterVendorMasterProfileModalState
     );
   }
 
-  Future<void> _verifyGstin() async {
-    final gstin = _gstinCtrl.text.trim().toUpperCase();
-    if (!RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(gstin)) {
-      setState(() {
-        _gstinVerifiedOk = false;
-        _gstinStatusMessage = 'Enter a valid 15-character GSTIN before verifying.';
-      });
-      return;
-    }
-    setState(() {
-      _isVerifyingGstin = true;
-      _gstinStatusMessage = null;
-    });
-    try {
-      final res = await ref.read(supplierStateProvider.notifier).verifyGstin(gstin);
-      if (!mounted) return;
-      setState(() {
-        _isVerifyingGstin = false;
-        _gstinVerifiedOk = res.isValid;
-        _gstinStatusMessage = res.isValid
-            ? 'Verified (${res.status}): ${res.legalName.isNotEmpty ? res.legalName : gstin}'
-            : (res.message.isNotEmpty ? res.message : 'GSTIN verification failed (${res.status}).');
-      });
-      if (res.isValid && (res.legalName.isNotEmpty || res.address.isNotEmpty || res.state.isNotEmpty)) {
-        final apply = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Apply Verified GSTIN Details?'),
-            content: Text(
-              'Legal Name: ${res.legalName.isNotEmpty ? res.legalName : "—"}\n'
-              'Status: ${res.status}\n'
-              'State: ${res.state.isNotEmpty ? res.state : "—"}\n'
-              'Address: ${res.address.isNotEmpty ? res.address : "—"}',
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Mine')),
-              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apply Details')),
-            ],
-          ),
-        );
-        if (apply == true && mounted) {
-          setState(() {
-            if (res.legalName.isNotEmpty) _businessNameCtrl.text = res.legalName;
-            if (res.address.isNotEmpty) _billingAddressCtrl.text = res.address;
-            if (res.state.isNotEmpty &&
-                ['Maharashtra', 'Tamil Nadu', 'Karnataka', 'Delhi', 'Gujarat', 'Telangana', 'Kerala', 'West Bengal']
-                    .contains(res.state)) {
-              _stateOfSupply = res.state;
-            }
-          });
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isVerifyingGstin = false;
-        _gstinVerifiedOk = false;
-        _gstinStatusMessage = 'Verification error: $e';
-      });
-    }
-  }
 
   Future<void> _saveVendorProfile() async {
     if (_isSubmitting) return;
@@ -4329,28 +4265,6 @@ class _RegisterVendorMasterProfileModalState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildInputField(label: 'GSTIN ID', controller: _gstinCtrl, hint: 'e.g. 27AABCU9603R1ZN', icon: LucideIcons.creditCard),
-              const SizedBox(height: 6),
-              OutlinedButton.icon(
-                onPressed: _isVerifyingGstin ? null : _verifyGstin,
-                icon: const Icon(LucideIcons.shieldCheck, size: 13),
-                label: Text(_isVerifyingGstin ? 'Verifying...' : 'Verify GSTIN', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  side: const BorderSide(color: Color(0xFFBFDBFE)),
-                  foregroundColor: const Color(0xFF2563EB),
-                ),
-              ),
-              if (_gstinStatusMessage != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  _gstinStatusMessage!,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: _gstinVerifiedOk ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                  ),
-                ),
-              ],
             ],
           );
           final f2 = _buildInputField(label: 'PAN Number', controller: _panCtrl, hint: 'e.g. ABCDE1234F', icon: LucideIcons.fileText);

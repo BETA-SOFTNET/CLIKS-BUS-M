@@ -1,3 +1,5 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -3930,7 +3932,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
 
     final branch = ref.watch(selectedShowroomScopeProvider);
     final subscriptionState = ref.watch(
-      activeSubscriptionProvider((account.email, branch)),
+      activeSubscriptionProvider((account.email.trim().toLowerCase(), branch)),
     );
     final subscription = subscriptionState.valueOrNull;
     final planName = subscription?.tier ??
@@ -4816,7 +4818,13 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     );
   }
 
-  void _openCreateSubIdDialog(AccountModel account, bool isDark) {
+  Future<void> _openCreateSubIdDialog(AccountModel account, bool isDark) async {
+    if (!await confirmSubscriptionQuota(
+      context, ref, BusinessQuota.subIds,
+      count: (_) async => (await UserRepository.listSubIds(throwOnError: true)).length,
+    ) || !mounted) {
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => _CreateSubIdDialog(
@@ -5620,7 +5628,7 @@ class _TabItem {
 // ═════════════════════════════════════════════════════════════════════════════
 // CREATE SUB-ID MODAL DIALOG (Modern & Professional)
 // ═════════════════════════════════════════════════════════════════════════════
-class _CreateSubIdDialog extends StatefulWidget {
+class _CreateSubIdDialog extends ConsumerStatefulWidget {
   final AccountModel account;
   final bool isDark;
   final ValueChanged<Map<String, String>> onCreated;
@@ -5632,10 +5640,10 @@ class _CreateSubIdDialog extends StatefulWidget {
   });
 
   @override
-  State<_CreateSubIdDialog> createState() => _CreateSubIdDialogState();
+  ConsumerState<_CreateSubIdDialog> createState() => _CreateSubIdDialogState();
 }
 
-class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
+class _CreateSubIdDialogState extends ConsumerState<_CreateSubIdDialog> {
   String _accountType = 'Business (Employee / Team)';
   final _prefixController = TextEditingController();
   final _firstNameController = TextEditingController();
@@ -6554,7 +6562,19 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     try {
       final perms = _checkedSubItems.toList();
 
-      final res = await UserRepository.createSubId(
+      final res = await ref.read(subscriptionAccessProvider).create(
+        BusinessQuota.subIds,
+        (_) async {
+          final scope = ref.read(currentSubscriptionScopeProvider);
+          if (scope.$1 != baseEmail.trim().toLowerCase()) {
+            throw const SubscriptionLimitException(
+              'The active account changed. Reopen this form.',
+              showUpgrade: false,
+            );
+          }
+          return (await UserRepository.listSubIds(throwOnError: true)).length;
+        },
+        () => UserRepository.createSubId(
         prefix: prefix,
         password: password.isNotEmpty ? password : 'TempPassword123!',
         firstName: firstName.isNotEmpty ? firstName : 'Sub',
@@ -6563,6 +6583,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
             ? 'PERSONAL'
             : 'BUSINESS',
         permissions: perms,
+      ),
       );
 
       final createdUsername =
@@ -6576,6 +6597,10 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
       });
 
       if (mounted) Navigator.pop(context);
+    } on SubscriptionLimitException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      await showSubscriptionLimit(context, error);
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);

@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
@@ -456,6 +458,7 @@ class CustomersStateNotifier extends StateNotifier<CustomersState> {
 
     state = state.copyWith(isSubmitting: true);
     try {
+      await _ref.read(subscriptionAccessProvider).requireTier(BusinessTier.starter, 'Customer creation');
       final created = await _repo.createCustomer(
         payload,
         accountEmail: email,

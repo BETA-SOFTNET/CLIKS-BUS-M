@@ -1,3 +1,5 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
@@ -442,7 +444,15 @@ class PeopleNotifier extends StateNotifier<PeopleState> {
   Future<FinancialGroup> createFinancialGroup(CreateFinancialGroupRequest req) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final created = await PeopleRepository.createFinancialGroup(req);
+      final access = ref?.read(subscriptionAccessProvider);
+      final email = ref?.read(currentSubscriptionScopeProvider).$1;
+      final created = access == null
+          ? await PeopleRepository.createFinancialGroup(req)
+          : await access.create(
+              BusinessQuota.financialGroups,
+              (_) async => (await PeopleRepository.getFinancialGroups(email: email)).length,
+              () => PeopleRepository.createFinancialGroup(req, email: email),
+            );
       state = state.copyWith(
         isLoading: false,
         groups: [created, ...state.groups],

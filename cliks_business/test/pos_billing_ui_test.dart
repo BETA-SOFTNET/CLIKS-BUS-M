@@ -1,3 +1,4 @@
+import 'support/subscription_fixture.dart';
 import 'dart:convert';
 import 'package:clicks_business_frontend/features/billing/pages/macos_pos_page.dart';
 import 'package:clicks_business_frontend/features/billing/pos/providers/pos_state_provider.dart';
@@ -177,6 +178,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          elitePlan,
           posRepositoryProvider.overrideWithValue(_buildMockPosRepository()),
         ],
         child: const MaterialApp(home: MacOsPosPage()),

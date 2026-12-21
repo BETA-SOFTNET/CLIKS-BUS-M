@@ -7,13 +7,15 @@ import '../providers/sales_invoice_state_provider.dart';
 /// Exact 4-section "Dispatch Shipment & Issue Challan" modal matching UI reference,
 /// backed by `POST /compliance/delivery-challans`.
 class DispatchChallanDialog extends ConsumerStatefulWidget {
-  const DispatchChallanDialog({super.key});
+  const DispatchChallanDialog({super.key, this.initialInvoice});
 
-  static Future<void> show(BuildContext context) {
+  final SalesInvoiceModel? initialInvoice;
+
+  static Future<void> show(BuildContext context, {SalesInvoiceModel? initialInvoice}) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const DispatchChallanDialog(),
+      builder: (_) => DispatchChallanDialog(initialInvoice: initialInvoice),
     );
   }
 
@@ -52,9 +54,10 @@ class _DispatchChallanDialogState extends ConsumerState<DispatchChallanDialog> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      if (mounted) {
-        ref.read(salesInvoiceStateProvider.notifier).ensureCatalogsLoaded();
-      }
+      if (!mounted) return;
+      final invoice = widget.initialInvoice;
+      if (invoice != null) _onInvoicePicked(invoice);
+      ref.read(salesInvoiceStateProvider.notifier).ensureCatalogsLoaded();
     });
   }
 

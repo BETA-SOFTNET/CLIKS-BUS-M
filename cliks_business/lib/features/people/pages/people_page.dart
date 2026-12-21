@@ -1,3 +1,5 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1691,6 +1693,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // 4. TAB CONTENT ROUTING
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildTabContent(double availableWidth, bool isMobile, PeopleState state) {
+    if (_activeTab == 1) {
+      return _buildFinancialGroupsView(availableWidth, isMobile, state);
+    }
+    return SubscriptionFeatureGate(
+      minimum: _activeTab == 4 ? BusinessTier.elite : BusinessTier.growth,
+      builder: (_) => _buildConnectedTab(availableWidth, isMobile, state),
+    );
+  }
+
+  Widget _buildConnectedTab(double availableWidth, bool isMobile, PeopleState state) {
     switch (_activeTab) {
       case 0:
         return _buildContactsTableCard(availableWidth, state, isMobile);
@@ -6271,6 +6283,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                             Navigator.pop(ctx);
                                             AppSnackbar.show(context, "Group '${grp.name}' created successfully!", type: SnackType.success);
                                           }
+                                        } on SubscriptionLimitException catch (error) {
+                                          if (!ctx.mounted) return;
+                                          setModalState(() => isSubmitting = false);
+                                          await showSubscriptionLimit(ctx, error);
                                         } catch (e) {
                                           setModalState(() => isSubmitting = false);
                                           if (mounted) {

@@ -8,7 +8,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../widgets/bento/bento.dart';
 import '../../../data/account_provider.dart';
 import '../../billing/widgets/plan_features_comparison_table.dart';
-import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../models/subscription_models.dart';
 import '../providers/subscription_provider.dart';
 import '../repositories/subscription_repository.dart';
@@ -21,11 +20,7 @@ class SubscriptionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final email = ref.watch(
-      activeAccountProvider.select((account) => account.email),
-    );
-    final branch = ref.watch(selectedShowroomScopeProvider);
-    final scope = (email, branch);
+    final scope = ref.watch(currentSubscriptionScopeProvider);
     return _SubscriptionContent(
       key: ValueKey(scope),
       scope: scope,
@@ -417,6 +412,9 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
         expiresAt: verified.expiresAt!,
       );
       activeSubscription.applyActivation(activated);
+      unawaited(activeSubscription.refreshActivation(activated));
+    } on CheckoutDeferred {
+      // Keep the saved session available after the customer leaves checkout.
     } catch (error) {
       failure = error;
     } finally {
@@ -453,17 +451,98 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
   });
 
   Future<void> _retryPendingPayment() {
-    if (_pendingPayment?.hasSession != true ||
-        !widget.payments.checkout.isSupported) {
+    if (_pendingPayment?.hasSession != true) {
       return _checkPendingPayment();
     }
     return _runPayment(
-      () => widget.payments.resumePendingPayment(onStage: _onPaymentStage),
+      () => widget.payments.resumePendingPayment(
+        onStage: _onPaymentStage,
+        onCheckout: _openBrowserCheckout,
+      ),
     );
   }
 
+  Future<bool> _openBrowserCheckout(
+    PendingSubscriptionPayment pending,
+    Future<void> Function() openCheckout,
+  ) async {
+    if (!mounted) return false;
+    var opening = false;
+    var opened = false;
+    String? error;
+    final order = pending.checkoutSession;
+    final amount = order?.orderAmount;
+    final currency = order?.orderCurrency;
+    return await showDialog<bool>(
+          context: context,
+          builder: (_) => StatefulBuilder(
+            builder: (dialogContext, update) => AlertDialog(
+              title: const Text('Cashfree checkout'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (amount != null && currency != null)
+                    Text('Total due: $currency ${amount.toStringAsFixed(2)}'),
+                  Text(
+                    error ??
+                        (opened
+                            ? 'Finish checkout in your browser, then return here to check the payment.'
+                            : 'Continue in your browser to pay for ${pending.planName}.'),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: opening
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Check later'),
+                ),
+                FilledButton(
+                  onPressed: opening
+                      ? null
+                      : opened
+                      ? () => Navigator.pop(dialogContext, true)
+                      : () async {
+                          update(() {
+                            opening = true;
+                            error = null;
+                          });
+                          try {
+                            await openCheckout();
+                            if (dialogContext.mounted)
+                              update(() => opened = true);
+                          } on CheckoutException catch (failure) {
+                            if (dialogContext.mounted)
+                              update(() => error = failure.message);
+                          } finally {
+                            if (dialogContext.mounted)
+                              update(() => opening = false);
+                          }
+                        },
+                  child: Text(
+                    opening
+                        ? 'Opening…'
+                        : opened
+                        ? 'Check payment'
+                        : 'Open Cashfree',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _startTrial() async {
-    if (_busy || _hasCurrentSubscription || _pendingPayment != null) return;
+    if (_busy ||
+        _hasCurrentSubscription ||
+        _pendingPayment != null ||
+        _subscription?.trialUsed == true) {
+      return;
+    }
     setState(() => _busy = true);
     _showProgress('Activating your trial…');
     final activeSubscription = _activeSubscriptionNotifier;
@@ -577,13 +656,13 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       icon: LucideIcons.store,
       features: [
         '1 Branch / Godown',
-        '1,000 Sales Invoices & 1,000 Bills / year',
+        '5,000 Sales Invoices & 2,500 Purchase Bills / year',
         '1,000 Active Stock SKUs',
-        '100 Customers CRM & 50 Vendors',
+        'Basic Customers & Suppliers',
         '1 GB Cloud Storage Tracker',
         'Full Billing & Purchases Dashboards',
-        'POS Checkout (PDF Only) & Hold/Split Payments',
-        'Custom Chart of Accounts & Item-wise Expenses',
+        'Simple Billing & Basic Purchase Bills',
+        'Financial Planner, 2 Groups, 5 Wallets & 15 Splits',
       ],
       isCurrentPlan: false,
       billingSubtext: '(Equivalent to ₹250 per month)',
@@ -599,12 +678,12 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       discountTag: 'Save ₹3,003',
       icon: LucideIcons.shieldCheck,
       features: [
-        '2 Sub IDs / Roles & 1 Branch',
-        '5,000 Invoices & 5,000 Bills / year',
-        '5,000 Active Stock SKUs & 1,000 Customers',
-        '2 Staff (HR Profiles, Attendance & Shifts)',
-        'Live E-Invoicing (5/day) & E-Way Bills (2/day)',
-        'P&L Statements, GST Day Book & Tax Summary',
+        '1 Bank Account & Basic Purchase Orders',
+        '15,000 Sales Invoices & 7,500 Purchase Bills / year',
+        'Categories, Bulk CSV & Stock Valuation',
+        '5 Staff & Basic Payroll',
+        'Purchase Returns, Sales Returns & Delivery Challans',
+        'P&L, Receivables & Payables',
         '5 GB Cloud Storage & Monthly Auto-Backup',
         'POS 1 Counter Thermal Printing (1 Format)',
       ],
@@ -623,11 +702,11 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       discountTag: 'Save ₹5,211',
       icon: LucideIcons.ribbon,
       features: [
-        '5 Sub IDs / Roles & 2 Branches (Toggle)',
-        '10,000 Invoices & 10,000 Bills / year',
-        '10,000 Active Stock SKUs & 5,000 Customers',
-        '5 Staff (HR Database & Automated Payroll)',
-        'Live E-Invoicing (10/day) & E-Way Bills (3/day)',
+        '1 Sub-ID & 3 Bank Accounts',
+        '30,000 Sales Invoices & 15,000 Purchase Bills / year',
+        'Connected Suppliers & Customers',
+        '10 Staff',
+        '3,600 E-Invoices & 1,080 E-Way Bills / year',
         'Full Statements (P&L + Balance Sheet) & BRS',
         'Delivery Challan & Loyalty Points Tracking',
         '10 GB Cloud Storage & Weekly Auto-Backup',
@@ -649,11 +728,11 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       discountTag: 'Save ₹7,011',
       icon: LucideIcons.zap,
       features: [
-        '10 Sub IDs / Roles & 5 Branches (Toggle)',
-        '25,000 Invoices & 25,000 Bills / year',
-        '50,000 Products & 15,000 Customers',
+        '3 Sub-IDs & 5 Bank Accounts',
+        '50,000 Sales Invoices & 25,000 Purchase Bills / year',
+        'Full Reports & Manual RECON',
         '25 Staff (Advanced HR & Payroll)',
-        'Live E-Invoicing (20/day) & E-Way Bills (5/day)',
+        '7,200 E-Invoices & 1,800 E-Way Bills / year',
         '5 Godowns & Multi-Tier Landed Cost',
         'API & Webhooks Access',
         '20 GB Cloud Storage & Daily Auto-Backup',
@@ -673,11 +752,11 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       discountTag: 'Save ₹10,011',
       icon: LucideIcons.crown,
       features: [
-        '20 Sub IDs / Roles & 15 Branches',
-        '100,000 Invoices & 100,000 Bills / year',
-        'Unlimited Active Stock SKUs & 25,000 Customers',
+        '5 Sub-IDs & 10 Bank Accounts',
+        '1,00,000 Sales Invoices & 50,000 Purchase Bills / year',
+        'Full Activity Audit & Auto-RECON',
         '100 Staff (HR & Full Sync Payroll)',
-        'Live E-Invoicing (30/day) & E-Way Bills (10/day)',
+        '10,800 E-Invoices & 3,600 E-Way Bills / year',
         '10 Godowns & Full White-Labeling',
         '50 GB Cloud Storage & Daily Auto-Backup',
         'POS 15 Counters + Customizable Kiosk Mode',
@@ -2522,14 +2601,6 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       );
       return;
     }
-    if (!widget.payments.checkout.isSupported) {
-      await _showFailure(
-        'Checkout unavailable',
-        'Open this subscription on Android or iOS to continue.',
-      );
-      return;
-    }
-
     final cycle = _billingCycle;
     final amount = _planAmount(tier, cycle);
     final planName = tier.name == 'Elite' ? 'Elite Suite' : '${tier.name} Plan';
@@ -2547,7 +2618,9 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('₹${_formatCurrency(amount)} · ${cycle.name} billing'),
+              Text(
+                'Plan price ₹${_formatCurrency(amount)} · ${cycle.name} billing',
+              ),
               if (widget.repository.usesRecurringCheckout)
                 const Text('Authorize recurring payments in Cashfree.')
               else
@@ -2608,6 +2681,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       () => widget.payments.startSubscriptionCheckout(
         request,
         onStage: _onPaymentStage,
+        onCheckout: _openBrowserCheckout,
       ),
       retry: () => _showPlanUpgradeDialog(tier, onUpgrade),
     );
@@ -2641,7 +2715,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
             const Icon(LucideIcons.sparkles, color: _darkForestGreen),
             if (_subscription?.isTrial == true)
               Text('Trial active until $_expiryLabel')
-            else
+            else if (_subscription?.trialUsed != true)
               FilledButton(
                 onPressed:
                     _busy || _loadingPendingPayment || _pendingPayment != null
@@ -2690,9 +2764,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 onPressed: _busy ? null : _checkPendingPayment,
                 child: const Text('Check status'),
               ),
-            if (canVerify &&
-                pending.hasSession &&
-                widget.payments.checkout.isSupported)
+            if (canVerify && pending.hasSession)
               FilledButton(
                 onPressed: _busy ? null : _retryPendingPayment,
                 child: const Text('Resume checkout'),

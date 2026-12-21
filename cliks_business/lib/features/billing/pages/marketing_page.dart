@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -197,16 +200,23 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await ref.read(marketingStateProvider.notifier).launchCampaign(cmp.id);
+      await ref.read(subscriptionAccessProvider).consume(
+        BusinessQuota.marketingDispatches,
+        () => ref.read(marketingStateProvider.notifier).launchCampaign(cmp.id),
+      );
       if (!mounted) return;
       AppSnackbar.show(
         context,
         'Campaign "${cmp.name}" launched.',
         type: SnackType.success,
       );
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
     } on MarketingApiException catch (e) {
       if (!mounted) return;
       AppSnackbar.show(context, e.message, type: SnackType.error);
+    } catch (_) {
+      if (mounted) AppSnackbar.show(context, 'Could not complete dispatch.', type: SnackType.error);
     }
   }
 
@@ -254,7 +264,10 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     if (confirmed != true || !mounted) return;
     try {
       final result =
-          await ref.read(marketingStateProvider.notifier).sendBulkEmail(payload);
+          await ref.read(subscriptionAccessProvider).consume(
+        BusinessQuota.marketingDispatches,
+        () => ref.read(marketingStateProvider.notifier).sendBulkEmail(payload),
+      );
       if (!mounted) return;
       final suffix = result.failed > 0 ? ' (${result.failed} failed)' : '';
       AppSnackbar.show(
@@ -262,9 +275,13 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
         'Bulk email dispatched: ${result.sent} sent$suffix.',
         type: result.failed > 0 ? SnackType.warning : SnackType.success,
       );
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
     } on MarketingApiException catch (e) {
       if (!mounted) return;
       AppSnackbar.show(context, e.message, type: SnackType.error);
+    } catch (_) {
+      if (mounted) AppSnackbar.show(context, 'Could not complete dispatch.', type: SnackType.error);
     }
   }
 
@@ -386,16 +403,23 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await ref.read(marketingStateProvider.notifier).triggerAutomation(aut.id);
+      await ref.read(subscriptionAccessProvider).consume(
+        BusinessQuota.marketingDispatches,
+        () => ref.read(marketingStateProvider.notifier).triggerAutomation(aut.id),
+      );
       if (!mounted) return;
       AppSnackbar.show(
         context,
         'Executed trigger "${aut.name}".',
         type: SnackType.success,
       );
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
     } on MarketingApiException catch (e) {
       if (!mounted) return;
       AppSnackbar.show(context, e.message, type: SnackType.error);
+    } catch (_) {
+      if (mounted) AppSnackbar.show(context, 'Could not complete dispatch.', type: SnackType.error);
     }
   }
 

@@ -303,8 +303,9 @@ class SalesInvoiceRepository {
     return {'amount': amount};
   }
 
-  /// `GET /returns?type=sales`
+  /// Lists sales returns or warranty claims from the shared returns endpoint.
   Future<List<SalesReturnModel>> fetchSalesReturns({
+    SalesReturnKind kind = SalesReturnKind.sales,
     String? accountEmail,
     String? branchId,
   }) async {
@@ -312,17 +313,21 @@ class SalesInvoiceRepository {
       '/returns',
       accountEmail: accountEmail,
       branchId: branchId,
-      queryParams: const {'type': 'sales'},
+      queryParams: {'type': kind.name},
     );
     return extractInvoiceJsonList(data)
         .map(SalesReturnModel.fromJson)
-        .where((r) => !r.isPurchaseReturn)
+        .where((record) => kind == SalesReturnKind.warranty
+            ? record.isWarranty
+            : !record.isPurchaseReturn && !record.isWarranty)
         .toList();
   }
 
   /// `POST /returns`
   Future<SalesReturnModel> createSalesReturn({
+    SalesReturnKind kind = SalesReturnKind.sales,
     required String invoiceId,
+    String invoiceNumber = '',
     required String customerId,
     required String customerName,
     required String returnDate,
@@ -332,16 +337,31 @@ class SalesInvoiceRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final parsedInv = int.tryParse(invoiceId);
-    final parsedCust = int.tryParse(customerId);
+    final amount = double.parse(totalAmount.toStringAsFixed(2));
+    final warranty = kind == SalesReturnKind.warranty;
+    final product = items.firstOrNull;
     final payload = <String, dynamic>{
-      if (invoiceId.isNotEmpty) 'invoice_id': parsedInv ?? invoiceId,
-      if (customerId.isNotEmpty) 'customer_id': parsedCust ?? customerId,
+      if (!warranty && invoiceId.isNotEmpty)
+        'invoice_id': int.tryParse(invoiceId) ?? invoiceId,
+      if (customerId.isNotEmpty)
+        'customer_id': int.tryParse(customerId) ?? customerId,
+      if (invoiceNumber.isNotEmpty) 'invoice_number': invoiceNumber,
+      'client_name': customerName,
+      'customer_name': customerName,
+      if (warranty) 'supplier_name': customerName,
       'return_date': returnDate,
-      'reason': reason,
-      'total_amount': double.parse(totalAmount.toStringAsFixed(2)),
-      'type': 'sales',
-      'items': items.map((e) => e.toApiJson()).toList(),
+      if (reason.isNotEmpty) 'reason': reason,
+      'amount': amount,
+      'refund_amount': amount,
+      'total_amount': amount,
+      'return_type': kind.name,
+      if (!warranty) 'type': kind.name,
+      if (warranty && product != null) ...{
+        'product_name': product.name,
+        if (product.serialNumber.isNotEmpty) 'serial_number': product.serialNumber,
+        if (product.warrantyPeriod.isNotEmpty) 'warranty_period': product.warrantyPeriod,
+      },
+      'items': items.map((item) => item.toApiJson(legacySalesFields: !warranty)).toList(),
     };
     final data = await _api.post(
       '/returns',
@@ -349,24 +369,18 @@ class SalesInvoiceRepository {
       branchId: branchId,
       body: payload,
     );
-    if (data is Map) {
-      final map = Map<String, dynamic>.from(data);
-      return SalesReturnModel.fromJson({
-        'customer_name': customerName,
-        'return_date': returnDate,
-        'reason': reason,
-        ...map,
-      });
+    final record = SalesReturnModel.fromJson({
+      ...payload,
+      if (data is Map) ...Map<String, dynamic>.from(data),
+    });
+    if (data is! Map || record.id.isEmpty || record.isWarranty != warranty ||
+        record.isPurchaseReturn) {
+      throw const SalesInvoiceApiException(
+        statusCode: 502,
+        message: 'Cliks returned an incomplete or unexpected return record. Check the returns list before retrying.',
+      );
     }
-    return SalesReturnModel(
-      id: '',
-      returnNumber: 'CN',
-      customerName: customerName,
-      returnDate: returnDate,
-      reason: reason,
-      totalAmount: totalAmount,
-      status: 'PENDING',
-    );
+    return record;
   }
 
   /// `POST /compliance/einvoice/generate`
@@ -424,6 +438,49 @@ class SalesInvoiceRepository {
       distanceKm: distanceKm,
       transportMode: transportMode,
       routeLabel: routeLabel,
+    );
+  }
+
+  Future<List<DeliveryDriver>> fetchDeliveryDrivers({
+    required String accountEmail,
+    required String branchId,
+  }) async {
+    final response = await _api.getRaw(
+      '/compliance/drivers',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    final data = response is Map ? response['data'] : response;
+    final drivers = data is Map
+        ? data['drivers']
+        : response is Map
+        ? response['drivers']
+        : null;
+    final rows = data is List && (data.isNotEmpty || drivers is! List)
+        ? data
+        : drivers;
+    if (rows is! List || rows.any((row) => row is! Map<String, dynamic>)) {
+      throw const SalesInvoiceApiException(
+        statusCode: 502,
+        message: 'Cliks returned an invalid driver list.',
+      );
+    }
+    return rows
+        .cast<Map<String, dynamic>>()
+        .map(DeliveryDriver.fromJson)
+        .toList();
+  }
+
+  Future<void> registerDeliveryDriver(
+    DeliveryDriver driver, {
+    required String accountEmail,
+    required String branchId,
+  }) async {
+    await _api.post(
+      '/compliance/drivers',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      body: driver.toApiJson(),
     );
   }
 

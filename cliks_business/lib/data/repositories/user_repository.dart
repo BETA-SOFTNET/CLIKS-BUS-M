@@ -721,7 +721,7 @@ class UserRepository {
   }
 
   /// 5.5 List Sub-ID Accounts (GET /api/subid/list)
-  static Future<List<Map<String, dynamic>>> listSubIds() async {
+  static Future<List<Map<String, dynamic>>> listSubIds({bool throwOnError = false}) async {
     try {
       final res = await ApiClient.get('/api/subid/list');
       final data = res['data'];
@@ -743,6 +743,7 @@ class UserRepository {
       }
       return [];
     } catch (e) {
+      if (throwOnError) rethrow;
       print('[LIST SUB-IDS ERROR] $e');
       return [];
     }

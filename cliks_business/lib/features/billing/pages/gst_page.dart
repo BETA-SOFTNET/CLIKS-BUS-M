@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -162,7 +165,19 @@ class _GstPageState extends ConsumerState<GstPage> {
     });
   }
 
-  void _selectTab(int index) {
+  Future<void> _selectTab(int index) async {
+    final minimum = switch (index) {
+      1 => BusinessTier.growth,
+      3 => BusinessTier.elite,
+      _ => BusinessTier.standard,
+    };
+    try {
+      await ref.read(subscriptionAccessProvider).requireTier(minimum, 'This GST report');
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+      return;
+    }
+    if (!mounted) return;
     if (_activeTab != index) {
       setState(() => _activeTab = index);
     }

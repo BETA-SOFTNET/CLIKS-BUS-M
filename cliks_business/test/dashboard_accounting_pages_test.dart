@@ -1,3 +1,4 @@
+import 'support/subscription_fixture.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,7 +178,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('BillingPage renders all 6 tabs including Sales Returns and e-Invoice without overflow', (tester) async {
+  testWidgets('BillingPage renders all 7 tabs including Sales Returns and e-Invoice without overflow', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
 
     final mockInvoiceRepo = SalesInvoiceRepository(
@@ -215,7 +216,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [salesInvoiceRepositoryProvider.overrideWithValue(mockInvoiceRepo)],
+        overrides: [
+          standardPlan,
+          salesInvoiceRepositoryProvider.overrideWithValue(mockInvoiceRepo),
+        ],
         child: const MaterialApp(
           home: Scaffold(body: BillingPage()),
         ),
@@ -223,7 +227,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Orders List'), findsOneWidget);
+    expect(find.text('Sales Invoices'), findsOneWidget);
+    expect(find.text('Sales Orders'), findsOneWidget);
     expect(find.text('Sales Returns (Customers)'), findsOneWidget);
     expect(find.text('Warranty & Replacement Claims'), findsOneWidget);
     expect(find.text('DELIVERY CHALLAN'), findsOneWidget);

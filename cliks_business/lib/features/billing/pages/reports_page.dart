@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -351,6 +354,26 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   }
 
   Future<void> _downloadCsv(_ReportCardData card) async {
+    try {
+      await ref.read(subscriptionAccessProvider).consume(
+        BusinessQuota.reportExports,
+        () => _copyCsv(card),
+        record: (copied) => copied,
+      );
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+    } catch (_) {
+      if (mounted) {
+        await showSubscriptionLimit(context, const SubscriptionLimitException(
+          'Could not check report export usage. Try again.',
+          showUpgrade: false,
+        ));
+      }
+    }
+  }
+
+  Future<bool> _copyCsv(_ReportCardData card) async {
+    final scope = ref.read(currentSubscriptionScopeProvider);
     final now = DateTime.now();
     final fromDate = DateTime(now.year, now.month, 1);
     final toDate = DateTime(now.year, now.month, now.day);
@@ -363,7 +386,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             fromDate: fromDate,
             toDate: toDate,
           );
-      if (!mounted) return;
+      if (!mounted || scope != ref.read(currentSubscriptionScopeProvider)) return false;
       if (ds.rows.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -371,7 +394,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             behavior: SnackBarBehavior.floating,
           ),
         );
-        return;
+        return false;
       }
       final buf = StringBuffer()..writeln(ds.columns.map(_csvEscape).join(','));
       for (final r in ds.rows) {
@@ -380,7 +403,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         buf.writeln([_csvEscape(r.col1), _csvEscape(r.col2), _csvEscape(d), _csvEscape(a)].join(','));
       }
       await Clipboard.setData(ClipboardData(text: buf.toString()));
-      if (!mounted) return;
+      if (!mounted) return true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${card.title} CSV (${ds.rows.length} rows) copied to clipboard.'),
@@ -389,11 +412,13 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           width: 360,
         ),
       );
+      return true;
     } on ReportsApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFDC2626)),
       );
+      return false;
     }
   }
 

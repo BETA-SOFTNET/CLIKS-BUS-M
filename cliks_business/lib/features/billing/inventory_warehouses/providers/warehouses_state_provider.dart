@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
@@ -401,11 +403,18 @@ class WarehousesStateNotifier extends StateNotifier<WarehousesState> {
     String? phone,
     String? email,
   }) async {
+    final account = _ref.read(currentSubscriptionScopeProvider).$1;
     final accEmail = _currentAccountEmail();
     final branch = _currentBranchId();
     state = state.copyWith(isSubmitting: true);
     try {
-      final created = await _repo.createWarehouse(
+      final created = await _ref.read(subscriptionAccessProvider).create(
+        BusinessQuota.warehouses,
+        (_) async => (await _repo.fetchWarehouses(
+          accountEmail: account,
+          branchId: allShowroomsForSubscriptionUsage,
+        )).length,
+        () => _repo.createWarehouse(
         name: name,
         code: code,
         location: location,
@@ -421,6 +430,7 @@ class WarehousesStateNotifier extends StateNotifier<WarehousesState> {
         email: email,
         accountEmail: accEmail,
         branchId: branch,
+      ),
       );
       if (mounted) {
         state = state.copyWith(isSubmitting: false);

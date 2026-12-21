@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
 import '../../../navigation/widgets/macos_showroom_menu_card.dart';
@@ -160,10 +162,12 @@ class AccountingState {
 }
 
 class AccountingStateNotifier extends StateNotifier<AccountingState> {
+  final SubscriptionAccess? subscriptionAccess;
   final AccountingRepository _repo;
   int _activeTabIndex = 0;
 
   AccountingStateNotifier({
+    this.subscriptionAccess,
     required AccountingRepository repository,
     String accountKey = '',
     String branchScope = 'All Showrooms',
@@ -756,16 +760,33 @@ class AccountingStateNotifier extends StateNotifier<AccountingState> {
   }) async {
     state = state.copyWith(isSubmitting: true);
     try {
-      await _repo.createBankAccount(
+      final account = _effectiveAccountEmail;
+      final branchId = _effectiveBranchId;
+      final access = subscriptionAccess;
+      Future<void> submit() async {
+        await _repo.createBankAccount(
         bankName: bankName,
         accountHolder: accountHolder,
         accountNumber: accountNumber,
         ifsc: ifsc,
         branch: branch,
         currentBalance: currentBalance,
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
+        accountEmail: account,
+        branchId: branchId,
       );
+      }
+      if (access == null) {
+        await submit();
+      } else {
+        await access.create(
+          BusinessQuota.bankAccounts,
+          (_) async => (await _repo.getBankAccounts(
+          accountEmail: account,
+          branchId: allShowroomsForSubscriptionUsage,
+        )).length,
+          submit,
+        );
+      }
       if (!mounted) return;
       state = state.copyWith(isSubmitting: false);
       await Future.wait([
@@ -927,6 +948,7 @@ final accountingStateProvider =
       .toLowerCase();
 
   final notifier = AccountingStateNotifier(
+    subscriptionAccess: ref.read(subscriptionAccessProvider),
     repository: repo,
     accountKey: accountKey,
     branchScope: branchScope,

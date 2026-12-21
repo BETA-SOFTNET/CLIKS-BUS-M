@@ -15,6 +15,8 @@ import 'package:clicks_business_frontend/features/billing/sales_invoice/provider
 import 'package:clicks_business_frontend/features/billing/sales_invoice/repositories/sales_invoice_repository.dart';
 import 'package:clicks_business_frontend/features/billing/sales_invoice/services/sales_invoice_api_service.dart';
 
+import 'support/subscription_fixture.dart';
+
 void main() {
   group('SalesInvoiceRepository & API Contracts', () {
     test('fetchAllInvoices paginates across pages, sends branch/auth headers, and computes deduplicated KPIs', () async {
@@ -735,7 +737,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo())],
+          overrides: [
+            salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo()),
+            standardPlan,
+          ],
           child: const MaterialApp(home: BillingPage()),
         ),
       );
@@ -837,7 +842,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo())],
+          overrides: [
+            salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo()),
+            standardPlan,
+          ],
           child: const MaterialApp(home: NewInvoicePage()),
         ),
       );
@@ -859,7 +867,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo())],
+          overrides: [
+            salesInvoiceRepositoryProvider.overrideWithValue(buildUiMockRepo()),
+            standardPlan,
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.android),
             home: const BillingPage(),

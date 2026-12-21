@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -10,28 +13,49 @@ import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../sales_invoice/models/sales_invoice_models.dart';
 import '../sales_invoice/providers/sales_invoice_state_provider.dart';
+import '../sales_invoice/services/sales_invoice_api_service.dart';
 import '../sales_invoice/widgets/invoice_compliance_modals.dart';
 import '../sales_invoice/widgets/invoice_payments_dialog.dart';
 import '../sales_invoice/widgets/invoice_print_share_dialog.dart';
+import 'orders_page.dart';
 
 class BillingPage extends ConsumerStatefulWidget {
-  const BillingPage({super.key});
+  const BillingPage({super.key, this.showOrdersInitially = false});
+
+  final bool showOrdersInitially;
 
   @override
   ConsumerState<BillingPage> createState() => _BillingPageState();
 }
 
+enum _BillingTab {
+  invoices('Sales Invoices', LucideIcons.receipt, Color(0xFFD97706), BusinessTier.starter),
+  orders('Sales Orders', LucideIcons.shoppingCart, Color(0xFF1D4ED8), BusinessTier.micro),
+  returns('Sales Returns (Customers)', LucideIcons.rotateCcw, Color(0xFFBE185D), BusinessTier.micro),
+  warranty('Warranty & Replacement Claims', LucideIcons.shieldCheck, Color(0xFF059669), BusinessTier.micro),
+  delivery('DELIVERY CHALLAN', LucideIcons.truck, Color(0xFF0284C7), BusinessTier.micro),
+  eInvoice('e-Invoice', LucideIcons.qrCode, Color(0xFF4F46E5), BusinessTier.standard),
+  eWayBill('e-Way Bill', LucideIcons.fileText, Color(0xFF0D9488), BusinessTier.standard);
+
+  const _BillingTab(this.title, this.icon, this.color, this.minimum);
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final BusinessTier minimum;
+
+  bool get isReturn => this == returns || this == warranty;
+}
+
 class _BillingPageState extends ConsumerState<BillingPage> {
-  // Main Tabs: 0: Orders List, 1: Sales Returns (Customers),
-  // 2: Warranty & Replacement Claims, 3: DELIVERY CHALLAN, 4: e-Invoice, 5: e-Way Bill
-  int _activeMainTab = 0;
+  late _BillingTab _activeMainTab =
+      widget.showOrdersInitially ? _BillingTab.orders : _BillingTab.invoices;
 
   // Delivery Challan Sub-Tabs: 0: Shipments & Real-Time Status, 1: Delivery Challans,
   // 2: Driver Performance, 3: Reverse Logistics
   int _activeDeliverySubTab = 0;
   String _challanSearchQuery = '';
   String _challanStatusFilter = 'All Statuses';
-  final List<Map<String, String>> _registeredDrivers = [];
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -52,12 +76,48 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     );
   }
 
-  void _onSelectMainTab(int index) {
-    setState(() => _activeMainTab = index);
-    if (index == 1) {
-      ref.read(salesInvoiceStateProvider.notifier).loadSalesReturns();
-    } else if (index == 3) {
-      ref.read(salesInvoiceStateProvider.notifier).loadDeliveryChallans();
+  Future<void> _onSelectMainTab(_BillingTab tab) async {
+    if (_activeMainTab == tab) return;
+    try {
+      await ref.read(subscriptionAccessProvider).requireTier(tab.minimum, tab.title);
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+      return;
+    }
+    if (!mounted) return;
+    final notifier = ref.read(salesInvoiceStateProvider.notifier);
+    notifier.setStatusFilter('All Status');
+    setState(() => _activeMainTab = tab);
+    if (tab.isReturn) {
+      _loadReturnTab(tab);
+    } else if (tab == _BillingTab.delivery) {
+      notifier.loadDeliveryChallans();
+    }
+  }
+
+  void _loadReturnTab(_BillingTab tab) {
+    final notifier = ref.read(salesInvoiceStateProvider.notifier);
+    final warranty = tab == _BillingTab.warranty;
+    notifier.loadSalesReturns(kind: warranty ? SalesReturnKind.warranty : SalesReturnKind.sales);
+    if (warranty) notifier.ensureCatalogsLoaded();
+  }
+
+  Future<void> _openComplianceDialog(
+    BusinessQuota quota,
+    Future<void> Function() open,
+  ) async {
+    try {
+      await ref.read(salesInvoiceStateProvider.notifier).checkInvoiceQuota(quota);
+      if (mounted) await open();
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+    } catch (_) {
+      if (mounted) {
+        await showSubscriptionLimit(context, const SubscriptionLimitException(
+          'Could not check compliance usage. Try again.',
+          showUpgrade: false,
+        ));
+      }
     }
   }
 
@@ -175,6 +235,26 @@ class _BillingPageState extends ConsumerState<BillingPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(navigationProvider, (previous, next) {
+      if (!widget.showOrdersInitially &&
+          previous?.currentRoute == AppRoute.billing &&
+          next.currentRoute == AppRoute.billing &&
+          _activeMainTab != _BillingTab.invoices) {
+        setState(() => _activeMainTab = _BillingTab.invoices);
+      }
+    });
+    ref.listen(
+      salesInvoiceStateProvider.select((state) => (state.accountKey, state.branchId)),
+      (_, _) {
+        if (_activeMainTab.isReturn) {
+          Future.microtask(() {
+            if (mounted && _activeMainTab.isReturn) {
+              _loadReturnTab(_activeMainTab);
+            }
+          });
+        }
+      },
+    );
     final state = ref.watch(salesInvoiceStateProvider);
     final isMacPlatform = AppColors.isDesktopPlatform(context);
 
@@ -193,7 +273,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
 
         return Scaffold(
           backgroundColor: const Color(0xFFF8F9FB),
-          floatingActionButton: (isMobile && _activeMainTab == 0)
+          floatingActionButton: (isMobile && _activeMainTab == _BillingTab.invoices)
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 76),
                   child: FloatingActionButton.extended(
@@ -294,20 +374,27 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   }
 
   Widget _buildActiveTabBody(bool isMobile, SalesInvoiceState state) {
-    switch (_activeMainTab) {
-      case 0:
-        return _buildOrdersListTab(isMobile, state);
-      case 1:
-        return _buildSalesReturnsTab(isMobile, state);
-      case 2:
-        return _buildWarrantyClaimsTab(isMobile);
-      case 3:
-        return _buildDeliveryChallanTab(isMobile, state);
-      case 4:
-        return _buildEInvoiceTab(isMobile, state);
-      default:
-        return _buildEWayBillTab(isMobile, state);
-    }
+    if (_activeMainTab == _BillingTab.invoices) return _buildInvoiceListTab(isMobile, state);
+    return SubscriptionFeatureGate(
+      minimum: _activeMainTab.minimum,
+      builder: (_) => _buildPermittedTabBody(isMobile, state),
+    );
+  }
+
+  Widget _buildPermittedTabBody(bool isMobile, SalesInvoiceState state) {
+    return switch (_activeMainTab) {
+      _BillingTab.invoices => _buildInvoiceListTab(isMobile, state),
+      _BillingTab.orders => OrdersPage(
+          embedded: true,
+          onInvoiceConverted: () =>
+              ref.read(salesInvoiceStateProvider.notifier).loadInvoices(force: true),
+        ),
+      _BillingTab.returns => _buildSalesReturnsTab(isMobile, state),
+      _BillingTab.warranty => _buildSalesReturnsTab(isMobile, state, kind: SalesReturnKind.warranty),
+      _BillingTab.delivery => _buildDeliveryChallanTab(isMobile, state),
+      _BillingTab.eInvoice => _buildEInvoiceTab(isMobile, state),
+      _BillingTab.eWayBill => _buildEWayBillTab(isMobile, state),
+    };
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -830,14 +917,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // TAB NAVIGATION
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTabNav(bool isMobile) {
-    final tabs = [
-      {'label': 'Orders List', 'icon': LucideIcons.shoppingCart},
-      {'label': 'Sales Returns (Customers)', 'icon': LucideIcons.rotateCcw},
-      {'label': 'Warranty & Replacement Claims', 'icon': LucideIcons.shieldCheck},
-      {'label': 'DELIVERY CHALLAN', 'icon': LucideIcons.truck},
-      {'label': 'e-Invoice', 'icon': LucideIcons.qrCode},
-      {'label': 'e-Way Bill', 'icon': LucideIcons.fileText},
-    ];
+    const tabs = _BillingTab.values;
 
     return Container(
       color: const Color(0xFFF8F9FB),
@@ -849,13 +929,13 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             EdgeInsets.symmetric(horizontal: isMobile ? 14 : 20, vertical: 4),
         child: Row(
           children: List.generate(tabs.length, (index) {
-            final isSelected = _activeMainTab == index;
+            final isSelected = _activeMainTab == tabs[index];
             return Padding(
               padding: EdgeInsets.only(right: index == tabs.length - 1 ? 0 : 6),
               child: Builder(
                 builder: (tabCtx) => GestureDetector(
                   onTap: () {
-                    _onSelectMainTab(index);
+                    _onSelectMainTab(tabs[index]);
                     Scrollable.ensureVisible(
                       tabCtx,
                       duration: const Duration(milliseconds: 220),
@@ -869,12 +949,12 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? const Color(0xFF166534)
+                          ? tabs[index].color
                           : Colors.white,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isSelected
-                            ? const Color(0xFF166534)
+                            ? tabs[index].color
                             : const Color(0xFFE5E7EB),
                       ),
                     ),
@@ -882,7 +962,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          tabs[index]['icon'] as IconData,
+                          tabs[index].icon,
                           size: 14,
                           color: isSelected
                               ? Colors.white
@@ -890,7 +970,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          tabs[index]['label'] as String,
+                          tabs[index].title,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -912,49 +992,18 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   }
 
   Widget _buildMainTabs(bool isMobile) {
-    final tabs = [
-      {
-        'title': 'Orders List',
-        'icon': LucideIcons.shoppingCart,
-        'color': const Color(0xFFEA580C),
-      },
-      {
-        'title': 'Sales Returns (Customers)',
-        'icon': LucideIcons.rotateCcw,
-        'color': const Color(0xFFBE185D),
-      },
-      {
-        'title': 'Warranty & Replacement Claims',
-        'icon': LucideIcons.shieldCheck,
-        'color': const Color(0xFF059669),
-      },
-      {
-        'title': 'DELIVERY CHALLAN',
-        'icon': LucideIcons.truck,
-        'color': const Color(0xFF0284C7),
-      },
-      {
-        'title': 'e-Invoice',
-        'icon': LucideIcons.qrCode,
-        'color': const Color(0xFF4F46E5),
-      },
-      {
-        'title': 'e-Way Bill',
-        'icon': LucideIcons.fileText,
-        'color': const Color(0xFF0D9488),
-      },
-    ];
+    const tabs = _BillingTab.values;
 
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: List.generate(tabs.length, (index) {
-        final isSelected = _activeMainTab == index;
+        final isSelected = _activeMainTab == tabs[index];
         final tabData = tabs[index];
-        final activeColor = tabData['color'] as Color;
+        final activeColor = tabData.color;
         return InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => _onSelectMainTab(index),
+          onTap: () => _onSelectMainTab(tabs[index]),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -970,14 +1019,14 @@ class _BillingPageState extends ConsumerState<BillingPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  tabData['icon'] as IconData,
+                  tabData.icon,
                   size: 14,
                   color:
                       isSelected ? Colors.white : const Color(0xFF475569),
                 ),
                 const SizedBox(width: 7),
                 Text(
-                  tabData['title'] as String,
+                  tabData.title,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -996,7 +1045,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 0: ORDERS LIST (LIVE INVOICES)
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildOrdersListTab(bool isMobile, SalesInvoiceState state) {
+  Widget _buildInvoiceListTab(bool isMobile, SalesInvoiceState state) {
     final filtered = state.filteredInvoices;
 
     return Column(
@@ -1073,7 +1122,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                   2: FlexColumnWidth(1.6),
                   3: FlexColumnWidth(1.6),
                   4: FlexColumnWidth(2.2),
-                  5: FixedColumnWidth(210),
+                  5: FixedColumnWidth(240),
                 },
                 children: [
                   TableRow(
@@ -1086,7 +1135,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                     children: [
                       _th('INVOICE'),
                       _th('CLIENT'),
-                      _th('DUE DATE'),
+                      _th('DATE / DUE'),
                       _th('AMOUNT'),
                       _th('STATUS'),
                       _th('ACTIONS', alignRight: true),
@@ -1153,6 +1202,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                                   fontSize: 13,
                                 ),
                               ),
+                              if (inv.billedBy.isNotEmpty) _buildBilledBy(inv.billedBy),
                               if (inv.customerEmail.isNotEmpty ||
                                   inv.customerGstin.isNotEmpty)
                                 Text(
@@ -1168,15 +1218,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                             ],
                           ),
                         ),
-                        _td(
-                          Text(
-                            formatDateDisplay(inv.dueDate, inv.rawDueDate),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
+                        _td(_buildInvoiceDates(inv)),
                         _td(
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1209,10 +1251,13 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                               InkWell(
                                 onTap: (inv.hasEInvoice || isIrnBusy)
                                     ? null
-                                    : () => GenerateEInvoiceDialog.show(
+                                    : () => _openComplianceDialog(
+                                      BusinessQuota.eInvoices,
+                                      () => GenerateEInvoiceDialog.show(
                                           context,
                                           initialInvoice: inv,
                                         ),
+                                    ),
                                 child: Text(
                                   inv.hasEInvoice
                                       ? 'IRN Verified'
@@ -1272,6 +1317,13 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                                   invoice: inv,
                                   profile: state.businessProfile,
                                 ),
+                              ),
+                              IconButton(
+                                tooltip: 'Dispatch shipment',
+                                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                padding: const EdgeInsets.all(4),
+                                icon: const Icon(LucideIcons.truck, size: 15),
+                                onPressed: inv.isCancelled ? null : () => _dispatchInvoice(inv),
                               ),
                               IconButton(
                                 tooltip: 'Edit',
@@ -1346,6 +1398,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (inv.billedBy.isNotEmpty) _buildBilledBy(inv.billedBy),
                   ],
                 ),
               ),
@@ -1356,10 +1409,8 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Due: ${formatDateDisplay(inv.dueDate, inv.rawDueDate)}',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-              ),
+              Expanded(child: _buildInvoiceDates(inv)),
+              const SizedBox(width: 8),
               Text(
                 formatIndianCurrency(inv.grandTotal),
                 style: const TextStyle(
@@ -1394,6 +1445,11 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 ),
               ),
               IconButton(
+                tooltip: 'Dispatch shipment',
+                icon: const Icon(LucideIcons.truck, size: 16),
+                onPressed: inv.isCancelled ? null : () => _dispatchInvoice(inv),
+              ),
+              IconButton(
                 tooltip: 'Edit',
                 icon: const Icon(LucideIcons.edit3, size: 16),
                 onPressed: () => _openEditInvoice(inv),
@@ -1413,11 +1469,40 @@ class _BillingPageState extends ConsumerState<BillingPage> {
       ),
     );
   }
+  Widget _buildBilledBy(String name) => Text(
+    'Billed by: $name',
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+  );
+
+  Widget _buildInvoiceDates(SalesInvoiceModel invoice) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(formatDateDisplay(invoice.invoiceDate, invoice.rawInvoiceDate),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      if (invoice.dueDate != null || invoice.rawDueDate.isNotEmpty)
+        Text('Due: ${formatDateDisplay(invoice.dueDate, invoice.rawDueDate)}',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+    ],
+  );
+
+  Future<void> _dispatchInvoice(SalesInvoiceModel invoice) async {
+    try {
+      await ref.read(subscriptionAccessProvider).requireTier(BusinessTier.micro, 'Delivery challans');
+      if (!mounted) return;
+      await DispatchChallanDialog.show(context, initialInvoice: invoice);
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+    }
+  }
 
   Widget _invoiceStatusBadge(SalesInvoiceModel inv) {
     Color bg = const Color(0xFFFEF3C7);
     Color fg = const Color(0xFF92400E);
-    if (inv.isPaid) {
+    if (inv.isPos && inv.isPaid) {
+      bg = const Color(0xFFEEF2FF);
+      fg = const Color(0xFF3730A3);
+    } else if (inv.isPaid) {
       bg = const Color(0xFFDCFCE7);
       fg = const Color(0xFF166534);
     } else if (inv.isPartial) {
@@ -1434,7 +1519,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        inv.displayStatus.toUpperCase(),
+        inv.isPos && inv.isPaid ? 'POS BILLED PRODUCT' : inv.displayStatus.toUpperCase(),
         style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: fg),
       ),
     );
@@ -1443,20 +1528,31 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // ═══════════════════════════════════════════════════════════════
   // TAB 1: SALES RETURNS (CUSTOMERS)
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildSalesReturnsTab(bool isMobile, SalesInvoiceState state) {
-    final returns = state.filteredReturns;
+  Widget _buildSalesReturnsTab(
+    bool isMobile,
+    SalesInvoiceState state, {
+    SalesReturnKind kind = SalesReturnKind.sales,
+  }) {
+    final warranty = kind == SalesReturnKind.warranty;
+    final records = warranty ? state.warrantyClaims : state.salesReturns;
+    final returns = warranty ? state.filteredWarrantyClaims : state.filteredReturns;
+    final loading = warranty ? state.isLoadingWarrantyClaims : state.isLoadingReturns;
+    final error = warranty ? state.warrantyClaimsError : state.returnsError;
+    final statuses = records.map((record) => record.status.trim()).where((status) => status.isNotEmpty).toSet().toList()..sort();
+    void refresh() => ref.read(salesInvoiceStateProvider.notifier)
+        .loadSalesReturns(force: true, kind: kind);
     final useMobileCards =
         isMobile && !AppColors.isDesktopPlatform(context);
 
     final createReturnBtn = ElevatedButton.icon(
-      onPressed: () => CreateSalesReturnDialog.show(context),
+      onPressed: () => CreateSalesReturnDialog.show(context, kind: kind),
       icon: const Icon(LucideIcons.plus, size: 14),
-      label: const Text(
-        'Create Sales Return',
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      label: Text(
+        warranty ? 'Log Warranty Claim' : 'Create Sales Return',
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
       ),
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFFE11D48),
+        backgroundColor: warranty ? const Color(0xFF047857) : const Color(0xFFE11D48),
         foregroundColor: Colors.white,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -1478,56 +1574,65 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           Padding(
             padding: EdgeInsets.all(isMobile ? 12 : 16),
             child: _buildFilterBar(
-              hintText: 'Search client or invoice #...',
+              hintText: warranty ? 'Search claims, products or serials…' : 'Search client or invoice #...',
               isMobile: isMobile,
               state: state,
-              statusOptions: const ['All Status', 'Completed', 'Pending'],
+              statusOptions: ['All Status', ...statuses],
+              leftExtraAction: IconButton(
+                tooltip: warranty ? 'Refresh warranty claims' : 'Refresh sales returns',
+                onPressed: loading ? null : refresh,
+                icon: const Icon(LucideIcons.refreshCw, size: 15),
+              ),
               trailingAction: createReturnBtn,
             ),
           ),
           const Divider(height: 1, color: Color(0xFFE2E8F0)),
-          if (state.isLoadingReturns && state.salesReturns.isEmpty)
+          if (loading && records.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 48),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (state.returnsError != null && state.salesReturns.isEmpty)
+          else if (error != null)
             Padding(
               padding: const EdgeInsets.all(16),
               child: _buildErrorCard(
-                state.returnsError!,
-                onRetry: () => ref
-                    .read(salesInvoiceStateProvider.notifier)
-                    .loadSalesReturns(force: true),
+                error,
+                onRetry: refresh,
               ),
-            )
-          else if (returns.isEmpty)
+            ),
+          if (!loading && error == null && returns.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: _buildEmptyStateCard(
-                icon: LucideIcons.rotateCcw,
-                title: 'No Sales Returns Recorded',
-                message: 'Create a customer sales return to issue a credit note.',
+                icon: warranty ? LucideIcons.shieldCheck : LucideIcons.rotateCcw,
+                title: records.isNotEmpty ? 'No matching records'
+                    : warranty ? 'No Warranty Claims Recorded' : 'No Sales Returns Recorded',
+                message: records.isNotEmpty ? 'Clear filters to see all records.'
+                    : warranty ? 'Log a warranty claim for a product on a sales invoice.'
+                    : 'Create a customer sales return to issue a credit note.',
               ),
             )
-          else if (useMobileCards)
+          else if (returns.isNotEmpty && useMobileCards)
             Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: returns
-                    .map((ret) => _buildMobileSalesReturnCard(ret))
+                    .map((ret) => _buildMobileSalesReturnCard(ret, warrantyPeriod: _claimPeriod(ret, state)))
                     .toList(),
               ),
             )
-          else
-            _buildDesktopSalesReturnsTable(returns),
+          else if (returns.isNotEmpty)
+            if (warranty)
+              _buildWarrantyClaimsTable(returns, state)
+            else
+              _buildDesktopSalesReturnsTable(returns),
         ],
       ),
     );
   }
 
   String _formatSlashDate(String raw) {
-    final parsed = DateTime.tryParse(raw.trim());
+    final parsed = DateTime.tryParse(raw.trim())?.toLocal();
     if (parsed != null) {
       final d = parsed.day.toString().padLeft(2, '0');
       final m = parsed.month.toString().padLeft(2, '0');
@@ -1590,7 +1695,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             borderRadius: BorderRadius.circular(6),
           ),
           child: Text(
-            upper.isEmpty ? 'COMPLETED' : upper,
+            upper.isEmpty ? '—' : upper,
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
@@ -1773,7 +1878,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     );
   }
 
-  Widget _buildMobileSalesReturnCard(SalesReturnModel ret) {
+  Widget _buildMobileSalesReturnCard(SalesReturnModel ret, {required String warrantyPeriod}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -1821,6 +1926,13 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             '${ret.invoiceNumber} • ${_formatSlashDate(ret.returnDate)}',
             style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
+          if (ret.isWarranty) ...[
+            const SizedBox(height: 4),
+            Text(ret.productName.isEmpty ? '—' : ret.productName),
+            if (ret.serialNumber.isNotEmpty) Text('Serial / IMEI  ${ret.serialNumber}'),
+            if (warrantyPeriod.isNotEmpty) Text('Warranty period  $warrantyPeriod'),
+            if (ret.claimLabel.isNotEmpty) Text(ret.claimLabel),
+          ],
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1828,7 +1940,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
               Expanded(child: _buildReturnStatusStack(ret)),
               const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: () => SalesReturnDetailsDialog.show(context, ret),
+                onPressed: () => SalesReturnDetailsDialog.show(context, ret, warrantyPeriod: warrantyPeriod),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF334155),
                   side: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -1851,41 +1963,48 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // TAB 2: WARRANTY & REPLACEMENT CLAIMS (BACKEND GAP DISCLOSURE)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildWarrantyClaimsTab(bool isMobile) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFFBEB),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFFDE68A)),
-          ),
-          child: const Row(
-            children: [
-              Icon(LucideIcons.info, size: 18, color: Color(0xFFB45309)),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Warranty & Replacement Claims backend APIs (/warranty-claims) are not implemented on the server. Sample warranty placeholders have been removed.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _buildEmptyStateCard(
-          icon: LucideIcons.shieldCheck,
-          title: 'Warranty Claims Unavailable',
-          message:
-              'Connect a verified backend warranty endpoint to list and manage product serial/IMEI claims.',
-        ),
-      ],
+  // TAB 2: WARRANTY & REPLACEMENT CLAIMS
+  String _claimPeriod(SalesReturnModel claim, SalesInvoiceState state) {
+    if (!claim.isWarranty || claim.warrantyPeriod.isNotEmpty) return claim.warrantyPeriod;
+    final selected = claim.items.map((item) => item.productId).toSet();
+    return state.products.where((product) => selected.contains(product.id))
+        .map((product) => product.warrantyPeriod)
+        .where((period) => period.isNotEmpty).toSet().join(', ');
+  }
+
+  Widget _buildWarrantyClaimsTable(List<SalesReturnModel> claims, SalesInvoiceState state) {
+    DataCell textCell(String value) => DataCell(Text(value.isEmpty ? '—' : value));
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: DataTable(
+        columns: const [
+          DataColumn(label: Text('CLAIM REF #')),
+          DataColumn(label: Text('PRODUCT / ITEM')),
+          DataColumn(label: Text('CUSTOMER / SUPPLIER')),
+          DataColumn(label: Text('SERIAL / IMEI')),
+          DataColumn(label: Text('CLAIM TYPE')),
+          DataColumn(label: Text('STATUS')),
+          DataColumn(label: Text('PERIOD')),
+          DataColumn(label: Text('ACTIONS')),
+        ],
+        rows: [
+          for (final claim in claims)
+            DataRow(cells: [
+              textCell(claim.returnNumber),
+              textCell(claim.productName),
+              textCell(claim.customerName),
+              textCell(claim.serialNumber),
+              textCell(claim.claimLabel),
+              DataCell(_buildReturnStatusStack(claim)),
+              textCell(_claimPeriod(claim, state)),
+              DataCell(OutlinedButton(
+                onPressed: () => SalesReturnDetailsDialog.show(context, claim,
+                    warrantyPeriod: _claimPeriod(claim, state)),
+                child: const Text('View Details'),
+              )),
+            ]),
+        ],
+      ),
     );
   }
 
@@ -2178,7 +2297,9 @@ class _BillingPageState extends ConsumerState<BillingPage> {
           ),
           const SizedBox(height: 16),
         ],
-        if (state.isLoadingChallans && allChallans.isEmpty)
+        if (_activeDeliverySubTab == 2)
+          _buildDriverPerformanceCard()
+        else if (state.isLoadingChallans && allChallans.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 48),
             child: Center(child: CircularProgressIndicator()),
@@ -2593,32 +2714,17 @@ class _BillingPageState extends ConsumerState<BillingPage> {
               ],
             ),
           )
-        else if (_activeDeliverySubTab == 2)
-          _buildDriverPerformanceCard(allChallans, isMobile)
         else
           _buildReverseLogisticsCard(allChallans, state.salesReturns),
       ],
     );
   }
 
-  Widget _buildDriverPerformanceCard(
-    List<DeliveryChallanModel> allChallans,
-    bool isMobile,
-  ) {
-    final drivers = [
-      ..._registeredDrivers,
-      ...allChallans
-          .where((c) => c.driverName.trim().isNotEmpty)
-          .map(
-            (c) => {
-              'name': c.driverName,
-              'vehicle': c.vehicleNo,
-              'type': 'Assigned Fleet',
-              'phone': c.contactNumber,
-              'status': c.isDelivered ? 'Available' : 'On Transit',
-            },
-          ),
-    ];
+  Widget _buildDriverPerformanceCard() {
+    final scope = ref.watch(currentSubscriptionScopeProvider);
+    final provider = deliveryDriversProvider(scope);
+    final result = ref.watch(provider);
+    final drivers = result.valueOrNull ?? const <DeliveryDriver>[];
 
     return Container(
       width: double.infinity,
@@ -2649,12 +2755,14 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                         color: Color(0xFF166534),
                       ),
                       SizedBox(width: 8),
-                      Text(
-                        'Delivery Staff Performance & Fleet Assignments',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                      Flexible(
+                        child: Text(
+                          'Delivery Staff Performance & Fleet Assignments',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
@@ -2685,7 +2793,16 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             ],
           ),
           const SizedBox(height: 16),
-          if (drivers.isEmpty)
+          if (result.isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (result.hasError)
+            _buildErrorCard(
+              result.error is SalesInvoiceApiException
+                  ? (result.error! as SalesInvoiceApiException).message
+                  : 'Could not load delivery drivers.',
+              onRetry: () => ref.invalidate(provider),
+            )
+          else if (drivers.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
               decoration: BoxDecoration(
@@ -2695,11 +2812,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
               ),
               child: const Column(
                 children: [
-                  Icon(
-                    LucideIcons.truck,
-                    size: 28,
-                    color: Color(0xFF64748B),
-                  ),
+                  Icon(LucideIcons.truck, size: 28, color: Color(0xFF64748B)),
                   SizedBox(height: 10),
                   Text(
                     'No Delivery Drivers Added Yet',
@@ -2749,7 +2862,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            d['name'] ?? '',
+                            d.name.isEmpty ? '—' : d.name,
                             style: const TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w800,
@@ -2757,7 +2870,12 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                             ),
                           ),
                           Text(
-                            'Vehicle: ${d['vehicle'] ?? '—'} • ${d['type'] ?? 'Delivery Van'}${(d['phone'] ?? '').isNotEmpty ? ' • ${d['phone']}' : ''}',
+                            [
+                              'Vehicle: ${d.vehicleNumber.isEmpty ? '—' : d.vehicleNumber}',
+                              if (d.vehicleType.isNotEmpty) d.vehicleType,
+                              if (d.mobile.isNotEmpty && d.mobile != 'N/A')
+                                d.mobile,
+                            ].join(' • '),
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: Color(0xFF64748B),
@@ -2776,7 +2894,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        d['status'] ?? 'Available',
+                        d.status.isEmpty ? '—' : d.status,
                         style: const TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -2876,279 +2994,358 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   }
 
   Future<void> _showRegisterDriverDialog() async {
-    final nameCtrl = TextEditingController();
-    final regCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
+    final scope = ref.read(currentSubscriptionScopeProvider);
+    final repository = ref.read(salesInvoiceRepositoryProvider);
+    var name = '';
+    var registration = '';
+    var mobile = '';
+    var saving = false;
+    String? error;
     var vehicleType = 'Delivery Van';
     var status = 'Available';
 
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Dialog(
-          backgroundColor: Colors.white,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: const Icon(
-                          LucideIcons.truck,
-                          size: 16,
-                          color: Color(0xFF166534),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Register New Delivery Driver',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            Text(
-                              'Add an internal business driver to your delivery fleet',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(LucideIcons.x, size: 17),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Driver Full Name *',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'e.g. Ramesh Kumar / Satish Yadav',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Vehicle Reg. No. *',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: regCtrl,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: 'MH-12-QB-8821',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Vehicle Type',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              value: vehicleType,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Delivery Van',
-                                  child: Text('Delivery Van'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Two-Wheeler',
-                                  child: Text('Two-Wheeler'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Mini Truck',
-                                  child: Text('Mini Truck'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Cargo Auto',
-                                  child: Text('Cargo Auto'),
-                                ),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setModalState(() => vehicleType = v);
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Contact Mobile',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: phoneCtrl,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: '+91 98234 56789',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Initial Status',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              value: status,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Available',
-                                  child: Text('Available'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'On Transit',
-                                  child: Text('On Transit'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Offline',
-                                  child: Text('Offline'),
-                                ),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) setModalState(() => status = v);
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: () {
-                          final n = nameCtrl.text.trim();
-                          final r = regCtrl.text.trim();
-                          if (n.isEmpty || r.isEmpty) return;
-                          setState(() {
-                            _registeredDrivers.add({
-                              'name': n,
-                              'vehicle': r,
-                              'type': vehicleType,
-                              'phone': phoneCtrl.text.trim(),
-                              'status': status,
-                            });
-                          });
-                          Navigator.pop(ctx);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF166534),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+        builder: (ctx, setModalState) => PopScope(
+          canPop: !saving,
+          child: Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            LucideIcons.truck,
+                            size: 16,
+                            color: Color(0xFF166534),
                           ),
                         ),
-                        child: const Text('Register Driver'),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Register New Delivery Driver',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              Text(
+                                'Add an internal business driver to your delivery fleet',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(LucideIcons.x, size: 17),
+                          onPressed: saving ? null : () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Driver Full Name *',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      enabled: !saving,
+                      onChanged: (value) => name = value,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'e.g. Ramesh Kumar / Satish Yadav',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Vehicle Reg. No. *',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                enabled: !saving,
+                                onChanged: (value) => registration = value,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText: 'MH-12-QB-8821',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Vehicle Type',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<String>(
+                                value: vehicleType,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'Delivery Van',
+                                    child: Text('Delivery Van'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Two-Wheeler',
+                                    child: Text('Two-Wheeler'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Mini Truck',
+                                    child: Text('Mini Truck'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Cargo Auto',
+                                    child: Text('Cargo Auto'),
+                                  ),
+                                ],
+                                onChanged: saving
+                                    ? null
+                                    : (v) {
+                                        if (v != null) {
+                                          setModalState(() => vehicleType = v);
+                                        }
+                                      },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Contact Mobile',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                enabled: !saving,
+                                onChanged: (value) => mobile = value,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText: '+91 98234 56789',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Initial Status',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<String>(
+                                value: status,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'Available',
+                                    child: Text('Available'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'On Delivery',
+                                    child: Text('On Transit'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'Off Duty',
+                                    child: Text('Offline'),
+                                  ),
+                                ],
+                                onChanged: saving
+                                    ? null
+                                    : (v) {
+                                        if (v != null) {
+                                          setModalState(() => status = v);
+                                        }
+                                      },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: saving ? null : () => Navigator.pop(ctx),
+                          child: const Text('Cancel'),
+                        ),
+                        ElevatedButton(
+                          onPressed: saving
+                              ? null
+                              : () async {
+                                  if (saving) return;
+                                  if (name.trim().isEmpty ||
+                                      registration.trim().isEmpty) {
+                                    setModalState(
+                                      () => error = 'Enter the driver name and vehicle registration number.',
+                                    );
+                                    return;
+                                  }
+                                  if (!mounted ||
+                                      scope !=
+                                          ref.read(
+                                            currentSubscriptionScopeProvider,
+                                          )) {
+                                    setModalState(
+                                      () => error = 'The account or branch changed. Reopen this form.',
+                                    );
+                                    return;
+                                  }
+                                  setModalState(() {
+                                    saving = true;
+                                    error = null;
+                                  });
+                                  try {
+                                    await repository.registerDeliveryDriver(
+                                      DeliveryDriver(
+                                        name: name.trim(),
+                                        vehicleNumber: registration.trim(),
+                                        vehicleType: vehicleType,
+                                        mobile: mobile.trim(),
+                                        status: status,
+                                      ),
+                                      accountEmail: scope.$1,
+                                      branchId: scope.$2,
+                                    );
+                                    if (mounted &&
+                                        scope ==
+                                            ref.read(
+                                              currentSubscriptionScopeProvider,
+                                            )) {
+                                      ref.invalidate(
+                                        deliveryDriversProvider(scope),
+                                      );
+                                      _showMessage('Driver registered.');
+                                    }
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                  } catch (failure) {
+                                    if (!ctx.mounted) return;
+                                    setModalState(() {
+                                      saving = false;
+                                      error =
+                                          failure is SalesInvoiceApiException
+                                          ? failure.message
+                                          : 'Could not register the driver.';
+                                    });
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF166534),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            saving ? 'Registering…' : 'Register Driver',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -3254,7 +3451,9 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 ],
               ),
               ElevatedButton.icon(
-                onPressed: () => GenerateEInvoiceDialog.show(context),
+                onPressed: () => _openComplianceDialog(
+                  BusinessQuota.eInvoices, () => GenerateEInvoiceDialog.show(context),
+                ),
                 icon: const Icon(LucideIcons.plus, size: 14),
                 label: const Text('Generate e-Invoice'),
                 style: ElevatedButton.styleFrom(
@@ -3383,7 +3582,9 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                   ],
                 ),
                 ElevatedButton.icon(
-                  onPressed: () => GenerateEWayBillDialog.show(context),
+                  onPressed: () => _openComplianceDialog(
+                    BusinessQuota.eWayBills, () => GenerateEWayBillDialog.show(context),
+                  ),
                   icon: const Icon(LucideIcons.plus, size: 14),
                   label: const Text('Dispatch New Bill'),
                   style: ElevatedButton.styleFrom(
@@ -3421,7 +3622,9 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 ),
                 const SizedBox(width: 10),
                 ElevatedButton.icon(
-                  onPressed: () => GenerateEWayBillDialog.show(context),
+                  onPressed: () => _openComplianceDialog(
+                    BusinessQuota.eWayBills, () => GenerateEWayBillDialog.show(context),
+                  ),
                   icon: const Icon(LucideIcons.plus, size: 14),
                   label: const Text('Dispatch New Bill'),
                   style: ElevatedButton.styleFrom(

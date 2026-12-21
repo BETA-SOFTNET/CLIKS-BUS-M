@@ -16,7 +16,10 @@ class _TabItem {
 }
 
 class OrdersPage extends ConsumerStatefulWidget {
-  const OrdersPage({super.key});
+  const OrdersPage({super.key, this.embedded = false, this.onInvoiceConverted});
+
+  final bool embedded;
+  final VoidCallback? onInvoiceConverted;
 
   @override
   ConsumerState<OrdersPage> createState() => _OrdersPageState();
@@ -31,6 +34,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     _TabItem('Orders List', LucideIcons.package),
     _TabItem('Order Reports', LucideIcons.barChart3),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _searchCtrl.text = ref.read(salesOrdersStateProvider).searchQuery;
+  }
 
   @override
   void dispose() {
@@ -160,6 +169,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
           ? ' (${result.invoiceNumber})'
           : (result.invoiceId.isNotEmpty ? ' (Invoice #${result.invoiceId})' : '');
       _showSnack('Order ${order.orderNumber} converted to invoice$invLabel.');
+      if (mounted) widget.onInvoiceConverted?.call();
     } catch (e) {
       _showSnack('Invoice conversion failed: $e', isError: true);
     }
@@ -188,28 +198,36 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.of(context).size.width < 950;
     final ordersState = ref.watch(salesOrdersStateProvider);
 
+    Widget content(bool isMobile) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildHeader(isMobile, ordersState),
+        const SizedBox(height: 16),
+        _buildTabSwitch(),
+        const SizedBox(height: 16),
+        if (ordersState.errorMessage != null && ordersState.orders.isNotEmpty)
+          _buildErrorBanner(ordersState.errorMessage!),
+        _activeTab == 0
+            ? _buildOrdersListTab(isMobile, ordersState)
+            : _buildReportsTab(isMobile, ordersState),
+      ],
+    );
+
+    if (widget.embedded) {
+      return LayoutBuilder(
+        builder: (_, constraints) => content(constraints.maxWidth < 950),
+      );
+    }
+
+    final isMobile = MediaQuery.sizeOf(context).width < 950;
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.all(isMobile ? 12 : 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(isMobile, ordersState),
-            const SizedBox(height: 16),
-            _buildTabSwitch(),
-            const SizedBox(height: 16),
-            if (ordersState.errorMessage != null && ordersState.orders.isNotEmpty)
-              _buildErrorBanner(ordersState.errorMessage!),
-            _activeTab == 0
-                ? _buildOrdersListTab(isMobile, ordersState)
-                : _buildReportsTab(isMobile, ordersState),
-          ],
-        ),
+        child: content(isMobile),
       ),
     );
   }

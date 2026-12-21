@@ -1,3 +1,5 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'support/subscription_fixture.dart';
 import 'dart:convert';
 
 import 'package:clicks_business_frontend/features/billing/marketing/providers/marketing_state_provider.dart';
@@ -265,6 +267,7 @@ class _FakeMarketingBackend {
 Widget _wrapPage(Size size, MarketingApiService api) {
   return ProviderScope(
     overrides: [
+          standardPlan,
       marketingApiServiceProvider.overrideWithValue(api),
     ],
     child: MediaQuery(
@@ -277,6 +280,7 @@ Widget _wrapPage(Size size, MarketingApiService api) {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets(
       'MarketingPage renders cleanly with zero overflow across desktop, tablet, and mobile viewports',
       (tester) async {

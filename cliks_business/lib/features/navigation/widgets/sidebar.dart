@@ -86,13 +86,17 @@ class Sidebar extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Text(
-                            'Cliks Business',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.5,
+                          const Expanded(
+                            child: Text(
+                              'Cliks Business',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: -0.5,
+                              ),
                             ),
                           ),
                         ],
@@ -346,23 +350,11 @@ class Sidebar extends ConsumerWidget {
                         navigation.currentRoute == AppRoute.addCustomer,
                     children: [
                       _SidebarSubItem(
-                        label: 'Sales Orders',
-                        isSelected: navigation.currentRoute == AppRoute.sales ||
-                            navigation.currentRoute == AppRoute.newSalesOrder,
-                        onTap: () {
-                          final scaffold = Scaffold.maybeOf(context);
-                          if (scaffold != null && scaffold.isDrawerOpen) {
-                            Navigator.pop(context);
-                          }
-                          ref
-                              .read(navigationProvider.notifier)
-                              .setRoute(AppRoute.sales);
-                        },
-                      ),
-                      _SidebarSubItem(
                         label: 'Sales Invoice',
                         isSelected:
                             navigation.currentRoute == AppRoute.billing ||
+                            navigation.currentRoute == AppRoute.sales ||
+                            navigation.currentRoute == AppRoute.newSalesOrder ||
                             navigation.currentRoute == AppRoute.newInvoice ||
                             navigation.currentRoute ==
                                 AppRoute.invoiceTemplates,
@@ -937,20 +929,12 @@ class Sidebar extends ConsumerWidget {
                     ].contains(navigation.currentRoute),
                     children: [
                       _buildMacOSSubItem(
-                        icon: LucideIcons.shoppingBag,
-                        label: 'Sales Orders',
-                        isSelected:
-                            navigation.currentRoute == AppRoute.sales ||
-                            navigation.currentRoute == AppRoute.newSalesOrder,
-                        onTap: () => ref
-                            .read(navigationProvider.notifier)
-                            .setRoute(AppRoute.sales),
-                      ),
-                      _buildMacOSSubItem(
                         icon: LucideIcons.receipt,
                         label: 'Sales Invoice',
                         isSelected:
                             navigation.currentRoute == AppRoute.billing ||
+                            navigation.currentRoute == AppRoute.sales ||
+                            navigation.currentRoute == AppRoute.newSalesOrder ||
                             navigation.currentRoute == AppRoute.newInvoice ||
                             navigation.currentRoute ==
                                 AppRoute.invoiceTemplates,
@@ -2554,31 +2538,37 @@ class _SidebarBottomFixed extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'FIN-PRO',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 10.5,
-                              height: 1.1,
-                              letterSpacing: 0.2,
-                            ),
+                      const Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'FIN-PRO',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 10.5,
+                                  height: 1.1,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              Text(
+                                'FIRM',
+                                style: TextStyle(
+                                  color: Color(0xFFF59E0B),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 10.5,
+                                  height: 1.1,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            'FIRM',
-                            style: TextStyle(
-                              color: Color(0xFFF59E0B),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 10.5,
-                              height: 1.1,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),

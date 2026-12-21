@@ -1,3 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,7 +11,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../data/models/goal_wallet_models.dart';
 import '../../../data/repositories/goal_wallet_repository.dart';
 
-class SetupTargetWalletDialog extends StatefulWidget {
+class SetupTargetWalletDialog extends ConsumerStatefulWidget {
   final String? activeEmail;
   final Function(GoalWallet)? onWalletCreated;
 
@@ -18,11 +22,11 @@ class SetupTargetWalletDialog extends StatefulWidget {
   });
 
   @override
-  State<SetupTargetWalletDialog> createState() =>
+  ConsumerState<SetupTargetWalletDialog> createState() =>
       _SetupTargetWalletDialogState();
 }
 
-class _SetupTargetWalletDialogState extends State<SetupTargetWalletDialog> {
+class _SetupTargetWalletDialogState extends ConsumerState<SetupTargetWalletDialog> {
   final _purposeController = TextEditingController();
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
@@ -97,9 +101,17 @@ class _SetupTargetWalletDialogState extends State<SetupTargetWalletDialog> {
         description: notes.isNotEmpty ? notes : null,
       );
 
-      final createdWallet = await GoalWalletRepository.createGoalWallet(
-        req,
-        email: widget.activeEmail,
+      final email = ref.read(currentSubscriptionScopeProvider).$1;
+      if (widget.activeEmail?.trim().toLowerCase() != email) {
+        throw const SubscriptionLimitException(
+          'The active account changed. Reopen this form.',
+          showUpgrade: false,
+        );
+      }
+      final createdWallet = await ref.read(subscriptionAccessProvider).create(
+        BusinessQuota.wallets,
+        (_) async => (await GoalWalletRepository.getGoalWallets(email: email)).length,
+        () => GoalWalletRepository.createGoalWallet(req, email: email),
       );
 
       if (!mounted) return;
@@ -115,6 +127,10 @@ class _SetupTargetWalletDialogState extends State<SetupTargetWalletDialog> {
       }
 
       Navigator.pop(context, createdWallet);
+    } on SubscriptionLimitException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      await showSubscriptionLimit(context, error);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);

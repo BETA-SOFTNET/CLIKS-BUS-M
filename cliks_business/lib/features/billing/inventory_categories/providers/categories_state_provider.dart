@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
@@ -282,6 +284,11 @@ class CategoriesStateNotifier extends StateNotifier<CategoriesState> {
     final branch = _currentBranchId();
     state = state.copyWith(isSubmitting: true);
     try {
+      final isSubcategory = payload['parent_id'] != null;
+      await _ref.read(subscriptionAccessProvider).requireTier(
+        isSubcategory ? BusinessTier.standard : BusinessTier.micro,
+        isSubcategory ? 'Subcategories' : 'Categories',
+      );
       final created = await _repo.createCategory(
         payload,
         accountEmail: email,
@@ -309,6 +316,11 @@ class CategoriesStateNotifier extends StateNotifier<CategoriesState> {
       busyCategoryIds: {...state.busyCategoryIds, id},
     );
     try {
+      final isSubcategory = payload['parent_id'] != null;
+      await _ref.read(subscriptionAccessProvider).requireTier(
+        isSubcategory ? BusinessTier.standard : BusinessTier.micro,
+        isSubcategory ? 'Subcategories' : 'Categories',
+      );
       final updated = await _repo.updateCategory(
         id,
         payload,

@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -1427,7 +1430,18 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ══════════════════════════════════════════════════════════════════════════
   // MAIN BUILD
   // ══════════════════════════════════════════════════════════════════════════
-  void _selectTab(int index) {
+  Future<void> _selectTab(int index) async {
+    if (index == 1 || index == 5 || index == 6) {
+      try {
+        await ref.read(subscriptionAccessProvider).requireTier(
+          BusinessTier.standard, _tabLabels[index],
+        );
+      } on SubscriptionLimitException catch (error) {
+        if (mounted) await showSubscriptionLimit(context, error);
+        return;
+      }
+      if (!mounted) return;
+    }
     setState(() => _activeTab = index);
     ref.read(accountingStateProvider.notifier).loadTabIfNeeded(index);
   }
@@ -9767,10 +9781,20 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
   // ══════════════════════════════════════════════════════════════════════════
   // 2. ADD NEW BANK MODAL (EXACT MATCH TO SCREENSHOT)
   // ══════════════════════════════════════════════════════════════════════════
-  void _openAddBankModal(
+  Future<void> _openAddBankModal(
     BuildContext context, {
     _BankAccountData? existingBank,
-  }) {
+  }) async {
+    if (existingBank == null && !await confirmSubscriptionQuota(
+      context, ref, BusinessQuota.bankAccounts,
+      count: (_) async => (await ref.read(accountingRepositoryProvider).getBankAccounts(
+        accountEmail: ref.read(currentSubscriptionScopeProvider).$1,
+        branchId: allShowroomsForSubscriptionUsage,
+      )).length,
+    )) {
+      return;
+    }
+    if (!context.mounted) return;
     final isEdit = existingBank != null;
     final bankNameCtrl = TextEditingController(
       text: existingBank?.holder ?? '',
@@ -10193,6 +10217,8 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                     : 'Bank account added successfully',
                                 type: SnackType.success,
                               );
+                            } on SubscriptionLimitException catch (e) {
+                              if (context.mounted) await showSubscriptionLimit(context, e);
                             } catch (e) {
                               if (!context.mounted) return;
                               AppSnackbar.show(

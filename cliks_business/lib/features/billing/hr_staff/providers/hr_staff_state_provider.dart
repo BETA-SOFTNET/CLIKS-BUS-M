@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
 import '../../../navigation/widgets/macos_showroom_menu_card.dart';
@@ -74,10 +76,12 @@ class HrStaffState {
 }
 
 class HrStaffStateNotifier extends StateNotifier<HrStaffState> {
+  final SubscriptionAccess? subscriptionAccess;
   final HrStaffRepository _repo;
   int _activeTabIndex = 0;
 
   HrStaffStateNotifier({
+    this.subscriptionAccess,
     required HrStaffRepository repository,
     required String accountKey,
     required String branchScope,
@@ -310,11 +314,28 @@ class HrStaffStateNotifier extends StateNotifier<HrStaffState> {
   Future<void> createEmployee(Map<String, dynamic> payload) async {
     state = state.copyWith(isSubmitting: true);
     try {
-      await _repo.createEmployee(
+      final account = _effectiveAccountEmail;
+      final branch = _effectiveBranchId;
+      final access = subscriptionAccess;
+      Future<void> submit() async {
+        await _repo.createEmployee(
         payload,
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
+        accountEmail: account,
+        branchId: branch,
       );
+      }
+      if (access == null) {
+        await submit();
+      } else {
+        await access.create(
+          BusinessQuota.employees,
+          (_) async => (await _repo.getEmployees(
+          accountEmail: account,
+          branchId: allShowroomsForSubscriptionUsage,
+        )).length,
+          submit,
+        );
+      }
       if (!mounted) return;
       state = state.copyWith(isSubmitting: false);
       await _fetchEmployees(force: true);
@@ -583,6 +604,7 @@ final hrStaffStateProvider =
   final branchScope = ref.read(selectedShowroomScopeProvider);
 
   final notifier = HrStaffStateNotifier(
+    subscriptionAccess: ref.read(subscriptionAccessProvider),
     repository: repo,
     accountKey: _normalizeHrAccountKey(activeAccount),
     branchScope: branchScope,

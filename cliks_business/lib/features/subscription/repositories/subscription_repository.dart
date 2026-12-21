@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/network/cliks_auth_service.dart';
@@ -34,9 +35,11 @@ class SubscriptionRepository {
     this.timeout = const Duration(seconds: 20),
   }) : _auth = auth ?? CliksAuthService.instance;
 
+  static const productionBaseUrl = 'https://cliksbusiness.com/api/v1';
+
   static const defaultBaseUrl = String.fromEnvironment(
     'CLIKS_SUBSCRIPTION_API_URL',
-    defaultValue: 'https://cliksbusiness.com/api/v1',
+    defaultValue: productionBaseUrl,
   );
 
   final String accountEmail;
@@ -132,10 +135,30 @@ class SubscriptionRepository {
     );
   }
 
-  Future<ActiveSubscription?> getActiveSubscription() async =>
-      accountEmail.trim().isEmpty
-      ? null
-      : ActiveSubscription.fromProfile(await _request('GET', '/profile'));
+  Future<ActiveSubscription?> getActiveSubscription() async {
+    if (accountEmail.trim().isEmpty) return null;
+    final profileBaseUrl = baseUrl == defaultBaseUrl ? _auth.baseUrl : baseUrl;
+    try {
+      final profile = await _request(
+        'GET',
+        '/profile',
+        requestBaseUrl: profileBaseUrl,
+      );
+      final subscription = ActiveSubscription.fromProfile(profile);
+      if (subscription != null) return subscription;
+    } on SubscriptionApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    }
+    final user = await _request(
+      'GET',
+      '/auth/me',
+      requestBaseUrl: profileBaseUrl,
+    );
+    final nestedUser = user['user'];
+    return ActiveSubscription.fromProfile(
+      nestedUser is Map<String, dynamic> ? {...nestedUser, ...user} : user,
+    );
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,
@@ -143,9 +166,10 @@ class SubscriptionRepository {
     Map<String, dynamic>? body,
     bool public = false,
     String? missingMessage,
+    String? requestBaseUrl,
   }) async {
     final uri = Uri.parse(
-      '${baseUrl.replaceFirst(RegExp(r'/+$'), '')}$endpoint',
+      '${(requestBaseUrl ?? baseUrl).replaceFirst(RegExp(r'/+$'), '')}$endpoint',
     );
     try {
       final http.Response response;
@@ -168,6 +192,9 @@ class SubscriptionRepository {
           accountEmail: accountEmail,
           branchId: branchId,
           requestTimeout: timeout,
+        );
+        debugPrint(
+          '[SUBSCRIPTION API] $method $endpoint | status=${response.statusCode} | body=${response.body}',
         );
       }
 

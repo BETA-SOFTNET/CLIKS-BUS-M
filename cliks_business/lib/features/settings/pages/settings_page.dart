@@ -1,3 +1,6 @@
+import '../../subscription/widgets/subscription_access_ui.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -181,6 +184,11 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   // Keep attempted edits in the next save if one of the endpoints failed.
   final _pendingFields = <String>{};
 
+  static const _prefixFields = {
+    'invoicePrefix', 'prefixPurchase', 'prefixCredit', 'prefixSaleOrder',
+    'prefixEstimate', 'prefixChallan', 'prefixProforma', 'prefixPaymentIn',
+  };
+
   static const _loyaltyNumbers = {
     'loyaltyRsPer1Point',
     'pointValueCurrency',
@@ -275,6 +283,32 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
         changes[key] = number;
       }
 
+      final access = ref.read(subscriptionAccessProvider);
+      setState(() => _isSaving = true);
+      if (changes['kioskMode'] == true) {
+        await access.requireTier(BusinessTier.growth, 'Kiosk mode');
+      }
+      if (changes['ewayBill'] == true) {
+        await access.requireTier(BusinessTier.standard, 'E-way bill settings');
+      }
+      if (changes.keys.any(_isLoyaltyField)) {
+        await access.requireTier(BusinessTier.standard, 'Loyalty points');
+      }
+      if (changes.keys.any(_prefixFields.contains)) {
+        int configured(Map<String, dynamic> values) =>
+            _prefixFields.where((key) => (values[key] as String?)?.isNotEmpty == true).length;
+        final requested = configured(_formValues());
+        final existing = configured(baseline);
+        if (requested > 0 && requested >= existing) {
+          await access.requireTier(
+            requested <= 2 ? BusinessTier.standard
+                : requested == 3 ? BusinessTier.growth : BusinessTier.elite,
+            'Configuring $requested transaction prefixes',
+          );
+        }
+      }
+      if (!mounted) return;
+
       _pendingFields.addAll(changes.keys);
       if (changes['paperSize'] case final String paperSize) {
         for (final format in _thermalPaperSizes.entries) {
@@ -286,7 +320,6 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
         }
       }
 
-      setState(() => _isSaving = true);
       final data = await widget.repository.save(changes);
       if (!mounted) return;
       _pendingFields.clear();
@@ -297,6 +330,8 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
       }
       if (!mounted) return;
       AppSnackbar.show(context, successMessage, type: SnackType.success);
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
     } catch (error) {
       if (!mounted) return;
       AppSnackbar.show(context, _errorMessage(error), type: SnackType.error);
@@ -1279,6 +1314,8 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                   onChanged: (value) =>
                       setState(() => _showProductPictures = value),
                 ),
+                if (ref.watch(currentSubscriptionLimitsProvider).valueOrNull
+                    ?.tier.includes(BusinessTier.growth) == true)
                 SettingsSwitchTile(
                   title: 'Kiosk Mode',
                   value: _kioskMode,
@@ -1489,6 +1526,8 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if ((ref.watch(currentSubscriptionLimitsProvider).valueOrNull
+                  ?.limit(BusinessQuota.eWayBills) ?? 0) > 0) ...[
           SettingsCheckbox(
             label: 'E-way bill no',
             value: _ewayBillNo,
@@ -1499,6 +1538,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
             },
           ),
           const SizedBox(height: 8),
+          ],
           SettingsCheckbox(
             label: 'Quick Entry',
             value: _quickEntry,

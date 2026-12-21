@@ -1,3 +1,5 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/models/subscription_models.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -51,7 +53,7 @@ class _PlanFeaturesComparisonTableState
   // Search and Module Filter state
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _selectedCategory = 'All Categories (94)';
+  String _selectedCategory = 'All Categories (93)';
 
   // Collapsed categories state (empty means all are expanded by default)
   final Set<String> _collapsedCategories = {};
@@ -77,9 +79,9 @@ class _PlanFeaturesComparisonTableState
   }
 
   static const List<String> _categories = [
-    'All Categories (94)',
+    'All Categories (93)',
     'Core Subscription & Limits 8',
-    'GST API & Compliance 5',
+    'GST API & Compliance 4',
     'Dashboard & Accounting 17',
     'Purchases & Suppliers 9',
     'Sales & Billing Center 10',
@@ -89,20 +91,39 @@ class _PlanFeaturesComparisonTableState
     'Payments & Escrow 24',
   ];
 
-  static const List<PlanComparisonFeatureItem> _allFeatures = [
+  static PlanComparisonFeatureItem _quotaRow(
+    int id, String category, String title, BusinessQuota quota, {String period = ''}
+  ) {
+    String label(BusinessTier tier) {
+      final limits = SubscriptionLimits(ActiveSubscription(tier: tier.label));
+      if (limits.isUnlimited(quota)) return 'Unlimited';
+      final value = quota.baseLimit(tier);
+      if (value == 0) return '🔒 Locked';
+      final digits = value.toString();
+      final formatted = digits.length == 6
+          ? '${digits[0]},${digits.substring(1, 3)},${digits.substring(3)}'
+          : digits.length > 3
+              ? '${digits.substring(0, digits.length - 3)},${digits.substring(digits.length - 3)}'
+              : digits;
+      return '$formatted$period';
+    }
+    return PlanComparisonFeatureItem(
+      id: id,
+      category: category,
+      featureName: title,
+      micro: label(BusinessTier.starter),
+      starter: label(BusinessTier.micro),
+      standard: label(BusinessTier.standard),
+      growth: label(BusinessTier.growth),
+      elite: label(BusinessTier.elite),
+    );
+  }
+
+  static final List<PlanComparisonFeatureItem> _allFeatures = [
     // ═══════════════════════════════════════════════════════════════
     // 1. Core Subscription & Limits (8 Features)
     // ═══════════════════════════════════════════════════════════════
-    PlanComparisonFeatureItem(
-      id: 1,
-      category: '1. Core Subscription & Limits',
-      featureName: "Sub ID's Roles",
-      micro: '🔒 Locked',
-      starter: "2 ID's",
-      standard: "5 ID's",
-      growth: "10 ID's",
-      elite: "20 ID's",
-    ),
+    _quotaRow(1, '1. Core Subscription & Limits', 'Sub-IDs', BusinessQuota.subIds),
     PlanComparisonFeatureItem(
       id: 2,
       category: '1. Core Subscription & Limits',
@@ -123,26 +144,8 @@ class _PlanFeaturesComparisonTableState
       growth: 'Upto 2 External',
       elite: 'Upto 10 External',
     ),
-    PlanComparisonFeatureItem(
-      id: 4,
-      category: '1. Core Subscription & Limits',
-      featureName: 'Sales Invoice Limit',
-      micro: '1,000',
-      starter: '5,000',
-      standard: '10,000',
-      growth: '25,000',
-      elite: '100,000',
-    ),
-    PlanComparisonFeatureItem(
-      id: 5,
-      category: '1. Core Subscription & Limits',
-      featureName: 'Bill Limit',
-      micro: '1,000',
-      starter: '5,000',
-      standard: '10,000',
-      growth: '25,000',
-      elite: '100,000',
-    ),
+    _quotaRow(4, '1. Core Subscription & Limits', 'Sales invoices', BusinessQuota.salesInvoices, period: ' / year'),
+    _quotaRow(5, '1. Core Subscription & Limits', 'Purchase bills', BusinessQuota.purchaseBills, period: ' / year'),
     PlanComparisonFeatureItem(
       id: 6,
       category: '1. Core Subscription & Limits',
@@ -177,36 +180,8 @@ class _PlanFeaturesComparisonTableState
     // ═══════════════════════════════════════════════════════════════
     // 2. GST API & Compliance (5 Features)
     // ═══════════════════════════════════════════════════════════════
-    PlanComparisonFeatureItem(
-      id: 9,
-      category: '2. GST API & Compliance',
-      featureName: 'Live E-Invoicing (IRN/QR)',
-      micro: '🔒 (0/day)',
-      starter: 'Up to 5/day\n(150/mo)',
-      standard: 'Up to 10/day\n(300/mo)',
-      growth: 'Up to 20/day\n(600/mo)',
-      elite: 'Up to 30/day\n(900/mo)',
-    ),
-    PlanComparisonFeatureItem(
-      id: 10,
-      category: '2. GST API & Compliance',
-      featureName: 'Live E-Way Bills',
-      micro: '🔒 (0/day)',
-      starter: 'Up to 2/day\n(60/mo)',
-      standard: 'Up to 3/day (90/mo)',
-      growth: 'Up to 5/day\n(150/mo)',
-      elite: 'Up to 10/day\n(300/mo)',
-    ),
-    PlanComparisonFeatureItem(
-      id: 11,
-      category: '2. GST API & Compliance',
-      featureName: 'GSTIN Validation API',
-      micro: '🔒 Locked',
-      starter: '1/day',
-      standard: '2/day',
-      growth: '3/day',
-      elite: '5/day',
-    ),
+    _quotaRow(9, '2. GST API & Compliance', 'Live e-invoices', BusinessQuota.eInvoices, period: ' / year'),
+    _quotaRow(10, '2. GST API & Compliance', 'Live e-way bills', BusinessQuota.eWayBills, period: ' / year'),
     PlanComparisonFeatureItem(
       id: 12,
       category: '2. GST API & Compliance',
@@ -291,16 +266,7 @@ class _PlanFeaturesComparisonTableState
       growth: 'Full Breakdown',
       elite: 'Sub-accounts &\nCost Centers',
     ),
-    PlanComparisonFeatureItem(
-      id: 20,
-      category: '3. Dashboard & Accounting',
-      featureName: 'Cash & Bank Ledger',
-      micro: '🔒 Locked',
-      starter: 'Bank Statement\nCSV',
-      standard: 'Bank Rec (BRS)',
-      growth: 'BRS Rules',
-      elite: 'Multi-Bank + Auto-\nRules',
-    ),
+    _quotaRow(20, '3. Dashboard & Accounting', 'Bank accounts', BusinessQuota.bankAccounts),
     PlanComparisonFeatureItem(
       id: 21,
       category: '3. Dashboard & Accounting',
@@ -653,16 +619,7 @@ class _PlanFeaturesComparisonTableState
       growth: '✓ Available',
       elite: '✓ Available',
     ),
-    PlanComparisonFeatureItem(
-      id: 55,
-      category: '6. Products & Inventory',
-      featureName: 'Godown / Warehouse Mapping',
-      micro: '🔒 Locked',
-      starter: '🔒 Locked',
-      standard: '1 Godowns',
-      growth: '5 Godowns',
-      elite: '10 Godowns',
-    ),
+    _quotaRow(55, '6. Products & Inventory', 'Warehouses', BusinessQuota.warehouses),
     PlanComparisonFeatureItem(
       id: 56,
       category: '6. Products & Inventory',
@@ -771,16 +728,7 @@ class _PlanFeaturesComparisonTableState
     // ═══════════════════════════════════════════════════════════════
     // 8. HR, Staff & Payroll (5 Features) - [Screenshot 5]
     // ═══════════════════════════════════════════════════════════════
-    PlanComparisonFeatureItem(
-      id: 66,
-      category: '8. HR, Staff & Payroll',
-      featureName: 'HR & Employees Database',
-      micro: '🔒 Locked',
-      starter: 'Basic (2 Staff)',
-      standard: 'Basic (5 Staff)',
-      growth: 'Advanced (25\nStaff)',
-      elite: 'Elite (100 Staff)',
-    ),
+    _quotaRow(66, '8. HR, Staff & Payroll', 'Staff', BusinessQuota.employees),
     PlanComparisonFeatureItem(
       id: 67,
       category: '8. HR, Staff & Payroll',
@@ -845,16 +793,7 @@ class _PlanFeaturesComparisonTableState
       growth: '✓ Available',
       elite: '✓ Available',
     ),
-    PlanComparisonFeatureItem(
-      id: 73,
-      category: '9. Payments & Escrow',
-      featureName: 'Financial Groups',
-      micro: '✓ Available',
-      starter: '✓ Available',
-      standard: '✓ Available',
-      growth: '✓ Available',
-      elite: '✓ Available',
-    ),
+    _quotaRow(73, '9. Payments & Escrow', 'Financial groups', BusinessQuota.financialGroups),
     PlanComparisonFeatureItem(
       id: 74,
       category: '9. Payments & Escrow',
@@ -975,16 +914,7 @@ class _PlanFeaturesComparisonTableState
       growth: '✓ Available',
       elite: '✓ Available',
     ),
-    PlanComparisonFeatureItem(
-      id: 86,
-      category: '9. Payments & Escrow',
-      featureName: 'Splitwise & Collect',
-      micro: 'Upto 5 splits',
-      starter: 'Upto 10 splits',
-      standard: 'Upto 20 splits',
-      growth: 'Upto 30 splits',
-      elite: '✨ Yes (Unlimited)',
-    ),
+    _quotaRow(86, '9. Payments & Escrow', 'Splits', BusinessQuota.splits),
     PlanComparisonFeatureItem(
       id: 87,
       category: '9. Payments & Escrow',
@@ -1089,7 +1019,7 @@ class _PlanFeaturesComparisonTableState
   List<PlanComparisonFeatureItem> get _filteredFeatures {
     return _allFeatures.where((item) {
       // Category filter
-      if (_selectedCategory != 'All Categories (94)') {
+      if (_selectedCategory != 'All Categories (93)') {
         final cleanCategory = _selectedCategory.replaceAll(RegExp(r'\s+\d+$'), '').trim().toLowerCase();
         final itemClean = item.category.replaceAll(RegExp(r'^\d+\.\s*'), '').trim().toLowerCase();
         if (!itemClean.contains(cleanCategory) && !cleanCategory.contains(itemClean)) {

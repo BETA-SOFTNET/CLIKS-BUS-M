@@ -1,3 +1,5 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -86,11 +88,16 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
 
   static const _gstRates = <double>[0.0, 5.0, 12.0, 18.0, 28.0];
 
+  Future<void>? _creationAccess;
+
   @override
   void initState() {
     super.initState();
     final existing = ref.read(salesInvoiceStateProvider).editingInvoice;
     _editingTarget = existing;
+    if (existing == null) {
+      _creationAccess = ref.read(salesInvoiceStateProvider.notifier).checkInvoiceQuota();
+    }
 
     if (existing != null) {
       _invoiceNoController.text = existing.invoiceNumber;
@@ -378,6 +385,9 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
         ),
       );
       ref.read(navigationProvider.notifier).setRoute(AppRoute.billing);
+    } on SubscriptionLimitException catch (error) {
+      if (!mounted) return;
+      await showSubscriptionLimit(context, error);
     } catch (e) {
       if (mounted) setState(() => _formError = e.toString());
     }
@@ -385,6 +395,34 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
 
   @override
   Widget build(BuildContext context) {
+    final access = _creationAccess;
+    if (access == null) return _buildForm(context);
+    return FutureBuilder<void>(
+      future: access,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (!snapshot.hasError) return _buildForm(context);
+        final error = snapshot.error;
+        return Center(
+          child: error is SubscriptionLimitException && error.showUpgrade
+              ? FilledButton(
+                  onPressed: () => showSubscriptionLimit(context, error),
+                  child: Text(error.message),
+                )
+              : TextButton(
+                  onPressed: () => setState(() {
+                    _creationAccess = ref.read(salesInvoiceStateProvider.notifier).checkInvoiceQuota();
+                  }),
+                  child: const Text('Could not check invoice usage. Retry'),
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 800;
     final state = ref.watch(salesInvoiceStateProvider);

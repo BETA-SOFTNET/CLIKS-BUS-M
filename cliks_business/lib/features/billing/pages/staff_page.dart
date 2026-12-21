@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -156,7 +159,16 @@ class _StaffPageState extends ConsumerState<StaffPage> {
     );
   }
 
-  void _openOnboardStaffDialog(HrStaffState hrState) {
+  Future<void> _openOnboardStaffDialog(HrStaffState hrState) async {
+    if (!await confirmSubscriptionQuota(
+      context, ref, BusinessQuota.employees,
+      count: (_) async => (await ref.read(hrStaffRepositoryProvider).getEmployees(
+        accountEmail: ref.read(currentSubscriptionScopeProvider).$1,
+        branchId: allShowroomsForSubscriptionUsage,
+      )).length,
+    ) || !mounted) {
+      return;
+    }
     final availableShifts = hrState.employees.data
         .map((e) => e.shift.trim())
         .where((s) => s.isNotEmpty)

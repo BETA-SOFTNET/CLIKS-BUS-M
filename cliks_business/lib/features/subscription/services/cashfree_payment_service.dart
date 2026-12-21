@@ -1,14 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfpayment.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfsubscriptioncheckoutpayment.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfwebcheckoutpayment.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayservice.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsession.dart';
-import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsubssession.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/subscription_models.dart';
 import '../repositories/subscription_repository.dart';
@@ -104,100 +98,119 @@ class PendingSubscriptionPayment {
   };
 }
 
-class CashfreeCheckout {
-  static bool _checkoutActive = false;
-
-  bool get isSupported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
-
-  Future<String> launch(CreateOrderResponse order) =>
-      _launch(order.orderId, () {
-        final session = CFSessionBuilder()
-            .setEnvironment(order.environment)
-            .setOrderId(order.orderId)
-            .setPaymentSessionId(order.paymentSessionId)
-            .build();
-        return CFWebCheckoutPaymentBuilder().setSession(session).build();
-      });
-
-  Future<String> launchSubscription(CreateSubscriptionResponse subscription) =>
-      _launch(subscription.subscriptionId, () {
-        final session = CFSubscriptionSessionBuilder()
-            .setEnvironment(subscription.environment)
-            .setSubscriptionId(subscription.subscriptionId)
-            .setSubscriptionSessionId(subscription.subscriptionSessionId)
-            .build();
-        return CFSubscriptionPaymentBuilder().setSession(session).build();
-      });
-
-  Future<String> _launch(
-    String reference,
-    CFPayment Function() buildPayment,
-  ) async {
-    if (!isSupported) {
-      throw const CheckoutException(
-        'Cashfree checkout is available on Android and iOS.',
-      );
-    }
-    if (_checkoutActive) {
-      throw const CheckoutException('A Cashfree checkout is already open.');
-    }
-
-    _checkoutActive = true;
-    final result = Completer<String>();
-    void fail(String message) {
-      if (!result.isCompleted) result.completeError(CheckoutException(message));
-    }
-
-    // The SDK's method-channel calls do not return their Futures to callers.
-    // Capture asynchronous launch errors as well as native failure callbacks.
-    runZonedGuarded(
-      () {
-        final gateway = CFPaymentGatewayService();
-        gateway.setCallback(
-          (verifiedReference) {
-            if (verifiedReference == reference && !result.isCompleted) {
-              result.complete(verifiedReference);
-            }
-          },
-          (error, failedReference) {
-            if (failedReference == reference ||
-                failedReference.isEmpty ||
-                failedReference == 'order_id_not_found') {
-              final message = error.getMessage()?.trim();
-              fail(
-                message?.isNotEmpty == true
-                    ? message!
-                    : 'Cashfree checkout was cancelled or failed.',
-              );
-            }
-          },
-        );
-        gateway.doPayment(buildPayment());
-      },
-      (error, stack) {
-        fail(
-          'Cashfree checkout could not complete. Check the payment status before retrying.',
-        );
-      },
+typedef CheckoutInteraction =
+    Future<bool> Function(
+      PendingSubscriptionPayment payment,
+      Future<void> Function() openCheckout,
     );
 
-    try {
-      return await result.future.timeout(
-        const Duration(minutes: 10),
-        onTimeout: () => throw const CheckoutException(
-          'Cashfree did not return a result. Check the payment status.',
-        ),
+class CheckoutDeferred implements Exception {
+  const CheckoutDeferred();
+}
+
+class CashfreeCheckout {
+  CashfreeCheckout({
+    String browserPage = const String.fromEnvironment(
+      'CLIKS_CASHFREE_CHECKOUT_URL',
+    ),
+    Future<bool> Function(Uri)? openBrowser,
+  }) : _browserPage = browserPage,
+       _openBrowser = openBrowser ?? _launchBrowser;
+
+  final String _browserPage;
+  final Future<bool> Function(Uri) _openBrowser;
+
+  static Future<bool> _launchBrowser(Uri uri) => launchUrl(
+    uri,
+    mode: LaunchMode.externalApplication,
+    webOnlyWindowName: '_blank',
+  );
+
+  Future<void> launch(CreateOrderResponse order) => _open(
+    order.environment,
+    'paymentSessionId',
+    order.paymentSessionId,
+    checkoutUrl: order.checkoutUrl,
+  );
+
+  Future<void> launchSubscription(CreateSubscriptionResponse subscription) =>
+      _open(
+        subscription.environment,
+        'subsSessionId',
+        subscription.subscriptionSessionId,
       );
-    } finally {
-      // Ignore any late callback for this checkout. Verification can still be
-      // retried from the saved order on the subscription screen.
-      if (!result.isCompleted) result.complete(reference);
-      _checkoutActive = false;
+
+  Future<void> _open(
+    CashfreeEnvironment environment,
+    String sessionKey,
+    String sessionId, {
+    String? checkoutUrl,
+  }) async {
+    final hostedUrl = Uri.tryParse(checkoutUrl ?? '');
+    final host = hostedUrl?.host ?? '';
+    final isHostedCheckout =
+        hostedUrl != null &&
+        _isHttps(hostedUrl) &&
+        (host == 'cashfree.com' ||
+            host.endsWith('.cashfree.com') ||
+            host == 'cliksbusiness.com' ||
+            host.endsWith('.cliksbusiness.com'));
+
+    if (sessionId.trim().isEmpty) {
+      throw const CheckoutException(
+        'Cashfree payment_session_id is empty. Please try creating the order again.',
+      );
     }
+    final Uri target;
+    if (isHostedCheckout) {
+      target = hostedUrl;
+    } else if (_browserPage.isNotEmpty) {
+      final bridge = Uri.tryParse(_browserPage);
+      if (bridge == null || !_isHttps(bridge)) {
+        throw const CheckoutException(
+          'The browser checkout page is unavailable. Keep this reference and check again once Cliks checkout is available.',
+        );
+      }
+      target = bridge.replace(
+        fragment: Uri(
+          queryParameters: {'mode': environment.name, sessionKey: sessionId},
+        ).query,
+      );
+    } else if (kIsWeb) {
+      final bridge = Uri.base.resolve('cashfree-checkout.html');
+      if (!_isHttps(bridge)) {
+        throw const CheckoutException(
+          'The browser checkout page is unavailable. Keep this reference and check again once Cliks checkout is available.',
+        );
+      }
+      target = bridge.replace(
+        fragment: Uri(
+          queryParameters: {'mode': environment.name, sessionKey: sessionId},
+        ).query,
+      );
+    } else {
+      final cfHost = environment == CashfreeEnvironment.sandbox
+          ? 'payments-test.cashfree.com'
+          : 'payments.cashfree.com';
+      final cfPath = sessionKey == 'subsSessionId'
+          ? '/subscriptions/'
+          : '/order/';
+      target = Uri.https(cfHost, cfPath).replace(fragment: sessionId);
+    }
+
+    debugPrint(
+      '[CASHFREE CHECKOUT] env=${environment.name} | key=$sessionKey | sessionLen=${sessionId.length} | target=$target',
+    );
+    try {
+      if (await _openBrowser(target)) return;
+    } catch (_) {
+      // Launcher exceptions can contain the private checkout URL.
+    }
+    throw const CheckoutException('Cashfree could not open in your browser.');
   }
+
+  static bool _isHttps(Uri uri) =>
+      uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty;
 }
 
 class CashfreePaymentService {
@@ -213,18 +226,16 @@ class CashfreePaymentService {
   final FlutterSecureStorage _storage;
   bool _running = false;
 
-  String get _pendingKey =>
-      'subscription_checkout:${jsonEncode([repository.accountEmail.trim().toLowerCase(), repository.branchId.trim().toLowerCase()])}';
+  String get _pendingKey {
+    final api = repository.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    return 'subscription_checkout:${jsonEncode([repository.accountEmail.trim().toLowerCase(), repository.branchId.trim().toLowerCase(), if (api != SubscriptionRepository.productionBaseUrl) api])}';
+  }
 
-  // Cashfree UPI sandbox QA
-  // Success: testsuccess@gocash
-  // Failure: testfailure@gocash
-  // Use these only with a backend order in CFEnvironment.SANDBOX.
   Future<VerifyPaymentResponse> startSubscriptionCheckout(
     CreateOrderRequest request, {
     required ValueChanged<SubscriptionPaymentStage> onStage,
+    CheckoutInteraction? onCheckout,
   }) => _exclusive(() async {
-    _checkCheckoutAvailable();
     onStage(SubscriptionPaymentStage.creatingOrder);
     if (await getPendingPayment() != null) {
       throw const CheckoutException(
@@ -241,7 +252,7 @@ class CashfreePaymentService {
             request.planName,
           );
     await _storage.write(key: _pendingKey, value: jsonEncode(pending.toJson()));
-    return _launchAndVerify(pending, onStage);
+    return _launchAndVerify(pending, onStage, onCheckout);
   });
 
   Future<PendingSubscriptionPayment?> getPendingPayment() async {
@@ -256,17 +267,19 @@ class CashfreePaymentService {
   bool canVerify(PendingSubscriptionPayment pending) =>
       pending.orderId != null || repository.canVerifyRecurring;
 
-  Future<VerifyPaymentResponse> checkPendingPayment() =>
-      _exclusive(() async => _verify(await _requirePending()));
+  Future<VerifyPaymentResponse> checkPendingPayment() => _exclusive(() async {
+    final pending = await _requirePending();
+    return _verify(pending, pending.reference);
+  });
 
   Future<VerifyPaymentResponse> resumePendingPayment({
     required ValueChanged<SubscriptionPaymentStage> onStage,
+    CheckoutInteraction? onCheckout,
   }) => _exclusive(() async {
-    _checkCheckoutAvailable();
     final pending = await _requirePending();
     onStage(SubscriptionPaymentStage.verifying);
     try {
-      return await _verify(pending);
+      return await _verify(pending, pending.reference);
     } on UnpaidSubscriptionException catch (error) {
       if (!error.canResume) rethrow;
       if (!pending.hasSession) {
@@ -274,17 +287,9 @@ class CashfreePaymentService {
           'This payment has no saved checkout session. Contact Cliks support before paying again.',
         );
       }
-      return _launchAndVerify(pending, onStage);
+      return _launchAndVerify(pending, onStage, onCheckout);
     }
   });
-
-  void _checkCheckoutAvailable() {
-    if (!checkout.isSupported) {
-      throw const CheckoutException(
-        'Open this subscription on Android or iOS to continue.',
-      );
-    }
-  }
 
   Future<PendingSubscriptionPayment> _requirePending() async =>
       await getPendingPayment() ??
@@ -293,25 +298,25 @@ class CashfreePaymentService {
   Future<VerifyPaymentResponse> _launchAndVerify(
     PendingSubscriptionPayment pending,
     ValueChanged<SubscriptionPaymentStage> onStage,
+    CheckoutInteraction? onCheckout,
   ) async {
     onStage(SubscriptionPaymentStage.checkout);
     final subscription = pending.subscriptionSession;
-    final reference = subscription == null
-        ? await checkout.launch(pending.checkoutSession!)
-        : await checkout.launchSubscription(subscription);
-    if (reference != pending.reference) {
-      throw CheckoutException(
-        pending.orderId == null
-            ? 'Cashfree returned a different subscription. Check the saved subscription status.'
-            : 'Cashfree returned a different order. Check the saved order status.',
-      );
+    Future<void> openCheckout() => subscription == null
+        ? checkout.launch(pending.checkoutSession!)
+        : checkout.launchSubscription(subscription);
+    if (onCheckout == null) {
+      await openCheckout();
+    } else if (!await onCheckout(pending, openCheckout)) {
+      throw const CheckoutDeferred();
     }
     onStage(SubscriptionPaymentStage.verifying);
-    return _verify(pending);
+    return _verify(pending, pending.reference);
   }
 
   Future<VerifyPaymentResponse> _verify(
     PendingSubscriptionPayment pending,
+    String reference,
   ) async {
     if (!canVerify(pending)) {
       throw const CheckoutException(
@@ -319,9 +324,17 @@ class CashfreePaymentService {
       );
     }
     final orderId = pending.orderId;
-    final result = orderId == null
-        ? await repository.verifySubscription(pending.reference)
-        : await repository.verifyPayment(orderId, pending.planName);
+    final VerifyPaymentResponse result;
+    try {
+      result = orderId == null
+          ? await repository.verifySubscription(reference)
+          : await repository.verifyPayment(orderId, pending.planName);
+    } on SubscriptionApiException catch (e) {
+      if (e.statusCode == 404) {
+        await _storage.delete(key: _pendingKey);
+      }
+      rethrow;
+    }
     if (result.isActivated && !result.expiresAt!.isAfter(DateTime.now())) {
       throw const CheckoutException(
         'Cliks returned an expired plan. Keep the checkout reference and check its status.',

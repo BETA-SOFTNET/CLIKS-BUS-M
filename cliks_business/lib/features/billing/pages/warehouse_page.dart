@@ -1,3 +1,6 @@
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
+import '../../subscription/providers/subscription_provider.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -36,7 +39,20 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
     super.dispose();
   }
 
-  void _openRegisterWarehouseDialog() {
+  bool _canRegisterWarehouse(WarehousesState state) =>
+      ref.watch(currentSubscriptionLimitsProvider).valueOrNull
+          ?.canRegisterWarehouse(state.warehouses.length) == true;
+
+  Future<void> _openRegisterWarehouseDialog() async {
+    if (!await confirmSubscriptionQuota(
+      context, ref, BusinessQuota.warehouses,
+      count: (_) async => (await ref.read(warehousesRepositoryProvider).fetchWarehouses(
+        accountEmail: ref.read(currentSubscriptionScopeProvider).$1,
+        branchId: allShowroomsForSubscriptionUsage,
+      )).length,
+    ) || !mounted) {
+      return;
+    }
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -338,6 +354,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (_canRegisterWarehouse(state))
               _buildHeroActionButton(
                 label: 'Register Warehouse',
                 icon: LucideIcons.plus,
@@ -590,6 +607,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
                 bgColor: const Color(0xFFFFF1F2),
                 onPressed: _openGoodsInwardReceiptDialog,
               ),
+              if (_canRegisterWarehouse(state))
               ElevatedButton.icon(
                 onPressed: _openRegisterWarehouseDialog,
                 icon: const Icon(LucideIcons.plus, size: 14),
@@ -666,6 +684,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           onPressed: _openGoodsInwardReceiptDialog,
         ),
         const SizedBox(width: 10),
+        if (_canRegisterWarehouse(state))
         ElevatedButton.icon(
           onPressed: _openRegisterWarehouseDialog,
           icon: const Icon(LucideIcons.plus, size: 14),

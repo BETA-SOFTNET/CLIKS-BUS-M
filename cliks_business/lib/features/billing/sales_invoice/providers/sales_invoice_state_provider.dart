@@ -1,3 +1,5 @@
+import '../../../subscription/models/subscription_limits.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/account_provider.dart';
@@ -15,6 +17,13 @@ final salesInvoiceRepositoryProvider = Provider<SalesInvoiceRepository>((ref) {
   return SalesInvoiceRepository(api: ref.watch(salesInvoiceApiServiceProvider));
 });
 
+final deliveryDriversProvider = FutureProvider.autoDispose
+    .family<List<DeliveryDriver>, SubscriptionScope>(
+      (ref, scope) => ref
+          .watch(salesInvoiceRepositoryProvider)
+          .fetchDeliveryDrivers(accountEmail: scope.$1, branchId: scope.$2),
+    );
+
 @immutable
 class SalesInvoiceState {
   final String accountKey;
@@ -22,6 +31,7 @@ class SalesInvoiceState {
   final List<SalesInvoiceModel> invoices;
   final int totalInvoiceMetaCount;
   final List<SalesReturnModel> salesReturns;
+  final List<SalesReturnModel> warrantyClaims;
   final Map<String, List<InvoicePaymentModel>> paymentsByInvoice;
   final List<DeliveryChallanModel> createdChallans;
   final List<EInvoiceRecordModel> createdEInvoices;
@@ -34,6 +44,7 @@ class SalesInvoiceState {
 
   final bool isLoadingInvoices;
   final bool isLoadingReturns;
+  final bool isLoadingWarrantyClaims;
   final bool isLoadingChallans;
   final bool isLoadingCatalogs;
   final bool isSubmitting;
@@ -42,6 +53,7 @@ class SalesInvoiceState {
 
   final String? invoicesError;
   final String? returnsError;
+  final String? warrantyClaimsError;
   final String? challansError;
   final String? catalogsError;
 
@@ -50,6 +62,7 @@ class SalesInvoiceState {
   final String statusFilter;
   final DateTime? lastInvoicesLoadedAt;
   final DateTime? lastReturnsLoadedAt;
+  final DateTime? lastWarrantyClaimsLoadedAt;
   final DateTime? lastChallansLoadedAt;
 
   const SalesInvoiceState({
@@ -58,6 +71,7 @@ class SalesInvoiceState {
     this.invoices = const [],
     this.totalInvoiceMetaCount = 0,
     this.salesReturns = const [],
+    this.warrantyClaims = const [],
     this.paymentsByInvoice = const {},
     this.createdChallans = const [],
     this.createdEInvoices = const [],
@@ -69,6 +83,7 @@ class SalesInvoiceState {
     this.activeTemplateId = 'premium_corporate',
     this.isLoadingInvoices = false,
     this.isLoadingReturns = false,
+    this.isLoadingWarrantyClaims = false,
     this.isLoadingChallans = false,
     this.isLoadingCatalogs = false,
     this.isSubmitting = false,
@@ -76,6 +91,7 @@ class SalesInvoiceState {
     this.loadingPaymentsIds = const {},
     this.invoicesError,
     this.returnsError,
+    this.warrantyClaimsError,
     this.challansError,
     this.catalogsError,
     this.searchQuery = '',
@@ -83,6 +99,7 @@ class SalesInvoiceState {
     this.statusFilter = 'All Status',
     this.lastInvoicesLoadedAt,
     this.lastReturnsLoadedAt,
+    this.lastWarrantyClaimsLoadedAt,
     this.lastChallansLoadedAt,
   });
 
@@ -93,6 +110,7 @@ class SalesInvoiceState {
     List<SalesInvoiceModel>? invoices,
     int? totalInvoiceMetaCount,
     List<SalesReturnModel>? salesReturns,
+    List<SalesReturnModel>? warrantyClaims,
     Map<String, List<InvoicePaymentModel>>? paymentsByInvoice,
     List<DeliveryChallanModel>? createdChallans,
     List<EInvoiceRecordModel>? createdEInvoices,
@@ -105,6 +123,7 @@ class SalesInvoiceState {
     String? activeTemplateId,
     bool? isLoadingInvoices,
     bool? isLoadingReturns,
+    bool? isLoadingWarrantyClaims,
     bool? isLoadingChallans,
     bool? isLoadingCatalogs,
     bool? isSubmitting,
@@ -113,6 +132,8 @@ class SalesInvoiceState {
     String? invoicesError,
     bool clearInvoicesError = false,
     String? returnsError,
+    String? warrantyClaimsError,
+    bool clearWarrantyClaimsError = false,
     bool clearReturnsError = false,
     String? challansError,
     bool clearChallansError = false,
@@ -124,6 +145,7 @@ class SalesInvoiceState {
     String? statusFilter,
     DateTime? lastInvoicesLoadedAt,
     DateTime? lastReturnsLoadedAt,
+    DateTime? lastWarrantyClaimsLoadedAt,
     DateTime? lastChallansLoadedAt,
   }) {
     return SalesInvoiceState(
@@ -132,6 +154,7 @@ class SalesInvoiceState {
       invoices: invoices ?? this.invoices,
       totalInvoiceMetaCount: totalInvoiceMetaCount ?? this.totalInvoiceMetaCount,
       salesReturns: salesReturns ?? this.salesReturns,
+      warrantyClaims: warrantyClaims ?? this.warrantyClaims,
       paymentsByInvoice: paymentsByInvoice ?? this.paymentsByInvoice,
       createdChallans: createdChallans ?? this.createdChallans,
       createdEInvoices: createdEInvoices ?? this.createdEInvoices,
@@ -144,6 +167,7 @@ class SalesInvoiceState {
       activeTemplateId: activeTemplateId ?? this.activeTemplateId,
       isLoadingInvoices: isLoadingInvoices ?? this.isLoadingInvoices,
       isLoadingReturns: isLoadingReturns ?? this.isLoadingReturns,
+      isLoadingWarrantyClaims: isLoadingWarrantyClaims ?? this.isLoadingWarrantyClaims,
       isLoadingChallans: isLoadingChallans ?? this.isLoadingChallans,
       isLoadingCatalogs: isLoadingCatalogs ?? this.isLoadingCatalogs,
       isSubmitting: isSubmitting ?? this.isSubmitting,
@@ -152,6 +176,7 @@ class SalesInvoiceState {
       invoicesError:
           clearInvoicesError ? null : (invoicesError ?? this.invoicesError),
       returnsError: clearReturnsError ? null : (returnsError ?? this.returnsError),
+      warrantyClaimsError: clearWarrantyClaimsError ? null : (warrantyClaimsError ?? this.warrantyClaimsError),
       challansError: clearChallansError ? null : (challansError ?? this.challansError),
       catalogsError:
           clearCatalogsError ? null : (catalogsError ?? this.catalogsError),
@@ -160,6 +185,7 @@ class SalesInvoiceState {
       statusFilter: statusFilter ?? this.statusFilter,
       lastInvoicesLoadedAt: lastInvoicesLoadedAt ?? this.lastInvoicesLoadedAt,
       lastReturnsLoadedAt: lastReturnsLoadedAt ?? this.lastReturnsLoadedAt,
+      lastWarrantyClaimsLoadedAt: lastWarrantyClaimsLoadedAt ?? this.lastWarrantyClaimsLoadedAt,
       lastChallansLoadedAt: lastChallansLoadedAt ?? this.lastChallansLoadedAt,
     );
   }
@@ -206,17 +232,20 @@ class SalesInvoiceState {
     }).toList();
   }
 
-  List<SalesReturnModel> get filteredReturns {
+  List<SalesReturnModel> get filteredReturns => _filterReturns(salesReturns);
+  List<SalesReturnModel> get filteredWarrantyClaims => _filterReturns(warrantyClaims);
+
+  List<SalesReturnModel> _filterReturns(List<SalesReturnModel> records) {
     final q = searchQuery.trim().toLowerCase();
     final st = statusFilter.trim().toLowerCase();
-    return salesReturns.where((ret) {
-      if (st == 'completed' || st == 'pending') {
+    return records.where((ret) {
+      if (st != 'all status') {
         if (ret.status.trim().toLowerCase() != st) return false;
       }
       if (filterDate != null) {
         final d = filterDate!;
-        final retDate = DateTime.tryParse(ret.returnDate.trim());
-        if (retDate != null &&
+        final retDate = DateTime.tryParse(ret.returnDate.trim())?.toLocal();
+        if (retDate == null ||
             (d.year != retDate.year ||
                 d.month != retDate.month ||
                 d.day != retDate.day)) {
@@ -227,7 +256,9 @@ class SalesInvoiceState {
         final inRef = ret.returnNumber.toLowerCase().contains(q);
         final inClient = ret.customerName.toLowerCase().contains(q);
         final inInv = ret.invoiceNumber.toLowerCase().contains(q);
-        if (!inRef && !inClient && !inInv) return false;
+        final inProduct = ret.productName.toLowerCase().contains(q);
+        final inSerial = ret.serialNumber.toLowerCase().contains(q);
+        if (!inRef && !inClient && !inInv && !inProduct && !inSerial) return false;
       }
       return true;
     }).toList();
@@ -293,6 +324,7 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
   final Ref _ref;
   final SalesInvoiceRepository _repo;
   int _generation = 0;
+  final _returnLoadRevisions = <SalesReturnKind, int>{};
 
   SalesInvoiceStateNotifier(this._ref, this._repo)
       : super(
@@ -401,40 +433,43 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
     }
   }
 
-  Future<void> loadSalesReturns({bool force = false}) async {
+  Future<void> loadSalesReturns({
+    bool force = false,
+    SalesReturnKind kind = SalesReturnKind.sales,
+  }) async {
     if (!mounted) return;
-    final gen = _generation;
-    if (!force && state.lastReturnsLoadedAt != null && !state.isLoadingReturns) {
-      return;
-    }
+    final warranty = kind == SalesReturnKind.warranty;
+    final loading = warranty ? state.isLoadingWarrantyClaims : state.isLoadingReturns;
+    final lastLoaded = warranty ? state.lastWarrantyClaimsLoadedAt : state.lastReturnsLoadedAt;
+    if (loading || (!force && lastLoaded != null)) return;
 
-    final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
-    final branchId = SalesInvoiceApiService.sanitizeBranchId(
-      _ref.read(selectedShowroomScopeProvider),
-    );
+    final generation = _generation;
+    final revision = _returnLoadRevisions.update(kind, (value) => value + 1, ifAbsent: () => 1);
+    final account = state.accountKey;
+    final branch = state.branchId;
+    bool isCurrent() => mounted && generation == _generation &&
+        revision == _returnLoadRevisions[kind];
 
-    state = state.copyWith(isLoadingReturns: true, clearReturnsError: true);
+    state = warranty
+        ? state.copyWith(isLoadingWarrantyClaims: true, clearWarrantyClaimsError: true)
+        : state.copyWith(isLoadingReturns: true, clearReturnsError: true);
     try {
-      final returns = await _repo.fetchSalesReturns(
-        accountEmail: accountKey,
-        branchId: branchId,
+      final records = await _repo.fetchSalesReturns(
+        kind: kind, accountEmail: account, branchId: branch,
       );
-      if (!mounted || _generation != gen) return;
-      state = state.copyWith(
-        salesReturns: returns,
-        isLoadingReturns: false,
-        lastReturnsLoadedAt: DateTime.now(),
-        clearReturnsError: true,
-      );
-    } on SalesInvoiceApiException catch (e) {
-      if (!mounted || _generation != gen) return;
-      state = state.copyWith(isLoadingReturns: false, returnsError: e.message);
-    } catch (e) {
-      if (!mounted || _generation != gen) return;
-      state = state.copyWith(
-        isLoadingReturns: false,
-        returnsError: 'Unable to load sales returns: $e',
-      );
+      if (!isCurrent()) return;
+      state = warranty
+          ? state.copyWith(warrantyClaims: records, isLoadingWarrantyClaims: false,
+              lastWarrantyClaimsLoadedAt: DateTime.now())
+          : state.copyWith(salesReturns: records, isLoadingReturns: false,
+              lastReturnsLoadedAt: DateTime.now());
+    } catch (error) {
+      if (!isCurrent()) return;
+      final message = error is SalesInvoiceApiException ? error.message
+          : warranty ? 'Could not load warranty claims.' : 'Could not load sales returns.';
+      state = warranty
+          ? state.copyWith(isLoadingWarrantyClaims: false, warrantyClaimsError: message)
+          : state.copyWith(isLoadingReturns: false, returnsError: message);
     }
   }
 
@@ -559,6 +594,71 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
     );
   }
 
+  Future<void> checkInvoiceQuota([BusinessQuota quota = BusinessQuota.salesInvoices]) {
+    final account = _ref.read(currentSubscriptionScopeProvider).$1;
+    return _ref.read(subscriptionAccessProvider).checkQuota(
+      quota,
+      count: (limits) => _countInvoiceUsage(account, limits, quota),
+    );
+  }
+
+  Future<T> createWithinSalesQuota<T>(Future<T> Function() submit) {
+    final account = _ref.read(currentSubscriptionScopeProvider).$1;
+    return _ref.read(subscriptionAccessProvider).create(
+      BusinessQuota.salesInvoices,
+      (limits) => _countInvoiceUsage(account, limits, BusinessQuota.salesInvoices),
+      submit,
+    );
+  }
+
+  Future<int> _countInvoiceUsage(
+    String account,
+    SubscriptionLimits limits,
+    BusinessQuota quota,
+  ) async {
+    const pageSize = 100;
+    final start = limits.usageYearStart(DateTime.now());
+    final seen = <String>{};
+    var used = 0;
+    for (var page = 1; ; page++) {
+      final result = await _repo.fetchInvoicesPage(
+        accountEmail: account,
+        branchId: allShowroomsForSubscriptionUsage,
+        page: page,
+        limit: pageSize,
+      );
+      var newRecords = 0;
+      for (final invoice in result.invoices) {
+        final id = invoice.id.isEmpty ? invoice.invoiceNumber : invoice.id;
+        if (!seen.add(id)) continue;
+        newRecords++;
+        final DateTime? date;
+        switch (quota) {
+          case BusinessQuota.eInvoices:
+            if (!invoice.hasEInvoice) continue;
+            date = DateTime.tryParse(invoice.ackDate ?? '') ?? invoice.invoiceDate;
+          case BusinessQuota.eWayBills:
+            if (invoice.ewayBillNo?.isNotEmpty != true) continue;
+            date = DateTime.tryParse(invoice.ewayValidUpto ?? '') ?? invoice.invoiceDate;
+          default:
+            date = invoice.createdAt ?? invoice.invoiceDate;
+        }
+        if (date == null || !date.isBefore(start)) used++;
+      }
+      if (used >= limits.limit(quota) ||
+          (result.hasExplicitTotal && seen.length >= result.total) ||
+          (!result.hasExplicitTotal && result.invoices.length < pageSize)) {
+        return used;
+      }
+      if (newRecords == 0) {
+        throw const SubscriptionLimitException(
+          'Could not verify all invoice records. Try again.',
+          showUpgrade: false,
+        );
+      }
+    }
+  }
+
   Future<SalesInvoiceModel> createInvoice(SalesInvoiceModel draft) async {
     if (state.isSubmitting) {
       throw const SalesInvoiceApiException(
@@ -575,10 +675,12 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
 
     state = state.copyWith(isSubmitting: true, clearInvoicesError: true);
     try {
-      final created = await _repo.createInvoice(
+      final created = await createWithinSalesQuota(
+        () => _repo.createInvoice(
         invoice: draft,
         accountEmail: accountKey,
         branchId: branchId,
+      ),
       );
       if (!mounted || _generation != gen) return created;
       state = state.copyWith(isSubmitting: false, clearEditingInvoice: true);
@@ -755,7 +857,9 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
   }
 
   Future<SalesReturnModel> createSalesReturn({
+    SalesReturnKind kind = SalesReturnKind.sales,
     required String invoiceId,
+    String invoiceNumber = '',
     required String customerId,
     required String customerName,
     required String returnDate,
@@ -778,8 +882,17 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
 
     state = state.copyWith(isSubmitting: true);
     try {
+      final warranty = kind == SalesReturnKind.warranty;
+      await _ref.read(subscriptionAccessProvider).requireTier(
+        BusinessTier.micro, warranty ? 'Warranty claims' : 'Sales returns',
+      );
+      if (!mounted || _generation != gen) {
+        throw StateError('The active account or branch changed. Reopen the form.');
+      }
       final created = await _repo.createSalesReturn(
+        kind: kind,
         invoiceId: invoiceId,
+        invoiceNumber: invoiceNumber,
         customerId: customerId,
         customerName: customerName,
         returnDate: returnDate,
@@ -790,9 +903,15 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
         branchId: branchId,
       );
       if (!mounted || _generation != gen) return created;
-      state = state.copyWith(isSubmitting: false);
-      await loadSalesReturns(force: true);
-      await loadInvoices(force: true);
+      _returnLoadRevisions.update(kind, (value) => value + 1, ifAbsent: () => 1);
+      final previous = warranty ? state.warrantyClaims : state.salesReturns;
+      final records = [created, ...previous.where((record) => record.id != created.id)];
+      state = warranty
+          ? state.copyWith(warrantyClaims: records, isSubmitting: false,
+              isLoadingWarrantyClaims: false, clearWarrantyClaimsError: true)
+          : state.copyWith(salesReturns: records, isSubmitting: false,
+              isLoadingReturns: false, clearReturnsError: true);
+      if (!warranty) await loadInvoices(force: true);
       return created;
     } catch (e) {
       if (mounted && _generation == gen) {
@@ -827,10 +946,14 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
 
     state = state.copyWith(busyInvoiceIds: {...state.busyInvoiceIds, lockKey});
     try {
-      final rec = await _repo.generateEInvoice(
+      final rec = await _ref.read(subscriptionAccessProvider).create(
+        BusinessQuota.eInvoices,
+        (limits) => _countInvoiceUsage(accountKey, limits, BusinessQuota.eInvoices),
+        () => _repo.generateEInvoice(
         invoice: invoice,
         accountEmail: accountKey,
         branchId: branchId,
+      ),
       );
       if (!mounted || _generation != gen) return rec;
       final nextBusy = Set<String>.from(state.busyInvoiceIds)..remove(lockKey);
@@ -889,7 +1012,10 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
 
     state = state.copyWith(busyInvoiceIds: {...state.busyInvoiceIds, lockKey});
     try {
-      final created = await _repo.generateEWayBill(
+      final created = await _ref.read(subscriptionAccessProvider).create(
+        BusinessQuota.eWayBills,
+        (limits) => _countInvoiceUsage(accountKey, limits, BusinessQuota.eWayBills),
+        () => _repo.generateEWayBill(
         invoice: invoice,
         transporterId: transporterId,
         carrierName: carrierName,
@@ -899,6 +1025,7 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
         routeLabel: routeLabel,
         accountEmail: accountKey,
         branchId: branchId,
+      ),
       );
       if (!mounted || _generation != gen) return created;
       final nextBusy = Set<String>.from(state.busyInvoiceIds)..remove(lockKey);
@@ -940,6 +1067,7 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
 
     state = state.copyWith(isSubmitting: true);
     try {
+      await _ref.read(subscriptionAccessProvider).requireTier(BusinessTier.micro, 'Delivery challans');
       final created = await _repo.createDeliveryChallan(
         challanNo: challanNo,
         customerId: customerId,

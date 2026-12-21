@@ -1,3 +1,6 @@
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -162,7 +165,7 @@ class PurchaseInvoicePage extends ConsumerStatefulWidget {
 }
 
 class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
-  int _activeTab = 0; // 0: PO, 1: Bills & Invoices, 2: Returns (Suppliers)
+  int _activeTab = 0;
 
   // Search & Filter state
   final TextEditingController _poSearchController = TextEditingController();
@@ -254,6 +257,9 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   @override
   void initState() {
     super.initState();
+    if (ref.read(currentSubscriptionLimitsProvider).valueOrNull?.tier == BusinessTier.starter) {
+      _activeTab = 2;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(purchaseStateProvider.notifier).initializeIfNeeded();
@@ -1283,6 +1289,16 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
       ),
     );
 
+    if (_activeTab != 2) {
+      return SubscriptionFeatureGate(
+        minimum: BusinessTier.micro,
+        builder: (_) => _buildPurchaseTab(screenWidth, incomingBanner),
+      );
+    }
+    return _buildPurchaseBillsTab(screenWidth);
+  }
+
+  Widget _buildPurchaseTab(double screenWidth, Widget incomingBanner) {
     switch (_activeTab) {
       case 0:
         return Column(
@@ -4549,7 +4565,22 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // DIALOG 3: REGISTER NEW PURCHASE BILL
   // ═══════════════════════════════════════════════════════════════════════════
 
-  void _showNewPurchaseBillDialog() {
+  Future<void> _showNewPurchaseBillDialog() async {
+    try {
+      await ref.read(purchaseStateProvider.notifier).checkPurchaseBillQuota();
+    } on SubscriptionLimitException catch (error) {
+      if (mounted) await showSubscriptionLimit(context, error);
+      return;
+    } catch (_) {
+      if (mounted) {
+        await showSubscriptionLimit(context, const SubscriptionLimitException(
+          'Could not check purchase bill usage. Try again.',
+          showUpgrade: false,
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
@@ -4588,6 +4619,8 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
                 'Purchase Bill ${created.purchaseNumber} registered successfully!',
                 type: SnackType.success,
               );
+            } on SubscriptionLimitException catch (error) {
+              if (mounted) await showSubscriptionLimit(this.context, error);
             } catch (e) {
               if (!mounted) return;
               AppSnackbar.show(this.context, 'Failed to register bill: $e', type: SnackType.error);

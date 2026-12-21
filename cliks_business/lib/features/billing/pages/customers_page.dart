@@ -41,7 +41,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       builder: (ctx) {
         return CustomerRegistrationDialog(
           onClose: () => Navigator.pop(ctx),
-          onVerifyGstin: (gstin) => notifier.verifyGstin(gstin),
           onSubmitAsync: (formData) async {
             await notifier.createCustomer(formData.toApiPayload());
             if (mounted) {
@@ -66,7 +65,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         return CustomerRegistrationDialog(
           initialCustomer: customer,
           onClose: () => Navigator.pop(ctx),
-          onVerifyGstin: (gstin) => notifier.verifyGstin(gstin),
           onSubmitAsync: (formData) async {
             await notifier.updateCustomer(customer.id, formData.toApiPayload());
             if (mounted) {

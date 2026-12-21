@@ -1,3 +1,6 @@
+import '../sales_invoice/models/sales_invoice_models.dart';
+import '../sales_invoice/providers/sales_invoice_state_provider.dart';
+import '../sales_invoice/widgets/invoice_compliance_modals.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +33,22 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
     _TabItem('Warranty & Replacement Claims', LucideIcons.award),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) _loadCustomerRecords();
+    });
+  }
+
+  void _loadCustomerRecords({bool force = false}) {
+    final notifier = ref.read(salesInvoiceStateProvider.notifier);
+    if (_activeTab == 0 || force) notifier.loadSalesReturns(force: force);
+    if (_activeTab == 2) {
+      notifier.loadSalesReturns(force: force, kind: SalesReturnKind.warranty);
+    }
+  }
+
   void _triggerNewCustomerReturn() {
     ref.read(navigationProvider.notifier).setRoute(AppRoute.newCustomerReturn);
   }
@@ -40,6 +59,12 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      salesInvoiceStateProvider.select((state) => (state.accountKey, state.branchId)),
+      (_, _) => Future.microtask(() {
+        if (mounted) _loadCustomerRecords();
+      }),
+    );
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final isMacOS = AppColors.isDesktopPlatform(context);
@@ -153,11 +178,17 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
   // ═══════════════════════════════════════════════════════════════
   // MACOS SOFT UI BENTO HERO
   // ═══════════════════════════════════════════════════════════════
+  String _recordedSalesReturnValue() {
+    final state = ref.watch(salesInvoiceStateProvider);
+    if (state.lastReturnsLoadedAt == null && state.salesReturns.isEmpty) return '—';
+    return formatIndianCurrency(state.salesReturns.fold(0.0, (total, record) => total + record.totalAmount));
+  }
+
   Widget _buildMacOsBentoHero(bool isMobile) {
     return MacOsSoftUiBentoHero(
       title: 'Returns & Claims Center',
-      mainValue: '₹0',
-      subtitle: 'Customer refunds, credit returns & supplier claim settlements',
+      mainValue: _recordedSalesReturnValue(),
+      subtitle: 'Recorded sales returns',
       badgeText: 'RETURNS ACTIVE',
       badgeIcon: LucideIcons.undo2,
       isMobile: isMobile,
@@ -242,7 +273,7 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'CUSTOMER REFUNDS (SALES)',
+                      'RECORDED SALES RETURNS',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.8),
                         fontSize: isMobile ? 11 : 12,
@@ -252,7 +283,7 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '₹0',
+                      _recordedSalesReturnValue(),
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: isMobile ? 28 : 36,
@@ -388,7 +419,10 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
           return Padding(
             padding: const EdgeInsets.only(right: 6),
             child: GestureDetector(
-              onTap: () => setState(() => _activeTab = index),
+              onTap: () {
+                setState(() => _activeTab = index);
+                _loadCustomerRecords();
+              },
               child: AnimatedContainer(
                 duration: AppColors.isDesktopPlatform(context) ? Duration.zero : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
@@ -443,46 +477,11 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
   // MAIN CONTENT (TABLE OR LIST)
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMainContent(bool isMobile) {
-    String title = "";
-    List<String> headers = [];
-    String emptyMessage = "";
-    IconData emptyIcon = LucideIcons.archive;
-    Widget? infoBanner;
-
-    switch (_activeTab) {
-      case 0: // Sales Returns
-        title = "Customer Sales Returns Log";
-        headers = ['RETURN REF', 'ORIGINAL INV', 'CUSTOMER', 'ITEMS RETURNED', 'REFUND MODE', 'INSPECTION', 'STATUS'];
-        emptyMessage = "No product returns registered.";
-        break;
-      case 1: // Purchase Returns
-        title = "Supplier Defective Returns tracking";
-        headers = ['DEBIT NOTE NO', 'VENDOR NAME', 'PURCHASE REF', 'RETURN VALUE', 'SETTLEMENT', 'LOGISTICS', 'STATUS'];
-        emptyMessage = "No supplier returns recorded.";
-        emptyIcon = LucideIcons.shoppingCart;
-        break;
-      case 2: // Warranty
-        title = "Warranty & Replacements Tracking";
-        headers = ['Warranty ID', 'Customer Name', 'Product Description', 'Exchange Qty', 'Action Status'];
-        emptyMessage = "No active replacement claims found in system database.";
-        emptyIcon = LucideIcons.wrench;
-        infoBanner = Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 24),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF7ED),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFFFEDD5)),
-          ),
-          child: const Text(
-            'When products are returned as defective under warranty, they are marked for replacement. Our inventory automatically tracks exchange replacement stock separately to prevent margin dilution.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF9A3412), height: 1.5),
-          ),
-        );
-        break;
-    }
-
+    if (_activeTab != 1) return _buildCustomerRecords();
+    const title = 'Supplier Defective Returns tracking';
+    const headers = ['DEBIT NOTE NO', 'VENDOR NAME', 'PURCHASE REF', 'RETURN VALUE', 'SETTLEMENT', 'LOGISTICS', 'STATUS'];
+    const emptyMessage = 'No supplier returns recorded.';
+    const emptyIcon = LucideIcons.shoppingCart;
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -498,8 +497,8 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
           Row(
             children: [
               Icon(
-                _activeTab == 2 ? LucideIcons.wrench : LucideIcons.list,
-                color: _activeTab == 2 ? const Color(0xFF10B981) : AppColors.darkText,
+                LucideIcons.list,
+                color: AppColors.darkText,
                 size: 20,
               ),
               const SizedBox(width: 12),
@@ -512,9 +511,63 @@ class _ReturnsPageState extends ConsumerState<ReturnsPage>
             ],
           ),
           const SizedBox(height: 24),
-          ?infoBanner,
           _buildTableOrList(isMobile, headers, emptyMessage, emptyIcon),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCustomerRecords() {
+    final state = ref.watch(salesInvoiceStateProvider);
+    final warranty = _activeTab == 2;
+    final kind = warranty ? SalesReturnKind.warranty : SalesReturnKind.sales;
+    final records = warranty ? state.warrantyClaims : state.salesReturns;
+    final loading = warranty ? state.isLoadingWarrantyClaims : state.isLoadingReturns;
+    final error = warranty ? state.warrantyClaimsError : state.returnsError;
+    void refresh() => ref.read(salesInvoiceStateProvider.notifier)
+        .loadSalesReturns(force: true, kind: kind);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(warranty ? 'Warranty & Replacement Claims' : 'Customer Sales Returns',
+                    style: Theme.of(context).textTheme.titleMedium),
+                FilledButton.icon(
+                  onPressed: () => CreateSalesReturnDialog.show(context, kind: kind),
+                  icon: const Icon(Icons.add),
+                  label: Text(warranty ? 'Log Warranty Claim' : 'Log Sales Return'),
+                ),
+              ],
+            ),
+            if (loading) const LinearProgressIndicator(),
+            if (error != null) Text(error),
+            if (!loading)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: refresh, child: const Text('Refresh')),
+              ),
+            if (!loading && records.isEmpty && error == null)
+              Text(warranty ? 'No warranty claims recorded.' : 'No sales returns recorded.'),
+            for (final record in records)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(record.returnNumber),
+                subtitle: Text([
+                  record.customerName,
+                  if (warranty) record.productName,
+                  record.invoiceNumber,
+                ].where((value) => value.isNotEmpty).join(' · ')),
+                trailing: Text(record.status.isEmpty ? '—' : record.status),
+                onTap: () => SalesReturnDetailsDialog.show(context, record),
+              ),
+          ],
+        ),
       ),
     );
   }
