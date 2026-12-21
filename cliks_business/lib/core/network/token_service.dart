@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'account_vault.dart';
 
 /// Centralized secure token and session persistence service.
 ///
@@ -401,8 +402,7 @@ class TokenService {
       if (k.startsWith('bnx_biz_onboarded_') ||
           k.startsWith('bnx_user_settings_') ||
           k.startsWith('bnx_user_avatar_') ||
-          k == _kExplicitlyLoggedOut ||
-          k == _kSavedAccountsRegistry) {
+          k == _kExplicitlyLoggedOut) {
         preserved[k] = v;
       }
     });
@@ -739,6 +739,7 @@ class TokenService {
 
   static Future<void> clearAll() async {
     await clearAllAuthTokens();
+    await MultiAccountVault.clearAll();
     await _safeDeleteAll();
   }
 

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/network/account_vault.dart';
 import '../../../data/account_provider.dart';
 import '../../../models/account_model.dart';
+import '../notifiers/auth_notifier.dart';
 import '../pages/login_screen.dart';
 
 class AccountSwitcherSheet extends ConsumerWidget {
@@ -85,7 +87,9 @@ class AccountSwitcherSheet extends ConsumerWidget {
             onTap: () {
               Navigator.pop(context);
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const LoginScreen(appendAccount: true),
+                ),
               );
             },
             child: Padding(
@@ -242,20 +246,72 @@ class _AccountTile extends ConsumerWidget {
                 ],
               ),
             ),
-            // Active checkmark
-            if (account.isActive)
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E5DB8).withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  LucideIcons.check,
-                  size: 15,
-                  color: Color(0xFF1E5DB8),
-                ),
-              ),
+            // Status badge + Active checkmark
+            Builder(
+              builder: (context) {
+                final authState = ref.watch(authProvider);
+                final vaultMatch = authState.savedAccounts.where(
+                  (v) => v.key.email == account.email.trim().toLowerCase(),
+                );
+                final status = vaultMatch.isNotEmpty
+                    ? vaultMatch.first.status
+                    : (account.isActive
+                        ? AccountSessionStatus.authenticated
+                        : AccountSessionStatus.authenticated);
+
+                if (status == AccountSessionStatus.reauthRequired) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Sign in required',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.red,
+                      ),
+                    ),
+                  );
+                }
+
+                if (status == AccountSessionStatus.degradedOffline) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Offline',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.orange,
+                      ),
+                    ),
+                  );
+                }
+
+                if (account.isActive) {
+                  return Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E5DB8).withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      LucideIcons.check,
+                      color: Color(0xFF1E5DB8),
+                      size: 16,
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
           ],
         ),
       ),

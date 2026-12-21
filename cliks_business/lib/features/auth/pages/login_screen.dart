@@ -14,7 +14,12 @@ import 'register_account_type_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
-  const LoginScreen({super.key, this.initialEmail});
+  final bool appendAccount;
+  const LoginScreen({
+    super.key,
+    this.initialEmail,
+    this.appendAccount = false,
+  });
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -82,6 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final success = await _loginNotifier.signIn(
       _emailController.text.trim(),
       _passwordController.text,
+      appendAccount: widget.appendAccount,
     );
 
     if (success && mounted) {

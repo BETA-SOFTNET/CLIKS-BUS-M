@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../../data/account_provider.dart';
-import '../../../data/repositories/auth_repository.dart';
-import '../../auth/notifiers/auth_notifier.dart';
 import '../../auth/pages/login_screen.dart';
 import '../../profile/presentation/manage_account_screen.dart';
 
@@ -310,7 +308,9 @@ class MacOSAccountMenuCard extends ConsumerWidget {
                 onTap: () {
                   ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
                   Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const LoginScreen(appendAccount: true),
+                    ),
                   );
                 },
               ),
@@ -321,34 +321,45 @@ class MacOSAccountMenuCard extends ConsumerWidget {
                 title: 'Sign out of all accounts',
                 onTap: () async {
                   ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
-                  try {
-                    await ref.read(authProvider.notifier).logout();
-                  } catch (_) {}
-                  if (context.mounted) {
-                    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      (route) => false,
-                    );
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Sign out of all accounts?'),
+                      content: const Text(
+                        'This will sign you out of every saved account on this device and clear local session tokens.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(true),
+                          child: const Text('Sign out all'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true && context.mounted) {
+                    await ref.read(accountsProvider.notifier).signOutAllAccounts(
+                          ref: ref,
+                          context: context,
+                        );
                   }
                 },
               ),
 
               const SizedBox(height: 12),
 
-              // Sign out button (centered pill with subtle outline)
+              // Sign out button (single active account)
               InkWell(
                 onTap: () async {
                   ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
-                  try {
-                    await ref.read(authProvider.notifier).logout();
-                    await AuthRepository.logoutSpecificAccount(email);
-                  } catch (_) {}
-                  if (context.mounted) {
-                    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      (route) => false,
-                    );
-                  }
+                  await ref.read(accountsProvider.notifier).signOutSingleAccount(
+                        targetEmail: email,
+                        ref: ref,
+                        context: context,
+                      );
                 },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(

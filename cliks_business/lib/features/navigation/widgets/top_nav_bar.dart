@@ -1335,7 +1335,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
     final notifNotifier = ref.read(bitToolNotificationsProvider.notifier);
     final notifications = notifState.notifications;
     final unreadCount = notifState.unreadCount;
-    final displayBadgeCount = unreadCount > 0 ? unreadCount : notifications.length;
+    final displayBadgeCount = unreadCount;
 
     return PopupMenuButton<String>(
       offset: const Offset(0, 46),
@@ -1532,22 +1532,24 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   color: const Color(0xFF111827),
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF166534),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '$unreadCount',
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+              if (unreadCount > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF166534),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$unreadCount',
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           InkWell(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/account_model.dart';
 import 'repositories/user_repository.dart';
 import 'repositories/auth_repository.dart';
+import '../core/network/account_vault.dart';
 import '../core/network/token_service.dart';
 import '../core/network/api_client.dart';
 import '../core/network/cliks_auth_service.dart';
@@ -90,43 +91,9 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       );
     }
 
-    // 2. Fetch backend mailboxes if available and merge
-    try {
-      final list = await UserRepository.getMailboxes();
-      if (list.isNotEmpty) {
-        for (final acc in list) {
-          final accEmail = acc.email.trim().toLowerCase();
-          if (accEmail.isNotEmpty &&
-              !mergedList.any(
-                (a) => a.email.trim().toLowerCase() == accEmail,
-              )) {
-            final savedAvatar = await TokenService.getUserAvatar(accEmail);
-            final cachedSettings = await TokenService.getUserSettings(accEmail) ?? {};
-            final avatar = (savedAvatar != null && savedAvatar.isNotEmpty)
-                ? savedAvatar
-                : acc.avatarUrl;
-            final phone = cachedSettings['phoneNumber']?.toString() ??
-                cachedSettings['phone']?.toString() ??
-                acc.phone;
-            final recovery = cachedSettings['recoveryEmail']?.toString() ??
-                acc.recoveryEmail;
-            final dobStr = cachedSettings['dob']?.toString();
-            final dob = dobStr != null ? DateTime.tryParse(dobStr) : acc.dob;
-
-            mergedList.add(
-              acc.copyWith(
-                id: accEmail,
-                isActive: accEmail == loggedInEmail,
-                avatarUrl: avatar,
-                phone: phone,
-                recoveryEmail: recovery,
-                dob: dob,
-              ),
-            );
-          }
-        }
-      }
-    } catch (_) {}
+    // 2. Do NOT merge unauthenticated server directory/mailbox lists into the
+    // local Account Switcher; only locally signed-in vault/registry accounts
+    // belong here so unwanted IDs never appear.
 
     // 3. Fallback to active loggedInEmail if registry was empty
     if (mergedList.isEmpty && loggedInEmail.isNotEmpty) {
@@ -195,6 +162,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     print('[ACCOUNT SWITCH FAST] Switching active account to: $cleanId');
 
     // 1. Instantly update tokens locally & invalidate stale Cliks SSO caches
+    await MultiAccountVault.setActiveAccountKey(AccountKey.fromEmail(cleanId));
     await TokenService.switchActiveAccountSession(cleanId);
     ApiClient.clearCliksToken();
     await CliksAuthService.instance.invalidateCache();
@@ -239,7 +207,8 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       ref.invalidate(bitToolConnectionProvider);
     }
 
-    // 4. Refresh Cliks Business session for the switched account & sync primary mailbox
+    // 4. Refresh Cliks Business session for the switched account & sync auth state
+    ref?.read(authProvider.notifier).syncFromVault();
     CliksAuthService.instance
         .ensureValidCliksToken(accountEmail: cleanId)
         .catchError((_) => null);
@@ -285,9 +254,9 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       }
     } else {
       clear();
-      ref.read(authProvider.notifier).logout();
+      await ref.read(authProvider.notifier).logout();
       if (context.mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
+        Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,
         );
@@ -299,6 +268,22 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
           ),
         );
       }
+    }
+  }
+
+  /// Signs out of ALL saved accounts, revokes tokens best-effort, and resets
+  /// the navigation stack to [LoginScreen].
+  Future<void> signOutAllAccounts({
+    required WidgetRef ref,
+    required BuildContext context,
+  }) async {
+    clear();
+    await ref.read(authProvider.notifier).logout();
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     }
   }
 

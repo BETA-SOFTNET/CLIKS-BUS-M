@@ -109,7 +109,12 @@ class _HelpPageState extends ConsumerState<HelpPage> {
             controller: _scrollController,
             primary: false,
             physics: const ClampingScrollPhysics(),
-            padding: EdgeInsets.all(paddingVal),
+            padding: EdgeInsets.fromLTRB(
+              paddingVal,
+              paddingVal,
+              paddingVal,
+              isMobile ? 112.0 : paddingVal,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -265,12 +270,14 @@ class _HelpPageState extends ConsumerState<HelpPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Text(
-                'Open a Support Ticket',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF111827),
+              const Expanded(
+                child: Text(
+                  'Open a Support Ticket',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF111827),
+                  ),
                 ),
               ),
             ],
@@ -339,7 +346,8 @@ class _HelpPageState extends ConsumerState<HelpPage> {
           NotificationListener<ScrollNotification>(
             onNotification: (_) => true,
             child: DropdownButtonFormField<String>(
-              value: _selectedPriority,
+              isExpanded: true,
+              initialValue: _selectedPriority,
               icon: const Icon(
                 LucideIcons.chevronDown,
                 color: Color(0xFF166534),
@@ -498,34 +506,40 @@ class _HelpPageState extends ConsumerState<HelpPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        LucideIcons.activity,
-                        color: Color(0xFF64748B),
-                        size: 16,
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          LucideIcons.activity,
+                          color: Color(0xFF64748B),
+                          size: 16,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'My Support Log',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF111827),
+                    const SizedBox(width: 12),
+                    const Flexible(
+                      child: Text(
+                        'My Support Log',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -668,12 +682,14 @@ class _HelpPageState extends ConsumerState<HelpPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Text(
-                'Frequently Asked Questions',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF111827),
+              const Expanded(
+                child: Text(
+                  'Frequently Asked Questions',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF111827),
+                  ),
                 ),
               ),
             ],
@@ -798,12 +814,14 @@ class _HelpPageState extends ConsumerState<HelpPage> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Text(
-                    'Direct Support Coordinates',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                  const Expanded(
+                    child: Text(
+                      'Direct Support Coordinates',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -853,28 +871,31 @@ class _HelpPageState extends ConsumerState<HelpPage> {
         children: [
           Icon(icon, color: Colors.white70, size: 18),
           const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white60,
-                  letterSpacing: 0.5,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white60,
+                    letterSpacing: 0.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

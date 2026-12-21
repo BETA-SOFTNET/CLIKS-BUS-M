@@ -1,5 +1,7 @@
+import '../../core/network/account_vault.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/cliks_auth_service.dart';
 import '../../core/network/token_service.dart';
 import '../../models/user_model.dart';
 import 'user_repository.dart';
@@ -71,6 +73,35 @@ class AuthRepository {
       'accountType': user.accountType ?? userJson['accountType']?.toString() ?? 'BUSINESS',
     });
 
+    final accKey = AccountKey.fromEmail(user.email);
+    final existingVault = await MultiAccountVault.getAccount(accKey);
+    final deviceId = await MultiAccountVault.getOrCreateDeviceId();
+    await MultiAccountVault.saveAccount(
+      VaultAccountRecord(
+        key: accKey,
+        accessToken: existingVault?.accessToken,
+        accessExpiresAt: existingVault?.accessExpiresAt,
+        refreshToken: existingVault?.refreshToken,
+        bnxAccessToken: accessToken,
+        bnxRefreshToken: refreshToken.isNotEmpty
+            ? refreshToken
+            : existingVault?.bnxRefreshToken,
+        deviceId: deviceId,
+        summary: AccountSummary(
+          userId: userJson['id']?.toString() ?? existingVault?.summary.userId ?? '',
+          email: user.email,
+          name: user.name,
+          avatarUrl: userJson['avatarUrl']?.toString() ??
+              userJson['avatar']?.toString() ??
+              existingVault?.summary.avatarUrl,
+          role: user.accountType ?? 'BUSINESS',
+        ),
+        status: AccountSessionStatus.authenticated,
+        cliksUser: existingVault?.cliksUser,
+      ),
+      setAsActive: true,
+    );
+
     if (userJson.isNotEmpty) {
       final existingSettings = await TokenService.getUserSettings(user.email) ?? {};
       await TokenService.saveUserSettings(user.email, {...existingSettings, ...userJson});
@@ -117,9 +148,20 @@ class AuthRepository {
 
   static Future<void> logoutSpecificAccount(String email) async {
     final clean = email.trim().toLowerCase();
+    try {
+      await CliksAuthService.instance.logout(accountEmail: clean);
+    } catch (_) {}
+    await MultiAccountVault.removeAccount(AccountKey.fromEmail(clean));
     await TokenService.removeAccountFromRegistry(clean);
     final active = (await TokenService.getUserEmail())?.trim().toLowerCase();
     if (active == clean || active == null || active.isEmpty) {
+      final remainingVault = await MultiAccountVault.getAllAccounts();
+      if (remainingVault.isNotEmpty) {
+        await TokenService.switchActiveAccountSession(
+          remainingVault.first.key.email,
+        );
+        return;
+      }
       final registry = await TokenService.getSavedAccountsFromRegistry();
       final remaining = registry.where(
         (a) => (a['email']?.toString() ?? '').toLowerCase() != clean,

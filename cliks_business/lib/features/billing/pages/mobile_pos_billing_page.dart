@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/mobile_pos_models.dart';
+import '../pos/models/pos_models.dart';
+import '../pos/providers/pos_state_provider.dart';
 import '../widgets/mobile_pos/mobile_pos_utils.dart';
 import '../providers/mobile_pos_header_provider.dart';
 import '../widgets/mobile_pos/mobile_customer_bar.dart';
@@ -13,6 +15,7 @@ import '../widgets/mobile_pos/mobile_history_sheet.dart';
 import '../widgets/mobile_pos/mobile_held_carts_sheet.dart';
 import '../widgets/mobile_pos/mobile_stock_adjustment_sheet.dart';
 import '../widgets/mobile_pos/mobile_edit_product_sheet.dart';
+import '../widgets/pos_settings_dialog.dart';
 import '../widgets/quick_register_item_dialog.dart';
 
 class MobilePosBillingPage extends ConsumerStatefulWidget {
@@ -27,29 +30,17 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String _selectedCategory = 'All';
-  String _selectedWarehouse = 'Main Store (Wh-01)';
+  String _selectedWarehouse = 'All Warehouses';
 
-  final List<String> _warehouses = [
-    'Main Store (Wh-01)',
-    'Central Warehouse',
-    'Depot North',
-    'Downtown Express',
-  ];
+  final List<String> _warehouses = ['All Warehouses'];
 
-  final List<String> _categories = [
-    'All',
-    'Electronics',
-    'General',
-    'Vehicles',
-    'Footwear',
-    'Accessories',
-  ];
+  final List<String> _categories = ['All'];
 
   // Customers
   late List<MobileCustomer> _customers;
   late MobileCustomer _selectedCustomer;
 
-  // Products Catalogue matching reference
+  // Products Catalogue
   late List<MobilePosProduct> _products;
 
   // Active Cart Items
@@ -66,10 +57,6 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   // Hold Carts
   final List<MobileHeldCart> _heldCarts = [];
 
-  // POS Settings
-  bool _autoPrintReceipt = true;
-  bool _scanAudioBeep = true;
-
   // Sales History Register
   late List<MobilePosSale> _salesHistory;
 
@@ -77,245 +64,189 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   void initState() {
     super.initState();
 
-    _customers = [
-      const MobileCustomer(
-        id: 'cust-1',
-        name: 'Varshini',
-        phone: 'chandran12...',
-        email: 'varshini@bnxmail.com',
-        gstin: '33AABCU9603R1ZM',
-        businessName: 'Varshini Retail',
-        loyaltyPoints: 0,
-      ),
-      const MobileCustomer(
-        id: 'cust-2',
-        name: 'vincent1182003',
-        phone: '9876543210',
-        email: 'vincent1182003@bnxmail.com',
-        gstin: 'Unregistered',
-        businessName: 'vincent1182003',
-        loyaltyPoints: 120,
-      ),
-      const MobileCustomer(
-        id: 'cust-3',
-        name: 'NIIT400',
-        phone: '9456161498',
-        email: 'aruntest@bnxmail.com',
-        gstin: 'KLEWDNWKEDNKJWE',
-        businessName: 'Personal',
-        loyaltyPoints: 45,
-      ),
-      const MobileCustomer(
-        id: 'cust-4',
-        name: 'sanjay123',
-        phone: '9123456789',
-        email: 'sanjay123@bnxmail.com',
-        gstin: 'Unregistered',
-        businessName: 'sanjay123',
-        loyaltyPoints: 0,
-      ),
-      const MobileCustomer(
-        id: 'cust-5',
-        name: 'Rahul Sharma',
-        phone: '9845012345',
-        email: 'rahul.sharma@example.com',
-        gstin: '07AAAAA0000A1Z5',
-        businessName: 'Sharma Electronics',
-        loyaltyPoints: 350,
-      ),
-      const MobileCustomer(
-        id: 'cust-6',
-        name: 'Ananya Verma',
-        phone: '9988776655',
-        email: 'ananya.v@example.com',
-        gstin: '29ABCDE1234F1Z5',
-        businessName: 'Verma Traders',
-        loyaltyPoints: 80,
-      ),
-      const MobileCustomer(
-        id: 'cust-7',
-        name: 'Priya Nair',
-        phone: '9876123456',
-        email: 'priya.nair@example.com',
-        gstin: '32AABCP1234G1Z1',
-        businessName: 'Nair Studio',
-        loyaltyPoints: 210,
-      ),
-    ];
-
-    // Default to Varshini as in desktop reference
-    _selectedCustomer = _customers.first;
-
-    // Standard product items from desktop reference
-    _products = [
-      MobilePosProduct(
-        id: '1',
-        name: 'a new digit product',
-        sku: 'SKU: SKU-3752',
-        category: 'General',
-        price: 10004399.00,
-        stock: 416,
-      ),
-      MobilePosProduct(
-        id: '2',
-        name: 'apple',
-        sku: 'SKU: app',
-        category: 'Electronics',
-        price: 500.00,
-        stock: 8,
-      ),
-      MobilePosProduct(
-        id: '3',
-        name: 'BMW car',
-        sku: 'SKU: BMW-788',
-        category: 'Vehicles',
-        price: 80000.00,
-        stock: 35,
-      ),
-      MobilePosProduct(
-        id: '4',
-        name: 'car',
-        sku: 'SKU: 54',
-        category: 'Electronics',
-        price: 545.00,
-        stock: 29,
-      ),
-      MobilePosProduct(
-        id: '5',
-        name: 'carrot',
-        sku: 'SKU: SKU-746095',
-        category: 'General',
-        price: 526.00,
-        stock: 1180,
-      ),
-      MobilePosProduct(
-        id: '6',
-        name: 'erferfa',
-        sku: 'SKU: n rcn',
-        category: 'General',
-        price: 0.00,
-        stock: 0, // Demonstrates out-of-stock state
-      ),
-      MobilePosProduct(
-        id: '7',
-        name: 'esrdfg',
-        sku: 'SKU: rvs',
-        category: 'Electronics',
-        price: 5465.00,
-        stock: 47,
-      ),
-      MobilePosProduct(
-        id: '8',
-        name: 'laptop',
-        sku: 'SKU: j- rcn',
-        category: 'Electronics',
-        price: 54000.00,
-        stock: 72,
-      ),
-      MobilePosProduct(
-        id: '9',
-        name: 'macbook',
-        sku: 'SKU: MAC-02',
-        category: 'Electronics',
-        price: 124999.00,
-        stock: 15,
-      ),
-      MobilePosProduct(
-        id: '10',
-        name: 'milk',
-        sku: 'SKU: MILK-101',
-        category: 'General',
-        price: 65.00,
-        stock: 140,
-      ),
-      MobilePosProduct(
-        id: '11',
-        name: 'new bottle',
-        sku: 'SKU: BOT-99',
-        category: 'Electronics',
-        price: 799.00,
-        stock: 55,
-      ),
-      MobilePosProduct(
-        id: '12',
-        name: 'new product',
-        sku: 'SKU: FW-11',
-        category: 'Footwear',
-        price: 1899.00,
-        stock: 20,
-      ),
-      MobilePosProduct(
-        id: '13',
-        name: 'Wireless Bluetooth Headphones',
-        sku: 'SKU: SKU-HD100',
-        category: 'Accessories',
-        price: 2499.00,
-        stock: 45,
-      ),
-      MobilePosProduct(
-        id: '14',
-        name: 'USB-C Fast Charging Cable',
-        sku: 'SKU: SKU-CB502',
-        category: 'Accessories',
-        price: 499.00,
-        stock: 120,
-      ),
-    ];
-
-    // Initial Cart items matching reference
-    _cart = [
-      MobileCartItem(
-        product: _products[6],
-        quantity: 1,
-      ), // esrdfg (qty: 1, ₹5,465)
-      MobileCartItem(product: _products[3], quantity: 1), // car (qty: 1, ₹545)
-      MobileCartItem(
-        product: _products[2],
-        quantity: 2,
-      ), // BMW car (qty: 2, ₹1,60,000)
-    ];
-
-    // Initial Sales History matching reference
-    _salesHistory = [
-      MobilePosSale(
-        billNo: 'POS-BILL-9901',
-        customer: 'Walk-in Client',
-        itemCount: 3,
-        totalAmount: 6497.00,
-        paymentMode: 'UPI (F2)',
-        time: '11:42 AM',
-      ),
-      MobilePosSale(
-        billNo: 'POS-BILL-9902',
-        customer: 'Rahul Sharma',
-        itemCount: 1,
-        totalAmount: 24999.00,
-        paymentMode: 'Card (F3)',
-        time: '11:15 AM',
-      ),
-      MobilePosSale(
-        billNo: 'POS-BILL-9903',
-        customer: 'Ananya Verma',
-        itemCount: 4,
-        totalAmount: 1996.00,
-        paymentMode: 'Cash (F1)',
-        time: '10:30 AM',
-      ),
-      MobilePosSale(
-        billNo: 'POS-BILL-9904',
-        customer: 'Priya Nair',
-        itemCount: 2,
-        totalAmount: 11498.00,
-        paymentMode: 'UPI (F2)',
-        time: '09:50 AM',
-      ),
-    ];
+    _customers = [MobileCustomer.walkIn];
+    _selectedCustomer = MobileCustomer.walkIn;
+    _products = [];
+    _cart = [];
+    _salesHistory = [];
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        ref.read(posStateProvider.notifier).initializeIfNeeded();
         _syncHeaderProvider();
       }
     });
+  }
+
+  MobilePosProduct _toMobileProduct(PosProductModel p, PosState state) {
+    return MobilePosProduct(
+      id: p.id,
+      name: p.name,
+      sku: p.sku.isNotEmpty ? 'SKU: ${p.sku}' : 'SKU: -',
+      category: p.category.isNotEmpty ? p.category : 'General',
+      price: p.sellingPrice,
+      stock: state.effectiveStock(p),
+      unit: p.unit.isNotEmpty ? p.unit : 'PCS',
+      gstRate: p.gstRate > 0 ? p.gstRate / 100.0 : 0.0,
+      barcode: p.barcode.isNotEmpty ? p.barcode : null,
+    );
+  }
+
+  MobileCustomer _toMobileCustomer(PosCustomerModel c) {
+    return MobileCustomer(
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      gstin: c.gstin.isNotEmpty ? c.gstin : 'Unregistered',
+      businessName: c.custCode,
+      loyaltyPoints: c.pointsBalance,
+    );
+  }
+
+  void _syncFromPosState(PosState posState) {
+    // Warehouses
+    final whNames = <String>['All Warehouses'];
+    for (final w in posState.warehouses) {
+      if (w.name.isNotEmpty && !whNames.contains(w.name)) {
+        whNames.add(w.name);
+      }
+    }
+    _warehouses
+      ..clear()
+      ..addAll(whNames);
+    if (posState.selectedWarehouseId.isEmpty) {
+      _selectedWarehouse = 'All Warehouses';
+    } else {
+      final matched = posState.warehouses.where(
+        (w) => w.id == posState.selectedWarehouseId,
+      );
+      if (matched.isNotEmpty) {
+        _selectedWarehouse = matched.first.name;
+      }
+    }
+
+    // Categories
+    final cats = <String>['All'];
+    for (final c in posState.categories) {
+      if (c.name.isNotEmpty && !cats.contains(c.name)) {
+        cats.add(c.name);
+      }
+    }
+    _categories
+      ..clear()
+      ..addAll(cats);
+    if (!_categories.contains(_selectedCategory)) {
+      _selectedCategory = 'All';
+    }
+
+    // Products
+    _products = posState.products
+        .map((p) => _toMobileProduct(p, posState))
+        .toList();
+
+    // Customers
+    _customers = [
+      MobileCustomer.walkIn,
+      ...posState.customers.map(_toMobileCustomer),
+    ];
+    if (posState.selectedCustomer != null) {
+      _selectedCustomer = _customers.firstWhere(
+        (c) => c.id == posState.selectedCustomer!.id,
+        orElse: () => MobileCustomer.walkIn,
+      );
+    }
+
+    // Held carts
+    _heldCarts
+      ..clear()
+      ..addAll(
+        posState.heldCarts.map((h) {
+          final items = h.rawItems.map((raw) {
+            final pid = (raw['product_id'] ?? raw['id'] ?? '').toString();
+            final qty =
+                int.tryParse((raw['qty'] ?? raw['quantity'] ?? 1).toString()) ??
+                1;
+            final matchedProd = _products.where((p) => p.id == pid);
+            final prod = matchedProd.isNotEmpty
+                ? matchedProd.first
+                : MobilePosProduct(
+                    id: pid,
+                    name: (raw['name'] ?? 'Item').toString(),
+                    sku: '',
+                    category: 'General',
+                    price:
+                        double.tryParse(
+                          (raw['price'] ?? raw['rate'] ?? 0).toString(),
+                        ) ??
+                        0,
+                    stock: 99,
+                  );
+            return MobileCartItem(product: prod, quantity: qty);
+          }).toList();
+          final total = items.fold<double>(0.0, (s, e) => s + e.total);
+          final cust = _customers.firstWhere(
+            (c) => c.id == h.customerId,
+            orElse: () => MobileCustomer(
+              id: h.customerId ?? 'walk-in',
+              name: h.customerName?.isNotEmpty == true
+                  ? h.customerName!
+                  : 'Walk-in Client',
+              isWalkIn: h.customerId == null,
+            ),
+          );
+          return MobileHeldCart(
+            id: h.id,
+            customer: cust,
+            items: items,
+            heldAt: h.createdAt,
+            totalAmount: total,
+          );
+        }),
+      );
+
+    // Sales History
+    _salesHistory = posState.orders.map((o) {
+      final dt = o.createdAt;
+      final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+      final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+      final timeStr =
+          '${hour12.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} $ampm';
+      return MobilePosSale(
+        billNo: o.orderNumber.isNotEmpty ? o.orderNumber : o.id,
+        customer: o.customerName.isNotEmpty ? o.customerName : 'Walk-in Client',
+        itemCount: o.items.fold<int>(0, (s, i) => s + i.qty),
+        totalAmount: o.grandTotal,
+        paymentMode: o.paymentMode.isNotEmpty ? o.paymentMode : 'Cash',
+        time: timeStr,
+      );
+    }).toList();
+
+    // Sync active cart from PosState if local cart is empty and provider has items
+    if (_cart.isEmpty && posState.cart.isNotEmpty) {
+      _cart = posState.cart
+          .map(
+            (line) => MobileCartItem(
+              product: _toMobileProduct(line.product, posState),
+              quantity: line.quantity,
+            ),
+          )
+          .toList();
+    }
+  }
+
+  void _syncCartToProvider() {
+    final notifier = ref.read(posStateProvider.notifier);
+    final posState = ref.read(posStateProvider);
+    notifier.clearCart();
+    for (final line in _cart) {
+      final match = posState.products.where((p) => p.id == line.product.id);
+      if (match.isNotEmpty) {
+        for (int i = 0; i < line.quantity; i++) {
+          notifier.addToCart(match.first);
+        }
+      }
+    }
   }
 
   void _syncHeaderProvider() {
@@ -387,6 +318,10 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
               return InkWell(
                 onTap: () {
                   Navigator.pop(ctx);
+                  final posState = ref.read(posStateProvider);
+                  final match = posState.warehouses.where((w) => w.name == wh);
+                  final whId = match.isNotEmpty ? match.first.id : '';
+                  ref.read(posStateProvider.notifier).selectWarehouse(whId);
                   setState(() {
                     _selectedWarehouse = wh;
                   });
@@ -561,23 +496,16 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
     });
   }
 
-  void _holdCart() {
+  Future<void> _holdCart() async {
     if (_cart.isEmpty) return;
 
-    final held = MobileHeldCart(
-      id: 'HELD-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-      customer: _selectedCustomer,
-      items: List.from(
-        _cart.map(
-          (e) => MobileCartItem(product: e.product, quantity: e.quantity),
-        ),
-      ),
-      heldAt: DateTime.now(),
-      totalAmount: _payableAmount,
-    );
-
+    _syncCartToProvider();
+    final label = _selectedCustomer.isWalkIn
+        ? 'Counter Hold'
+        : _selectedCustomer.name;
+    await ref.read(posStateProvider.notifier).holdCurrentCart(label: label);
+    if (!mounted) return;
     setState(() {
-      _heldCarts.add(held);
       _cart.clear();
     });
     _syncHeaderProvider();
@@ -594,11 +522,16 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
     );
   }
 
-  void _restoreHeldCart(MobileHeldCart held) {
+  Future<void> _restoreHeldCart(MobileHeldCart held) async {
+    final posState = ref.read(posStateProvider);
+    final match = posState.heldCarts.where((h) => h.id == held.id);
+    if (match.isNotEmpty) {
+      await ref.read(posStateProvider.notifier).restoreHeldCart(match.first);
+    }
+    if (!mounted) return;
     setState(() {
       _selectedCustomer = held.customer;
       _cart = List.from(held.items);
-      _heldCarts.remove(held);
     });
     _syncHeaderProvider();
 
@@ -709,7 +642,23 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
         payableAmount: _payableAmount,
         customer: _selectedCustomer,
         cart: _cart,
-        onPaymentCompleted: (sale) {
+        onPaymentCompleted: (sale) async {
+          _syncCartToProvider();
+          final notifier = ref.read(posStateProvider.notifier);
+          notifier.setDiscount(
+            isPercent: _discountMode == DiscountMode.percentage,
+            value: _discountMode == DiscountMode.percentage
+                ? _discountPercent
+                : _discountFlat,
+          );
+          try {
+            await notifier.checkout(
+              paymentMode: sale.paymentMode.split(' ').first.toUpperCase(),
+            );
+          } catch (e) {
+            debugPrint('[MOBILE POS] Checkout API sync error: $e');
+          }
+          if (!mounted) return;
           setState(() {
             _salesHistory.insert(0, sale);
             _cart.clear();
@@ -739,6 +688,7 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
         heldCarts: _heldCarts,
         onRestoreCart: _restoreHeldCart,
         onDiscardCart: (held) {
+          ref.read(posStateProvider.notifier).deleteHeldCart(held.id);
           setState(() => _heldCarts.remove(held));
           _syncHeaderProvider();
         },
@@ -746,206 +696,35 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
     );
   }
 
-  void _openQuickAddProduct() {
-    showDialog(
+  void _openQuickAddProduct() async {
+    await showDialog(
       context: context,
       builder: (context) => const QuickRegisterItemDialog(),
     );
+    if (mounted) {
+      ref.read(posStateProvider.notifier).loadCatalog();
+    }
   }
 
   void _openPosSettings() {
-    showModalBottomSheet(
+    final posSettings = ref.read(posStateProvider).settings;
+    showDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return Container(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              20,
-              20 + MediaQuery.of(ctx).padding.bottom,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFCBD5E1),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: MobilePosColors.primaryGreen
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            LucideIcons.settings,
-                            size: 18,
-                            color: MobilePosColors.primaryGreen,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'POS Settings',
-                          style: GoogleFonts.inter(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: MobilePosColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(LucideIcons.x, size: 20),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _buildSettingsTile(
-                  icon: LucideIcons.printer,
-                  title: 'Auto-Print Receipt',
-                  subtitle: 'Automatically print receipt after payment',
-                  value: _autoPrintReceipt,
-                  onChanged: (val) {
-                    setSheetState(() => _autoPrintReceipt = val);
-                    setState(() => _autoPrintReceipt = val);
-                  },
-                ),
-                const Divider(height: 16, color: MobilePosColors.border),
-                _buildSettingsTile(
-                  icon: LucideIcons.volume2,
-                  title: 'Scan Audio Beep',
-                  subtitle: 'Play sound when item is scanned or added',
-                  value: _scanAudioBeep,
-                  onChanged: (val) {
-                    setSheetState(() => _scanAudioBeep = val);
-                    setState(() => _scanAudioBeep = val);
-                  },
-                ),
-                const Divider(height: 16, color: MobilePosColors.border),
-                _buildSettingsTile(
-                  icon: LucideIcons.percent,
-                  title: 'GST / Tax Inclusive',
-                  subtitle: 'Standard CGST (9%) + SGST (9%) calculation',
-                  value: true,
-                  onChanged: null,
-                ),
-                const Divider(height: 16, color: MobilePosColors.border),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: MobilePosColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Active Warehouse',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              color: MobilePosColors.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _selectedWarehouse,
-                            style: GoogleFonts.inter(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: MobilePosColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      TextButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showWarehousePicker();
-                        },
-                        icon: const Icon(LucideIcons.arrowRight, size: 14),
-                        label: const Text('Change'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: MobilePosColors.primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (_) => PosSystemSettingsDialog(
+        initialSettings: posSettings,
+        onSave: (updated) async {
+          final messenger = ScaffoldMessenger.of(context);
+          await ref.read(posStateProvider.notifier).saveSettings(updated);
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('POS System Settings saved.'),
+              backgroundColor: Color(0xFF2563EB),
+              behavior: SnackBarBehavior.floating,
             ),
           );
         },
       ),
-    );
-  }
-
-  Widget _buildSettingsTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: MobilePosColors.textSecondary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: MobilePosColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                subtitle,
-                style: GoogleFonts.inter(
-                  fontSize: 11,
-                  color: MobilePosColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Switch.adaptive(
-          value: value,
-          activeColor: MobilePosColors.primaryGreen,
-          onChanged: onChanged,
-        ),
-      ],
     );
   }
 
@@ -959,9 +738,29 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
     required String reason,
     required String warehouse,
   }) async {
-    // Authoritative stock update logic:
-    // Simulates network latency with authoritative validation and state refresh
-    await Future.delayed(const Duration(milliseconds: 350));
+    final posState = ref.read(posStateProvider);
+    final match = posState.products.where((p) => p.id == product.id);
+    if (match.isNotEmpty) {
+      try {
+        await ref.read(posStateProvider.notifier).adjustProductStock(
+              product: match.first,
+              adjustmentType: type == MobileStockAdjustmentType.increase
+                  ? 'increase'
+                  : 'decrease',
+              quantity: quantity,
+              reason: reason,
+            );
+      } catch (e) {
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Stock adjustment failed: $e'),
+            backgroundColor: MobilePosColors.danger,
+          ),
+        );
+        return false;
+      }
+    }
 
     if (!mounted) return false;
 
@@ -1213,6 +1012,8 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final posState = ref.watch(posStateProvider);
+    _syncFromPosState(posState);
 
     final headerState = ref.watch(mobilePosHeaderProvider);
     if (headerState.selectedWarehouse != _selectedWarehouse ||
@@ -1235,13 +1036,39 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                 MobileCustomerBar(
                   currentCustomer: _selectedCustomer,
                   customers: _customers,
-                  onSelectCustomer: (c) =>
-                      setState(() => _selectedCustomer = c),
-                  onRegisterCustomer: (newC) {
-                    setState(() {
-                      _customers.insert(0, newC);
-                      _selectedCustomer = newC;
-                    });
+                  onSelectCustomer: (c) {
+                    final posState = ref.read(posStateProvider);
+                    final match = posState.customers.where((x) => x.id == c.id);
+                    ref
+                        .read(posStateProvider.notifier)
+                        .selectCustomer(match.isNotEmpty ? match.first : null);
+                    setState(() => _selectedCustomer = c);
+                  },
+                  onRegisterCustomer: (newC) async {
+                    try {
+                      final created = await ref
+                          .read(posStateProvider.notifier)
+                          .registerCustomer(
+                            name: newC.name,
+                            phone: newC.phone,
+                            email: newC.email,
+                            gstin: newC.gstin,
+                          );
+                      if (!mounted) return;
+                      setState(() {
+                        final mapped = _toMobileCustomer(created);
+                        _customers.insert(0, mapped);
+                        _selectedCustomer = mapped;
+                      });
+                    } catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to add customer: $e'),
+                          backgroundColor: MobilePosColors.danger,
+                        ),
+                      );
+                    }
                   },
                 ),
 

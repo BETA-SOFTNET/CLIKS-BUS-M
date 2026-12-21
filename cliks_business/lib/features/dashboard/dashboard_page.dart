@@ -515,7 +515,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeaderTitleSection(isMobile: isMobile),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 _buildHeaderControlsSection(context, isMobile: isMobile),
               ],
             );
@@ -861,9 +861,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             size: 14,
             color: Colors.white,
           ),
-          label: const Text(
-            'Customise Dashboard',
-            style: TextStyle(
+          label: Text(
+            isMobile ? 'Customise' : 'Customise Dashboard',
+            style: const TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 12.5,
               color: Colors.white,
@@ -873,7 +873,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             backgroundColor: const Color(0xFF0F5B2E),
             foregroundColor: Colors.white,
             elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 12 : 14,
+              vertical: 10,
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -1218,15 +1221,140 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   ) {
     return Column(
       children: [
-        _buildMobileMetric(
-          label: 'Sales Revenue',
-          value: metrics.sales,
-          icon: LucideIcons.trendingUp,
-          iconColor: const Color(0xFF166534),
-          iconBackground: const Color(0xFFDCF2E4),
-          onTap: () =>
-              ref.read(navigationProvider.notifier).setRoute(AppRoute.sales),
-          primary: true,
+        // Hero Sales Revenue card with gradient & Net Profit pill
+        Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            onTap: () =>
+                ref.read(navigationProvider.notifier).setRoute(AppRoute.sales),
+            borderRadius: BorderRadius.circular(18),
+            child: Ink(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF14532D), Color(0xFF0F3D21)],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF14532D).withValues(alpha: 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                LucideIcons.trendingUp,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Sales Revenue',
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _periodLabel,
+                          style: GoogleFonts.inter(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Flexible(
+                        child: SafeCurrencyText(
+                          formattedText:
+                              '₹${_formatIndianCurrency(metrics.sales)}',
+                          style: GoogleFonts.inter(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: -0.6,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22C55E).withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF4ADE80)
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            'Net: ₹${_formatIndianCurrency(metrics.netProfit)}',
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFFBBF7D0),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: 10),
         Row(
@@ -1658,33 +1786,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               style: GoogleFonts.inter(
                 fontSize: isCompactMobile ? 11 : 12,
                 color: const Color(0xFF6B7280),
-              ),
-            ),
-            SizedBox(height: isCompactMobile ? 12 : 16),
-            FilledButton.icon(
-              onPressed: () {
-                ref
-                    .read(navigationProvider.notifier)
-                    .setRoute(AppRoute.registerProduct);
-              },
-              icon: Icon(LucideIcons.plus, size: isCompactMobile ? 12 : 14),
-              label: Text(
-                'Register Product',
-                style: GoogleFonts.inter(
-                  fontSize: isCompactMobile ? 11 : 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF166534),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isCompactMobile ? 12 : 16,
-                  vertical: isCompactMobile ? 6 : 9,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
               ),
             ),
           ],

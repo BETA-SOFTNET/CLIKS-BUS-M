@@ -286,36 +286,69 @@ class ApiClient {
     }
   }
 
-  static Future<bool> _tryRefresh() async {
-    final refresh = await TokenService.getBnxRefreshToken();
-    if (refresh == null || refresh.isEmpty) return false;
-    try {
-      final base = await _resolveBaseUrl();
-      final r = await http
-          .post(
-            Uri.parse('$base/api/auth/refresh'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: json.encode({'refreshToken': refresh}),
-          )
-          .timeout(_timeout);
-      if (r.statusCode == 200) {
-        final body = _parseBody(r);
-        final data = body['data'] as Map<String, dynamic>? ?? body;
-        final newAccess = data['accessToken']?.toString() ?? '';
-        final newRefresh = data['refreshToken']?.toString() ?? refresh;
-        if (newAccess.isNotEmpty) {
-          await TokenService.saveBnxToken(
-            newAccess,
-            refreshToken: newRefresh,
-          );
-          return true;
+  static final Map<String, Future<bool>> _inFlightBnxRefresh = {};
+
+  static Future<bool> _tryRefresh([String? accountEmail]) async {
+    final active = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '__default__')
+            .trim()
+            .toLowerCase();
+    final lockKey = active.isEmpty ? '__default__' : active;
+
+    final existing = _inFlightBnxRefresh[lockKey];
+    if (existing != null) {
+      return existing;
+    }
+
+    final completer = Completer<bool>();
+    _inFlightBnxRefresh[lockKey] = completer.future;
+
+    () async {
+      try {
+        final emailArg = lockKey == '__default__' ? null : lockKey;
+        final refresh = await TokenService.getBnxRefreshToken(emailArg);
+        if (refresh == null || refresh.isEmpty) {
+          completer.complete(false);
+          return;
+        }
+        final base = await _resolveBaseUrl();
+        final r = await http
+            .post(
+              Uri.parse('$base/api/auth/refresh'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: json.encode({'refreshToken': refresh}),
+            )
+            .timeout(_timeout);
+        if (r.statusCode == 200) {
+          final body = _parseBody(r);
+          final data = body['data'] as Map<String, dynamic>? ?? body;
+          final newAccess = data['accessToken']?.toString() ?? '';
+          final newRefresh = data['refreshToken']?.toString() ?? refresh;
+          if (newAccess.isNotEmpty) {
+            await TokenService.saveBnxToken(
+              newAccess,
+              refreshToken: newRefresh,
+              email: emailArg,
+            );
+            completer.complete(true);
+            return;
+          }
+        }
+        completer.complete(false);
+      } catch (_) {
+        completer.complete(false);
+      } finally {
+        if (identical(_inFlightBnxRefresh[lockKey], completer.future)) {
+          _inFlightBnxRefresh.remove(lockKey);
         }
       }
-    } catch (_) {}
-    return false;
+    }();
+
+    return completer.future;
   }
 
   static bool _shouldFallback(String path, http.Response r) {

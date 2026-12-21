@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/cliks_auth_service.dart';
@@ -57,7 +58,11 @@ class LoginNotifier extends ValueNotifier<LoginState> {
     this.value = this.value.copyWith(staySignedIn: value ?? false);
   }
 
-  Future<bool> signIn(String email, String password) async {
+  Future<bool> signIn(
+    String email,
+    String password, {
+    bool appendAccount = false,
+  }) async {
     value = value.copyWith(isLoading: true, generalError: null);
 
     String? emailErr;
@@ -94,6 +99,8 @@ class LoginNotifier extends ValueNotifier<LoginState> {
     try {
       String? accountEmail;
       String? bnxToken;
+      String? detectedAccountType;
+      bool isChildAccount = false;
 
       // Step 1: Authenticate with BNX Mail to obtain BNX identity token.
       if (_customBnxLoginHandler != null) {
@@ -108,6 +115,7 @@ class LoginNotifier extends ValueNotifier<LoginState> {
       } else {
         final bnxUser = await AuthRepository.login(cleanInput, password);
         accountEmail = bnxUser.email;
+        detectedAccountType = bnxUser.accountType;
         bnxToken = await TokenService.getBnxToken(accountEmail);
       }
 
@@ -119,12 +127,65 @@ class LoginNotifier extends ValueNotifier<LoginState> {
         return false;
       }
 
+      // Inspect JWT claims as fallback for accountType / child flags
+      try {
+        final parts = bnxToken.split('.');
+        if (parts.length == 3) {
+          final normalized = base64Url.normalize(parts[1]);
+          final claims = jsonDecode(utf8.decode(base64Url.decode(normalized)));
+          if (claims is Map) {
+            detectedAccountType ??= (claims['accountType'] ??
+                    claims['account_type'] ??
+                    claims['mode'] ??
+                    claims['type'])
+                ?.toString();
+            if (claims['isChild'] == true ||
+                claims['is_child'] == true ||
+                claims['parentId'] != null ||
+                claims['parent_id'] != null) {
+              isChildAccount = true;
+            }
+          }
+        }
+      } catch (_) {}
+
+      final normalizedType = (detectedAccountType ?? '').trim().toUpperCase();
+      if (isChildAccount ||
+          (normalizedType.isNotEmpty && normalizedType != 'BUSINESS')) {
+        if (!appendAccount) {
+          await TokenService.clearTokens();
+        }
+        await TokenService.removeAccountFromRegistry(accountEmail);
+        await TokenService.clearCliksSession(accountEmail);
+        value = value.copyWith(
+          isLoading: false,
+          generalError:
+              'Only Business accounts are allowed. Personal and Child accounts cannot sign in here.',
+        );
+        return false;
+      }
+
       // Step 2: Exchange BNX token for Cliks Business session BEFORE loading dashboard.
       final ssoResult = await _cliksAuth.exchangeBnxTokenForSession(
         bnxToken: bnxToken,
         accountEmail: accountEmail,
         force: true,
       );
+
+      final ssoRole = (ssoResult.user?.role ?? '').trim().toUpperCase();
+      if (ssoRole == 'PERSONAL' || ssoRole == 'CHILD') {
+        if (!appendAccount) {
+          await TokenService.clearTokens();
+        }
+        await TokenService.removeAccountFromRegistry(accountEmail);
+        await TokenService.clearCliksSession(accountEmail);
+        value = value.copyWith(
+          isLoading: false,
+          generalError:
+              'Only Business accounts are allowed. Personal and Child accounts cannot sign in here.',
+        );
+        return false;
+      }
 
       value = value.copyWith(
         isLoading: false,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'account_vault.dart';
 import 'token_service.dart';
 
 typedef BnxTokenProvider = Future<String?> Function(String? accountEmail);
@@ -78,6 +79,31 @@ class CliksAuthException implements Exception {
       'CliksAuthException(status: $statusCode, code: $errorCode, message: $message)';
 }
 
+enum SessionRestoreStatus {
+  authenticated,
+  degradedOffline,
+  reauthRequired,
+  noSession,
+}
+
+class SessionRestoreOutcome {
+  final SessionRestoreStatus status;
+  final AccountKey? accountKey;
+  final CliksUser? user;
+  final String? reason;
+
+  const SessionRestoreOutcome({
+    required this.status,
+    this.accountKey,
+    this.user,
+    this.reason,
+  });
+
+  bool get canEnterApp =>
+      status == SessionRestoreStatus.authenticated ||
+      status == SessionRestoreStatus.degradedOffline;
+}
+
 /// Centralized authentication, SSO exchange, token refresh, and authorized
 /// request coordinator for Cliks Business (`https://api.cliksbusiness.com/api/v1`).
 ///
@@ -110,6 +136,12 @@ class CliksAuthService {
 
   /// Callback invoked when refresh fails / session is revoked or expired.
   void Function(String message)? onSessionExpired;
+
+  /// Callback invoked when a specific account requires re-authentication.
+  void Function(AccountKey key, String reason)? onAccountReauthRequired;
+
+  /// Callback invoked when a specific account enters degraded offline mode.
+  void Function(AccountKey key)? onAccountDegradedOffline;
 
   /// Callback invoked whenever `/auth/sso` or `/auth/me` resolves a user.
   void Function(CliksUser user)? onUserUpdated;
@@ -423,6 +455,36 @@ class CliksAuthService {
         user: user?.toJson(),
         email: emailKey.isNotEmpty ? emailKey : null,
       );
+      if (emailKey.isNotEmpty) {
+        final accKey = AccountKey.fromEmail(emailKey);
+        final existing = await MultiAccountVault.getAccount(accKey);
+        final deviceId = await MultiAccountVault.getOrCreateDeviceId();
+        final exp = MultiAccountVault.computeAccessExpiry(jwt: accessToken);
+        await MultiAccountVault.saveAccount(
+          VaultAccountRecord(
+            key: accKey,
+            accessToken: accessToken,
+            accessExpiresAt: exp,
+            refreshToken: refreshToken,
+            bnxAccessToken: existing?.bnxAccessToken,
+            bnxRefreshToken: existing?.bnxRefreshToken,
+            deviceId: deviceId,
+            summary: AccountSummary(
+              userId: user?.id.toString() ?? existing?.summary.userId ?? '',
+              email: emailKey,
+              name: user?.name.isNotEmpty == true
+                  ? user!.name
+                  : (existing?.summary.name ?? emailKey.split('@').first),
+              avatarUrl: existing?.summary.avatarUrl,
+              role: user?.role ?? existing?.summary.role ?? 'USER',
+              tenantId: existing?.summary.tenantId,
+            ),
+            status: AccountSessionStatus.authenticated,
+            cliksUser: user ?? existing?.cliksUser,
+          ),
+          setAsActive: true,
+        );
+      }
       if (user != null) {
         onUserUpdated?.call(user);
       }
@@ -562,6 +624,7 @@ class CliksAuthService {
           '[CLIKS AUTH] POST $uri | auth_state=refreshing_access_token',
         );
 
+        final deviceId = await MultiAccountVault.getOrCreateDeviceId();
         final res = await _client
             .post(
               uri,
@@ -569,7 +632,10 @@ class CliksAuthService {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
               },
-              body: json.encode({'refreshToken': refreshToken}),
+              body: json.encode({
+                'refreshToken': refreshToken,
+                'deviceId': deviceId,
+              }),
             )
             .timeout(timeout);
 
@@ -600,35 +666,133 @@ class CliksAuthService {
                 refreshToken: effectiveRefresh,
                 email: emailArg,
               );
+              if (emailArg != null && emailArg.isNotEmpty) {
+                final accKey = AccountKey.fromEmail(emailArg);
+                final existing = await MultiAccountVault.getAccount(accKey);
+                if (existing != null) {
+                  await MultiAccountVault.saveAccount(
+                    existing.copyWith(
+                      accessToken: newAccess,
+                      accessExpiresAt: MultiAccountVault.computeAccessExpiry(
+                        jwt: newAccess,
+                        expiresInSeconds:
+                            int.tryParse('${data['expiresIn'] ?? ''}'),
+                      ),
+                      refreshToken: effectiveRefresh,
+                      status: AccountSessionStatus.authenticated,
+                      clearReauthReason: true,
+                    ),
+                    setAsActive: false,
+                  );
+                }
+              }
             }
             debugPrint('[CLIKS AUTH] Refresh succeeded | auth_state=authenticated');
             completer.complete(newAccess);
             return;
           }
+          // 2xx with malformed payload: treat as transient server issue, preserve tokens
+          if (emailArg != null && emailArg.isNotEmpty) {
+            final accKey = AccountKey.fromEmail(emailArg);
+            await MultiAccountVault.updateStatus(
+              accKey,
+              AccountSessionStatus.degradedOffline,
+            );
+            onAccountDegradedOffline?.call(accKey);
+          }
+          completer.complete(null);
+          return;
         }
 
-        // Refresh failed / rejected by server (400/401/403/422/malformed)
+        // Transient server / rate-limit errors: NEVER wipe tokens
+        if (res.statusCode >= 500 || res.statusCode == 429) {
+          debugPrint(
+            '[CLIKS AUTH] Refresh transient HTTP ${res.statusCode} (preserving tokens)',
+          );
+          if (emailArg != null && emailArg.isNotEmpty) {
+            final accKey = AccountKey.fromEmail(emailArg);
+            await MultiAccountVault.updateStatus(
+              accKey,
+              AccountSessionStatus.degradedOffline,
+            );
+            onAccountDegradedOffline?.call(accKey);
+          }
+          completer.complete(null);
+          return;
+        }
+
+        // Explicit server token rejection (401, or 400/403 token-invalid)
         String failureMsg = 'Your session has expired. Please sign in again.';
+        String errorCode = '';
         try {
           final decoded = json.decode(res.body);
-          if (decoded is Map && decoded['message'] != null) {
-            final serverMsg = decoded['message'].toString().trim();
-            if (serverMsg.isNotEmpty) {
-              failureMsg = serverMsg;
+          if (decoded is Map) {
+            if (decoded['message'] != null) {
+              final serverMsg = decoded['message'].toString().trim();
+              if (serverMsg.isNotEmpty) {
+                failureMsg = serverMsg;
+              }
             }
+            errorCode = (decoded['code'] ?? decoded['error'] ?? '')
+                .toString()
+                .toUpperCase();
           }
         } catch (_) {}
 
+        final isExplicitRejection = res.statusCode == 401 ||
+            res.statusCode == 403 ||
+            (res.statusCode == 400 &&
+                (errorCode.contains('TOKEN') ||
+                    errorCode.contains('REVOKED') ||
+                    errorCode.contains('EXPIRED') ||
+                    failureMsg.toLowerCase().contains('token') ||
+                    failureMsg.toLowerCase().contains('expired')));
+
+        if (!isExplicitRejection) {
+          debugPrint(
+            '[CLIKS AUTH] Refresh non-terminal HTTP ${res.statusCode} (preserving tokens)',
+          );
+          completer.complete(null);
+          return;
+        }
+
         debugPrint(
-          '[CLIKS AUTH] Refresh failed (HTTP ${res.statusCode}) | Clearing Cliks session',
+          '[CLIKS AUTH] Refresh rejected (HTTP ${res.statusCode}) | Marking account reauthRequired',
         );
         await _handleTerminalRefreshFailure(emailArg, failureMsg);
         completer.complete(null);
       } on SocketException {
         debugPrint('[CLIKS AUTH] Refresh network error (preserving tokens)');
+        if (emailArg != null && emailArg.isNotEmpty) {
+          final accKey = AccountKey.fromEmail(emailArg);
+          await MultiAccountVault.updateStatus(
+            accKey,
+            AccountSessionStatus.degradedOffline,
+          );
+          onAccountDegradedOffline?.call(accKey);
+        }
         completer.complete(null);
       } on TimeoutException {
         debugPrint('[CLIKS AUTH] Refresh timeout (preserving tokens)');
+        if (emailArg != null && emailArg.isNotEmpty) {
+          final accKey = AccountKey.fromEmail(emailArg);
+          await MultiAccountVault.updateStatus(
+            accKey,
+            AccountSessionStatus.degradedOffline,
+          );
+          onAccountDegradedOffline?.call(accKey);
+        }
+        completer.complete(null);
+      } on http.ClientException {
+        debugPrint('[CLIKS AUTH] Refresh client error (preserving tokens)');
+        if (emailArg != null && emailArg.isNotEmpty) {
+          final accKey = AccountKey.fromEmail(emailArg);
+          await MultiAccountVault.updateStatus(
+            accKey,
+            AccountSessionStatus.degradedOffline,
+          );
+          onAccountDegradedOffline?.call(accKey);
+        }
         completer.complete(null);
       } catch (e) {
         debugPrint('[CLIKS AUTH] Refresh error: $e');
@@ -651,14 +815,39 @@ class CliksAuthService {
     String message,
   ) async {
     await clearCliksSession(accountEmail);
-    onSessionExpired?.call(message);
+    final activeEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    final targetEmail = (accountEmail ?? activeEmail).trim().toLowerCase();
+    if (targetEmail.isNotEmpty) {
+      final accKey = AccountKey.fromEmail(targetEmail);
+      await MultiAccountVault.updateStatus(
+        accKey,
+        AccountSessionStatus.reauthRequired,
+        reauthReason: message,
+      );
+      onAccountReauthRequired?.call(accKey, message);
+    }
+    if (targetEmail.isEmpty || activeEmail.isEmpty || targetEmail == activeEmail) {
+      onSessionExpired?.call(message);
+    }
   }
 
   /// Restores or refreshes the Cliks Business session on app startup.
-  /// Ensures Dashboard is never entered with an expired or missing Cliks token.
+  /// Returns true for both `authenticated` and `degradedOffline` so offline
+  /// restarts never kick a signed-in user to the login screen.
   Future<bool> restoreOrEstablishSession({String? accountEmail}) async {
+    final outcome = await restoreOrEstablishSessionDetailed(
+      accountEmail: accountEmail,
+    );
+    return outcome.canEnterApp;
+  }
+
+  /// Detailed cold-start restoration returning exact session status.
+  Future<SessionRestoreOutcome> restoreOrEstablishSessionDetailed({
+    String? accountEmail,
+  }) async {
     final lockKey = await _resolveLockKey(accountEmail);
     final emailArg = lockKey == '__default__' ? null : lockKey;
+    final accKey = emailArg != null ? AccountKey.fromEmail(emailArg) : null;
 
     final storedAccess = normalizeBearerToken(
       await TokenService.getCliksAccessToken(emailArg),
@@ -671,23 +860,39 @@ class CliksAuthService {
       if (storedRefresh.isNotEmpty) {
         _memoryRefreshTokens[lockKey] = storedRefresh;
       }
-      // Hydrate cached user immediately, then verify `/auth/me` cleanly.
+      CliksUser? cachedUser;
       final cachedUserMap = await TokenService.getCliksUser(emailArg);
       if (cachedUserMap != null) {
-        final u = CliksUser.fromJson(cachedUserMap);
-        _memoryUsers[lockKey] = u;
-        onUserUpdated?.call(u);
+        cachedUser = CliksUser.fromJson(cachedUserMap);
+        _memoryUsers[lockKey] = cachedUser;
+        onUserUpdated?.call(cachedUser);
       }
       try {
-        await fetchCurrentUser(accountEmail: emailArg);
-        return true;
+        final fetched = await fetchCurrentUser(accountEmail: emailArg);
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.authenticated,
+          accountKey: accKey,
+          user: fetched ?? cachedUser,
+        );
       } on CliksAuthException catch (e) {
         if (e.isSessionExpired || e.isUnauthorized) {
-          return false;
+          return SessionRestoreOutcome(
+            status: SessionRestoreStatus.reauthRequired,
+            accountKey: accKey,
+            reason: e.message,
+          );
         }
-        // Transient network issue with non-expired valid local JWT
-        return TokenService.isValidJwt(
-          await TokenService.getCliksAccessToken(emailArg),
+        // Transient network/5xx issue with valid local JWT -> degradedOffline
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.degradedOffline,
+          accountKey: accKey,
+          user: cachedUser,
+        );
+      } catch (_) {
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.degradedOffline,
+          accountKey: accKey,
+          user: cachedUser,
         );
       }
     }
@@ -696,27 +901,75 @@ class CliksAuthService {
       _memoryRefreshTokens[lockKey] = storedRefresh;
       final refreshed = await refreshCliksSession(accountEmail: emailArg);
       if (refreshed != null && refreshed.isNotEmpty) {
+        CliksUser? user;
         try {
-          await fetchCurrentUser(accountEmail: emailArg);
+          user = await fetchCurrentUser(accountEmail: emailArg);
         } catch (_) {}
-        return true;
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.authenticated,
+          accountKey: accKey,
+          user: user,
+        );
       }
-      return false;
+
+      // Check if tokens were preserved (meaning offline / 5xx) vs cleared (explicit rejection)
+      final stillHasRefresh =
+          (await TokenService.getCliksRefreshToken(emailArg) ?? '')
+              .trim()
+              .isNotEmpty;
+      if (stillHasRefresh) {
+        final cachedUserMap = await TokenService.getCliksUser(emailArg);
+        final cachedUser =
+            cachedUserMap != null ? CliksUser.fromJson(cachedUserMap) : null;
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.degradedOffline,
+          accountKey: accKey,
+          user: cachedUser,
+        );
+      }
+
+      return SessionRestoreOutcome(
+        status: SessionRestoreStatus.reauthRequired,
+        accountKey: accKey,
+        reason: 'Your session has expired. Please sign in again.',
+      );
     }
 
     final bnxToken = await _readStoredBnxToken(lockKey);
     if (bnxToken == null) {
-      return false;
+      return SessionRestoreOutcome(
+        status: SessionRestoreStatus.noSession,
+        accountKey: accKey,
+      );
     }
 
     try {
-      await exchangeBnxTokenForSession(
+      final sso = await exchangeBnxTokenForSession(
         bnxToken: bnxToken,
         accountEmail: emailArg,
       );
-      return true;
+      return SessionRestoreOutcome(
+        status: SessionRestoreStatus.authenticated,
+        accountKey: accKey,
+        user: sso.user,
+      );
+    } on CliksAuthException catch (e) {
+      if (e.statusCode == 0 || e.statusCode == 408 || e.statusCode >= 500) {
+        return SessionRestoreOutcome(
+          status: SessionRestoreStatus.degradedOffline,
+          accountKey: accKey,
+        );
+      }
+      return SessionRestoreOutcome(
+        status: SessionRestoreStatus.reauthRequired,
+        accountKey: accKey,
+        reason: e.message,
+      );
     } catch (_) {
-      return false;
+      return SessionRestoreOutcome(
+        status: SessionRestoreStatus.degradedOffline,
+        accountKey: accKey,
+      );
     }
   }
 
@@ -789,6 +1042,7 @@ class CliksAuthService {
 
     if (refreshToken.isNotEmpty) {
       final uri = Uri.parse('$baseUrl/auth/logout');
+      final deviceId = await MultiAccountVault.getOrCreateDeviceId();
       debugPrint('[CLIKS AUTH] POST $uri | auth_state=logging_out');
       try {
         final access = _memoryAccessTokens[lockKey] ??
@@ -802,19 +1056,70 @@ class CliksAuthService {
                 if (access != null && access.isNotEmpty)
                   'Authorization': 'Bearer ${normalizeBearerToken(access)}',
               },
-              body: json.encode({'refreshToken': refreshToken}),
+              body: json.encode({
+                'refreshToken': refreshToken,
+                'deviceId': deviceId,
+              }),
             )
             .timeout(const Duration(seconds: 6));
         debugPrint('[CLIKS AUTH] POST $uri | Status: ${res.statusCode}');
       } catch (e) {
         debugPrint(
-          '[CLIKS AUTH] POST $uri | Remote logout skipped due to network error: $e',
+          '[CLIKS AUTH] POST $uri | Remote logout queued for retry (offline): $e',
+        );
+        await MultiAccountVault.enqueuePendingRevocation(
+          refreshToken: refreshToken,
+          deviceId: deviceId,
+          endpoint: uri.toString(),
         );
       }
     }
 
     await clearCliksSession(emailArg);
     debugPrint('[CLIKS AUTH] Cliks session cleared | auth_state=logged_out');
+  }
+
+  /// Best-effort revocation of all saved accounts (`POST /auth/logout-all`
+  /// with per-account fallback), non-blocking if offline.
+  Future<void> logoutAll(List<String> accountEmails) async {
+    final deviceId = await MultiAccountVault.getOrCreateDeviceId();
+    for (final rawEmail in accountEmails) {
+      final clean = rawEmail.trim().toLowerCase();
+      if (clean.isEmpty) continue;
+      final refresh = (_memoryRefreshTokens[clean] ??
+              await TokenService.getCliksRefreshToken(clean) ??
+              '')
+          .trim();
+      final access = _memoryAccessTokens[clean] ??
+          await TokenService.getCliksAccessToken(clean);
+      if (refresh.isNotEmpty) {
+        final uri = Uri.parse('$baseUrl/auth/logout-all');
+        try {
+          await _client
+              .post(
+                uri,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                  if (access != null && access.isNotEmpty)
+                    'Authorization': 'Bearer ${normalizeBearerToken(access)}',
+                },
+                body: json.encode({
+                  'refreshToken': refresh,
+                  'deviceId': deviceId,
+                }),
+              )
+              .timeout(const Duration(seconds: 5));
+        } catch (_) {
+          await MultiAccountVault.enqueuePendingRevocation(
+            refreshToken: refresh,
+            deviceId: deviceId,
+            endpoint: uri.toString(),
+          );
+        }
+      }
+      await clearCliksSession(clean);
+    }
   }
 
   /// Executes an authenticated Cliks Business HTTP request with automatic
@@ -860,12 +1165,27 @@ class CliksAuthService {
       retryCount: retryCount,
     );
 
-    if (response.statusCode == 401 && !isAuthEndpoint(uri.path)) {
+    if (response.statusCode == 401 &&
+        !isAuthEndpoint(uri.path) &&
+        extraHeaders?['X-Retry-Attempted'] != '1') {
       debugPrint(
-        '[CLIKS API] $method $uri | Status: 401 | auth_state=token_rejected | triggering refresh',
+        '[CLIKS API] $method $uri | Status: 401 | auth_state=token_rejected | triggering refresh for $lockKey',
       );
       final newToken = await refreshCliksSession(accountEmail: emailArg);
       if (newToken == null || newToken.isEmpty) {
+        // Distinguish offline/transient from explicit session revocation
+        final stillHasRefresh =
+            (await TokenService.getCliksRefreshToken(emailArg) ?? '')
+                .trim()
+                .isNotEmpty;
+        if (stillHasRefresh) {
+          throw const CliksAuthException(
+            statusCode: 503,
+            message: 'Unable to refresh session right now. Please try again.',
+            errorCode: 'REFRESH_TRANSIENT_FAILURE',
+            isSessionExpired: false,
+          );
+        }
         throw const CliksAuthException(
           statusCode: 401,
           message: 'Your session has expired. Please sign in again.',
@@ -880,7 +1200,10 @@ class CliksAuthService {
         uri: uri,
         token: newToken,
         branchId: branchId,
-        extraHeaders: extraHeaders,
+        extraHeaders: {
+          ...?extraHeaders,
+          'X-Retry-Attempted': '1',
+        },
         body: body,
         timeoutDuration: effectiveTimeout,
         retryCount: retryCount,

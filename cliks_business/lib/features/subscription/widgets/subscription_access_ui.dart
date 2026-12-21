@@ -217,35 +217,11 @@ class SubscriptionFeatureGate extends ConsumerWidget {
             : limits.limit(quota!) > 0;
         if (allowed) return builder(context);
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // Semi-transparent blurred preview of the gated page behind
-            IgnorePointer(
-              child: Opacity(
-                opacity: 0.42,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                  child: builder(context),
-                ),
-              ),
-            ),
-            // Soft frosted tint overlay
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFFF6FAF7).withValues(alpha: 0.58),
-                    const Color(0xFFEBF5EE).withValues(alpha: 0.72),
-                  ],
-                ),
-              ),
-            ),
-            // Stylish glassmorphic lock card
-            Center(
-              child: SingleChildScrollView(
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final hasBoundedHeight = constraints.hasBoundedHeight;
+            final lockCard = Center(
+              child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 24,
@@ -397,8 +373,49 @@ class SubscriptionFeatureGate extends ConsumerWidget {
                   ),
                 ),
               ),
-            ),
-          ],
+            );
+
+            return Stack(
+              fit: hasBoundedHeight ? StackFit.expand : StackFit.loose,
+              children: [
+                // Semi-transparent blurred preview of the gated page behind
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: 0.42,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                        child: builder(context),
+                      ),
+                    ),
+                  ),
+                ),
+                // Soft frosted tint overlay
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xFFF6FAF7).withValues(alpha: 0.58),
+                          const Color(0xFFEBF5EE).withValues(alpha: 0.72),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // Stylish glassmorphic lock card
+                if (hasBoundedHeight)
+                  Center(child: SingleChildScrollView(child: lockCard))
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 380),
+                    child: lockCard,
+                  ),
+              ],
+            );
+          },
         );
       },
     );
