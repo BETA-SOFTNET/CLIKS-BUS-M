@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfwebcheckoutpayment.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayservice.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsession.dart';
+import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/subscription_models.dart';
 import '../repositories/subscription_repository.dart';
@@ -110,107 +115,87 @@ class CheckoutDeferred implements Exception {
 
 class CashfreeCheckout {
   CashfreeCheckout({
-    String browserPage = const String.fromEnvironment(
-      'CLIKS_CASHFREE_CHECKOUT_URL',
-    ),
-    Future<bool> Function(Uri)? openBrowser,
-  }) : _browserPage = browserPage,
-       _openBrowser = openBrowser ?? _launchBrowser;
+    CFPaymentGatewayService? cfService,
+  }) : _cfService = cfService ?? CFPaymentGatewayService() {
+    _cfService.setCallback(_onPaymentVerify, _onPaymentError);
+  }
 
-  final String _browserPage;
-  final Future<bool> Function(Uri) _openBrowser;
+  final CFPaymentGatewayService _cfService;
+  Completer<String>? _pendingCompleter;
 
-  static Future<bool> _launchBrowser(Uri uri) => launchUrl(
-    uri,
-    mode: LaunchMode.externalApplication,
-    webOnlyWindowName: '_blank',
-  );
+  void _onPaymentVerify(String orderId) {
+    debugPrint('[CASHFREE SDK] Payment verify callback: orderId=$orderId');
+    final completer = _pendingCompleter;
+    _pendingCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(orderId);
+    }
+  }
 
-  Future<void> launch(CreateOrderResponse order) => _open(
-    order.environment,
-    'paymentSessionId',
-    order.paymentSessionId,
-    checkoutUrl: order.checkoutUrl,
-  );
+  void _onPaymentError(CFErrorResponse errorResponse, String orderId) {
+    final msg = errorResponse.getMessage() ?? 'Payment failed';
+    debugPrint(
+      '[CASHFREE SDK] Payment error callback: orderId=$orderId | msg=$msg',
+    );
+    final completer = _pendingCompleter;
+    _pendingCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(CheckoutException(msg));
+    }
+  }
 
-  Future<void> launchSubscription(CreateSubscriptionResponse subscription) =>
-      _open(
-        subscription.environment,
-        'subsSessionId',
-        subscription.subscriptionSessionId,
-      );
-
-  Future<void> _open(
-    CashfreeEnvironment environment,
-    String sessionKey,
-    String sessionId, {
-    String? checkoutUrl,
-  }) async {
-    final hostedUrl = Uri.tryParse(checkoutUrl ?? '');
-    final host = hostedUrl?.host ?? '';
-    final isHostedCheckout =
-        hostedUrl != null &&
-        _isHttps(hostedUrl) &&
-        (host == 'cashfree.com' ||
-            host.endsWith('.cashfree.com') ||
-            host == 'cliksbusiness.com' ||
-            host.endsWith('.cliksbusiness.com'));
-
-    if (sessionId.trim().isEmpty) {
+  Future<void> launch(CreateOrderResponse order) async {
+    if (order.paymentSessionId.trim().isEmpty) {
       throw const CheckoutException(
         'Cashfree payment_session_id is empty. Please try creating the order again.',
       );
     }
-    final Uri target;
-    if (isHostedCheckout) {
-      target = hostedUrl;
-    } else if (_browserPage.isNotEmpty) {
-      final bridge = Uri.tryParse(_browserPage);
-      if (bridge == null || !_isHttps(bridge)) {
-        throw const CheckoutException(
-          'The browser checkout page is unavailable. Keep this reference and check again once Cliks checkout is available.',
-        );
-      }
-      target = bridge.replace(
-        fragment: Uri(
-          queryParameters: {'mode': environment.name, sessionKey: sessionId},
-        ).query,
-      );
-    } else if (kIsWeb) {
-      final bridge = Uri.base.resolve('cashfree-checkout.html');
-      if (!_isHttps(bridge)) {
-        throw const CheckoutException(
-          'The browser checkout page is unavailable. Keep this reference and check again once Cliks checkout is available.',
-        );
-      }
-      target = bridge.replace(
-        fragment: Uri(
-          queryParameters: {'mode': environment.name, sessionKey: sessionId},
-        ).query,
-      );
-    } else {
-      final cfHost = environment == CashfreeEnvironment.sandbox
-          ? 'payments-test.cashfree.com'
-          : 'payments.cashfree.com';
-      final cfPath = sessionKey == 'subsSessionId'
-          ? '/subscriptions/'
-          : '/order/';
-      target = Uri.https(cfHost, cfPath).replace(fragment: sessionId);
-    }
+    final env = order.environment == CashfreeEnvironment.production
+        ? CFEnvironment.PRODUCTION
+        : CFEnvironment.SANDBOX;
+    final session = CFSessionBuilder()
+        .setEnvironment(env)
+        .setOrderId(order.orderId)
+        .setPaymentSessionId(order.paymentSessionId)
+        .build();
+    final checkout = CFWebCheckoutPaymentBuilder()
+        .setSession(session)
+        .build();
 
+    final completer = Completer<String>();
+    _pendingCompleter = completer;
     debugPrint(
-      '[CASHFREE CHECKOUT] env=${environment.name} | key=$sessionKey | sessionLen=${sessionId.length} | target=$target',
+      '[CASHFREE SDK] Launching in-app checkout: env=${env.name} | orderId=${order.orderId}',
     );
-    try {
-      if (await _openBrowser(target)) return;
-    } catch (_) {
-      // Launcher exceptions can contain the private checkout URL.
-    }
-    throw const CheckoutException('Cashfree could not open in your browser.');
+    _cfService.doPayment(checkout);
+    await completer.future;
   }
 
-  static bool _isHttps(Uri uri) =>
-      uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty;
+  Future<void> launchSubscription(
+    CreateSubscriptionResponse subscription,
+  ) async {
+    if (subscription.subscriptionSessionId.trim().isEmpty) {
+      throw const CheckoutException(
+        'Cashfree subscription_session_id is empty.',
+      );
+    }
+    final env = subscription.environment == CashfreeEnvironment.production
+        ? CFEnvironment.PRODUCTION
+        : CFEnvironment.SANDBOX;
+    final session = CFSessionBuilder()
+        .setEnvironment(env)
+        .setOrderId(subscription.subscriptionId)
+        .setPaymentSessionId(subscription.subscriptionSessionId)
+        .build();
+    final checkout = CFWebCheckoutPaymentBuilder()
+        .setSession(session)
+        .build();
+
+    final completer = Completer<String>();
+    _pendingCompleter = completer;
+    _cfService.doPayment(checkout);
+    await completer.future;
+  }
 }
 
 class CashfreePaymentService {
@@ -305,10 +290,15 @@ class CashfreePaymentService {
     Future<void> openCheckout() => subscription == null
         ? checkout.launch(pending.checkoutSession!)
         : checkout.launchSubscription(subscription);
-    if (onCheckout == null) {
-      await openCheckout();
-    } else if (!await onCheckout(pending, openCheckout)) {
-      throw const CheckoutDeferred();
+    try {
+      if (onCheckout == null) {
+        await openCheckout();
+      } else if (!await onCheckout(pending, openCheckout)) {
+        throw const CheckoutDeferred();
+      }
+    } on CheckoutException {
+      await _storage.delete(key: _pendingKey);
+      rethrow;
     }
     onStage(SubscriptionPaymentStage.verifying);
     return _verify(pending, pending.reference);
