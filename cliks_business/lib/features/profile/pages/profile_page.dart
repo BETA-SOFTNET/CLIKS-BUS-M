@@ -16,6 +16,7 @@ import '../presentation/manage_account_screen.dart';
 import '../../../core/network/token_service.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/repositories/user_repository.dart';
+import '../../subscription/models/route_access.dart';
 import '../../subscription/models/subscription_limits.dart';
 import '../../subscription/providers/subscription_provider.dart';
 
@@ -1070,6 +1071,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           data: (limits) => limits.limit(BusinessQuota.subIds) > 0,
           orElse: () => false,
         );
+    final canAccessBranches = ref.watch(currentSubscriptionLimitsProvider).maybeWhen(
+          data: (limits) => canAccessRoute(limits, AppRoute.showrooms),
+          orElse: () => false,
+        );
 
     return Column(
       children: [
@@ -1084,6 +1089,19 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             );
           },
         ),
+        if (canAccessBranches)
+          buildActionCard(
+            icon: LucideIcons.building2,
+            iconColor: const Color(0xFF0E4D34),
+            iconBg: const Color(0xFFECFDF5),
+            title: 'Manage Branches',
+            onTap: () {
+              ref.read(navigationProvider.notifier).setModuleAndRoute(
+                    AppModule.books,
+                    AppRoute.showrooms,
+                  );
+            },
+          ),
         if (canUseSubIds)
           buildActionCard(
             icon: LucideIcons.users,

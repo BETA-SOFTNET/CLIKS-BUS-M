@@ -6,6 +6,7 @@ import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../auth/pages/login_screen.dart';
 import '../../profile/presentation/manage_account_screen.dart';
+import '../../subscription/models/route_access.dart';
 import '../../subscription/models/subscription_limits.dart';
 import '../../subscription/providers/subscription_provider.dart';
 
@@ -25,6 +26,10 @@ class MacOSAccountMenuCard extends ConsumerWidget {
         : (activeAccount.name.isNotEmpty ? activeAccount.name : 'User');
     final canUseSubIds = ref.watch(currentSubscriptionLimitsProvider).maybeWhen(
           data: (limits) => limits.limit(BusinessQuota.subIds) > 0,
+          orElse: () => false,
+        );
+    final canAccessBranches = ref.watch(currentSubscriptionLimitsProvider).maybeWhen(
+          data: (limits) => canAccessRoute(limits, AppRoute.showrooms),
           orElse: () => false,
         );
 
@@ -270,18 +275,19 @@ class MacOSAccountMenuCard extends ConsumerWidget {
               const Divider(height: 1, thickness: 1, color: Color(0xFFF3F4F6)),
               const SizedBox(height: 8),
 
-              // 1. Manage Branches
-              _buildMenuItem(
-                icon: LucideIcons.building2,
-                title: 'Manage Branches',
-                onTap: () {
-                  ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
-                  ref.read(navigationProvider.notifier).setModuleAndRoute(
-                        AppModule.books,
-                        AppRoute.showrooms,
-                      );
-                },
-              ),
+              // 1. Manage Branches (hidden for lower subscription tiers)
+              if (canAccessBranches)
+                _buildMenuItem(
+                  icon: LucideIcons.building2,
+                  title: 'Manage Branches',
+                  onTap: () {
+                    ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
+                    ref.read(navigationProvider.notifier).setModuleAndRoute(
+                          AppModule.books,
+                          AppRoute.showrooms,
+                        );
+                  },
+                ),
 
               // 2. Manage SubIDs (visible only for allowed subscription plans)
               if (canUseSubIds)

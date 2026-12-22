@@ -58,6 +58,7 @@ BusinessTier? minimumTierForRoute(AppRoute route) {
     AppRoute.registerWarehouse ||
     AppRoute.generateEInvoice ||
     AppRoute.generateEWayBill ||
+    AppRoute.showrooms ||
     AppRoute.subIds => BusinessTier.standard,
     AppRoute.secureAuditExport ||
     AppRoute.scheduleReturnReminder => BusinessTier.elite,
