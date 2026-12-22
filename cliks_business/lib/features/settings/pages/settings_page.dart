@@ -646,30 +646,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               _buildPrimaryHeader(isMobile),
               const SizedBox(height: 28),
 
-              // 1. Preferences Section
-              _buildPrimarySectionHeader(
-                icon: LucideIcons.globe,
-                title: 'Preferences',
-              ),
-              const SizedBox(height: 12),
-              _buildSettingsCard(
-                children: [
-                  _buildSwitchRow(
-                    title: 'Dark Mode',
-                    subtitle: 'Use a dark theme for the application interface.',
-                    value: _darkMode,
-                    onChanged: (val) {
-                      setState(() => _darkMode = val);
-                      ref.read(appDarkModeProvider.notifier).state = val;
-                    },
-                  ),
-                  _buildDivider(),
-                  _buildLanguageRow(),
-                ],
-              ),
-              const SizedBox(height: 28),
-
-              // 2. Notifications Section
+              // 1. Notifications Section
               _buildPrimarySectionHeader(
                 icon: LucideIcons.bell,
                 title: 'Notifications',
@@ -1082,19 +1059,6 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
       ),
     );
   }
-
-  Widget _buildLanguageRow() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-    child: _buildLanguageDropdown(),
-  );
-
-  Widget _buildLanguageDropdown() => SettingsDropdown(
-    label: 'Language',
-    items: _languages.keys.toList(),
-    itemLabel: (code) => _languages[code] ?? code,
-    value: _language,
-    onChanged: (value) => setState(() => _language = value),
-  );
 
   Widget _buildInputSettingRow({
     required String title,
@@ -1852,8 +1816,6 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                 const SizedBox(height: 16),
                 _buildIntegritySection(),
                 const SizedBox(height: 16),
-                _buildPreferencesSection(),
-                const SizedBox(height: 16),
                 _buildNotificationsSection(),
                 const SizedBox(height: 16),
                 _buildPrivacySecuritySection(),
@@ -1869,8 +1831,6 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                       _buildApplicationCoreSection(),
                       const SizedBox(height: 16),
                       _buildOperationalFeaturesSection(),
-                      const SizedBox(height: 16),
-                      _buildPreferencesSection(),
                     ],
                   ),
                 ),
@@ -2053,35 +2013,6 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPreferencesSection() {
-    return SettingsSectionCard(
-      title: 'Preferences',
-      icon: const Icon(
-        LucideIcons.globe,
-        size: 18,
-        color: AppColors.primaryGreen,
-      ),
-      child: Column(
-        children: [
-          SettingsSwitchTile(
-            title: 'Dark Mode',
-            subtitle: 'Use a dark theme for the application interface.',
-            value: _darkMode,
-            onChanged: (v) {
-              setState(() {
-                _darkMode = v;
-              });
-              ref.read(appDarkModeProvider.notifier).state = v;
-            },
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          const SizedBox(height: 12),
-          _buildLanguageDropdown(),
         ],
       ),
     );

@@ -13,6 +13,8 @@ import '../../../data/repositories/goal_wallet_repository.dart';
 import '../../../data/repositories/payment_transaction_repository.dart';
 import '../../../data/repositories/people_repository.dart';
 import '../../../data/repositories/split_collect_repository.dart';
+import '../../billing/accounting/models/accounting_models.dart';
+import '../../billing/accounting/repositories/accounting_repository.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 
 /// The 4 main modules comprising the Payments section.
@@ -494,6 +496,11 @@ class PaymentsRefreshCoordinator extends StateNotifier<PaymentsCoordinatorState>
         );
 
       case PaymentsModule.transactions:
+        final rawBranch = state.activeShowroomScope.trim();
+        final branchId =
+            (rawBranch.isEmpty || rawBranch == 'All Showrooms') ? null : rawBranch;
+        final accountingRepo = AccountingRepository();
+
         final results = await Future.wait([
           PaymentTransactionRepository.getTransactions(email: activeEmail)
               .catchError((_) => <CashFlowTransaction>[]),
@@ -503,36 +510,153 @@ class PaymentsRefreshCoordinator extends StateNotifier<PaymentsCoordinatorState>
               .catchError((_) => <CashFlowAccount>[]),
           PaymentTransactionRepository.getOutstandingStats(email: activeEmail)
               .catchError((_) => OutstandingSummaryStats(receivables: 0, payables: 0, totalProcessed: 0)),
+          accountingRepo
+              .getLedger(accountEmail: activeEmail, branchId: branchId)
+              .catchError((_) => <LedgerEntryModel>[]),
+          accountingRepo
+              .getBankAccounts(accountEmail: activeEmail, branchId: branchId)
+              .catchError((_) => <AccountingBankAccountModel>[]),
+          accountingRepo
+              .getBillingInvoices(accountEmail: activeEmail, branchId: branchId)
+              .catchError((_) => <ReceivableInvoiceModel>[]),
+          accountingRepo
+              .getPurchases(accountEmail: activeEmail, branchId: branchId)
+              .catchError((_) => <PayablePurchaseModel>[]),
         ]);
         final txList = results[0] as List<CashFlowTransaction>;
-        final reports = results[1] as Map<String, dynamic>;
+        final reports = Map<String, dynamic>.from(results[1] as Map<String, dynamic>);
         final bankAccounts = results[2] as List<CashFlowAccount>;
         final stats = results[3] as OutstandingSummaryStats;
+        final accountingLedger = results[4] as List<LedgerEntryModel>;
+        final accountingBankAccounts = results[5] as List<AccountingBankAccountModel>;
+        final accountingInvoices = results[6] as List<ReceivableInvoiceModel>;
+        final accountingPurchases = results[7] as List<PayablePurchaseModel>;
+
+        // Merge accounting ledger entries (/api/v1/accounting/ledger) with transactions
+        final mergedTransactions = <CashFlowTransaction>[...txList];
+        final existingTxIds = mergedTransactions.map((t) => t.id.toString()).toSet();
+        for (final entry in accountingLedger) {
+          if (existingTxIds.contains(entry.id.toString())) continue;
+          existingTxIds.add(entry.id.toString());
+          final refMatch = RegExp(r'#([A-Za-z0-9\-_]+)').firstMatch(entry.notes);
+          final refValue = refMatch != null
+              ? refMatch.group(1)!
+              : (entry.mode.isNotEmpty ? entry.mode : 'LED-${entry.id}');
+          mergedTransactions.add(
+            CashFlowTransaction(
+              id: entry.id,
+              type: entry.isIncome ? 'income' : 'expense',
+              amount: entry.amount,
+              category: entry.category,
+              description: entry.notes.isNotEmpty ? entry.notes : entry.category,
+              date: DateTime.tryParse(entry.date),
+              schedule: entry.mode,
+              title: entry.notes.isNotEmpty ? entry.notes : entry.category,
+              reference: refValue,
+              createdAt: DateTime.tryParse(entry.createdAt) ?? DateTime.tryParse(entry.date),
+            ),
+          );
+        }
+        mergedTransactions.sort((a, b) {
+          final da = a.date ?? a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final db = b.date ?? b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          return db.compareTo(da);
+        });
+
+        // Merge bank accounts from /api/v1/accounting/bank-accounts, reports, and /bank-accounts
+        bool isSameAccount(CashFlowAccount a, CashFlowAccount b) {
+          if (a.id.toString() == b.id.toString()) return true;
+          final numA = a.accountNumber.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+          final numB = b.accountNumber.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+          if (numA.isNotEmpty && numB.isNotEmpty && numA == numB) return true;
+          if (a.isCash && b.isCash) {
+            final nameA = a.bankName.trim().toLowerCase();
+            final nameB = b.bankName.trim().toLowerCase();
+            if (nameA == nameB || nameA.contains('cash') && nameB.contains('cash')) {
+              return true;
+            }
+          }
+          final bankA = a.bankName.trim().toLowerCase();
+          final bankB = b.bankName.trim().toLowerCase();
+          final ifscA = (a.ifsc ?? '').trim().toLowerCase();
+          final ifscB = (b.ifsc ?? '').trim().toLowerCase();
+          if (bankA.isNotEmpty &&
+              bankA == bankB &&
+              ifscA.isNotEmpty &&
+              ifscA == ifscB) {
+            return true;
+          }
+          return false;
+        }
 
         final combinedAccounts = <CashFlowAccount>[];
+        for (final b in accountingBankAccounts) {
+          final isCash = b.accountType.toLowerCase().contains('cash') ||
+              b.bankName.toLowerCase().contains('cash');
+          final candidate = CashFlowAccount(
+            id: b.id,
+            bankName: b.bankName,
+            accountHolder: b.accountHolder,
+            accountNumber: b.accountNumber,
+            currentBalance: b.currentBalance,
+            type: isCash ? 'cash' : 'bank',
+            status: b.status,
+            ifsc: b.ifsc,
+            branch: b.branch,
+          );
+          if (!combinedAccounts.any((a) => isSameAccount(a, candidate))) {
+            combinedAccounts.add(candidate);
+          }
+        }
         final reportAccountsRaw = reports['accounts'];
         if (reportAccountsRaw is List) {
           for (final a in reportAccountsRaw) {
             if (a is Map<String, dynamic>) {
-              combinedAccounts.add(CashFlowAccount.fromJson(a));
+              final parsed = CashFlowAccount.fromJson(a);
+              if (!combinedAccounts.any((c) => isSameAccount(c, parsed))) {
+                combinedAccounts.add(parsed);
+              }
             }
           }
         }
         for (final b in bankAccounts) {
-          if (!combinedAccounts.any((a) => a.id.toString() == b.id.toString())) {
+          if (!combinedAccounts.any((a) => isSameAccount(a, b))) {
             combinedAccounts.add(b);
           }
         }
-        if (combinedAccounts.isEmpty) {
-          combinedAccounts.add(CashFlowAccount(
-            id: 'cash-register',
-            bankName: 'Cash Register (Cash in Hand)',
-            accountHolder: activeEmail.isNotEmpty ? activeEmail.split('@').first : 'Cash Counter',
-            accountNumber: 'Cash Counter',
-            currentBalance: 0.0,
-            type: 'cash',
-            status: 'Active',
-          ));
+
+        // Populate invoices & purchases from accounting API if reports didn't include them
+        if (reports['invoices'] is! List || (reports['invoices'] as List).isEmpty) {
+          if (accountingInvoices.isNotEmpty) {
+            reports['invoices'] = accountingInvoices
+                .map((inv) => {
+                      'id': inv.id,
+                      'invoice_number': inv.invoiceNumber,
+                      'customer_name': inv.customerName,
+                      'due_date': inv.dueDate,
+                      'total_amount': inv.totalAmount,
+                      'paid_amount': inv.paidAmount,
+                      'due_amount': inv.pendingAmount,
+                      'status': inv.status,
+                    })
+                .toList();
+          }
+        }
+        if (reports['purchases'] is! List || (reports['purchases'] as List).isEmpty) {
+          if (accountingPurchases.isNotEmpty) {
+            reports['purchases'] = accountingPurchases
+                .map((p) => {
+                      'id': p.id,
+                      'purchase_number': p.invoiceNumber,
+                      'supplier_name': p.supplierName,
+                      'due_date': p.dueDate,
+                      'grand_total': p.totalAmount,
+                      'paid_amount': p.paidAmount,
+                      'due_amount': p.outstandingAmount,
+                      'status': p.status,
+                    })
+                .toList();
+          }
         }
 
         final overdue = <Map<String, dynamic>>[];
@@ -546,9 +670,9 @@ class PaymentsRefreshCoordinator extends StateNotifier<PaymentsCoordinatorState>
         }
 
         return TransactionsModuleData(
-          transactions: txList,
+          transactions: mergedTransactions,
           reports: reports,
-          bankAccounts: bankAccounts,
+          bankAccounts: combinedAccounts,
           stats: stats,
           combinedAccounts: combinedAccounts,
           overdueInvoices: overdue,

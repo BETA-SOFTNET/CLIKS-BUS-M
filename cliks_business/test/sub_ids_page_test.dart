@@ -3,13 +3,121 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:clicks_business_frontend/core/navigation/navigation_provider.dart';
 import 'package:clicks_business_frontend/features/billing/pages/sub_ids_page.dart';
+import 'package:clicks_business_frontend/features/profile/pages/profile_page.dart';
+import 'package:clicks_business_frontend/features/subscription/models/route_access.dart';
+import 'package:clicks_business_frontend/features/subscription/models/subscription_limits.dart';
+import 'package:clicks_business_frontend/features/subscription/models/subscription_models.dart';
+import 'package:clicks_business_frontend/features/subscription/providers/subscription_provider.dart';
+
+Future<List<Map<String, dynamic>>> _mockSubIdsLoader() async => [
+      {
+        'id': 38,
+        'username': 'ravi.ravinew2004',
+        'email': 'ravi.ravinew2004@bnxmail.com',
+        'firstName': 'yes',
+        'lastName': 'no',
+        'accountType': 'BUSINESS',
+        'permissions': [210, 211],
+        'branchId': null,
+        'branchName': null,
+      },
+      {
+        'id': 92,
+        'username': 'connectwithravi2004@gmail.com.ravinew2004',
+        'email': null,
+        'firstName': 'fcfsd',
+        'lastName': 'fdvcsdfv',
+        'accountType': 'BUSINESS',
+        'permissions': <int>[],
+        'branchId': null,
+        'branchName': null,
+      },
+      {
+        'id': 94,
+        'username': 'ravikumar.ravinew2004',
+        'email': 'ravikumar.ravinew2004@bnxmail.com',
+        'firstName': 'Ravi',
+        'lastName': 'Kumar',
+        'accountType': 'BUSINESS',
+        'permissions': [210],
+        'branchId': null,
+        'branchName': null,
+      },
+    ];
 
 void main() {
-  group('Sub-IDs Management Page - Multi-OS Layout, Trees & Modals Tests', () {
-    testWidgets('Renders all Sub-IDs, permissions header, strict mode, and access hierarchy tree on macOS Desktop (1280x800)',
-        (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+  group('Sub-IDs Management Page - API Integration & Multi-OS Layout Tests', () {
+    test('Permission code <-> tree node roundtrip', () {
+      final nodes = permissionNodeIdsFromIntCodes([210, 211]);
+      expect(nodes.contains('sales_invoice'), isTrue);
+      expect(nodes.contains('sales_cust_aging_reports'), isTrue);
+      expect(intCodesFromPermissionNodes(nodes), equals([210, 211]));
+    });
+
+    testWidgets(
+      'Renders Sub-IDs from API, empty selection prompt, and permissions panel on selection (macOS 1280x800)',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+
+        try {
+          await tester.pumpWidget(
+            const ProviderScope(
+              child: MaterialApp(
+                home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Left panel
+          expect(find.text('Sub-IDs'), findsOneWidget);
+          expect(find.text('yes no'), findsOneWidget);
+          expect(find.text('ravi.ravinew2004@bnxmail.com'), findsOneWidget);
+          expect(find.text('ID: ravi.ravinew2004'), findsOneWidget);
+          expect(find.text('fcfsd fdvcsdfv'), findsOneWidget);
+          expect(find.text('Ravi Kumar'), findsOneWidget);
+
+          // Initially no Sub-ID selected
+          expect(
+            find.text('Select a Sub-ID from the sidebar to manage permissions'),
+            findsOneWidget,
+          );
+
+          // Select 'yes no'
+          await tester.tap(find.text('yes no'));
+          await tester.pumpAndSettle();
+
+          // Right panel shows Manage Permissions, Strict Mode, and Hierarchy
+          expect(find.text('Manage Permissions'), findsOneWidget);
+          expect(
+            find.text('Configuring access for yes no (ravi.ravinew2004)'),
+            findsOneWidget,
+          );
+          expect(find.text('Assigned Showroom:'), findsOneWidget);
+          expect(find.text('All Showrooms / Global'), findsWidgets);
+          expect(find.text('Save Changes'), findsOneWidget);
+          expect(
+            find.text('Only Generate Invoice Control (Strict Mode)'),
+            findsOneWidget,
+          );
+          expect(find.text('INACTIVE'), findsOneWidget);
+          expect(find.text('ACCESS CONTROL HIERARCHY'), findsOneWidget);
+          expect(find.text('Finance'), findsOneWidget);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        }
+      },
+    );
+
+    testWidgets('Selecting strict-only Sub-ID shows ACTIVE strict mode', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
 
@@ -17,42 +125,18 @@ void main() {
         await tester.pumpWidget(
           const ProviderScope(
             child: MaterialApp(
-              home: SubIdsPage(),
+              home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        // 1. Left Panel (Sub-IDs)
-        expect(find.text('Sub-IDs'), findsOneWidget);
-        expect(find.text('ravi kumar'), findsOneWidget);
-        expect(find.text('sales.ravinew2004@bnxmail.com'), findsOneWidget);
-        expect(find.text('ID: sales.ravinew2004'), findsOneWidget);
-        expect(find.text('Customer Support'), findsWidgets);
-        expect(find.text('Test Check'), findsOneWidget);
-        expect(find.text('Test Managed'), findsOneWidget);
+        await tester.tap(find.text('Ravi Kumar'));
+        await tester.pumpAndSettle();
 
-        // 2. Right Panel (Header Card)
-        expect(find.text('Manage Permissions'), findsOneWidget);
-        expect(find.text('Configuring access for ravi kumar (sales.ravinew2004)'), findsOneWidget);
-        expect(find.text('Assigned Showroom:'), findsOneWidget);
-        expect(find.text('All Showrooms / Global'), findsWidgets);
-        expect(find.text('Save Changes'), findsOneWidget);
-
-        // 3. Strict Mode Banner (Inactive by default)
-        expect(find.text('Only Generate Invoice Control (Strict Mode)'), findsOneWidget);
-        expect(find.text('INACTIVE'), findsOneWidget);
-        expect(find.text('Enable Invoice Only'), findsOneWidget);
-
-        // 4. Access Control Hierarchy Tree
-        expect(find.text('ACCESS CONTROL HIERARCHY'), findsOneWidget);
-        expect(find.text('Finance'), findsOneWidget);
-        expect(find.text('Accounting'), findsOneWidget);
-        expect(find.text('Finance Accounting All'), findsOneWidget);
-        expect(find.text('Finance P&L'), findsOneWidget);
-        expect(find.text('Finance Balance Sheet'), findsOneWidget);
+        expect(find.text('ACTIVE'), findsOneWidget);
+        expect(find.text('Disable Strict Mode'), findsOneWidget);
       } finally {
-        debugDefaultTargetPlatformOverride = null;
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       }
@@ -67,16 +151,18 @@ void main() {
         await tester.pumpWidget(
           const ProviderScope(
             child: MaterialApp(
-              home: SubIdsPage(),
+              home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(find.text('yes no'));
+        await tester.pumpAndSettle();
+
         expect(find.text('Sub-IDs'), findsOneWidget);
         expect(find.text('Manage Permissions'), findsOneWidget);
         expect(find.text('Save Changes'), findsOneWidget);
-        expect(find.text('ACCESS CONTROL HIERARCHY'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
         tester.view.resetPhysicalSize();
@@ -84,8 +170,9 @@ void main() {
       }
     });
 
-    testWidgets('Renders cleanly on Android Mobile (360x780) without overflow',
-        (tester) async {
+    testWidgets('Renders cleanly on Android Mobile (360x780) without overflow', (
+      tester,
+    ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
@@ -94,10 +181,13 @@ void main() {
         await tester.pumpWidget(
           const ProviderScope(
             child: MaterialApp(
-              home: SubIdsPage(),
+              home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
             ),
           ),
         );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('yes no'));
         await tester.pumpAndSettle();
 
         expect(find.text('Sub-IDs'), findsOneWidget);
@@ -109,8 +199,9 @@ void main() {
       }
     });
 
-    testWidgets('Renders cleanly on iOS Mobile (390x844) without overflow',
-        (tester) async {
+    testWidgets('Renders cleanly on iOS Mobile (390x844) without overflow', (
+      tester,
+    ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -119,10 +210,13 @@ void main() {
         await tester.pumpWidget(
           const ProviderScope(
             child: MaterialApp(
-              home: SubIdsPage(),
+              home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
             ),
           ),
         );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('yes no'));
         await tester.pumpAndSettle();
 
         expect(find.text('Sub-IDs'), findsOneWidget);
@@ -134,7 +228,9 @@ void main() {
       }
     });
 
-    testWidgets('Sub-ID card selection updates header title and context', (tester) async {
+    testWidgets('Add Sub-ID dialog opens with First Name, Last Name, Prefix, and Password fields', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
 
@@ -142,184 +238,124 @@ void main() {
         await tester.pumpWidget(
           const ProviderScope(
             child: MaterialApp(
-              home: SubIdsPage(),
+              home: SubIdsPage(loadSubIdsOverride: _mockSubIdsLoader),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        // Initially ravi kumar is selected
-        expect(find.text('Configuring access for ravi kumar (sales.ravinew2004)'), findsOneWidget);
-
-        // Select 'Test Check'
-        await tester.tap(find.text('Test Check'));
-        await tester.pumpAndSettle();
-
-        // Header updates
-        expect(find.text('Configuring access for Test Check (testcheck1.ravinew2004)'), findsOneWidget);
-      } finally {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      }
-    });
-
-    testWidgets('Strict mode toggle switches between inactive and active (Images 2 & 3)', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-
-      try {
-        await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
-              home: SubIdsPage(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Initially inactive
-        expect(find.text('INACTIVE'), findsOneWidget);
-        expect(find.text('Enable Invoice Only'), findsOneWidget);
-
-        // Tap Enable Invoice Only
-        await tester.tap(find.text('Enable Invoice Only'));
-        await tester.pumpAndSettle();
-
-        // Active state (Image 3)
-        expect(find.text('ACTIVE'), findsOneWidget);
-        expect(find.text('Disable Strict Mode'), findsOneWidget);
-
-        // Tap Disable Strict Mode
-        await tester.tap(find.text('Disable Strict Mode'));
-        await tester.pumpAndSettle();
-
-        // Back to inactive (Image 2)
-        expect(find.text('INACTIVE'), findsOneWidget);
-        expect(find.text('Enable Invoice Only'), findsOneWidget);
-      } finally {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      }
-    });
-
-    testWidgets('Save Changes button displays feedback snackbar', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-
-      try {
-        await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
-              home: SubIdsPage(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Save Changes'));
-        await tester.pumpAndSettle();
-
-        expect(find.textContaining('Permissions saved for ravi kumar'), findsOneWidget);
-      } finally {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      }
-    });
-
-    testWidgets('Add Sub-ID dialog opens, submits, and selects new Sub-ID', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-
-      try {
-        await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
-              home: SubIdsPage(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Tap Add User icon button
         final addBtn = find.byIcon(LucideIcons.userPlus);
         expect(addBtn, findsOneWidget);
         await tester.tap(addBtn);
         await tester.pumpAndSettle();
 
-        // Dialog opens
         expect(find.text('Add New Sub-ID Account'), findsOneWidget);
-        expect(find.text('Staff Member Name *'), findsOneWidget);
+        expect(find.text('First Name *'), findsOneWidget);
+        expect(find.text('Last Name *'), findsOneWidget);
         expect(find.text('Sub-ID Prefix (Username) *'), findsOneWidget);
-
-        // Fill form
-        final textFields = find.byType(TextFormField);
-        await tester.enterText(textFields.at(0), 'Anand Kumar');
-        await tester.enterText(textFields.at(1), 'billing2');
-        await tester.enterText(textFields.at(2), 'Pass1234');
-        await tester.pumpAndSettle();
-
-        // Submit
-        await tester.tap(find.text('Create Sub-ID'));
-        await tester.pumpAndSettle();
-
-        // Dialog closes, new Sub-ID appears and is selected
-        expect(find.text('Add New Sub-ID Account'), findsNothing);
-        expect(find.text('Anand Kumar'), findsWidgets);
-        expect(find.text('Configuring access for Anand Kumar (billing2)'), findsOneWidget);
+        expect(find.text('Password *'), findsOneWidget);
+        expect(find.text('Create Sub-ID'), findsOneWidget);
       } finally {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       }
     });
 
-    testWidgets(
-        'Verifies complete hierarchy matching Image 7 (Payroll, POS Billing, Simple Billing, Reports, Barcode Gen, Marketing) and Customer Support selection',
-        (tester) async {
-      tester.view.physicalSize = const Size(1280, 1000);
+    test('Sub-IDs route access is restricted to Standard+ plans', () {
+      expect(
+        canAccessRoute(const SubscriptionLimits(null), AppRoute.subIds),
+        isFalse,
+      );
+      expect(
+        canAccessRoute(
+          const SubscriptionLimits(ActiveSubscription(tier: 'Micro Plan')),
+          AppRoute.subIds,
+        ),
+        isFalse,
+      );
+      expect(
+        canAccessRoute(
+          const SubscriptionLimits(ActiveSubscription(tier: 'Standard Plan')),
+          AppRoute.subIds,
+        ),
+        isTrue,
+      );
+      expect(
+        canAccessRoute(
+          const SubscriptionLimits(ActiveSubscription(tier: 'Elite Suite')),
+          AppRoute.subIds,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('Mobile ProfilePage shows Manage Sub-IDs for allowed plans and navigates to AppRoute.subIds', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
 
       try {
+        late ProviderContainer container;
         await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
-              home: SubIdsPage(),
+          ProviderScope(
+            overrides: [
+              currentSubscriptionLimitsProvider.overrideWithValue(
+                const AsyncData(
+                  SubscriptionLimits(ActiveSubscription(tier: 'Standard Plan')),
+                ),
+              ),
+            ],
+            child: Consumer(
+              builder: (context, ref, _) {
+                container = ProviderScope.containerOf(context);
+                return const MaterialApp(home: ProfilePage());
+              },
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        // Verify HR Attendance nodes exist
-        expect(find.text('HR Att Today Logs'), findsOneWidget);
-        expect(find.text('HR Att History Ledgers'), findsOneWidget);
-        expect(find.text('HR Att Shift Configs'), findsOneWidget);
-        expect(find.text('HR Att GPS Fencing'), findsOneWidget);
-        expect(find.text('HR Att Correction Verify'), findsOneWidget);
-        expect(find.text('HR Att Calendar'), findsOneWidget);
-
-        // Verify HR Payroll nodes matching Image 7
-        expect(find.text('Payroll'), findsOneWidget);
-        expect(find.text('HR Pay All'), findsOneWidget);
-        expect(find.text('HR Pay Monthly Register'), findsOneWidget);
-        expect(find.text('HR Pay Salary Structures'), findsOneWidget);
-        expect(find.text('HR Pay Compliance'), findsOneWidget);
-        expect(find.text('HR Pay Loans Advances'), findsOneWidget);
-
-        // Verify trailing module root sections matching Image 7
-        expect(find.text('POS Billing'), findsWidgets);
-        expect(find.text('Simple Billing'), findsWidgets);
-        expect(find.text('Reports'), findsWidgets);
-        expect(find.text('Barcode Gen'), findsWidgets);
-        expect(find.text('Marketing'), findsWidgets);
-
-        // Select Customer Support card (sub_2)
-        final customerSupportCard = find.text('testsupport.ravinew2004@bnxmail.com');
-        expect(customerSupportCard, findsOneWidget);
-        await tester.tap(customerSupportCard);
+        final subIdsCard = find.text('Manage Sub-IDs');
+        expect(subIdsCard, findsOneWidget);
+        await tester.ensureVisible(subIdsCard);
+        await tester.tap(subIdsCard);
         await tester.pumpAndSettle();
 
-        // Header shows Customer Support
-        expect(find.text('Configuring access for Customer Support (testsupport.ravinew2004)'), findsOneWidget);
+        expect(container.read(navigationProvider).currentRoute, AppRoute.subIds);
       } finally {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      }
+    });
+
+    testWidgets('Mobile ProfilePage hides Manage Sub-IDs for restricted Micro plan', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              currentSubscriptionLimitsProvider.overrideWithValue(
+                const AsyncData(
+                  SubscriptionLimits(ActiveSubscription(tier: 'Micro Plan')),
+                ),
+              ),
+            ],
+            child: const MaterialApp(home: ProfilePage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Manage Sub-IDs'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       }

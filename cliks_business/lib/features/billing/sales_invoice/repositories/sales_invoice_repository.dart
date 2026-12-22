@@ -579,30 +579,80 @@ class SalesInvoiceRepository {
     String? accountEmail,
     String? branchId,
   }) async {
+    final cleanBranch = SalesInvoiceApiService.sanitizeBranchId(branchId);
     final data = await _api.get(
       '/customers',
       accountEmail: accountEmail,
       branchId: branchId,
+      queryParams: {
+        'page': '1',
+        'limit': '200',
+        'branch_id': ?cleanBranch,
+      },
     );
     return extractInvoiceJsonList(data)
         .map(SalesInvoiceCustomerModel.fromJson)
         .toList();
   }
 
-  /// Read-only product catalog source: `GET /products` with `GET /inventory` fallback on 404.
+  /// Read-only product catalog source: `GET /products` (paginated across all
+  /// pages for the active account/branch) with `GET /inventory` fallback on 404.
   Future<List<SalesInvoiceProductModel>> fetchProducts({
     String? accountEmail,
     String? branchId,
+    int limit = 100,
+    int maxPages = 20,
   }) async {
+    final cleanBranch = SalesInvoiceApiService.sanitizeBranchId(branchId);
     try {
-      final data = await _api.get(
-        '/products',
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-      return extractInvoiceJsonList(data)
-          .map(SalesInvoiceProductModel.fromJson)
-          .toList();
+      final all = <SalesInvoiceProductModel>[];
+      final seenIds = <String>{};
+      var page = 1;
+
+      while (page <= maxPages) {
+        final raw = await _api.getRaw(
+          '/products',
+          accountEmail: accountEmail,
+          branchId: branchId,
+          queryParams: {
+            'page': page.toString(),
+            'limit': limit.toString(),
+            'branch_id': ?cleanBranch,
+          },
+        );
+        final pageItems = extractInvoiceJsonList(raw)
+            .map(SalesInvoiceProductModel.fromJson)
+            .toList();
+        if (pageItems.isEmpty) break;
+
+        var addedAny = false;
+        for (final item in pageItems) {
+          final key = item.id.isNotEmpty
+              ? item.id
+              : '${item.name}:${item.sku}:${all.length}';
+          if (seenIds.add(key)) {
+            all.add(item);
+            addedAny = true;
+          }
+        }
+        if (!addedAny || pageItems.length < limit) break;
+
+        int? explicitTotal;
+        if (raw is Map) {
+          final meta = raw['meta'] ?? raw['pagination'];
+          final rawTotal = (meta is Map ? (meta['total'] ?? meta['totalCount']) : null) ??
+              raw['total'] ??
+              raw['count'];
+          if (rawTotal is num) {
+            explicitTotal = rawTotal.toInt();
+          } else if (rawTotal != null) {
+            explicitTotal = int.tryParse(rawTotal.toString());
+          }
+        }
+        if (explicitTotal != null && all.length >= explicitTotal) break;
+        page++;
+      }
+      return all;
     } on SalesInvoiceApiException catch (e) {
       if (!e.isNotFound) rethrow;
       final invData = await _api.get(

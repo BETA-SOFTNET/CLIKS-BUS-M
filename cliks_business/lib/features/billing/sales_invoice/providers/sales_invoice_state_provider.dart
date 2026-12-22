@@ -338,7 +338,7 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
     _ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
       final p = _normEmail(prev?.email);
       final n = _normEmail(next.email);
-      if (p != n) {
+      if (p != n || prev?.id != next.id) {
         _handleContextSwitch(
           accountKey: n,
           branchId: SalesInvoiceApiService.sanitizeBranchId(
@@ -476,19 +476,26 @@ class SalesInvoiceStateNotifier extends StateNotifier<SalesInvoiceState> {
   Future<void> ensureCatalogsLoaded({bool force = false}) async {
     if (!mounted) return;
     final gen = _generation;
+    final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
+    final branchId = SalesInvoiceApiService.sanitizeBranchId(
+      _ref.read(selectedShowroomScopeProvider),
+    );
     if (!force &&
+        state.accountKey == accountKey &&
+        state.branchId == branchId &&
         state.customers.isNotEmpty &&
         state.products.isNotEmpty &&
         state.businessProfile != null) {
       return;
     }
 
-    final accountKey = _normEmail(_ref.read(activeAccountProvider).email);
-    final branchId = SalesInvoiceApiService.sanitizeBranchId(
-      _ref.read(selectedShowroomScopeProvider),
+    state = state.copyWith(
+      accountKey: accountKey,
+      branchId: branchId,
+      clearBranchId: branchId == null,
+      isLoadingCatalogs: true,
+      clearCatalogsError: true,
     );
-
-    state = state.copyWith(isLoadingCatalogs: true, clearCatalogsError: true);
     var customers = state.customers;
     var products = state.products;
     var profile = state.businessProfile;

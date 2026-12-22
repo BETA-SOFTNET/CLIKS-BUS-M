@@ -318,6 +318,13 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ? Padding(
               padding: const EdgeInsets.only(bottom: 76),
               child: _ExpandableFab(
+                showMicroActions:
+                    ref
+                        .watch(currentSubscriptionLimitsProvider)
+                        .valueOrNull
+                        ?.tier
+                        .includes(BusinessTier.micro) ??
+                    true,
                 onNewPO: _showNewPODialog,
                 onNewBill: _showNewPurchaseBillDialog,
                 onReturn: _showPurchaseReturnDialog,
@@ -382,6 +389,13 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
           ? Padding(
               padding: const EdgeInsets.only(bottom: 70),
               child: _ExpandableFab(
+                showMicroActions:
+                    ref
+                        .watch(currentSubscriptionLimitsProvider)
+                        .valueOrNull
+                        ?.tier
+                        .includes(BusinessTier.micro) ??
+                    true,
                 onNewPO: _showNewPODialog,
                 onNewBill: _showNewPurchaseBillDialog,
                 onReturn: _showPurchaseReturnDialog,
@@ -508,7 +522,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
             ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
           Text(
             'Purchase Invoices & Orders',
@@ -520,68 +534,7 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
             ),
           ),
 
-          const SizedBox(height: 12),
-
-          // Action Buttons row inside Hero card
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _showNewPODialog,
-                  icon: const Icon(LucideIcons.plus, size: 12, color: Colors.white),
-                  label: const Text(
-                    '+ New PO',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _showNewPurchaseBillDialog,
-                  icon: const Icon(LucideIcons.plus, size: 12, color: Colors.white),
-                  label: const Text(
-                    '+ New Bill',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _showPurchaseReturnDialog,
-                  icon: const Icon(LucideIcons.rotateCcw, size: 12, color: Colors.white),
-                  label: const Text(
-                    '+ Return',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
           // 4 Stat Chips inside hero card (live API data)
           Builder(
@@ -3943,7 +3896,21 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   // DIALOG 1: LOG PURCHASE RETURN (DEBIT NOTE) - Image 4
   // ═══════════════════════════════════════════════════════════════════════════
 
+  bool get _canUseMicroPurchaseActions {
+    final limits = ref.read(currentSubscriptionLimitsProvider).valueOrNull;
+    return limits == null || limits.tier.includes(BusinessTier.micro);
+  }
+
   void _showPurchaseReturnDialog() {
+    if (!_canUseMicroPurchaseActions) {
+      showSubscriptionLimit(
+        context,
+        const SubscriptionLimitException(
+          'Upgrade to Micro Plan to log Purchase Returns.',
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       barrierColor: Colors.black54,
@@ -4559,6 +4526,15 @@ class _PurchaseInvoicePageState extends ConsumerState<PurchaseInvoicePage> {
   }
 
   void _showNewPODialog() {
+    if (!_canUseMicroPurchaseActions) {
+      showSubscriptionLimit(
+        context,
+        const SubscriptionLimitException(
+          'Upgrade to Micro Plan to create Purchase Orders.',
+        ),
+      );
+      return;
+    }
     ref.read(purchaseStateProvider.notifier).ensureFormDependencies();
     showDialog(
       context: context,
@@ -8323,11 +8299,13 @@ class _NewPurchaseBillDialogState extends State<_NewPurchaseBillDialog> {
 // ═════════════════════════════════════════════════════════════════════════════
 
 class _ExpandableFab extends StatefulWidget {
+  final bool showMicroActions;
   final VoidCallback onNewPO;
   final VoidCallback onNewBill;
   final VoidCallback onReturn;
 
   const _ExpandableFab({
+    this.showMicroActions = true,
     required this.onNewPO,
     required this.onNewBill,
     required this.onReturn,
@@ -8374,20 +8352,24 @@ class _ExpandableFabState extends State<_ExpandableFab> with SingleTickerProvide
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         if (_open) ...[
-          _buildFabOption('Purchase Return', LucideIcons.rotateCcw, const Color(0xFF7C3AED), () {
-            _toggle();
-            widget.onReturn();
-          }),
-          const SizedBox(height: 10),
+          if (widget.showMicroActions) ...[
+            _buildFabOption('Purchase Return', LucideIcons.rotateCcw, const Color(0xFF7C3AED), () {
+              _toggle();
+              widget.onReturn();
+            }),
+            const SizedBox(height: 10),
+          ],
           _buildFabOption('New Purchase Bill', LucideIcons.fileText, const Color(0xFF2563EB), () {
             _toggle();
             widget.onNewBill();
           }),
-          const SizedBox(height: 10),
-          _buildFabOption('New PO', LucideIcons.shoppingCart, const Color(0xFFE11D48), () {
-            _toggle();
-            widget.onNewPO();
-          }),
+          if (widget.showMicroActions) ...[
+            const SizedBox(height: 10),
+            _buildFabOption('New PO', LucideIcons.shoppingCart, const Color(0xFFE11D48), () {
+              _toggle();
+              widget.onNewPO();
+            }),
+          ],
           const SizedBox(height: 12),
         ],
         FloatingActionButton(

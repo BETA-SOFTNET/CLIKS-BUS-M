@@ -55,32 +55,64 @@ class _BankReconciliationWorkspaceDialogState
   Widget build(BuildContext context) {
     final coordState = ref.watch(paymentsRefreshCoordinatorProvider);
     final txData = coordState.transactionsData;
-    final accounts = txData?.bankAccounts ?? const <CashFlowAccount>[];
+    final accounts = txData?.combinedAccounts ?? txData?.bankAccounts ?? const <CashFlowAccount>[];
     final txs = txData?.transactions ?? const <CashFlowTransaction>[];
 
     final bankOptions = <({String id, String label, double balance})>[
-      if (accounts.isEmpty)
-        (
-          id: 'cash_register',
-          label: 'Cash Register (Cash in Hand) (Cash Register)',
-          balance: 0.0,
-        )
-      else
-        ...accounts.map(
-          (a) => (
-            id: a.id.toString(),
-            label: a.displayName,
-            balance: a.balance,
-          ),
+      ...accounts.map(
+        (a) => (
+          id: a.id.toString(),
+          label: a.displayName,
+          balance: a.balance,
         ),
+      ),
     ];
 
-    final selectedBank = bankOptions.firstWhere(
-      (b) => b.id == _selectedBankId,
-      orElse: () => bankOptions.first,
-    );
+    final selectedBank = bankOptions.isEmpty
+        ? (id: '', label: 'No Account Available', balance: 0.0)
+        : bankOptions.firstWhere(
+            (b) => b.id == _selectedBankId,
+            orElse: () => bankOptions.first,
+          );
 
-    final pendingTxs = txs
+    final selectedBankObj = accounts.isEmpty
+        ? null
+        : accounts.firstWhere(
+            (a) => a.id.toString() == selectedBank.id,
+            orElse: () => accounts.first,
+          );
+
+    // Account-isolated transactions
+    final accountTxs = txs.where((t) {
+      if (selectedBankObj == null) return true;
+      if (t.accountId != null) {
+        return t.accountId.toString() == selectedBankObj.id.toString();
+      }
+      final mode = (t.schedule ?? '').toLowerCase();
+      if (mode.isNotEmpty) {
+        return selectedBankObj.isCash
+            ? mode.contains('cash')
+            : !mode.contains('cash');
+      }
+      return true;
+    }).toList();
+
+    // Period filter for platform transactions
+    final now = DateTime.now();
+    final filteredPlatformTxs = accountTxs.where((t) {
+      if (_platformPeriod == 'All Dates') return true;
+      final d = t.date ?? t.createdAt;
+      if (d == null) return false;
+      if (_platformPeriod == 'This Month') {
+        return d.year == now.year && d.month == now.month;
+      }
+      if (_platformPeriod == 'Last 30 Days') {
+        return now.difference(d).inDays <= 30;
+      }
+      return true;
+    }).toList();
+
+    final pendingTxs = filteredPlatformTxs
         .where(
           (t) =>
               !_matchedIds.contains(t.id.toString()) &&
@@ -204,6 +236,7 @@ class _BankReconciliationWorkspaceDialogState
                       children: [
                         Container(
                           height: 34,
+                          constraints: BoxConstraints(maxWidth: isMobile ? 165 : 240),
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.1),
@@ -215,6 +248,7 @@ class _BankReconciliationWorkspaceDialogState
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               value: selectedBank.id,
+                              isExpanded: true,
                               dropdownColor: const Color(0xFF0E4429),
                               icon: const Icon(
                                 LucideIcons.chevronDown,
@@ -226,17 +260,24 @@ class _BankReconciliationWorkspaceDialogState
                                 fontWeight: FontWeight.w600,
                                 color: Colors.white,
                               ),
-                              items: bankOptions
-                                  .map(
-                                    (b) => DropdownMenuItem(
-                                      value: b.id,
-                                      child: Text(
-                                        b.label,
-                                        overflow: TextOverflow.ellipsis,
+                              items: bankOptions.isEmpty
+                                  ? const [
+                                      DropdownMenuItem(
+                                        value: '',
+                                        child: Text('No Account Available'),
                                       ),
-                                    ),
-                                  )
-                                  .toList(),
+                                    ]
+                                  : bankOptions
+                                      .map(
+                                        (b) => DropdownMenuItem(
+                                          value: b.id,
+                                          child: Text(
+                                            b.label,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
                               onChanged: (v) {
                                 if (v != null) {
                                   setState(() => _selectedBankId = v);
@@ -464,7 +505,7 @@ class _BankReconciliationWorkspaceDialogState
                               _stepTab(0, '1  OVERALL'),
                               _stepTab(
                                 1,
-                                '2  PLATFORM SALES & TRANSACTION HISTORY (${txs.length})',
+                                '2  PLATFORM SALES & TRANSACTION HISTORY (${filteredPlatformTxs.length})',
                               ),
                               _stepTab(
                                 2,
@@ -481,22 +522,150 @@ class _BankReconciliationWorkspaceDialogState
                         spacing: 12,
                         runSpacing: 8,
                         children: [
-                          _periodChip(
-                            'STATEMENT PERIOD:',
-                            _statementPeriod,
-                            (v) => setState(() => _statementPeriod = v),
-                          ),
-                          _periodChip(
-                            'PLATFORM PERIOD:',
-                            _platformPeriod,
-                            (v) => setState(() => _platformPeriod = v),
-                          ),
+                          if (_activeTab == 0 || _activeTab == 2)
+                            _periodChip(
+                              'STATEMENT PERIOD:',
+                              _statementPeriod,
+                              (v) => setState(() => _statementPeriod = v),
+                            ),
+                          if (_activeTab == 0 || _activeTab == 1)
+                            _periodChip(
+                              'PLATFORM PERIOD:',
+                              _platformPeriod,
+                              (v) => setState(() => _platformPeriod = v),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 14),
 
-                      // Reconciliation Rows
-                      if (pendingTxs.isEmpty)
+                      // Tab Body
+                      if (_activeTab == 2)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 36,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Center(
+                            child: Text(
+                              _uploadedFileName != null
+                                  ? 'Statement "$_uploadedFileName" loaded.'
+                                  : 'No bank statement uploaded yet. Upload a .csv, .xlsx, .xls, or .pdf file above.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                        )
+                      else if (_activeTab == 1)
+                        if (filteredPlatformTxs.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                'No platform transactions found for this account.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          ...filteredPlatformTxs.take(30).map((tx) {
+                            final isCredit = tx.isIncome;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          tx.displayTitle,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '₹${tx.amount.toStringAsFixed(2)}',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                            color: isCredit
+                                                ? const Color(0xFF059669)
+                                                : const Color(0xFFDC2626),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isCredit
+                                              ? const Color(0xFFDCFCE7)
+                                              : const Color(0xFFFEE2E2),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          '${tx.displayReference} • ${isCredit ? 'Credit' : 'Debit'}',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: isCredit
+                                                ? const Color(0xFF166534)
+                                                : const Color(0xFFDC2626),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        tx.formattedDate,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          })
+                      else if (pendingTxs.isEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 36),
                           decoration: BoxDecoration(
@@ -699,53 +868,98 @@ class _BankReconciliationWorkspaceDialogState
                 decoration: const BoxDecoration(
                   border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                 ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.shieldCheck,
-                          size: 14,
-                          color: Color(0xFF059669),
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Reconciliation changes are preserved in active session state.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF64748B),
+                child: isMobile
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.only(top: 1),
+                                child: Icon(
+                                  LucideIcons.shieldCheck,
+                                  size: 14,
+                                  color: Color(0xFF059669),
+                                ),
+                              ),
+                              SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Reconciliation changes are preserved in active session state.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F172A),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: const Text(
+                              'Close Workspace',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.shieldCheck,
+                            size: 14,
+                            color: Color(0xFF059669),
+                          ),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'Reconciliation changes are preserved in active session state.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: const Text(
+                              'Close Workspace',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Text(
-                        'Close Workspace',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),

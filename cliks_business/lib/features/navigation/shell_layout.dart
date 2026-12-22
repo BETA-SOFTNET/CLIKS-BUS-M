@@ -41,7 +41,7 @@ import '../billing/pages/categories_page.dart';
 import '../billing/pages/stock_page.dart';
 import '../billing/pages/warehouse_page.dart';
 import '../billing/pages/showrooms_page.dart';
-import '../profile/presentation/manage_account_screen.dart';
+import '../billing/pages/sub_ids_page.dart';
 import '../billing/pages/staff_page.dart';
 import '../billing/pages/attendance_page.dart';
 import '../billing/widgets/attendance_panels.dart';
@@ -56,6 +56,7 @@ import '../billing/pages/barcode_gen_page.dart';
 import '../billing/pages/audit_hub_page.dart';
 import '../billing/pages/fintech_page.dart';
 import '../billing/pages/subscription_page.dart';
+import '../subscription/models/route_access.dart';
 import '../subscription/models/subscription_limits.dart';
 import '../subscription/widgets/subscription_access_ui.dart';
 import '../purchases/pages/purchase_invoice_page.dart';
@@ -1219,66 +1220,7 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
   }
 
   Widget _getPage(AppRoute route) {
-    final minimum = switch (route) {
-      AppRoute.billing ||
-      AppRoute.sales ||
-      AppRoute.simpleBilling ||
-      AppRoute.newInvoice ||
-      AppRoute.customers ||
-      AppRoute.addCustomer ||
-      AppRoute.purchase ||
-      AppRoute.newPurchaseBill ||
-      AppRoute.suppliers ||
-      AppRoute.registerSupplier ||
-      AppRoute.products ||
-      AppRoute.stock ||
-      AppRoute.registerProduct ||
-      AppRoute.adjustStock ||
-      AppRoute.reports ||
-      AppRoute.planner ||
-      AppRoute.wallet ||
-      AppRoute.segregation ||
-      AppRoute.splitCollect ||
-      AppRoute.people => BusinessTier.starter,
-      AppRoute.accounting ||
-      AppRoute.expenses ||
-      AppRoute.inventory ||
-      AppRoute.returns ||
-      AppRoute.newSalesOrder ||
-      AppRoute.newCustomerReturn ||
-      AppRoute.newSupplierReturn ||
-      AppRoute.purchaseReturn ||
-      AppRoute.newPO ||
-      AppRoute.hr ||
-      AppRoute.staff ||
-      AppRoute.attendance ||
-      AppRoute.manualPunchEntry ||
-      AppRoute.regularizeMissedPunch ||
-      AppRoute.payroll ||
-      AppRoute.allocateEmployeeLoan ||
-      AppRoute.processMonthlyPayroll ||
-      AppRoute.disburseSalaryAdvance ||
-      AppRoute.lodgeStaffClaim ||
-      AppRoute.recordExpense ||
-      AppRoute.recordAccountingEntry ||
-      AppRoute.pos ||
-      AppRoute.marketing ||
-      AppRoute.barcodeGen => BusinessTier.micro,
-      AppRoute.gst ||
-      AppRoute.auditHub ||
-      AppRoute.warehouse ||
-      AppRoute.warehouseTransfer ||
-      AppRoute.goodsInwardReceipt ||
-      AppRoute.interWarehouseTransfer ||
-      AppRoute.rewards ||
-      AppRoute.registerWarehouse ||
-      AppRoute.generateEInvoice ||
-      AppRoute.generateEWayBill => BusinessTier.standard,
-      AppRoute.secureAuditExport ||
-      AppRoute.scheduleReturnReminder => BusinessTier.elite,
-      AppRoute.subIds => BusinessTier.micro,
-      _ => null,
-    };
+    final minimum = minimumTierForRoute(route);
     if (minimum == null) return _buildPage(route);
     final quota = switch (route) {
       AppRoute.subIds => BusinessQuota.subIds,
@@ -1361,7 +1303,7 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
       case AppRoute.showrooms:
         return ShowroomsPage(key: ValueKey(route));
       case AppRoute.subIds:
-        return ManageAccountScreen(key: ValueKey(route), initialTab: 3);
+        return SubIdsPage(key: ValueKey(route));
       case AppRoute.hr:
       case AppRoute.staff:
         return StaffPage(key: ValueKey(route));

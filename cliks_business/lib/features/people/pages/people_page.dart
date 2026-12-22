@@ -2541,59 +2541,44 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header Row of the Container
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              LucideIcons.walletCards,
-                              color: Color(0xFF166534),
-                              size: 18,
-                            ),
+              Builder(
+                builder: (context) {
+                  final isMobile = MediaQuery.sizeOf(context).width < 600;
+                  final headerIconAndText = Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            LucideIcons.walletCards,
+                            color: Color(0xFF166534),
+                            size: 18,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
-                                'Financial Groups & Syndicates',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F172A),
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Collaborative ledgers, joint business pools, and shared credit circles with verified @bnxmail.com partners.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Financial Groups & Syndicates',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -0.3,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  ElevatedButton.icon(
+                      ),
+                    ],
+                  );
+
+                  final createBtn = ElevatedButton.icon(
                     onPressed: _openNewGroupModal,
                     icon: const Icon(LucideIcons.plus, size: 14, color: Colors.white),
                     label: const Text(
@@ -2613,8 +2598,55 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         borderRadius: BorderRadius.circular(9),
                       ),
                     ),
-                  ),
-                ],
+                  );
+
+                  if (isMobile) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        headerIconAndText,
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Collaborative ledgers, joint business pools, and shared credit circles with verified @bnxmail.com partners.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        createBtn,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            headerIconAndText,
+                            const Padding(
+                              padding: EdgeInsets.only(left: 48, top: 2),
+                              child: Text(
+                                'Collaborative ledgers, joint business pools, and shared credit circles with verified @bnxmail.com partners.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      createBtn,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 22),
 
@@ -2987,44 +3019,44 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Header Bar (Dark Green - Matching Images 1, 2, 5)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF166534), // Forest Green
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Center(
-                                  child: Icon(
-                                    LucideIcons.fileSpreadsheet,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
+                    LayoutBuilder(
+                      builder: (ctx, headerConstraints) {
+                        final isNarrow = headerConstraints.maxWidth < 640;
+                        final titleBlock = Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  LucideIcons.fileSpreadsheet,
+                                  color: Colors.white,
+                                  size: 18,
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Column(
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Row(
                                     children: [
-                                      Text(
-                                        activeGrp.name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w800,
+                                      Flexible(
+                                        child: Text(
+                                          activeGrp.name,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -3050,96 +3082,149 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    activeGrp.description ?? 'Shared business capital and collaborative expense pool',
+                                    activeGrp.description ??
+                                        'Shared business capital and collaborative expense pool',
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 11.5,
                                     ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        );
 
-                          // Header Action Buttons
-                          Row(
-                            children: [
-                              ElevatedButton.icon(
-                                onPressed: () => _openRecordGroupEntryModal(activeGrp),
-                                icon: const Icon(LucideIcons.plus, size: 13, color: Colors.white),
-                                label: const Text(
-                                  'Record Entry',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF10B981), // Emerald green from Image 1
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                onPressed: () => _openInviteMemberModal(activeGrp),
-                                icon: const Icon(LucideIcons.userPlus, size: 13, color: Colors.white),
-                                label: const Text(
-                                  'Invite Member',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: Colors.white.withValues(alpha: 0.15),
-                                  side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              InkWell(
-                                onTap: () => Navigator.pop(dialogCtx),
-                                borderRadius: BorderRadius.circular(8),
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Center(
-                                    child: Icon(LucideIcons.x, color: Colors.white, size: 16),
-                                  ),
-                                ),
-                              ),
-                            ],
+                        final closeBtn = InkWell(
+                          onTap: () => Navigator.pop(dialogCtx),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Center(
+                              child: Icon(LucideIcons.x, color: Colors.white, size: 16),
+                            ),
                           ),
-                        ],
-                      ),
+                        );
+
+                        final recordBtn = ElevatedButton.icon(
+                          onPressed: () => _openRecordGroupEntryModal(activeGrp),
+                          icon: const Icon(LucideIcons.plus, size: 13, color: Colors.white),
+                          label: const Text(
+                            'Record Entry',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        );
+
+                        final inviteBtn = OutlinedButton.icon(
+                          onPressed: () => _openInviteMemberModal(activeGrp),
+                          icon: const Icon(LucideIcons.userPlus, size: 13, color: Colors.white),
+                          label: const Text(
+                            'Invite Member',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: 0.15),
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        );
+
+                        return Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isNarrow ? 14 : 20,
+                            vertical: isNarrow ? 14 : 16,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF166534),
+                          ),
+                          child: isNarrow
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(child: titleBlock),
+                                        const SizedBox(width: 8),
+                                        closeBtn,
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [recordBtn, inviteBtn],
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(child: titleBlock),
+                                    const SizedBox(width: 12),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        recordBtn,
+                                        const SizedBox(width: 8),
+                                        inviteBtn,
+                                        const SizedBox(width: 8),
+                                        closeBtn,
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                        );
+                      },
                     ),
 
-                    // Segmented Sub-Tabs Strip (Immediately below header - Matching Image 1)
+                    // Segmented Sub-Tabs Strip (Scrollable horizontally on mobile)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       decoration: const BoxDecoration(
                         color: Colors.white,
                         border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
                       ),
-                      child: Row(
-                        children: [
-                          _buildModalTabItem('Net Balances & Overview', LucideIcons.clock, subTab == 0, () {
-                            subTab = 0;
-                            (context as Element).markNeedsBuild();
-                          }),
-                          const SizedBox(width: 8),
-                          _buildModalTabItem('Transactions (${transactions.length})', LucideIcons.arrowLeftRight, subTab == 1, () {
-                            subTab = 1;
-                            (context as Element).markNeedsBuild();
-                          }),
-                          const SizedBox(width: 8),
-                          _buildModalTabItem('Members (${members.length})', LucideIcons.users, subTab == 2, () {
-                            subTab = 2;
-                            (context as Element).markNeedsBuild();
-                          }),
-                        ],
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          children: [
+                            _buildModalTabItem('Net Balances & Overview', LucideIcons.clock, subTab == 0, () {
+                              subTab = 0;
+                              (context as Element).markNeedsBuild();
+                            }),
+                            const SizedBox(width: 8),
+                            _buildModalTabItem('Transactions (${transactions.length})', LucideIcons.arrowLeftRight, subTab == 1, () {
+                              subTab = 1;
+                              (context as Element).markNeedsBuild();
+                            }),
+                            const SizedBox(width: 8),
+                            _buildModalTabItem('Members (${members.length})', LucideIcons.users, subTab == 2, () {
+                              subTab = 2;
+                              (context as Element).markNeedsBuild();
+                            }),
+                          ],
+                        ),
                       ),
                     ),
 
@@ -3174,7 +3259,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     Widget? trailing,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(12),
@@ -3187,26 +3272,38 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: titleColor,
-                  letterSpacing: 0.4,
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: titleColor,
+                    letterSpacing: 0.4,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              ?trailing,
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                trailing,
+              ],
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            amount,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: amountColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: amountColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              maxLines: 1,
             ),
           ),
         ],
@@ -3294,53 +3391,76 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: 4 Top KPI Cards (Matching Image 1)
-          Row(
-            children: [
-              Expanded(
-                child: _buildLedgerKpiCard(
-                  title: 'TOTAL CONTRIBUTED',
-                  amount: '₹${_fmt(contributed)}',
-                  titleColor: const Color(0xFF15803D),
-                  amountColor: const Color(0xFF15803D),
-                  bgColor: const Color(0xFFF0FDF4),
-                  borderColor: const Color(0xFFBBF7D0),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildLedgerKpiCard(
-                  title: 'TOTAL EXPENSES',
-                  amount: '₹${_fmt(expenses)}',
-                  titleColor: const Color(0xFFDC2626),
-                  amountColor: const Color(0xFFDC2626),
-                  bgColor: const Color(0xFFFEF2F2),
-                  borderColor: const Color(0xFFFECACA),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildLedgerKpiCard(
-                  title: 'NET FUND IN HAND',
-                  amount: '₹${_fmt(netFund)}',
-                  titleColor: const Color(0xFF2563EB),
-                  amountColor: const Color(0xFF2563EB),
-                  bgColor: const Color(0xFFEFF6FF),
-                  borderColor: const Color(0xFFBFDBFE),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildLedgerKpiCard(
-                  title: 'TARGET POOL',
-                  amount: '₹${_fmt(targetPool)}',
-                  titleColor: const Color(0xFF475569),
-                  amountColor: const Color(0xFF0F172A),
-                  bgColor: Colors.white,
-                  borderColor: const Color(0xFFE2E8F0),
-                ),
-              ),
-            ],
+          // Row 1: 4 Top KPI Cards (4-col on desktop, 2x2 grid on mobile)
+          LayoutBuilder(
+            builder: (ctx, kpiConstraints) {
+              final kpi1 = _buildLedgerKpiCard(
+                title: 'TOTAL CONTRIBUTED',
+                amount: '₹${_fmt(contributed)}',
+                titleColor: const Color(0xFF15803D),
+                amountColor: const Color(0xFF15803D),
+                bgColor: const Color(0xFFF0FDF4),
+                borderColor: const Color(0xFFBBF7D0),
+              );
+              final kpi2 = _buildLedgerKpiCard(
+                title: 'TOTAL EXPENSES',
+                amount: '₹${_fmt(expenses)}',
+                titleColor: const Color(0xFFDC2626),
+                amountColor: const Color(0xFFDC2626),
+                bgColor: const Color(0xFFFEF2F2),
+                borderColor: const Color(0xFFFECACA),
+              );
+              final kpi3 = _buildLedgerKpiCard(
+                title: 'NET FUND IN HAND',
+                amount: '₹${_fmt(netFund)}',
+                titleColor: const Color(0xFF2563EB),
+                amountColor: const Color(0xFF2563EB),
+                bgColor: const Color(0xFFEFF6FF),
+                borderColor: const Color(0xFFBFDBFE),
+              );
+              final kpi4 = _buildLedgerKpiCard(
+                title: 'TARGET POOL',
+                amount: '₹${_fmt(targetPool)}',
+                titleColor: const Color(0xFF475569),
+                amountColor: const Color(0xFF0F172A),
+                bgColor: Colors.white,
+                borderColor: const Color(0xFFE2E8F0),
+              );
+
+              if (kpiConstraints.maxWidth < 600) {
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: kpi1),
+                        const SizedBox(width: 10),
+                        Expanded(child: kpi2),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: kpi3),
+                        const SizedBox(width: 10),
+                        Expanded(child: kpi4),
+                      ],
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: kpi1),
+                  const SizedBox(width: 12),
+                  Expanded(child: kpi2),
+                  const SizedBox(width: 12),
+                  Expanded(child: kpi3),
+                  const SizedBox(width: 12),
+                  Expanded(child: kpi4),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 14),
 
@@ -6005,14 +6125,19 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Invite Group Partners (Strictly @bnxmail.com)',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
+                                const Expanded(
+                                  child: Text(
+                                    'Invite Group Partners (Strictly @bnxmail.com)',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   '${invitedPartners.length} invited',
                                   style: const TextStyle(
@@ -6025,96 +6150,87 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                             ),
                             const SizedBox(height: 10),
 
-                            // Input Row (Name, partner@bnxmail.com, Member, Add)
-                            Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: SizedBox(
-                                    height: 36,
-                                    child: TextField(
-                                      controller: partnerNameCtrl,
-                                      style: const TextStyle(fontSize: 11.5),
-                                      decoration: InputDecoration(
-                                        hintText: 'Name',
-                                        hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                                        ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                                        ),
+                            // Input Row (responsive: 4-col on desktop/tablet, 2x2 on mobile)
+                            LayoutBuilder(
+                              builder: (ctx, partnerConstraints) {
+                                final nameInput = SizedBox(
+                                  height: 36,
+                                  child: TextField(
+                                    controller: partnerNameCtrl,
+                                    style: const TextStyle(fontSize: 11.5),
+                                    decoration: InputDecoration(
+                                      hintText: 'Name',
+                                      hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  flex: 4,
-                                  child: SizedBox(
-                                    height: 36,
-                                    child: TextField(
-                                      controller: partnerEmailCtrl,
-                                      style: const TextStyle(fontSize: 11.5),
-                                      decoration: InputDecoration(
-                                        hintText: 'partner@bnxmail.com',
-                                        hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                                        ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                                        ),
+                                );
+
+                                final emailInput = SizedBox(
+                                  height: 36,
+                                  child: TextField(
+                                    controller: partnerEmailCtrl,
+                                    style: const TextStyle(fontSize: 11.5),
+                                    decoration: InputDecoration(
+                                      hintText: 'partner@bnxmail.com',
+                                      hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  flex: 3,
-                                  child: Container(
-                                    height: 36,
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                                    ),
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<String>(
-                                        value: partnerRole,
-                                        isExpanded: true,
-                                        icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
-                                        items: const [
-                                          DropdownMenuItem(
-                                            value: 'Member',
-                                            child: Text('Member', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Manager',
-                                            child: Text('Manager', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Auditor',
-                                            child: Text('Auditor', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
-                                          ),
-                                        ],
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setModalState(() => partnerRole = v);
-                                          }
-                                        },
-                                      ),
+                                );
+
+                                final roleDropdown = Container(
+                                  height: 36,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: partnerRole,
+                                      isExpanded: true,
+                                      icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value: 'Member',
+                                          child: Text('Member', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'Manager',
+                                          child: Text('Manager', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'Auditor',
+                                          child: Text('Auditor', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                                        ),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setModalState(() => partnerRole = v);
+                                        }
+                                      },
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                SizedBox(
+                                );
+
+                                final addBtn = SizedBox(
                                   height: 36,
                                   child: ElevatedButton(
                                     onPressed: () {
@@ -6143,8 +6259,42 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                     ),
                                     child: const Text('Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                                   ),
-                                ),
-                              ],
+                                );
+
+                                if (partnerConstraints.maxWidth < 460) {
+                                  return Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(flex: 2, child: nameInput),
+                                          const SizedBox(width: 8),
+                                          Expanded(flex: 3, child: emailInput),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(child: roleDropdown),
+                                          const SizedBox(width: 8),
+                                          addBtn,
+                                        ],
+                                      ),
+                                    ],
+                                  );
+                                }
+
+                                return Row(
+                                  children: [
+                                    Expanded(flex: 3, child: nameInput),
+                                    const SizedBox(width: 8),
+                                    Expanded(flex: 4, child: emailInput),
+                                    const SizedBox(width: 8),
+                                    Expanded(flex: 3, child: roleDropdown),
+                                    const SizedBox(width: 8),
+                                    addBtn,
+                                  ],
+                                );
+                              },
                             ),
 
                             if (invitedPartners.isNotEmpty) ...[
@@ -6298,6 +6448,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                   backgroundColor: const Color(0xFF064E3B),
                                   foregroundColor: Colors.white,
                                   elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 ),
                                 child: isSubmitting
@@ -6306,9 +6457,13 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                         height: 18,
                                         child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                                       )
-                                    : const Text(
-                                        'Create Group & Send Invites',
-                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                    : const FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          'Create Group & Send Invites',
+                                          maxLines: 1,
+                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                        ),
                                       ),
                               ),
                             ),
@@ -6372,50 +6527,69 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: Container(
-                width: 480,
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Record Group Transaction',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                        ),
-                        InkWell(
-                          onTap: () => Navigator.pop(ctx),
-                          child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Record Group Transaction',
+                              style: TextStyle(
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () => Navigator.pop(ctx),
+                            child: const Icon(LucideIcons.x, size: 16, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      LayoutBuilder(
+                        builder: (ctx, entryConstraints) {
+                          final entryTypeField = Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('Entry Type', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<String>(
                                 value: entryType,
-                                decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                ),
                                 items: const [
-                                  DropdownMenuItem(value: 'expense', child: Text('Group Expense')),
-                                  DropdownMenuItem(value: 'contribution', child: Text('Capital Contribution')),
+                                  DropdownMenuItem(
+                                    value: 'expense',
+                                    child: Text('Group Expense', overflow: TextOverflow.ellipsis),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'contribution',
+                                    child: Text('Capital Contribution', overflow: TextOverflow.ellipsis),
+                                  ),
                                 ],
-                                onChanged: (v) => setModalState(() => entryType = v!),
+                                onChanged: (v) {
+                                  if (v != null) setModalState(() => entryType = v);
+                                },
                               ),
                             ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
+                          );
+
+                          final amountField = Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('Amount (₹) *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
@@ -6423,13 +6597,35 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                               TextField(
                                 controller: amtCtrl,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(border: OutlineInputBorder(), hintText: '0.00', contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                  hintText: '0.00',
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                ),
                               ),
                             ],
-                          ),
-                        ),
-                      ],
-                    ),
+                          );
+
+                          if (entryConstraints.maxWidth < 400) {
+                            return Column(
+                              children: [
+                                entryTypeField,
+                                const SizedBox(height: 12),
+                                amountField,
+                              ],
+                            );
+                          }
+
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: entryTypeField),
+                              const SizedBox(width: 12),
+                              Expanded(child: amountField),
+                            ],
+                          );
+                        },
+                      ),
                     const SizedBox(height: 14),
                     const Text('Title / Description *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
@@ -6482,10 +6678,11 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ],
                 ),
               ),
-            );
-          },
-        );
-      },
+            ),
+          );
+        },
+      );
+    },
     );
   }
 

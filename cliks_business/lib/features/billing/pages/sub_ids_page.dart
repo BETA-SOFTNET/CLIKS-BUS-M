@@ -1,14 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../data/account_provider.dart';
+import '../../../data/repositories/user_repository.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
+import '../sales_invoice/providers/sales_invoice_state_provider.dart';
 
 // ─── DATA MODELS ──────────────────────────────────────────────
+
+class SubIdBranchOption {
+  final int? id;
+  final String name;
+
+  const SubIdBranchOption({this.id, required this.name});
+}
 
 class SubIdItem {
   final String id;
   String name;
   String email;
   String username;
+  int? branchId;
+  int? savedBranchId;
   String assignedShowroom;
   bool isInvoiceOnlyStrict;
   Set<String> permissions;
@@ -18,10 +33,65 @@ class SubIdItem {
     required this.name,
     required this.email,
     required this.username,
+    this.branchId,
+    this.savedBranchId,
     this.assignedShowroom = 'All Showrooms / Global',
     this.isInvoiceOnlyStrict = false,
     Set<String>? permissions,
   }) : permissions = permissions ?? <String>{};
+
+  factory SubIdItem.fromJson(Map<String, dynamic> json) {
+    final first = (json['firstName'] ?? '').toString().trim();
+    final last = (json['lastName'] ?? '').toString().trim();
+    final combinedName = '$first $last'.trim();
+    final fallbackName = (json['displayName'] ?? json['name'] ?? json['username'] ?? 'Sub-ID')
+        .toString()
+        .trim();
+    final username = (json['username'] ?? json['subUsername'] ?? '').toString().trim();
+    final rawEmail = json['email'];
+    final email = (rawEmail != null && rawEmail.toString().trim().toLowerCase() != 'null')
+        ? rawEmail.toString().trim()
+        : '';
+
+    final rawBranchId = json['branchId'] ?? json['branch_id'];
+    final parsedBranchId = rawBranchId is int
+        ? rawBranchId
+        : int.tryParse(rawBranchId?.toString() ?? '');
+    final rawBranchName = json['branchName'] ?? json['branch_name'];
+    final branchName = (rawBranchName != null &&
+            rawBranchName.toString().trim().isNotEmpty &&
+            rawBranchName.toString().trim().toLowerCase() != 'null')
+        ? rawBranchName.toString().trim()
+        : 'All Showrooms / Global';
+
+    final rawPerms = json['permissions'];
+    final intPerms = <int>[];
+    if (rawPerms is List) {
+      for (final p in rawPerms) {
+        if (p is int) {
+          intPerms.add(p);
+        } else if (p != null) {
+          final parsed = int.tryParse(p.toString());
+          if (parsed != null) intPerms.add(parsed);
+        }
+      }
+    }
+
+    final nodePerms = permissionNodeIdsFromIntCodes(intPerms);
+    final isStrict = intPerms.length == 1 && intPerms.first == 210;
+
+    return SubIdItem(
+      id: (json['id'] ?? username).toString(),
+      name: combinedName.isNotEmpty ? combinedName : fallbackName,
+      email: email,
+      username: username,
+      branchId: parsedBranchId,
+      savedBranchId: parsedBranchId,
+      assignedShowroom: parsedBranchId == null ? 'All Showrooms / Global' : branchName,
+      isInvoiceOnlyStrict: isStrict,
+      permissions: nodePerms,
+    );
+  }
 }
 
 class PermissionTreeNode {
@@ -47,11 +117,130 @@ class PermissionTreeNode {
   }
 }
 
+// ─── PERMISSION CODE <-> TREE NODE MAPPING ────────────────────
+// Maps backend integer permission IDs (201..227) to tree node leaf IDs.
+
+const Map<int, List<String>> kPermissionCodeToLeaves = {
+  201: [
+    'finance_accounting_all',
+    'finance_pl',
+    'finance_balance_sheet',
+    'finance_receivables_payables',
+    'finance_expenses',
+    'finance_cash_bank',
+  ],
+  202: [
+    'finance_expenses_all',
+    'finance_exp_registry_itc',
+    'finance_exp_recurring',
+    'finance_exp_dept_budgets',
+    'finance_exp_staff_reimburse',
+  ],
+  203: [
+    'finance_tax_all',
+    'finance_tax_gstr1',
+    'finance_tax_gstr2',
+    'finance_tax_gstr3b',
+    'finance_tax_gstr9',
+    'finance_tax_einvoice',
+    'finance_tax_eway',
+  ],
+  204: ['finance_audit_access'],
+  210: [
+    'sales_section_all',
+    'sales_invoice',
+    'sales_orders_list',
+    'sales_returns',
+    'sales_warranty_claims',
+  ],
+  211: [
+    'sales_cust_aging_reports',
+    'sales_cust_points_rules',
+  ],
+  212: [
+    'purchases_section_all',
+    'purchases_invoice',
+    'purchases_orders_po',
+    'purchases_bills_invoices',
+    'purchases_returns',
+  ],
+  213: [
+    'purchases_supp_all',
+    'purchases_supp_list',
+    'purchases_supp_ledger',
+    'purchases_supp_aging_reminders',
+  ],
+  214: ['inventory_products'],
+  215: [
+    'inventory_section_all',
+    'inventory_stock',
+    'inventory_stock_registry',
+    'inventory_inward_outward',
+    'inventory_transfers',
+    'inventory_batches_expiry',
+  ],
+  216: [
+    'inventory_wh_all',
+    'inventory_wh_godowns',
+    'inventory_wh_stock_registry',
+    'inventory_wh_goods_logs',
+    'inventory_wh_inter_transfers',
+  ],
+  220: [
+    'hr_staff_all',
+    'hr_staff_profiles',
+    'hr_staff_leave_rosters',
+    'hr_staff_appraisals',
+    'hr_staff_reimbursements',
+  ],
+  221: [
+    'hr_att_all',
+    'hr_att_today_logs',
+    'hr_att_history_ledgers',
+    'hr_att_shift_configs',
+    'hr_att_gps_fencing',
+    'hr_att_correction_verify',
+    'hr_att_calendar',
+  ],
+  222: [
+    'hr_pay_all',
+    'hr_pay_monthly_register',
+    'hr_pay_salary_structures',
+    'hr_pay_compliance',
+    'hr_pay_loans_advances',
+  ],
+  223: ['pos_billing'],
+  224: ['reports'],
+  225: ['barcode_gen'],
+  226: ['marketing'],
+  227: ['simple_billing'],
+};
+
+Set<String> permissionNodeIdsFromIntCodes(List<int> codes) {
+  final result = <String>{};
+  for (final code in codes) {
+    final leaves = kPermissionCodeToLeaves[code];
+    if (leaves != null) {
+      result.addAll(leaves);
+    }
+  }
+  return result;
+}
+
+List<int> intCodesFromPermissionNodes(Set<String> nodeIds) {
+  final codes = <int>[];
+  for (final entry in kPermissionCodeToLeaves.entries) {
+    if (entry.value.any(nodeIds.contains)) {
+      codes.add(entry.key);
+    }
+  }
+  codes.sort();
+  return codes;
+}
+
 // ─── ACCESS CONTROL HIERARCHY TREE DEFINITION ─────────────────
-// Matching Images 2, 4, 5, 6 exactly
 
 final List<PermissionTreeNode> kAccessControlHierarchy = [
-  // 1. FINANCE
   PermissionTreeNode(
     id: 'finance',
     title: 'Finance',
@@ -101,8 +290,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       ),
     ],
   ),
-
-  // 2. SALES
   PermissionTreeNode(
     id: 'sales',
     title: 'Sales',
@@ -122,8 +309,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       ),
     ],
   ),
-
-  // 3. PURCHASES
   PermissionTreeNode(
     id: 'purchases',
     title: 'Purchases',
@@ -151,8 +336,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       ),
     ],
   ),
-
-  // 4. INVENTORY
   PermissionTreeNode(
     id: 'inventory',
     title: 'Inventory',
@@ -189,8 +372,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       ),
     ],
   ),
-
-  // 5. HR
   PermissionTreeNode(
     id: 'hr',
     title: 'HR',
@@ -232,8 +413,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       ),
     ],
   ),
-
-  // 6. POS Billing
   PermissionTreeNode(
     id: 'pos_billing_root',
     title: 'POS Billing',
@@ -241,8 +420,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       PermissionTreeNode(id: 'pos_billing', title: 'POS Billing'),
     ],
   ),
-
-  // 7. Simple Billing
   PermissionTreeNode(
     id: 'simple_billing_root',
     title: 'Simple Billing',
@@ -250,8 +427,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       PermissionTreeNode(id: 'simple_billing', title: 'Simple Billing'),
     ],
   ),
-
-  // 8. Reports
   PermissionTreeNode(
     id: 'reports_root',
     title: 'Reports',
@@ -259,8 +434,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       PermissionTreeNode(id: 'reports', title: 'Reports'),
     ],
   ),
-
-  // 9. Barcode Gen
   PermissionTreeNode(
     id: 'barcode_gen_root',
     title: 'Barcode Gen',
@@ -268,8 +441,6 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
       PermissionTreeNode(id: 'barcode_gen', title: 'Barcode Gen'),
     ],
   ),
-
-  // 10. Marketing
   PermissionTreeNode(
     id: 'marketing_root',
     title: 'Marketing',
@@ -282,17 +453,26 @@ final List<PermissionTreeNode> kAccessControlHierarchy = [
 // ─── SUB-IDS MANAGEMENT PAGE ───────────────────────────────────
 
 class SubIdsPage extends ConsumerStatefulWidget {
-  const SubIdsPage({super.key});
+  final Future<List<Map<String, dynamic>>> Function()? loadSubIdsOverride;
+
+  const SubIdsPage({super.key, this.loadSubIdsOverride});
 
   @override
   ConsumerState<SubIdsPage> createState() => _SubIdsPageState();
 }
 
 class _SubIdsPageState extends ConsumerState<SubIdsPage> {
-  late List<SubIdItem> _subIds;
-  late String _selectedSubId;
+  List<SubIdItem> _subIds = [];
+  String? _selectedSubId;
+  List<SubIdBranchOption> _branchOptions = const [
+    SubIdBranchOption(id: null, name: 'All Showrooms / Global'),
+  ];
 
-  // Track expanded state for tree nodes
+  bool _isLoading = true;
+  bool _isSaving = false;
+  bool _isDeleting = false;
+  String? _loadError;
+
   final Set<String> _expandedNodeIds = {
     'finance',
     'finance_accounting',
@@ -322,81 +502,116 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
   @override
   void initState() {
     super.initState();
-    _subIds = [
-      SubIdItem(
-        id: 'sub_1',
-        name: 'ravi kumar',
-        email: 'sales.ravinew2004@bnxmail.com',
-        username: 'sales.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-        permissions: {'sales_section_all', 'sales_invoice'},
-      ),
-      SubIdItem(
-        id: 'sub_2',
-        name: 'Customer Support',
-        email: 'testsupport.ravinew2004@bnxmail.com',
-        username: 'testsupport.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-        permissions: {'simple_billing'},
-      ),
-      SubIdItem(
-        id: 'sub_3',
-        name: 'Customer Support',
-        email: 'testsupport2.ravinew2004@bnxmail.com',
-        username: 'testsupport2.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-      ),
-      SubIdItem(
-        id: 'sub_4',
-        name: 'Customer Support',
-        email: 'testsupport3.ravinew2004@bnxmail.com',
-        username: 'testsupport3.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-      ),
-      SubIdItem(
-        id: 'sub_5',
-        name: 'Test Check',
-        email: 'testcheck1.ravinew2004@bnxmail.com',
-        username: 'testcheck1.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-      ),
-      SubIdItem(
-        id: 'sub_6',
-        name: 'Test Managed',
-        email: 'testmanaged1.ravinew2004@bnxmail.com',
-        username: 'testmanaged1.ravinew2004',
-        assignedShowroom: 'All Showrooms / Global',
-        isInvoiceOnlyStrict: false,
-      ),
-    ];
-    _selectedSubId = _subIds.first.id;
+    Future.microtask(() {
+      if (!mounted) return;
+      _loadAll();
+    });
   }
 
-  SubIdItem get _currentSubId {
-    return _subIds.firstWhere(
-      (s) => s.id == _selectedSubId,
-      orElse: () => _subIds.first,
-    );
+  Future<void> _loadAll({String? selectUsername}) async {
+    await Future.wait([
+      _loadSubIds(selectUsername: selectUsername),
+      _loadBranches(),
+    ]);
   }
 
-  void _openAddSubIdDialog() {
-    showDialog(
+  Future<void> _loadSubIds({String? selectUsername}) async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final rawList = widget.loadSubIdsOverride != null
+          ? await widget.loadSubIdsOverride!()
+          : await UserRepository.listSubIds(throwOnError: true);
+      if (!mounted) return;
+      final parsed = rawList.map(SubIdItem.fromJson).toList();
+      String? nextSelected = _selectedSubId;
+      if (selectUsername != null && selectUsername.isNotEmpty) {
+        final match = parsed
+            .where((s) => s.username.toLowerCase() == selectUsername.toLowerCase())
+            .firstOrNull;
+        if (match != null) nextSelected = match.id;
+      } else if (nextSelected != null &&
+          !parsed.any((s) => s.id == nextSelected)) {
+        nextSelected = null;
+      }
+      setState(() {
+        _subIds = parsed;
+        _selectedSubId = nextSelected;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e is ApiException ? e.message : e.toString();
+      });
+    }
+  }
+
+  Future<void> _loadBranches() async {
+    try {
+      final accountEmail = ref.read(activeAccountProvider).email.trim();
+      final api = ref.read(salesInvoiceApiServiceProvider);
+      final raw = await api.get(
+        '/branches',
+        accountEmail: accountEmail.isEmpty ? null : accountEmail,
+      );
+      if (!mounted) return;
+      final list = raw is List
+          ? raw
+          : (raw is Map && raw['branches'] is List
+              ? raw['branches'] as List
+              : (raw is Map && raw['data'] is List
+                  ? raw['data'] as List
+                  : const []));
+      final options = <SubIdBranchOption>[
+        const SubIdBranchOption(id: null, name: 'All Showrooms / Global'),
+      ];
+      for (final item in list.whereType<Map>()) {
+        final idRaw = item['id'] ?? item['branch_id'];
+        final id = idRaw is int ? idRaw : int.tryParse(idRaw?.toString() ?? '');
+        final name = (item['name'] ?? item['branch_name'] ?? '').toString().trim();
+        if (id != null && name.isNotEmpty) {
+          options.add(SubIdBranchOption(id: id, name: name));
+        }
+      }
+      setState(() => _branchOptions = options);
+    } catch (_) {
+      // Non-blocking: fallback to All Showrooms / Global
+    }
+  }
+
+  SubIdItem? get _currentSubId {
+    if (_selectedSubId == null) return null;
+    return _subIds.where((s) => s.id == _selectedSubId).firstOrNull;
+  }
+
+  Future<void> _openAddSubIdDialog() async {
+    if (widget.loadSubIdsOverride == null) {
+      if (!await confirmSubscriptionQuota(
+            context,
+            ref,
+            BusinessQuota.subIds,
+            count: (_) async => _subIds.length,
+          ) ||
+          !mounted) {
+        return;
+      }
+    }
+
+    await showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (ctx) => _AddSubIdDialog(
-        onCreated: (newSubId) {
-          setState(() {
-            _subIds.insert(0, newSubId);
-            _selectedSubId = newSubId.id;
-          });
+        onCreated: (createdUsername) async {
+          await _loadSubIds(selectUsername: createdUsername);
+          if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Sub-ID "${newSubId.name}" created successfully.'),
+              content: Text('Sub-ID "$createdUsername" created successfully.'),
               backgroundColor: const Color(0xFF0E4D34),
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -407,35 +622,186 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
     );
   }
 
-  void _toggleStrictInvoiceMode() {
-    setState(() {
-      final current = _currentSubId;
-      current.isInvoiceOnlyStrict = !current.isInvoiceOnlyStrict;
-      if (current.isInvoiceOnlyStrict) {
-        current.permissions = {'sales_section_all', 'sales_invoice'};
+  Future<void> _saveChanges() async {
+    final current = _currentSubId;
+    if (current == null || _isSaving) return;
+
+    setState(() => _isSaving = true);
+    try {
+      final permCodes = intCodesFromPermissionNodes(current.permissions);
+      final permOk = await UserRepository.updateSubIdPermissions(
+        subId: current.id,
+        permissions: permCodes,
+      );
+      if (!permOk) {
+        throw const ApiException(
+          statusCode: 500,
+          message: 'Failed to update permissions.',
+        );
       }
+
+      if (current.branchId != current.savedBranchId) {
+        final branchOk = await UserRepository.updateSubIdBranch(
+          subId: current.id,
+          branchId: current.branchId ?? 0,
+          branchName: current.branchId == null
+              ? 'All Showrooms / Global'
+              : current.assignedShowroom,
+        );
+        if (!branchOk) {
+          throw const ApiException(
+            statusCode: 500,
+            message: 'Permissions saved, but failed to update showroom.',
+          );
+        }
+        current.savedBranchId = current.branchId;
+      }
+
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Permissions saved for ${current.name} (${current.username}).'),
+          backgroundColor: const Color(0xFF0E4D34),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e is ApiException ? e.message : e.toString()),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleStrictInvoiceMode() async {
+    final current = _currentSubId;
+    if (current == null || _isSaving) return;
+
+    final prevStrict = current.isInvoiceOnlyStrict;
+    final prevPerms = Set<String>.from(current.permissions);
+
+    setState(() {
+      current.isInvoiceOnlyStrict = !prevStrict;
+      if (current.isInvoiceOnlyStrict) {
+        current.permissions = Set<String>.from(kPermissionCodeToLeaves[210]!);
+      }
+      _isSaving = true;
     });
 
-    final current = _currentSubId;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          current.isInvoiceOnlyStrict
-              ? 'Invoice-Only Strict Mode enabled for ${current.name}.'
-              : 'Strict Mode disabled for ${current.name}. Granular permissions restored.',
+    try {
+      final permCodes = current.isInvoiceOnlyStrict
+          ? [210]
+          : intCodesFromPermissionNodes(current.permissions);
+      final ok = await UserRepository.updateSubIdPermissions(
+        subId: current.id,
+        permissions: permCodes,
+      );
+      if (!ok) {
+        throw const ApiException(
+          statusCode: 500,
+          message: 'Failed to update strict mode.',
+        );
+      }
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            current.isInvoiceOnlyStrict
+                ? 'Invoice-Only Strict Mode enabled for ${current.name}.'
+                : 'Strict Mode disabled for ${current.name}.',
+          ),
+          backgroundColor: current.isInvoiceOnlyStrict
+              ? const Color(0xFFD97706)
+              : const Color(0xFF0E4D34),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
-        backgroundColor: current.isInvoiceOnlyStrict
-            ? const Color(0xFFD97706)
-            : const Color(0xFF0E4D34),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        current.isInvoiceOnlyStrict = prevStrict;
+        current.permissions = prevPerms;
+        _isSaving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e is ApiException ? e.message : e.toString()),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteSubId() async {
+    final current = _currentSubId;
+    if (current == null || _isDeleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Sub-ID'),
+        content: Text('Are you sure you want to delete ${current.username}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await UserRepository.deleteSubId(current.id);
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+        _selectedSubId = null;
+      });
+      await _loadSubIds();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sub-ID ${current.username} deleted.'),
+          backgroundColor: const Color(0xFF0E4D34),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e is ApiException ? e.message : e.toString()),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   void _toggleNodePermission(PermissionTreeNode node) {
+    final current = _currentSubId;
+    if (current == null) return;
     setState(() {
-      final current = _currentSubId;
       if (node.isLeaf) {
         if (current.permissions.contains(node.id)) {
           current.permissions.remove(node.id);
@@ -453,17 +819,17 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
           current.permissions.add(node.id);
         }
       }
+      final codes = intCodesFromPermissionNodes(current.permissions);
+      current.isInvoiceOnlyStrict = codes.length == 1 && codes.first == 210;
     });
   }
 
   bool _isNodeChecked(PermissionTreeNode node) {
     final current = _currentSubId;
+    if (current == null) return false;
     if (node.isLeaf) {
       return current.permissions.contains(node.id);
     }
-    // For single-child roots like Simple Billing, POS Billing, Reports, Barcode Gen, Marketing:
-    // in reference design (media_1794921766796_b5c64f09.jpg), parent checkbox is unchecked
-    // while the child is checked.
     if (node.children.length == 1 && node.children.first.isLeaf) {
       return current.permissions.contains(node.id);
     }
@@ -472,10 +838,10 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
   }
 
   bool _isNodeIndeterminate(PermissionTreeNode node) {
-    if (node.isLeaf) return false;
+    final current = _currentSubId;
+    if (current == null || node.isLeaf) return false;
     if (_isNodeChecked(node)) return false;
     if (node.children.length == 1 && node.children.first.isLeaf) return false;
-    final current = _currentSubId;
     final leafIds = node.allLeafIds;
     final checkedCount = leafIds.where((id) => current.permissions.contains(id)).length;
     return checkedCount > 0 && checkedCount < leafIds.length;
@@ -483,16 +849,25 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(activeAccountProvider, (prev, next) {
+      if (prev?.email.trim().toLowerCase() != next.email.trim().toLowerCase() ||
+          prev?.id != next.id) {
+        Future.microtask(() {
+          if (!mounted) return;
+          _selectedSubId = null;
+          _loadAll();
+        });
+      }
+    });
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isMobile = constraints.maxWidth < 900;
-
           if (isMobile) {
             return _buildMobileLayout();
           }
-
           return _buildDesktopLayout(constraints);
         },
       ),
@@ -505,13 +880,25 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
     final double? availableHeight =
         constraints.maxHeight.isFinite ? constraints.maxHeight - 48 : null;
 
+    final rightContent = _currentSubId == null
+        ? _buildEmptySelectionPane()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildPermissionsHeaderCard(_currentSubId!),
+              const SizedBox(height: 16),
+              _buildStrictModeBanner(_currentSubId!),
+              const SizedBox(height: 16),
+              _buildAccessControlTreeCard(),
+            ],
+          );
+
     if (availableHeight != null && availableHeight > 300) {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Left Column: Sub-IDs List (300px width, scrollable within viewport)
             SizedBox(
               width: 300,
               height: availableHeight,
@@ -520,26 +907,16 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 child: _buildSubIdsListCard(),
               ),
             ),
-
             const SizedBox(width: 20),
-
-            // Right Column: Manage Permissions Workspace (Expanded, scrollable)
             Expanded(
               child: SizedBox(
                 height: availableHeight,
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildPermissionsHeaderCard(),
-                      const SizedBox(height: 16),
-                      _buildStrictModeBanner(),
-                      const SizedBox(height: 16),
-                      _buildAccessControlTreeCard(),
-                    ],
-                  ),
-                ),
+                child: _currentSubId == null
+                    ? Center(child: rightContent)
+                    : SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        child: rightContent,
+                      ),
               ),
             ),
           ],
@@ -558,18 +935,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
             child: _buildSubIdsListCard(),
           ),
           const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildPermissionsHeaderCard(),
-                const SizedBox(height: 16),
-                _buildStrictModeBanner(),
-                const SizedBox(height: 16),
-                _buildAccessControlTreeCard(),
-              ],
-            ),
-          ),
+          Expanded(child: rightContent),
         ],
       ),
     );
@@ -578,20 +944,50 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
   // ─── MOBILE RESPONSIVE LAYOUT ────────────────────────────────
 
   Widget _buildMobileLayout() {
+    final selected = _currentSubId;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Sub-IDs Selector on top (horizontally scrollable cards on mobile)
           _buildMobileSubIdsSelector(),
           const SizedBox(height: 16),
-          _buildPermissionsHeaderCard(),
-          const SizedBox(height: 14),
-          _buildStrictModeBanner(),
-          const SizedBox(height: 14),
-          _buildAccessControlTreeCard(),
+          if (selected == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: _buildEmptySelectionPane()),
+            )
+          else ...[
+            _buildPermissionsHeaderCard(selected),
+            const SizedBox(height: 14),
+            _buildStrictModeBanner(selected),
+            const SizedBox(height: 14),
+            _buildAccessControlTreeCard(),
+          ],
+          const SizedBox(height: 110),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySelectionPane() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(LucideIcons.users, size: 48, color: Color(0xFFCBD5E1)),
+          SizedBox(height: 14),
+          Text(
+            'Select a Sub-ID from the sidebar to manage permissions',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF64748B),
+            ),
+          ),
         ],
       ),
     );
@@ -617,7 +1013,6 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header Row: 👥 Sub-IDs + Add User Button
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
@@ -652,22 +1047,56 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
               ],
             ),
           ),
-
           const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
-
-          // List of Sub-ID Cards
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: _subIds.map((sub) {
-                final isSelected = sub.id == _selectedSubId;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _buildSubIdCardItem(sub, isSelected),
-                );
-              }).toList(),
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (_loadError != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(
+                    _loadError!,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _loadSubIds(),
+                    icon: const Icon(LucideIcons.refreshCw, size: 13),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          else if (_subIds.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: Text(
+                  'No Sub-IDs found.\nTap + to create one.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _subIds.map((sub) {
+                  final isSelected = sub.id == _selectedSubId;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildSubIdCardItem(sub, isSelected),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -678,6 +1107,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
       onTap: () => setState(() => _selectedSubId = sub.id),
       borderRadius: BorderRadius.circular(12),
       child: AnimatedContainer(
+        width: double.infinity,
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -707,20 +1137,22 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF0F172A),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              sub.email,
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF64748B),
-              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
+            if (sub.email.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                sub.email,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF64748B),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
             const SizedBox(height: 8),
-
-            // Showroom Tag Chip
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
@@ -750,10 +1182,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 ],
               ),
             ),
-
             const SizedBox(height: 6),
-
-            // Sub-ID code
             Text(
               'ID: ${sub.username}',
               style: const TextStyle(
@@ -761,6 +1190,8 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 color: Color(0xFF94A3B8),
                 fontFamily: 'monospace',
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -813,22 +1244,33 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
             ],
           ),
           const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: _subIds.map((sub) {
-                final isSelected = sub.id == _selectedSubId;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 220,
-                    child: _buildSubIdCardItem(sub, isSelected),
-                  ),
-                );
-              }).toList(),
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (_subIds.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('No Sub-IDs found.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: _subIds.map((sub) {
+                  final isSelected = sub.id == _selectedSubId;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 220,
+                      child: _buildSubIdCardItem(sub, isSelected),
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -836,8 +1278,14 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
 
   // ─── 2. RIGHT PANEL: MANAGE PERMISSIONS HEADER ────────────────
 
-  Widget _buildPermissionsHeaderCard() {
-    final sub = _currentSubId;
+  Widget _buildPermissionsHeaderCard(SubIdItem sub) {
+    final branchDropdownOpts = <SubIdBranchOption>[..._branchOptions];
+    if (sub.branchId != null &&
+        !branchDropdownOpts.any((b) => b.id == sub.branchId)) {
+      branchDropdownOpts.add(
+        SubIdBranchOption(id: sub.branchId, name: sub.assignedShowroom),
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -879,8 +1327,6 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // Assigned Showroom Dropdown Row
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -914,8 +1360,8 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                         border: Border.all(color: const Color(0xFFCBD5E1)),
                       ),
                       child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: sub.assignedShowroom,
+                        child: DropdownButton<int?>(
+                          value: sub.branchId,
                           isDense: true,
                           isExpanded: true,
                           icon: const Icon(LucideIcons.chevronDown, size: 12, color: Color(0xFF64748B)),
@@ -924,22 +1370,26 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF0F172A),
                           ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'All Showrooms / Global',
-                              child: Text('All Showrooms / Global', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Main Showroom (MAIN-01)',
-                              child: Text('Main Showroom (MAIN-01)', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Tambaram Showroom (TMB-02)',
-                              child: Text('Tambaram Showroom (TMB-02)', overflow: TextOverflow.ellipsis),
-                            ),
-                          ],
+                          items: branchDropdownOpts
+                              .map(
+                                (b) => DropdownMenuItem<int?>(
+                                  value: b.id,
+                                  child: Text(b.name, overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
                           onChanged: (val) {
-                            if (val != null) setState(() => sub.assignedShowroom = val);
+                            final matched = branchDropdownOpts.firstWhere(
+                              (b) => b.id == val,
+                              orElse: () => const SubIdBranchOption(
+                                id: null,
+                                name: 'All Showrooms / Global',
+                              ),
+                            );
+                            setState(() {
+                              sub.branchId = val;
+                              sub.assignedShowroom = matched.name;
+                            });
                           },
                         ),
                       ),
@@ -950,29 +1400,45 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
             ],
           );
 
-          final saveBtn = ElevatedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Permissions saved for ${sub.name} (${sub.username}).'),
-                  backgroundColor: const Color(0xFF0E4D34),
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          final actionButtons = Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: _isSaving ? null : _saveChanges,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(LucideIcons.save, size: 14),
+                label: Text(
+                  _isSaving ? 'Saving...' : 'Save Changes',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                 ),
-              );
-            },
-            icon: const Icon(LucideIcons.save, size: 14),
-            label: const Text(
-              'Save Changes',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF166534),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF166534),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _isDeleting ? null : _confirmDeleteSubId,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFDC2626),
+                  side: const BorderSide(color: Color(0xFFFECACA)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Icon(LucideIcons.trash2, size: 15),
+              ),
+            ],
           );
 
           if (isNarrow) {
@@ -981,7 +1447,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
               children: [
                 headerText,
                 const SizedBox(height: 14),
-                saveBtn,
+                actionButtons,
               ],
             );
           }
@@ -992,7 +1458,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
             children: [
               Expanded(child: headerText),
               const SizedBox(width: 16),
-              saveBtn,
+              actionButtons,
             ],
           );
         },
@@ -1000,10 +1466,9 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
     );
   }
 
-  // ─── 3. STRICT MODE BANNER (Image 2 & 3) ──────────────────────
+  // ─── 3. STRICT MODE BANNER ────────────────────────────────────
 
-  Widget _buildStrictModeBanner() {
-    final sub = _currentSubId;
+  Widget _buildStrictModeBanner(SubIdItem sub) {
     final isActive = sub.isInvoiceOnlyStrict;
 
     return AnimatedContainer(
@@ -1085,7 +1550,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
 
           final buttonWidget = isActive
               ? ElevatedButton(
-                  onPressed: _toggleStrictInvoiceMode,
+                  onPressed: _isSaving ? null : _toggleStrictInvoiceMode,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFD97706),
                     foregroundColor: Colors.white,
@@ -1099,7 +1564,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                   ),
                 )
               : ElevatedButton.icon(
-                  onPressed: _toggleStrictInvoiceMode,
+                  onPressed: _isSaving ? null : _toggleStrictInvoiceMode,
                   icon: const Icon(LucideIcons.zap, size: 13, color: Color(0xFFF59E0B)),
                   label: const Text(
                     'Enable Invoice Only',
@@ -1178,8 +1643,6 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // Build tree nodes
           ...kAccessControlHierarchy.map((rootNode) => _buildTreeNode(rootNode, 0)),
         ],
       ),
@@ -1210,10 +1673,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
         child: Row(
           children: [
-            // Indentation
             SizedBox(width: (level * 22).toDouble()),
-
-            // Expand/Collapse Chevron (for non-leaf)
             if (!node.isLeaf)
               InkWell(
                 onTap: () {
@@ -1236,10 +1696,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
               )
             else
               const SizedBox(width: 17),
-
             const SizedBox(width: 4),
-
-            // Checkbox Container
             InkWell(
               onTap: () => _toggleNodePermission(node),
               borderRadius: BorderRadius.circular(4),
@@ -1273,10 +1730,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
                 ),
               ),
             ),
-
             const SizedBox(width: 10),
-
-            // Node Title
             Flexible(
               child: Text(
                 node.title,
@@ -1313,7 +1767,7 @@ class _SubIdsPageState extends ConsumerState<SubIdsPage> {
 // ─── ADD NEW SUB-ID MODAL DIALOG ───────────────────────────────
 
 class _AddSubIdDialog extends StatefulWidget {
-  final Function(SubIdItem) onCreated;
+  final Future<void> Function(String createdUsername) onCreated;
 
   const _AddSubIdDialog({required this.onCreated});
 
@@ -1322,42 +1776,61 @@ class _AddSubIdDialog extends StatefulWidget {
 }
 
 class _AddSubIdDialogState extends State<_AddSubIdDialog> {
-  final _nameCtrl = TextEditingController();
-  final _usernameCtrl = TextEditingController();
+  final _firstNameCtrl = TextEditingController();
+  final _lastNameCtrl = TextEditingController();
+  final _prefixCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
-  String _assignedShowroom = 'All Showrooms / Global';
+  bool _obscurePassword = true;
   bool _invoiceOnlyStrict = false;
+  bool _isSubmitting = false;
+  String? _errorText;
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _usernameCtrl.dispose();
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
+    _prefixCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final name = _nameCtrl.text.trim();
-    final username = _usernameCtrl.text.trim();
-    if (name.isEmpty || username.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all required fields')),
-      );
+  Future<void> _submit() async {
+    final firstName = _firstNameCtrl.text.trim();
+    final lastName = _lastNameCtrl.text.trim();
+    final prefix = _prefixCtrl.text.trim();
+    final password = _passwordCtrl.text;
+
+    if (firstName.isEmpty || lastName.isEmpty || prefix.isEmpty || password.isEmpty) {
+      setState(() => _errorText = 'Please fill all required fields.');
       return;
     }
 
-    final newSubId = SubIdItem(
-      id: 'sub_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      name: name,
-      username: username.toLowerCase(),
-      email: '${username.toLowerCase()}.ravinew2004@bnxmail.com',
-      assignedShowroom: _assignedShowroom,
-      isInvoiceOnlyStrict: _invoiceOnlyStrict,
-      permissions: _invoiceOnlyStrict ? {'sales_section_all', 'sales_invoice'} : {},
-    );
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
 
-    widget.onCreated(newSubId);
-    Navigator.pop(context);
+    try {
+      final res = await UserRepository.createSubId(
+        prefix: prefix,
+        password: password,
+        firstName: firstName,
+        lastName: lastName,
+        accountType: 'BUSINESS',
+        permissions: _invoiceOnlyStrict ? const [210] : const [],
+      );
+      if (!mounted) return;
+      final createdUsername =
+          (res?['subUsername'] ?? res?['username'] ?? prefix).toString();
+      Navigator.pop(context);
+      await widget.onCreated(createdUsername);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorText = e is ApiException ? e.message : e.toString();
+      });
+    }
   }
 
   @override
@@ -1374,7 +1847,6 @@ class _AddSubIdDialogState extends State<_AddSubIdDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Row
               Row(
                 children: [
                   Container(
@@ -1423,91 +1895,132 @@ class _AddSubIdDialogState extends State<_AddSubIdDialog> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 20),
-
-              // Staff Member Name *
-              const Text('Staff Member Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _nameCtrl,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-                decoration: _dialogInputDeco('e.g. Anand Kumar'),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Sub-ID Username / Prefix *
-              const Text('Sub-ID Prefix (Username) *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _usernameCtrl,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-                decoration: _dialogInputDeco('e.g. sales2 (creates sales2.ravinew2004@bnxmail.com)'),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Assigned Showroom
-              const Text('Showroom Assignment *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _assignedShowroom,
-                    isExpanded: true,
-                    icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                    items: const [
-                      DropdownMenuItem(value: 'All Showrooms / Global', child: Text('All Showrooms / Global')),
-                      DropdownMenuItem(value: 'Main Showroom (MAIN-01)', child: Text('Main Showroom (MAIN-01)')),
-                      DropdownMenuItem(value: 'Tambaram Showroom (TMB-02)', child: Text('Tambaram Showroom (TMB-02)')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _assignedShowroom = val);
-                    },
+              if (_errorText != null) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Text(
+                    _errorText!,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
                   ),
                 ),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'First Name *',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: _firstNameCtrl,
+                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          decoration: _dialogInputDeco('e.g. Ravi'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Last Name *',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: _lastNameCtrl,
+                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          decoration: _dialogInputDeco('e.g. Kumar'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-
               const SizedBox(height: 16),
-
-              // Password *
-              const Text('Password *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+              const Text(
+                'Sub-ID Prefix (Username) *',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _prefixCtrl,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                decoration: _dialogInputDeco('e.g. ravikumar'),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Password *',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
               const SizedBox(height: 6),
               TextFormField(
                 controller: _passwordCtrl,
-                obscureText: true,
+                obscureText: _obscurePassword,
                 style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-                decoration: _dialogInputDeco('Enter staff login password'),
+                decoration: _dialogInputDeco('Enter staff login password').copyWith(
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
+                      size: 16,
+                      color: const Color(0xFF64748B),
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
               ),
-
               const SizedBox(height: 16),
-
-              // Strict Mode Switch
               SwitchListTile(
                 value: _invoiceOnlyStrict,
                 onChanged: (val) => setState(() => _invoiceOnlyStrict = val),
-                title: const Text('Strict Invoice-Only Mode', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                subtitle: const Text('Restricts staff to invoice generation only', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                title: const Text(
+                  'Strict Invoice-Only Mode',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Restricts staff to invoice generation only',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                ),
                 activeColor: const Color(0xFF059669),
                 contentPadding: EdgeInsets.zero,
               ),
-
               const SizedBox(height: 24),
-
-              // Action Buttons
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _isSubmitting ? null : () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF0F172A),
                         side: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -1521,7 +2034,7 @@ class _AddSubIdDialogState extends State<_AddSubIdDialog> {
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: _submit,
+                      onPressed: _isSubmitting ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF059669),
                         foregroundColor: Colors.white,
@@ -1529,9 +2042,9 @@ class _AddSubIdDialogState extends State<_AddSubIdDialog> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      child: const Text(
-                        'Create Sub-ID',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      child: Text(
+                        _isSubmitting ? 'Creating...' : 'Create Sub-ID',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),

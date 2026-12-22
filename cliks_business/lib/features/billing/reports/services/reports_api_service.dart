@@ -468,6 +468,25 @@ class ReportsApiService {
     return extractList(data);
   }
 
+  /// `GET /products/reports/top-products`
+  Future<List<Map<String, dynamic>>> getTopProducts({
+    String? accountEmail,
+    String? branchId,
+    String? period,
+    bool forceRefresh = false,
+  }) async {
+    final data = await _get(
+      '/products/reports/top-products',
+      query: {
+        if (period != null && period.trim().isNotEmpty) 'period': period.trim(),
+      },
+      accountEmail: accountEmail,
+      branchId: branchId,
+      forceRefresh: forceRefresh,
+    );
+    return extractList(data);
+  }
+
   Future<List<Map<String, dynamic>>> getWarehouses({
     String? accountEmail,
     String? branchId,

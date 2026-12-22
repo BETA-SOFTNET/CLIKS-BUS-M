@@ -1020,76 +1020,219 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
   }
 
   Widget _buildUnverifiedBanner(CaVerificationModel v) {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (v.isRejected && v.rejectionReason.isNotEmpty) ...[
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 650;
+
+        final verifyBtn = ElevatedButton.icon(
+          onPressed: () => _openVerifyDialog(v),
+          icon: const Icon(LucideIcons.shieldCheck, size: 16),
+          label: const Text(
+            'Verify ICAI Credentials',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF2563EB),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+
+        final gateIcon = Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFFDBEAFE),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            LucideIcons.award,
+            color: Color(0xFF2563EB),
+            size: 22,
+          ),
+        );
+
+        final gateInfo = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFECACA)),
+                color: const Color(0xFF2563EB),
+                borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(
-                'Previous verification rejected: ${v.rejectionReason}',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: Color(0xFF991B1B),
-                  fontWeight: FontWeight.w600,
+              child: const Text(
+                'VERIFICATION REQUIRED',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  letterSpacing: 0.4,
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Chartered Accountant (ICAI) Credential Gate',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'FIN-PRO is exclusively accessible to certified Chartered Accountants with an active Certificate of Practice (COP). Only verified CA professionals can access this suite.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFF475569),
+                height: 1.45,
               ),
             ),
           ],
-          const Row(
-            children: [
-              Icon(LucideIcons.badgeCheck, color: Color(0xFF2563EB), size: 22),
-              SizedBox(width: 10),
-              Text(
-                'ICAI Verification Required for FIN-PRO',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (v.isRejected && v.rejectionReason.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Text(
+                  'Previous verification rejected: ${v.rejectionReason}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFF991B1B),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Submit your ICAI membership number and practice details to unlock FIN-PRO advisory modules and subscription plans.',
-            style: TextStyle(
-              fontSize: 13,
-              color: Color(0xFF64748B),
-              height: 1.45,
+            Container(
+              padding: EdgeInsets.all(isCompact ? 16 : 20),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF93C5FD)),
+              ),
+              child: isCompact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            gateIcon,
+                            const SizedBox(width: 12),
+                            Expanded(child: gateInfo),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(width: double.infinity, child: verifyBtn),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        gateIcon,
+                        const SizedBox(width: 16),
+                        Expanded(child: gateInfo),
+                        const SizedBox(width: 16),
+                        verifyBtn,
+                      ],
+                    ),
             ),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            onPressed: () => _openVerifyDialog(v),
-            icon: const Icon(LucideIcons.shieldCheck, size: 16),
-            label: const Text('Verify ICAI Credentials'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF056B43),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 18 : 28,
+                vertical: isCompact ? 28 : 40,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFF1F5F9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      LucideIcons.lock,
+                      size: 22,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'FIN-PRO Dashboard & Subscription Locked',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: const Text(
+                      'To access FIN-PRO subscriptions and open the auditor dashboard, you must first verify your ICAI registration credentials above.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF64748B),
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    onPressed: () => _openVerifyDialog(v),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF166534),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Verify ICAI Credentials Now',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }

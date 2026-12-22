@@ -1365,11 +1365,12 @@ class CliksAuthService {
 
     final map = Map<String, dynamic>.from(decoded);
     if (res.statusCode >= 400 || map['success'] == false) {
-      final msg = map['message']?.toString() ??
-          map['error']?.toString() ??
+      final msg = _extractErrorMessage(map['message']) ??
+          _extractErrorMessage(map['error']) ??
+          _extractErrorMessage(map['detail']) ??
           friendlyHttpMessage(res.statusCode);
-      final code = map['code']?.toString() ??
-          map['error']?.toString() ??
+      final code = _extractErrorCode(map['code']) ??
+          _extractErrorCode(map['error']) ??
           'HTTP_${res.statusCode}';
       throw CliksAuthException(
         statusCode: res.statusCode >= 400 ? res.statusCode : 400,
@@ -1379,6 +1380,35 @@ class CliksAuthService {
       );
     }
     return map;
+  }
+
+  static String? _extractErrorMessage(dynamic value) {
+    if (value == null) return null;
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+    if (value is Map) {
+      return _extractErrorMessage(value['message']) ??
+          _extractErrorMessage(value['error']) ??
+          _extractErrorMessage(value['detail']);
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static String? _extractErrorCode(dynamic value) {
+    if (value == null) return null;
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+    if (value is Map) {
+      return _extractErrorCode(value['code']) ??
+          _extractErrorCode(value['error']);
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
   }
 
   static String friendlyHttpMessage(int statusCode) {
@@ -1393,6 +1423,8 @@ class CliksAuthService {
         return 'Requested endpoint not found.';
       case 422:
         return 'Validation failed. Please check the request details.';
+      case 429:
+        return 'Too many authentication attempts. Please try again in a few minutes.';
       default:
         if (statusCode >= 500) {
           return 'Internal server error ($statusCode). Please try again.';

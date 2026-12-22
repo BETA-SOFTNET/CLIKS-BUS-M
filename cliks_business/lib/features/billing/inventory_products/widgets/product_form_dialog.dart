@@ -1390,12 +1390,16 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
             children: [
               Icon(LucideIcons.zap, size: 15, color: Color(0xFF1D4ED8)),
               SizedBox(width: 6),
-              Text(
-                'Service Offering & Billing Specifications',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF1E40AF),
+              Expanded(
+                child: Text(
+                  'Service Offering & Billing Specifications',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E40AF),
+                  ),
                 ),
               ),
             ],

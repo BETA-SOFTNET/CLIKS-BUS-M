@@ -6,6 +6,8 @@ import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../auth/pages/login_screen.dart';
 import '../../profile/presentation/manage_account_screen.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
 
 final macosAccountMenuVisibleProvider = StateProvider<bool>((ref) => false);
 
@@ -21,6 +23,10 @@ class MacOSAccountMenuCard extends ConsumerWidget {
     final username = email.contains('@')
         ? email.split('@').first
         : (activeAccount.name.isNotEmpty ? activeAccount.name : 'User');
+    final canUseSubIds = ref.watch(currentSubscriptionLimitsProvider).maybeWhen(
+          data: (limits) => limits.limit(BusinessQuota.subIds) > 0,
+          orElse: () => false,
+        );
 
     return Material(
       color: Colors.transparent,
@@ -277,18 +283,19 @@ class MacOSAccountMenuCard extends ConsumerWidget {
                 },
               ),
 
-              // 2. Manage SubIDs
-              _buildMenuItem(
-                icon: LucideIcons.users,
-                title: 'Manage SubIDs',
-                onTap: () {
-                  ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
-                  ref.read(navigationProvider.notifier).setModuleAndRoute(
-                        AppModule.books,
-                        AppRoute.subIds,
-                      );
-                },
-              ),
+              // 2. Manage SubIDs (visible only for allowed subscription plans)
+              if (canUseSubIds)
+                _buildMenuItem(
+                  icon: LucideIcons.users,
+                  title: 'Manage SubIDs',
+                  onTap: () {
+                    ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
+                    ref.read(navigationProvider.notifier).setModuleAndRoute(
+                          AppModule.books,
+                          AppRoute.subIds,
+                        );
+                  },
+                ),
 
               // 3. Add another account
               _buildMenuItem(

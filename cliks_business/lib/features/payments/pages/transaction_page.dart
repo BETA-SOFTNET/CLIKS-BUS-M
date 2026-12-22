@@ -8,9 +8,11 @@ import '../../../data/account_provider.dart';
 import '../../../models/account_model.dart';
 import '../../../data/models/payment_transaction_models.dart';
 import '../../../data/repositories/payment_transaction_repository.dart';
+import '../../billing/accounting/repositories/accounting_repository.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../providers/payments_refresh_coordinator.dart';
+import '../widgets/bank_reconciliation_workspace_dialog.dart';
 
 /// Payments & Cash Flow Engine Page
 /// Complete end-to-end backend API integration with https://cliks.beta-softnet.com/api
@@ -241,22 +243,16 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
   // ── Calculated Real KPI Figures ──────────────────────────────────────────
   double get _totalInward {
     double sum = 0.0;
-    for (final t in _transactions) {
-      if (t.isIncome) sum += t.amount;
-    }
-    for (final l in _reportsLedger) {
-      if (l.isReceive) sum += l.paidAmount;
+    for (final item in _unifiedInwardOutwardList) {
+      if (item.isReceive) sum += item.displayTransactedAmount;
     }
     return sum;
   }
 
   double get _totalOutward {
     double sum = 0.0;
-    for (final t in _transactions) {
-      if (t.isExpense) sum += t.amount;
-    }
-    for (final l in _reportsLedger) {
-      if (l.isPay) sum += l.paidAmount;
+    for (final item in _unifiedInwardOutwardList) {
+      if (item.isPay) sum += item.displayTransactedAmount;
     }
     return sum;
   }
@@ -291,26 +287,22 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
   double get _dailyCollections {
     final now = DateTime.now();
     double todaySum = 0.0;
-    for (final t in _transactions) {
-      if (t.isIncome && t.date != null) {
-        if (t.date!.year == now.year && t.date!.month == now.month && t.date!.day == now.day) {
-          todaySum += t.amount;
-        }
+    for (final item in _unifiedInwardOutwardList) {
+      final d = item.createdAt;
+      if (item.isReceive &&
+          d != null &&
+          d.year == now.year &&
+          d.month == now.month &&
+          d.day == now.day) {
+        todaySum += item.displayTransactedAmount;
       }
     }
-    for (final l in _reportsLedger) {
-      if (l.isReceive && l.createdAt != null) {
-        if (l.createdAt!.year == now.year && l.createdAt!.month == now.month && l.createdAt!.day == now.day) {
-          todaySum += l.paidAmount;
-        }
-      }
-    }
-    return todaySum > 0 ? todaySum : _totalInward;
+    return todaySum;
   }
 
   String get _efficiencyRate {
     final total = _totalInward + _totalOutward;
-    if (total <= 0) return '100.0%';
+    if (total <= 0) return '0.0%';
     final rate = (_totalInward / total) * 100.0;
     return '${rate.toStringAsFixed(1)}%';
   }
@@ -335,28 +327,41 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
     }).toList();
   }
 
-  // Unified Inward / Outward payment items list matching Web App Table (Image 2)
+  // Unified Inward / Outward payment items list from API reports & ledger
   List<PaymentLedgerItem> get _unifiedInwardOutwardList {
-    if (_reportsLedger.isNotEmpty) {
-      return _reportsLedger;
-    }
-    // Fallback if reports ledger is empty
-    return _transactions.map((t) {
-      return PaymentLedgerItem(
-        id: t.id,
-        type: t.isIncome ? 'receive' : 'pay',
-        partyName: t.displayTitle,
-        amount: t.amount,
-        paidAmount: t.amount,
-        totalOriginal: t.amount,
-        pendingAmount: 0.0,
-        paymentMode: 'Cash',
-        referenceNumber: t.displayReference,
-        status: 'Completed',
-        reconciliationStatus: 'matched',
-        createdAt: t.date ?? t.createdAt,
+    final items = <PaymentLedgerItem>[..._reportsLedger];
+    final seenIds = items.map((e) => e.id.toString()).toSet();
+
+    for (final t in _transactions) {
+      if (seenIds.contains(t.id.toString())) continue;
+      seenIds.add(t.id.toString());
+      items.add(
+        PaymentLedgerItem(
+          id: t.id,
+          type: t.isIncome ? 'receive' : 'pay',
+          partyName: t.displayTitle,
+          amount: t.amount,
+          paidAmount: t.amount,
+          totalOriginal: t.amount,
+          pendingAmount: 0.0,
+          paymentMode: (t.schedule != null && t.schedule!.trim().isNotEmpty)
+              ? t.schedule!.trim()
+              : 'Cash',
+          referenceNumber: t.displayReference,
+          status: 'Posted',
+          reconciliationStatus: 'matched',
+          createdAt: t.date ?? t.createdAt,
+          notes: t.description,
+        ),
       );
-    }).toList();
+    }
+
+    items.sort((a, b) {
+      final da = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final db = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return db.compareTo(da);
+    });
+    return items;
   }
 
   List<PaymentLedgerItem> get _filteredInwardOutwardList {
@@ -2342,7 +2347,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Top Row: Type Pill + Transfer Funds Button
+                        // Top Row: Type Pill + Transfer + Edit/Delete Menu
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -2362,31 +2367,73 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
                                 ),
                               ),
                             ),
-                            InkWell(
-                              onTap: _openTransferFundsModal,
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                InkWell(
+                                  onTap: _openTransferFundsModal,
                                   borderRadius: BorderRadius.circular(6),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: const [
+                                        Icon(LucideIcons.arrowLeftRight, size: 11, color: Color(0xFF475569)),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Transfer',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF475569),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    Icon(LucideIcons.arrowLeftRight, size: 11, color: Color(0xFF475569)),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Transfer',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF475569),
+                                const SizedBox(width: 4),
+                                PopupMenuButton<String>(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  icon: const Icon(LucideIcons.ellipsisVertical, size: 16, color: Color(0xFF64748B)),
+                                  color: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  onSelected: (value) {
+                                    if (value == 'edit') {
+                                      _openEditAccountModal(acc);
+                                    } else if (value == 'delete') {
+                                      _confirmDeleteAccount(acc);
+                                    }
+                                  },
+                                  itemBuilder: (context) => [
+                                    const PopupMenuItem(
+                                      value: 'edit',
+                                      child: Row(
+                                        children: [
+                                          Icon(LucideIcons.pencil, size: 14, color: Color(0xFF2563EB)),
+                                          SizedBox(width: 8),
+                                          Text('Edit', style: TextStyle(fontSize: 13)),
+                                        ],
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'delete',
+                                      child: Row(
+                                        children: [
+                                          Icon(LucideIcons.trash2, size: 14, color: Color(0xFFDC2626)),
+                                          SizedBox(width: 8),
+                                          Text('Delete', style: TextStyle(fontSize: 13, color: Color(0xFFDC2626))),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
+                              ],
                             ),
                           ],
                         ),
@@ -2473,10 +2520,14 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
       orElse: () => _accounts.first,
     );
 
-    // Filter transactions relevant to this account (or all transactions if no specific account match)
+    // Filter transactions relevant to this account
     final accountTx = _transactions.where((t) {
       if (t.accountId != null) {
         return t.accountId.toString() == selectedAcc.id.toString();
+      }
+      final mode = (t.schedule ?? '').toLowerCase();
+      if (mode.isNotEmpty) {
+        return selectedAcc.isCash ? mode.contains('cash') : !mode.contains('cash');
       }
       return true;
     }).toList();
@@ -2499,47 +2550,133 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    const Text('📦', style: TextStyle(fontSize: 16)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Transaction Ledger: ${selectedAcc.displayName}',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.3,
+          if (isMobile) ...[
+            Row(
+              children: [
+                const Text('📦', style: TextStyle(fontSize: 16)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Transaction Ledger: ${selectedAcc.displayName}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.3,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (_) => const BankReconciliationWorkspaceDialog(),
+                    );
+                  },
+                  icon: const Icon(LucideIcons.fileSpreadsheet, size: 13, color: Color(0xFF1D4ED8)),
+                  label: const Text(
+                    'Attach Statement',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFBFDBFE)),
+                    backgroundColor: const Color(0xFFEFF6FF),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _openAddTransactionModal,
+                  icon: const Icon(LucideIcons.plus, size: 13, color: Colors.white),
+                  label: const Text(
+                    'Post Entry',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF166534),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    elevation: 0,
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Text('📦', style: TextStyle(fontSize: 16)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Transaction Ledger: ${selectedAcc.displayName}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -0.3,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => const BankReconciliationWorkspaceDialog(),
+                        );
+                      },
+                      icon: const Icon(LucideIcons.fileSpreadsheet, size: 13, color: Color(0xFF1D4ED8)),
+                      label: const Text(
+                        'Attach Statement',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        backgroundColor: const Color(0xFFEFF6FF),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _openAddTransactionModal,
+                      icon: const Icon(LucideIcons.plus, size: 13, color: Colors.white),
+                      label: const Text(
+                        'Post Entry',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF166534),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        elevation: 0,
                       ),
                     ),
                   ],
                 ),
-              ),
-              ElevatedButton.icon(
-                onPressed: _openAddTransactionModal,
-                icon: const Icon(LucideIcons.plus, size: 13, color: Colors.white),
-                label: const Text(
-                  'Post Entry',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF166534),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  elevation: 0,
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 18),
 
           if (accountTx.isEmpty)
@@ -3575,7 +3712,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
 
     dynamic fromAccId = _accounts.first.id;
     dynamic toAccId = _accounts.length > 1 ? _accounts[1].id : _accounts.first.id;
-    final amountCtrl = TextEditingController(text: '1000');
+    final amountCtrl = TextEditingController();
     bool isSubmitting = false;
 
     showDialog(
@@ -3756,7 +3893,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
   // ══════════════════════════════════════════════════════════════════════════
   void _openAddTransactionModal() {
     String type = 'income';
-    final amountCtrl = TextEditingController(text: '1000');
+    final amountCtrl = TextEditingController();
     String category = 'Direct Sales';
     final descCtrl = TextEditingController();
     final refCtrl = TextEditingController(text: 'POS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
@@ -4236,7 +4373,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
   // MODAL 7: CASHFREE GATEWAY CHECKOUT (POST /api/v1/payments/create-order)
   // ══════════════════════════════════════════════════════════════════════════
   void _openCreatePaymentOrderModal() {
-    final amountCtrl = TextEditingController(text: '4999');
+    final amountCtrl = TextEditingController();
     final orderIdCtrl = TextEditingController(text: 'ORDER_${DateTime.now().millisecondsSinceEpoch}');
     bool isSubmitting = false;
     String? createdSessionId;
@@ -4401,6 +4538,213 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
               ),
             );
           },
+        );
+      },
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // MODAL 8: EDIT / DELETE BANK OR CASH ACCOUNT
+  // ══════════════════════════════════════════════════════════════════════════
+  void _openEditAccountModal(CashFlowAccount acc) {
+    final nameCtrl = TextEditingController(text: acc.bankName);
+    final holderCtrl = TextEditingController(text: acc.accountHolder);
+    final numberCtrl = TextEditingController(text: acc.accountNumber);
+    final ifscCtrl = TextEditingController(text: acc.ifsc ?? '');
+    final branchCtrl = TextEditingController(text: acc.branch ?? '');
+    final balanceCtrl = TextEditingController(text: acc.currentBalance.toString());
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: Container(
+                width: 440,
+                padding: const EdgeInsets.all(24),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            acc.isCash ? 'Edit Cash Register' : 'Edit Bank Account',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF64748B)),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Bank / Register Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      TextField(controller: nameCtrl, decoration: _inputDecoration('Account name')),
+                      const SizedBox(height: 12),
+                      if (!acc.isCash) ...[
+                        const Text('Account Holder', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        TextField(controller: holderCtrl, decoration: _inputDecoration('Holder name')),
+                        const SizedBox(height: 12),
+                        const Text('Account Number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        TextField(controller: numberCtrl, decoration: _inputDecoration('Account number')),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('IFSC Code', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 6),
+                                  TextField(controller: ifscCtrl, decoration: _inputDecoration('IFSC')),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Branch', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 6),
+                                  TextField(controller: branchCtrl, decoration: _inputDecoration('Branch')),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      const Text('Current Balance (₹)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: balanceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _inputDecoration('0.00'),
+                      ),
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  final bal = double.tryParse(balanceCtrl.text.trim()) ?? acc.currentBalance;
+                                  setModalState(() => isSubmitting = true);
+                                  try {
+                                    final activeEmail = ref.read(activeAccountProvider).email.trim().toLowerCase();
+                                    final scope = ref.read(selectedShowroomScopeProvider);
+                                    final branchId = scope == 'All Showrooms' ? null : scope;
+                                    await AccountingRepository().updateBankAccount(
+                                      accountId: acc.id.toString(),
+                                      payload: {
+                                        'bank_name': nameCtrl.text.trim(),
+                                        'account_holder': holderCtrl.text.trim(),
+                                        'account_number': numberCtrl.text.trim(),
+                                        'ifsc': ifscCtrl.text.trim(),
+                                        'branch': branchCtrl.text.trim(),
+                                        'current_balance': bal,
+                                      },
+                                      accountEmail: activeEmail,
+                                      branchId: branchId,
+                                    );
+                                    if (context.mounted) {
+                                      Navigator.pop(ctx);
+                                      AppSnackbar.show(context, 'Account updated successfully!', type: SnackType.success);
+                                      _loadData(isManualReload: true);
+                                    }
+                                  } catch (e) {
+                                    setModalState(() => isSubmitting = false);
+                                    if (context.mounted) {
+                                      AppSnackbar.show(context, e.toString(), type: SnackType.error);
+                                    }
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF166534),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            elevation: 0,
+                          ),
+                          child: isSubmitting
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : const Text('Save Changes', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteAccount(CashFlowAccount acc) {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Delete Account', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          content: Text("Are you sure you want to delete '${acc.displayName}'? This action cannot be undone."),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                try {
+                  final activeEmail = ref.read(activeAccountProvider).email.trim().toLowerCase();
+                  final scope = ref.read(selectedShowroomScopeProvider);
+                  final branchId = scope == 'All Showrooms' ? null : scope;
+                  await AccountingRepository().deleteBankAccount(
+                    accountId: acc.id.toString(),
+                    accountEmail: activeEmail,
+                    branchId: branchId,
+                  );
+                  if (context.mounted) {
+                    AppSnackbar.show(context, "'${acc.displayName}' deleted successfully!", type: SnackType.success);
+                    _loadData(isManualReload: true);
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    AppSnackbar.show(context, e.toString(), type: SnackType.error);
+                  }
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
         );
       },
     );

@@ -16,6 +16,8 @@ import '../presentation/manage_account_screen.dart';
 import '../../../core/network/token_service.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/repositories/user_repository.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
@@ -742,93 +744,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ),
                   );
                 }),
-                // Manage Account button
-                GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ManageAccountScreen(),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 4, bottom: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
-                          ),
-                          child: const Icon(
-                            LucideIcons.userCog,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'Manage Account',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                // Add another account button
-                GestureDetector(
-                  onTap: () {
-                    _showAddAccountDialog();
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
-                          ),
-                          child: const Icon(
-                            LucideIcons.plus,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'Add another account',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -1151,6 +1066,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       }
     }
 
+    final canUseSubIds = ref.watch(currentSubscriptionLimitsProvider).maybeWhen(
+          data: (limits) => limits.limit(BusinessQuota.subIds) > 0,
+          orElse: () => false,
+        );
+
     return Column(
       children: [
         buildActionCard(
@@ -1164,6 +1084,19 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             );
           },
         ),
+        if (canUseSubIds)
+          buildActionCard(
+            icon: LucideIcons.users,
+            iconColor: const Color(0xFF166534),
+            iconBg: const Color(0xFFECFDF5),
+            title: 'Manage Sub-IDs',
+            onTap: () {
+              ref.read(navigationProvider.notifier).setModuleAndRoute(
+                    AppModule.books,
+                    AppRoute.subIds,
+                  );
+            },
+          ),
         buildActionCard(
           icon: LucideIcons.userPlus,
           iconColor: const Color(0xFF1D4ED8),

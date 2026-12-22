@@ -1,8 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../subscription/models/route_access.dart';
+import '../subscription/providers/subscription_provider.dart';
 import '../../core/navigation/navigation_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_card.dart' as saas;
@@ -13,6 +16,8 @@ import '../../data/models/payment_transaction_models.dart';
 import '../../data/repositories/payment_transaction_repository.dart';
 import '../../data/repositories/payments_repository.dart';
 import '../../models/account_model.dart';
+import '../billing/expenses/models/expenses_models.dart';
+import '../billing/expenses/repositories/expenses_repository.dart';
 import '../billing/providers/accounting_provider.dart';
 import '../billing/reports/models/reports_models.dart';
 import '../billing/reports/services/reports_api_service.dart';
@@ -36,6 +41,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   List<CashFlowTransaction> _transactions = [];
   List<PaymentTransaction> _reportReceivables = [];
   List<PaymentTransaction> _reportPayables = [];
+  List<Map<String, dynamic>> _topProducts = [];
+  List<ExpenseApiRecord> _expenses = [];
+  String? _selectedExpenseCategory;
   ReportsDashboardSummary? _dashboardSummary;
   bool _isLoadingData = false;
   int _loadVersion = 0;
@@ -94,11 +102,26 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             overdueInvoices: const [],
           ),
         ),
+        ReportsApiService()
+            .getTopProducts(
+              accountEmail: activeEmail.isNotEmpty ? activeEmail : null,
+              branchId: branchId,
+              period: apiPeriod,
+            )
+            .catchError((_) => <Map<String, dynamic>>[]),
+        ExpensesRepository()
+            .getExpenses(
+              accountEmail: activeEmail.isNotEmpty ? activeEmail : null,
+              branchId: branchId,
+            )
+            .catchError((_) => <ExpenseApiRecord>[]),
       ]);
       if (version != _loadVersion || !mounted) return;
       final summary = results[0] as ReportsDashboardSummary;
       final txList = results[1] as List<CashFlowTransaction>;
       final reports = results[2] as PaymentReports;
+      final topProducts = results[3] as List<Map<String, dynamic>>;
+      final expenses = results[4] as List<ExpenseApiRecord>;
       setState(() {
         if (summary.hasData) {
           _dashboardSummary = summary;
@@ -106,6 +129,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         _transactions = txList;
         _reportReceivables = reports.receivables;
         _reportPayables = reports.payables;
+        _topProducts = topProducts;
+        _expenses = expenses;
+        _selectedExpenseCategory = null;
         _isLoadingData = false;
       });
     } catch (_) {
@@ -294,9 +320,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final isCompactMobile = isMobile && screenWidth < 400;
 
     final activeIds = ref.watch(dashboardShortcutsProvider);
-    final activeShortcuts = allDashboardShortcuts
-        .where((s) => activeIds.contains(s.id))
-        .toList();
+    final limits = ref.watch(currentSubscriptionLimitsProvider).valueOrNull;
+    final activeShortcuts = allDashboardShortcuts.where((s) {
+      if (!activeIds.contains(s.id)) return false;
+      if (limits == null) return true;
+      return canAccessRoute(limits, s.route);
+    }).toList();
     final accountingEntries = ref.watch(accountingEntriesProvider);
     final metrics = _computeMetrics(_selectedTimeframe, accountingEntries);
 
@@ -319,7 +348,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
 
           SliverToBoxAdapter(
-            child: SizedBox(height: isCompactMobile ? 10 : 18),
+            child: SizedBox(height: isMobile ? 10 : 18),
           ),
 
           // ─── 2. 4 TOP KPI METRIC CARDS ROW (Reference 1) ───
@@ -345,7 +374,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 isCompactMobile ? 12 : (isMobile ? 14 : 24),
-                16,
+                isMobile ? 10 : 16,
                 isCompactMobile ? 12 : (isMobile ? 14 : 24),
                 0,
               ),
@@ -354,7 +383,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
 
           SliverToBoxAdapter(
-            child: SizedBox(height: isCompactMobile ? 10 : 20),
+            child: SizedBox(height: isMobile ? 10 : 20),
           ),
 
           // ─── 3. QUICK ACTION CENTER (BENTO MODULE) ───
@@ -366,13 +395,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               child:
                   BentoCard(
                         title: 'Quick Action Center',
-                        subtitle: isCompactMobile
+                        subtitle: isMobile
                             ? null
                             : 'Rapid navigation to essential business tasks & workflows',
                         icon: LucideIcons.zap,
                         iconColor: const Color(0xFF166534),
                         iconBackgroundColor: const Color(0xFFDCF2E4),
-                        padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
+                        padding: EdgeInsets.all(isMobile ? 12 : 20),
                         badge: Container(
                           padding: EdgeInsets.symmetric(
                             horizontal: isCompactMobile ? 6 : 7,
@@ -436,7 +465,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                             ),
                           ),
                         ),
-                        child: isCompactMobile
+                        child: isMobile
                             ? _buildCompactMobileShortcutsGrid(
                                 context,
                                 ref,
@@ -481,7 +510,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
 
           SliverToBoxAdapter(
-            child: SizedBox(height: isCompactMobile ? 10 : 28),
+            child: SizedBox(height: isMobile ? 10 : 24),
           ),
 
           // ─── 4. ANALYTICS & CHARTS SECTION ───
@@ -1014,7 +1043,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       width: double.infinity,
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 12 : 16,
-        vertical: 11,
+        vertical: isMobile ? 8 : 11,
       ),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1675,114 +1704,347 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     );
   }
 
+  static const List<Color> _expensePalette = [
+    Color(0xFF166534),
+    Color(0xFF22C55E),
+    Color(0xFF15803D),
+    Color(0xFF4ADE80),
+    Color(0xFF86EFAC),
+    Color(0xFF10B981),
+  ];
+
   Widget _buildExpenseDistributionCard(
     BuildContext context,
     WidgetRef ref, [
     bool isCompactMobile = false,
   ]) {
+    final grouped = <String, double>{};
+    double totalExpense = 0.0;
+    for (final exp in _expenses) {
+      final cat =
+          exp.category.trim().isEmpty ? 'Uncategorized' : exp.category.trim();
+      final amt = exp.totalPaid < 0 ? 0.0 : exp.totalPaid;
+      grouped[cat] = (grouped[cat] ?? 0.0) + amt;
+      totalExpense += amt;
+    }
+
+    final sortedEntries = grouped.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final slices = <_ExpenseDonutSlice>[];
+    for (var i = 0; i < sortedEntries.length; i++) {
+      final entry = sortedEntries[i];
+      final pct = totalExpense > 0 ? (entry.value / totalExpense) * 100.0 : 0.0;
+      slices.add(
+        _ExpenseDonutSlice(
+          category: entry.key,
+          amount: entry.value,
+          percentage: pct,
+          color: _expensePalette[i % _expensePalette.length],
+        ),
+      );
+    }
+
+    final selectedSlice = _selectedExpenseCategory == null
+        ? null
+        : slices
+            .where((s) => s.category == _selectedExpenseCategory)
+            .firstOrNull;
+
     return BentoCard(
       title: 'Expense Distribution',
       subtitle: isCompactMobile
           ? null
-          : 'Categorical allocation grouped by operational expense heads',
+          : 'Expense allocation grouped by categories.',
       icon: LucideIcons.pieChart,
       iconColor: const Color(0xFFEA580C),
       iconBackgroundColor: const Color(0xFFFFF7ED),
       padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
-      badge: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isCompactMobile ? 6 : 7,
-          vertical: isCompactMobile ? 2 : 2.5,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF7ED),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          'BREAKDOWN',
-          style: GoogleFonts.inter(
-            fontSize: isCompactMobile ? 8.5 : 9.5,
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFFEA580C),
+      trailing: InkWell(
+        onTap: () => ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompactMobile ? 8 : 10,
+            vertical: isCompactMobile ? 4 : 6,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF3C7),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFFDE68A)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Inspect Vouchers (${_expenses.length})',
+                style: GoogleFonts.inter(
+                  fontSize: isCompactMobile ? 10.5 : 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFFB45309),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(
+                LucideIcons.externalLink,
+                size: 12,
+                color: Color(0xFFB45309),
+              ),
+            ],
           ),
         ),
       ),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          horizontal: isCompactMobile ? 12 : 20,
-          vertical: isCompactMobile ? 16 : 28,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF9FAFB),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: isCompactMobile ? 36 : 50,
-              height: isCompactMobile ? 36 : 50,
+      child: _expenses.isEmpty
+          ? Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactMobile ? 12 : 20,
+                vertical: isCompactMobile ? 16 : 28,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF7ED),
-                borderRadius: BorderRadius.circular(12),
+                color: const Color(0xFFF9FAFB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
               ),
-              child: Icon(
-                LucideIcons.receipt,
-                size: isCompactMobile ? 18 : 24,
-                color: const Color(0xFFEA580C),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: isCompactMobile ? 36 : 50,
+                    height: isCompactMobile ? 36 : 50,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      LucideIcons.receipt,
+                      size: isCompactMobile ? 18 : 24,
+                      color: const Color(0xFFEA580C),
+                    ),
+                  ),
+                  SizedBox(height: isCompactMobile ? 10 : 14),
+                  Text(
+                    'No Expense Data Logged',
+                    style: GoogleFonts.inter(
+                      fontSize: isCompactMobile ? 13 : 14,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Record operational business expenses to view your category distribution matrix and overhead audits.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: isCompactMobile ? 11 : 12,
+                      color: const Color(0xFF6B7280),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            SizedBox(height: isCompactMobile ? 10 : 14),
-            Text(
-              'No Expense Data Logged',
-              style: GoogleFonts.inter(
-                fontSize: isCompactMobile ? 13 : 14,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF1F2937),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Record operational business expenses to view your category distribution matrix and overhead audits.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: isCompactMobile ? 11 : 12,
-                color: const Color(0xFF6B7280),
-                height: 1.35,
-              ),
-            ),
-            SizedBox(height: isCompactMobile ? 12 : 16),
-            OutlinedButton.icon(
-              onPressed: () {
-                ref
-                    .read(navigationProvider.notifier)
-                    .setRoute(AppRoute.recordExpense);
-              },
-              icon: Icon(LucideIcons.plus, size: isCompactMobile ? 12 : 14),
-              label: Text(
-                'Record Expense',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
-                  fontSize: isCompactMobile ? 11 : 12,
+            )
+          : Column(
+              children: [
+                const SizedBox(height: 6),
+                Center(
+                  child: GestureDetector(
+                    onTapUp: (details) {
+                      final boxSize = isCompactMobile ? 148.0 : 168.0;
+                      final center = Offset(boxSize / 2, boxSize / 2);
+                      final dx = details.localPosition.dx - center.dx;
+                      final dy = details.localPosition.dy - center.dy;
+                      final dist = math.sqrt(dx * dx + dy * dy);
+                      final outerR = boxSize / 2;
+                      final innerR = outerR - (isCompactMobile ? 22 : 26);
+                      if (dist < innerR || dist > outerR || totalExpense <= 0) {
+                        setState(() => _selectedExpenseCategory = null);
+                        return;
+                      }
+                      var angle = math.atan2(dy, dx) + math.pi / 2;
+                      if (angle < 0) angle += 2 * math.pi;
+                      final targetFraction = angle / (2 * math.pi);
+                      double accum = 0.0;
+                      for (final s in slices) {
+                        final frac = s.amount / totalExpense;
+                        if (targetFraction >= accum &&
+                            targetFraction <= accum + frac) {
+                          setState(() {
+                            _selectedExpenseCategory =
+                                _selectedExpenseCategory == s.category
+                                    ? null
+                                    : s.category;
+                          });
+                          return;
+                        }
+                        accum += frac;
+                      }
+                    },
+                    child: SizedBox(
+                      width: isCompactMobile ? 148 : 168,
+                      height: isCompactMobile ? 148 : 168,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CustomPaint(
+                            size: Size.square(isCompactMobile ? 148 : 168),
+                            painter: _ExpenseDonutChartPainter(
+                              slices: slices,
+                              total: totalExpense,
+                              selectedCategory: _selectedExpenseCategory,
+                              strokeWidth: isCompactMobile ? 20 : 24,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  selectedSlice != null
+                                      ? selectedSlice.category.toUpperCase()
+                                      : 'TOTAL EXPENSE',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF64748B),
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '₹${_formatIndianCurrency(selectedSlice?.amount ?? totalExpense)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: isCompactMobile ? 15 : 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: selectedSlice != null
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  selectedSlice != null
+                                      ? '${selectedSlice.percentage.toStringAsFixed(1)}% Share'
+                                      : '100% Volume',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF16A34A),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF166534),
-                side: const BorderSide(color: Color(0xFF166534)),
-                padding: EdgeInsets.symmetric(
-                  horizontal: isCompactMobile ? 12 : 16,
-                  vertical: isCompactMobile ? 6 : 9,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
+                const SizedBox(height: 18),
+                ...slices.map((s) {
+                  final isSelected = _selectedExpenseCategory == s.category;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: MouseRegion(
+                      onEnter: (_) =>
+                          setState(() => _selectedExpenseCategory = s.category),
+                      onExit: (_) => setState(() {
+                        if (_selectedExpenseCategory == s.category) {
+                          _selectedExpenseCategory = null;
+                        }
+                      }),
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            _selectedExpenseCategory =
+                                isSelected ? null : s.category;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFF0FDF4)
+                                : const Color(0xFFFAFAFA),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF22C55E)
+                                  : const Color(0xFFE2E8F0),
+                              width: isSelected ? 1.4 : 1.0,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: s.color,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  s.category,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '₹${_formatIndianCurrency(s.amount)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${s.percentage.toStringAsFixed(1)}%',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF16A34A),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(
+                                LucideIcons.arrowRight,
+                                size: 12,
+                                color: Color(0xFF64748B),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
             ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1791,97 +2053,288 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     WidgetRef ref, [
     bool isCompactMobile = false,
   ]) {
+    double toNum(dynamic v) {
+      if (v is num) return v.toDouble();
+      if (v is String) {
+        return double.tryParse(v.replaceAll(',', '').trim()) ?? 0.0;
+      }
+      return 0.0;
+    }
+
+    final displayProducts = _topProducts.take(5).toList();
+
     return BentoCard(
       title: 'Top Performing Products',
       subtitle: isCompactMobile
           ? null
-          : 'Highest volume contributors & sales velocity matrix',
+          : 'Highest volume contributors matrix.',
       icon: LucideIcons.package,
       iconColor: const Color(0xFF2563EB),
       iconBackgroundColor: const Color(0xFFEFF6FF),
       padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
-      badge: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isCompactMobile ? 6 : 8,
-          vertical: isCompactMobile ? 2 : 3,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFF93C5FD), width: 0.5),
-        ),
-        child: Text(
-          'VOLUME MATRIX',
-          style: GoogleFonts.inter(
-            color: const Color(0xFF1D4ED8),
-            fontSize: isCompactMobile ? 8.5 : 9.5,
-            fontWeight: FontWeight.w800,
+      trailing: InkWell(
+        onTap: () => ref.read(navigationProvider.notifier).setRoute(AppRoute.products),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompactMobile ? 8 : 10,
+            vertical: isCompactMobile ? 4 : 6,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0FDF4),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'View Details (${_topProducts.length})',
+                style: GoogleFonts.inter(
+                  fontSize: isCompactMobile ? 10.5 : 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF166534),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(
+                LucideIcons.externalLink,
+                size: 12,
+                color: Color(0xFF166534),
+              ),
+            ],
           ),
         ),
       ),
-      trailing: TextButton.icon(
-        onPressed: () {
-          ref.read(navigationProvider.notifier).setRoute(AppRoute.products);
-        },
-        icon: Icon(LucideIcons.arrowRight, size: isCompactMobile ? 11 : 13),
-        label: Text(
-          'View All Products',
-          style: GoogleFonts.inter(
-            fontSize: isCompactMobile ? 11 : 12,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF166534),
-          ),
-        ),
-      ),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          vertical: isCompactMobile ? 18 : 36,
-          horizontal: isCompactMobile ? 12 : 20,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF9FAFB),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: isCompactMobile ? 36 : 46,
-              height: isCompactMobile ? 36 : 46,
+      child: displayProducts.isEmpty
+          ? Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                vertical: isCompactMobile ? 18 : 36,
+                horizontal: isCompactMobile ? 12 : 20,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(10),
+                color: const Color(0xFFF9FAFB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
               ),
-              child: Icon(
-                LucideIcons.boxes,
-                size: isCompactMobile ? 18 : 22,
-                color: const Color(0xFF2563EB),
+              child: Column(
+                children: [
+                  Container(
+                    width: isCompactMobile ? 36 : 46,
+                    height: isCompactMobile ? 36 : 46,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      LucideIcons.boxes,
+                      size: isCompactMobile ? 18 : 22,
+                      color: const Color(0xFF2563EB),
+                    ),
+                  ),
+                  SizedBox(height: isCompactMobile ? 10 : 12),
+                  Text(
+                    'No Product Sales Analytics Logged Yet',
+                    style: GoogleFonts.inter(
+                      fontSize: isCompactMobile ? 12.5 : 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'As sales orders and invoice line items are fulfilled, top contributing items will appear here.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: isCompactMobile ? 11 : 12,
+                      color: const Color(0xFF6B7280),
+                    ),
+                  ),
+                ],
               ),
+            )
+          : Column(
+              children: displayProducts.asMap().entries.map((entry) {
+                final rank = entry.key + 1;
+                final p = entry.value;
+                final name = (p['name'] ?? p['product_name'] ?? 'Product')
+                    .toString()
+                    .trim();
+                final sku = (p['sku'] ?? 'N/A').toString().trim();
+                final unit = (p['unit'] ?? 'pcs').toString().trim();
+                final soldVal = toNum(p['sold'] ?? p['qty_sold']);
+                final soldStr = soldVal == soldVal.roundToDouble()
+                    ? soldVal.round().toString()
+                    : soldVal.toStringAsFixed(1);
+                final totalSales =
+                    toNum(p['total_sales'] ?? p['revenue'] ?? p['amount']);
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: InkWell(
+                    onTap: () => ref
+                        .read(navigationProvider.notifier)
+                        .setRoute(AppRoute.products),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAFAFA),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF0FDF4),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFBBF7D0)),
+                            ),
+                            child: Text(
+                              '#$rank',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF166534),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Sold: $soldStr $unit  •  ${sku.isEmpty ? 'N/A' : sku}',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11.5,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '₹${_formatIndianCurrency(totalSales)}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'DETAILS →',
+                                style: GoogleFonts.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF16A34A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
-            SizedBox(height: isCompactMobile ? 10 : 12),
-            Text(
-              'No Product Sales Analytics Logged Yet',
-              style: GoogleFonts.inter(
-                fontSize: isCompactMobile ? 12.5 : 13.5,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF1F2937),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'As sales orders and invoice line items are fulfilled, top contributing items will appear here.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: isCompactMobile ? 11 : 12,
-                color: const Color(0xFF6B7280),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
+}
+
+class _ExpenseDonutSlice {
+  final String category;
+  final double amount;
+  final double percentage;
+  final Color color;
+
+  const _ExpenseDonutSlice({
+    required this.category,
+    required this.amount,
+    required this.percentage,
+    required this.color,
+  });
+}
+
+class _ExpenseDonutChartPainter extends CustomPainter {
+  final List<_ExpenseDonutSlice> slices;
+  final double total;
+  final String? selectedCategory;
+  final double strokeWidth;
+
+  const _ExpenseDonutChartPainter({
+    required this.slices,
+    required this.total,
+    required this.selectedCategory,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    if (total <= 0 || slices.isEmpty) {
+      final bgPaint = Paint()
+        ..color = const Color(0xFFE2E8F0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth;
+      canvas.drawCircle(center, radius, bgPaint);
+      return;
+    }
+
+    double startAngle = -math.pi / 2;
+    for (final slice in slices) {
+      if (slice.amount <= 0) continue;
+      final sweep = (slice.amount / total) * 2 * math.pi;
+      final isSelected = selectedCategory == slice.category;
+      final isDimmed =
+          selectedCategory != null && selectedCategory != slice.category;
+
+      final paint = Paint()
+        ..color = isDimmed ? slice.color.withValues(alpha: 0.35) : slice.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isSelected ? strokeWidth + 4 : strokeWidth
+        ..strokeCap = StrokeCap.butt;
+
+      canvas.drawArc(rect, startAngle, sweep, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExpenseDonutChartPainter oldDelegate) =>
+      oldDelegate.total != total ||
+      oldDelegate.selectedCategory != selectedCategory ||
+      oldDelegate.slices.length != slices.length;
 }
 
 class _CompactMobileShortcutButton extends StatelessWidget {

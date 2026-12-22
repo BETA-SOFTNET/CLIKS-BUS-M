@@ -338,6 +338,7 @@ class SalesInvoiceModel {
   final String customerGstin;
   final String billingAddress;
   final String shippingAddress;
+  final String placeOfSupply;
   final String customerPoNumber;
   final DateTime? invoiceDate;
   final DateTime? createdAt;
@@ -356,6 +357,8 @@ class SalesInvoiceModel {
   final double balanceDue;
   final String notes;
   final String? branchId;
+  final String? bankAccountId;
+  final int loyaltyPointsRedeemed;
   final String? irn;
   final String? ackNo;
   final String? ackDate;
@@ -374,6 +377,7 @@ class SalesInvoiceModel {
     this.customerGstin = '',
     this.billingAddress = '',
     this.shippingAddress = '',
+    this.placeOfSupply = '',
     this.customerPoNumber = '',
     this.invoiceDate,
     this.createdAt,
@@ -392,6 +396,8 @@ class SalesInvoiceModel {
     this.balanceDue = 0.0,
     this.notes = '',
     this.branchId,
+    this.bankAccountId,
+    this.loyaltyPointsRedeemed = 0,
     this.irn,
     this.ackNo,
     this.ackDate,
@@ -579,6 +585,11 @@ class SalesInvoiceModel {
         ['shipping_address'],
         _strVal(custObj, ['shipping_address', 'address']),
       ),
+      placeOfSupply: _strVal(
+        json,
+        ['place_of_supply', 'placeOfSupply'],
+        _strVal(custObj, ['place_of_supply', 'state']),
+      ),
       customerPoNumber: _strVal(json, ['po_number', 'customer_po_number']),
       invoiceDate: _dateVal(invDateStr),
       createdAt: _dateVal(_strVal(json, ['created_at', 'createdAt'])),
@@ -681,13 +692,22 @@ class SalesInvoiceModel {
       'customer_name': customerName,
       if (customerGstin.isNotEmpty) 'customer_gstin': customerGstin,
       if (customerEmail.isNotEmpty) 'customer_email': customerEmail,
+      if (placeOfSupply.isNotEmpty) 'place_of_supply': placeOfSupply,
       if (shippingAddress.isNotEmpty) 'shipping_address': shippingAddress,
       if (customerPoNumber.isNotEmpty) 'po_number': customerPoNumber,
       if (rawInvoiceDate.isNotEmpty) 'invoice_date': rawInvoiceDate,
       if (rawDueDate.isNotEmpty) 'due_date': rawDueDate,
+      if (invoiceType.isNotEmpty) 'invoice_type': invoiceType,
       if (paymentMode.isNotEmpty) 'payment_mode': paymentMode,
+      if (status.isNotEmpty) 'status': status,
+      if (bankAccountId != null && bankAccountId!.isNotEmpty)
+        'bank_account_id': int.tryParse(bankAccountId!) ?? bankAccountId,
+      if (loyaltyPointsRedeemed > 0)
+        'loyalty_points_redeemed': loyaltyPointsRedeemed,
       'amount_paid': double.parse(amountPaid.toStringAsFixed(2)),
       'subtotal': double.parse(subtotal.toStringAsFixed(2)),
+      if (discountTotal > 0)
+        'discount_total': double.parse(discountTotal.toStringAsFixed(2)),
       'tax_total': double.parse(taxTotal.toStringAsFixed(2)),
       'grand_total': double.parse(grandTotal.toStringAsFixed(2)),
       if (notes.isNotEmpty) 'notes': notes,
@@ -1258,6 +1278,8 @@ class SalesInvoiceCustomerModel {
   final String gstin;
   final String billingAddress;
   final String shippingAddress;
+  final String placeOfSupply;
+  final int loyaltyPoints;
 
   const SalesInvoiceCustomerModel({
     required this.id,
@@ -1267,6 +1289,8 @@ class SalesInvoiceCustomerModel {
     this.gstin = '',
     this.billingAddress = '',
     this.shippingAddress = '',
+    this.placeOfSupply = '',
+    this.loyaltyPoints = 0,
   });
 
   factory SalesInvoiceCustomerModel.fromJson(Map<String, dynamic> json) {
@@ -1279,6 +1303,10 @@ class SalesInvoiceCustomerModel {
       gstin: _strVal(json, ['gstin', 'gst_number', 'tax_id']),
       billingAddress: addr,
       shippingAddress: _strVal(json, ['shipping_address'], addr),
+      placeOfSupply: _strVal(json, ['place_of_supply', 'state']),
+      loyaltyPoints: _numVal(
+        json['loyalty_points'] ?? json['points'] ?? json['points_balance'],
+      ).round(),
     );
   }
 }
@@ -1293,6 +1321,10 @@ class SalesInvoiceProductModel {
   final String hsnCode;
   final String unit;
   final double sellingPrice;
+  final double purchasePrice;
+  final int stockQuantity;
+  final bool isUnlimited;
+  final String productType;
   final double gstRate;
 
   const SalesInvoiceProductModel({
@@ -1304,12 +1336,16 @@ class SalesInvoiceProductModel {
     this.hsnCode = '',
     this.unit = 'Pcs',
     required this.sellingPrice,
+    this.purchasePrice = 0.0,
+    this.stockQuantity = 0,
+    this.isUnlimited = false,
+    this.productType = 'physical',
     this.gstRate = 18.0,
   });
 
   factory SalesInvoiceProductModel.fromJson(Map<String, dynamic> json) {
     return SalesInvoiceProductModel(
-      id: _strVal(json, ['id', 'product_id', 'productId']),
+      id: _strVal(json, ['id', '_id', 'product_id', 'productId']),
       warrantyPeriod: _strVal(json, ['warranty_period', 'warrantyPeriod']),
       name: _strVal(json, ['name', 'product_name', 'title'], 'Product'),
       sku: _strVal(json, ['sku', 'product_code', 'code']),
@@ -1317,9 +1353,24 @@ class SalesInvoiceProductModel {
       hsnCode: _strVal(json, ['hsn_code', 'hsn', 'sac']),
       unit: _strVal(json, ['unit', 'uom'], 'Pcs'),
       sellingPrice: _numVal(
-        json['selling_price'] ?? json['sellingPrice'] ?? json['price'] ?? json['rate'],
+        json['selling_price'] ??
+            json['sellingPrice'] ??
+            json['sell_price'] ??
+            json['price'] ??
+            json['rate'],
       ),
-      gstRate: _numVal(json['gst_rate'] ?? json['gstRate'] ?? json['tax_rate'], 18.0),
+      purchasePrice: _numVal(
+        json['purchase_price'] ?? json['purchasePrice'] ?? json['buy_price'],
+      ),
+      stockQuantity: _numVal(
+        json['stock_quantity'] ?? json['stock'] ?? json['quantity'],
+      ).round(),
+      isUnlimited: json['is_unlimited'] == true,
+      productType: _strVal(json, ['product_type', 'type'], 'physical'),
+      gstRate: _numVal(
+        json['gst_rate'] ?? json['gstRate'] ?? json['tax_rate'],
+        18.0,
+      ),
     );
   }
 }

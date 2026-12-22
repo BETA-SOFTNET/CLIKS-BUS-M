@@ -4,16 +4,14 @@ import '../../../core/theme/app_colors.dart';
 class SplashScreen extends StatefulWidget {
   final VoidCallback onInitializationComplete;
 
-  const SplashScreen({
-    super.key,
-    required this.onInitializationComplete,
-  });
+  const SplashScreen({super.key, required this.onInitializationComplete});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _progressController;
   String _loadingText = 'Securing connection...';
 

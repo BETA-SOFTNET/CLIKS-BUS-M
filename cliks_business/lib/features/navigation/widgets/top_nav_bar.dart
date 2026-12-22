@@ -14,6 +14,10 @@ import '../providers/bit_tool_provider.dart';
 import 'macos_right_utility_rail.dart';
 import 'macos_account_menu_card.dart';
 import 'macos_showroom_menu_card.dart';
+import '../../subscription/models/route_access.dart';
+import '../../subscription/models/subscription_limits.dart';
+import '../../subscription/providers/subscription_provider.dart';
+import '../../subscription/widgets/subscription_access_ui.dart';
 import '../../../data/account_provider.dart';
 
 class TopNavBar extends ConsumerStatefulWidget {
@@ -237,7 +241,14 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           const SizedBox(width: 6),
                         ],
                         if (!isDesktop &&
-                            navigation.currentRoute == AppRoute.pos)
+                            navigation.currentRoute == AppRoute.pos &&
+                            (() {
+                              final limits = ref
+                                  .watch(currentSubscriptionLimitsProvider)
+                                  .valueOrNull;
+                              return limits == null ||
+                                  canAccessRoute(limits, AppRoute.pos);
+                            })())
                           Flexible(
                             child: InkWell(
                               onTap: () {
@@ -589,7 +600,15 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                 ],
                 if (isDesktop) const _PointsChip(),
                 if (isDesktop) const SizedBox(width: 8),
-                if (!isDesktop && navigation.currentRoute == AppRoute.pos)
+                if (!isDesktop &&
+                    navigation.currentRoute == AppRoute.pos &&
+                    (() {
+                      final limits = ref
+                          .watch(currentSubscriptionLimitsProvider)
+                          .valueOrNull;
+                      return limits == null ||
+                          canAccessRoute(limits, AppRoute.pos);
+                    })())
                   _buildPosMobileHeaderActions(ref)
                 else if (!isProfileModule)
                   IconButton(
@@ -605,7 +624,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       color: Colors.white,
                       size: isDesktop ? 22 : 20,
                     ),
-                    onPressed: () => setState(() => _isSearchExpanded = true),
+                    onPressed: () => _openSectionSearchDialog(context),
                     tooltip: 'Search',
                   ),
               ],
@@ -820,8 +839,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     tooltip: 'Search',
                     size: (screenWidth < 1250) ? 32.0 : 36.0,
                     iconSize: (screenWidth < 1250) ? 15.0 : 18.0,
-                    onTap: () =>
-                        setState(() => _isSearchExpanded = !_isSearchExpanded),
+                    onTap: () => _openSectionSearchDialog(context),
                   ),
                   SizedBox(width: actionSpacing),
 
@@ -1860,6 +1878,508 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
           ],
         ),
       ],
+    );
+  }
+
+  void _openSectionSearchDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (dialogContext) => _GlobalSectionSearchDialog(
+        onSelectSection: (section, allowed, minimum) {
+          Navigator.of(dialogContext).pop();
+          if (!allowed) {
+            final minLabel = minimum?.label ?? 'higher plan';
+            showSubscriptionLimit(
+              context,
+              SubscriptionLimitException(
+                'Upgrade to $minLabel to access ${section.title}.',
+              ),
+            );
+            return;
+          }
+          ref
+              .read(navigationProvider.notifier)
+              .setModuleAndRoute(section.module, section.route);
+        },
+      ),
+    );
+  }
+}
+
+class _SearchableSectionItem {
+  final String title;
+  final String group;
+  final AppModule module;
+  final AppRoute route;
+  final IconData icon;
+  final String keywords;
+
+  const _SearchableSectionItem({
+    required this.title,
+    required this.group,
+    required this.module,
+    required this.route,
+    required this.icon,
+    this.keywords = '',
+  });
+}
+
+class _GlobalSectionSearchDialog extends ConsumerStatefulWidget {
+  final void Function(
+    _SearchableSectionItem section,
+    bool allowed,
+    BusinessTier? minimum,
+  ) onSelectSection;
+
+  const _GlobalSectionSearchDialog({required this.onSelectSection});
+
+  @override
+  ConsumerState<_GlobalSectionSearchDialog> createState() =>
+      _GlobalSectionSearchDialogState();
+}
+
+class _GlobalSectionSearchDialogState
+    extends ConsumerState<_GlobalSectionSearchDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+  String _query = '';
+
+  static const List<_SearchableSectionItem> _sections = [
+    _SearchableSectionItem(
+      title: 'Dashboard',
+      group: 'Books',
+      module: AppModule.books,
+      route: AppRoute.dashboard,
+      icon: LucideIcons.layoutGrid,
+      keywords: 'overview home summary kpi',
+    ),
+    _SearchableSectionItem(
+      title: 'Accounting',
+      group: 'Books • Finance',
+      module: AppModule.books,
+      route: AppRoute.accounting,
+      icon: LucideIcons.calculator,
+      keywords: 'ledger balance sheet pnl p&l day book',
+    ),
+    _SearchableSectionItem(
+      title: 'Expenses',
+      group: 'Books • Finance',
+      module: AppModule.books,
+      route: AppRoute.expenses,
+      icon: LucideIcons.receipt,
+      keywords: 'itc budgets subscriptions reimbursements',
+    ),
+    _SearchableSectionItem(
+      title: 'Tax & GST',
+      group: 'Books • Finance',
+      module: AppModule.books,
+      route: AppRoute.gst,
+      icon: LucideIcons.percent,
+      keywords: 'gstr gst filing tax compliance',
+    ),
+    _SearchableSectionItem(
+      title: 'Audit Center',
+      group: 'Books • Finance',
+      module: AppModule.books,
+      route: AppRoute.auditHub,
+      icon: LucideIcons.shieldCheck,
+      keywords: 'ca audit finpro verification',
+    ),
+    _SearchableSectionItem(
+      title: 'Sales & Billing',
+      group: 'Books • Sales',
+      module: AppModule.books,
+      route: AppRoute.sales,
+      icon: LucideIcons.trendingUp,
+      keywords: 'invoices orders returns delivery challan',
+    ),
+    _SearchableSectionItem(
+      title: 'Simple Billing',
+      group: 'Books • Sales',
+      module: AppModule.books,
+      route: AppRoute.simpleBilling,
+      icon: LucideIcons.fileText,
+      keywords: 'quick bill invoice',
+    ),
+    _SearchableSectionItem(
+      title: 'Generate Invoice',
+      group: 'Books • Sales',
+      module: AppModule.books,
+      route: AppRoute.newInvoice,
+      icon: LucideIcons.plusCircle,
+      keywords: 'new invoice create bill',
+    ),
+    _SearchableSectionItem(
+      title: 'Customers & Udhaar',
+      group: 'Books • Sales',
+      module: AppModule.books,
+      route: AppRoute.customers,
+      icon: LucideIcons.users,
+      keywords: 'crm clients receivables ledger',
+    ),
+    _SearchableSectionItem(
+      title: 'Purchases & Bills',
+      group: 'Books • Purchases',
+      module: AppModule.books,
+      route: AppRoute.purchase,
+      icon: LucideIcons.shoppingCart,
+      keywords: 'vendor purchase order po',
+    ),
+    _SearchableSectionItem(
+      title: 'Suppliers',
+      group: 'Books • Purchases',
+      module: AppModule.books,
+      route: AppRoute.suppliers,
+      icon: LucideIcons.truck,
+      keywords: 'vendors payables',
+    ),
+    _SearchableSectionItem(
+      title: 'Products & Catalog',
+      group: 'Books • Inventory',
+      module: AppModule.books,
+      route: AppRoute.products,
+      icon: LucideIcons.package,
+      keywords: 'sku items inventory catalog',
+    ),
+    _SearchableSectionItem(
+      title: 'Categories',
+      group: 'Books • Inventory',
+      module: AppModule.books,
+      route: AppRoute.inventory,
+      icon: LucideIcons.folderTree,
+      keywords: 'subcategories product groups',
+    ),
+    _SearchableSectionItem(
+      title: 'Stock & Valuation',
+      group: 'Books • Inventory',
+      module: AppModule.books,
+      route: AppRoute.stock,
+      icon: LucideIcons.layers,
+      keywords: 'batches expiry fifo transfers',
+    ),
+    _SearchableSectionItem(
+      title: 'Warehouses & Godowns',
+      group: 'Books • Inventory',
+      module: AppModule.books,
+      route: AppRoute.warehouse,
+      icon: LucideIcons.warehouse,
+      keywords: 'storage inward godown',
+    ),
+    _SearchableSectionItem(
+      title: 'Showrooms',
+      group: 'Books • Inventory',
+      module: AppModule.books,
+      route: AppRoute.showrooms,
+      icon: LucideIcons.store,
+      keywords: 'branches outlets multi branch',
+    ),
+    _SearchableSectionItem(
+      title: 'Staff Directory',
+      group: 'Books • HR',
+      module: AppModule.books,
+      route: AppRoute.staff,
+      icon: LucideIcons.userCheck,
+      keywords: 'employees hr leaves appraisals',
+    ),
+    _SearchableSectionItem(
+      title: 'Attendance',
+      group: 'Books • HR',
+      module: AppModule.books,
+      route: AppRoute.attendance,
+      icon: LucideIcons.clock,
+      keywords: 'punch shifts gps',
+    ),
+    _SearchableSectionItem(
+      title: 'Payroll',
+      group: 'Books • HR',
+      module: AppModule.books,
+      route: AppRoute.payroll,
+      icon: LucideIcons.banknote,
+      keywords: 'salary payslip pf esi loans advances',
+    ),
+    _SearchableSectionItem(
+      title: 'POS Billing',
+      group: 'Books',
+      module: AppModule.books,
+      route: AppRoute.pos,
+      icon: LucideIcons.monitor,
+      keywords: 'point of sale counter',
+    ),
+    _SearchableSectionItem(
+      title: 'Reports',
+      group: 'Books',
+      module: AppModule.books,
+      route: AppRoute.reports,
+      icon: LucideIcons.barChart2,
+      keywords: 'analytics statements',
+    ),
+    _SearchableSectionItem(
+      title: 'Barcode Gen',
+      group: 'Books',
+      module: AppModule.books,
+      route: AppRoute.barcodeGen,
+      icon: LucideIcons.scanBarcode,
+      keywords: 'labels qr print',
+    ),
+    _SearchableSectionItem(
+      title: 'Marketing',
+      group: 'Books',
+      module: AppModule.books,
+      route: AppRoute.marketing,
+      icon: LucideIcons.megaphone,
+      keywords: 'campaigns email templates roi',
+    ),
+    _SearchableSectionItem(
+      title: 'People',
+      group: 'Payments',
+      module: AppModule.payments,
+      route: AppRoute.people,
+      icon: LucideIcons.users,
+      keywords: 'contacts payees',
+    ),
+    _SearchableSectionItem(
+      title: 'Transactions',
+      group: 'Payments',
+      module: AppModule.payments,
+      route: AppRoute.transaction,
+      icon: LucideIcons.history,
+      keywords: 'payments history bank',
+    ),
+    _SearchableSectionItem(
+      title: 'Segregation',
+      group: 'Payments',
+      module: AppModule.payments,
+      route: AppRoute.segregation,
+      icon: LucideIcons.split,
+      keywords: 'groups buckets',
+    ),
+    _SearchableSectionItem(
+      title: 'Split & Collect',
+      group: 'Payments',
+      module: AppModule.payments,
+      route: AppRoute.splitCollect,
+      icon: LucideIcons.activity,
+      keywords: 'split bill collect',
+    ),
+    _SearchableSectionItem(
+      title: 'Planner',
+      group: 'Payments',
+      module: AppModule.payments,
+      route: AppRoute.planner,
+      icon: LucideIcons.calendarDays,
+      keywords: 'schedule reminders',
+    ),
+    _SearchableSectionItem(
+      title: 'Subscription & Billing',
+      group: 'Account',
+      module: AppModule.books,
+      route: AppRoute.subscription,
+      icon: LucideIcons.creditCard,
+      keywords: 'plan upgrade trial pricing',
+    ),
+    _SearchableSectionItem(
+      title: 'Settings',
+      group: 'Account',
+      module: AppModule.books,
+      route: AppRoute.settings,
+      icon: LucideIcons.settings,
+      keywords: 'preferences configuration',
+    ),
+    _SearchableSectionItem(
+      title: 'Help & Support',
+      group: 'Account',
+      module: AppModule.books,
+      route: AppRoute.help,
+      icon: LucideIcons.helpCircle,
+      keywords: 'support ticket faq',
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final limits = ref.watch(currentSubscriptionLimitsProvider).valueOrNull;
+    final q = _query.trim().toLowerCase();
+    final matches = _sections.where((s) {
+      if (q.isEmpty) return true;
+      return s.title.toLowerCase().contains(q) ||
+          s.group.toLowerCase().contains(q) ||
+          s.keywords.toLowerCase().contains(q);
+    }).toList();
+
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 24,
+        vertical: 28,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    LucideIcons.search,
+                    size: 18,
+                    color: Color(0xFF166534),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _ctrl,
+                      autofocus: true,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF0F172A),
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Search sections (e.g. HR, Reports, Stock)...',
+                        hintStyle: TextStyle(
+                          fontSize: 13.5,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.x, size: 18),
+                    color: const Color(0xFF64748B),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFE2E8F0)),
+            Flexible(
+              child: matches.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Text(
+                        'No matching sections found.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: matches.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      itemBuilder: (_, index) {
+                        final item = matches[index];
+                        final minimum = minimumTierForRoute(item.route);
+                        final allowed = limits == null
+                            ? true
+                            : canAccessRoute(limits, item.route);
+
+                        return ListTile(
+                          dense: true,
+                          onTap: () =>
+                              widget.onSelectSection(item, allowed, minimum),
+                          leading: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: allowed
+                                  ? const Color(0xFFECFDF5)
+                                  : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              size: 16,
+                              color: allowed
+                                  ? const Color(0xFF166534)
+                                  : const Color(0xFF94A3B8),
+                            ),
+                          ),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: allowed
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                          subtitle: Text(
+                            item.group,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          trailing: allowed
+                              ? const Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 16,
+                                  color: Color(0xFF94A3B8),
+                                )
+                              : Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFFFDE68A),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        LucideIcons.lock,
+                                        size: 11,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        minimum?.label ?? 'Locked',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -251,6 +251,7 @@ class LedgerEntryModel {
   final String mode;
   final String notes;
   final String status;
+  final String createdAt;
 
   const LedgerEntryModel({
     required this.id,
@@ -261,6 +262,7 @@ class LedgerEntryModel {
     required this.mode,
     this.notes = '',
     this.status = 'Completed',
+    this.createdAt = '',
   });
 
   bool get isIncome => entryType.toLowerCase() == 'income';
@@ -275,6 +277,7 @@ class LedgerEntryModel {
       mode: _toStr(json['mode'] ?? json['payment_mode'] ?? json['paymentMode'], 'Cash'),
       notes: _toStr(json['notes'] ?? json['description']),
       status: _toStr(json['status'], 'Completed'),
+      createdAt: _toStr(json['created_at'] ?? json['createdAt'] ?? json['date']),
     );
   }
 

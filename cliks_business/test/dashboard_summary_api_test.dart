@@ -87,4 +87,56 @@ void main() {
     expect(summary.totalSales, 5000);
     expect(summary.breakdown['financial_year']?.sales, 5000);
   });
+
+  test('ReportsApiService.getTopProducts calls /products/reports/top-products and returns items', () async {
+    Uri? capturedUri;
+    final mockClient = MockClient((req) async {
+      capturedUri = req.url;
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': [
+            {
+              'name': 'erwfer',
+              'product_id': 3,
+              'sku': 'N/A',
+              'category': 'Electronics',
+              'stock_quantity': 998,
+              'unit': 'pcs',
+              'sold': 0,
+              'total_sales': 0,
+              'invoice_count': 2,
+              'avg_price': 0,
+            },
+            {
+              'name': 'erwfe',
+              'product_id': 4,
+              'sku': 'N/A',
+              'category': 'Electronics',
+              'stock_quantity': 903,
+              'unit': 'PCS',
+              'sold': 0,
+              'total_sales': 0,
+              'invoice_count': 1,
+              'avg_price': 0,
+            },
+          ],
+          'message': 'Top products fetched successfully',
+        }),
+        200,
+      );
+    });
+
+    final service = ReportsApiService(
+      client: mockClient,
+      tokenResolver: (_) async => 'eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InRlc3RAYm54bWFpbC5jb20ifQ.sig',
+    );
+
+    final items = await service.getTopProducts(period: 'financial_year');
+    expect(capturedUri?.path, endsWith('/products/reports/top-products'));
+    expect(capturedUri?.queryParameters['period'], 'financial_year');
+    expect(items.length, 2);
+    expect(items.first['name'], 'erwfer');
+    expect(items.first['product_id'], 3);
+  });
 }

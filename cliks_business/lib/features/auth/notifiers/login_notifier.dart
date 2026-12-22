@@ -194,9 +194,13 @@ class LoginNotifier extends ValueNotifier<LoginState> {
       return true;
     } on CliksAuthException catch (e) {
       debugPrint('[LOGIN SSO ERROR] Status ${e.statusCode}: ${e.message}');
+      final displayMessage =
+          (e.statusCode == 429 && e.message.trim().isEmpty)
+              ? 'Too many auth attempts. Please try again later.'
+              : e.message;
       value = value.copyWith(
         isLoading: false,
-        generalError: e.message,
+        generalError: displayMessage,
       );
       return false;
     } on ApiException catch (e) {
