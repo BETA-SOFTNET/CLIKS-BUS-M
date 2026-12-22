@@ -55,6 +55,21 @@ class CaRepository {
   }
 
   // C. Team Permissions
+  Future<CaTeamPermissionsModel> getTeamPermissionsInfo({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/team/permissions',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaTeamPermissionsModel.fromJson(data);
+    }
+    return const CaTeamPermissionsModel();
+  }
+
   Future<List<CaPermissionModel>> getTeamPermissions({
     String? accountEmail,
     String? branchId,
@@ -87,6 +102,37 @@ class CaRepository {
   }
 
   // E. Team Requests
+  Future<dynamic> addTeamMember({
+    required String email,
+    required String role,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final payload = {'email': email, 'ca_email': email, 'role': role};
+    const endpoints = [
+      '/ca/team/invite',
+      '/ca/team/members',
+      '/ca/team/requests',
+      '/ca/invitations/outgoing',
+      '/ca/invitations',
+    ];
+    for (var i = 0; i < endpoints.length; i++) {
+      try {
+        return await _api.post(
+          endpoints[i],
+          body: payload,
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+      } on CaApiException catch (e) {
+        if (e.statusCode == 404 && i < endpoints.length - 1) {
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
+
   Future<List<CaTeamRequestModel>> getTeamRequests({
     String? accountEmail,
     String? branchId,
@@ -153,6 +199,60 @@ class CaRepository {
       accountEmail: accountEmail,
       branchId: branchId,
     );
+  }
+
+  Future<void> acceptClientRequest({
+    required String requestId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final endpoints = [
+      '/ca/invitations/$requestId/accept',
+      '/ca/requests/$requestId/accept',
+      '/ca/team/requests/$requestId/accept',
+    ];
+    for (var i = 0; i < endpoints.length; i++) {
+      try {
+        await _api.post(
+          endpoints[i],
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+        return;
+      } on CaApiException catch (e) {
+        if (e.statusCode == 404 && i < endpoints.length - 1) {
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> rejectClientRequest({
+    required String requestId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final endpoints = [
+      '/ca/invitations/$requestId/reject',
+      '/ca/requests/$requestId/reject',
+      '/ca/team/requests/$requestId/reject',
+    ];
+    for (var i = 0; i < endpoints.length; i++) {
+      try {
+        await _api.post(
+          endpoints[i],
+          accountEmail: accountEmail,
+          branchId: branchId,
+        );
+        return;
+      } on CaApiException catch (e) {
+        if (e.statusCode == 404 && i < endpoints.length - 1) {
+          continue;
+        }
+        rethrow;
+      }
+    }
   }
 
   Future<void> removeTeamMember({
@@ -345,7 +445,7 @@ class CaRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/ca/payments/history',
+      '/ca/payment-history',
       accountEmail: accountEmail,
       branchId: branchId,
     );
@@ -376,7 +476,7 @@ class CaRepository {
     String? branchId,
   }) async {
     final data = await _api.get(
-      '/ca/folders',
+      '/ca/documents/folders',
       accountEmail: accountEmail,
       branchId: branchId,
     );
@@ -393,6 +493,26 @@ class CaRepository {
       branchId: branchId,
     );
     return extractCaJsonList(data, const ['files', 'items', 'records']);
+  }
+
+  Future<String> getClientGstStatus({
+    required String clientId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/ca/clients/$clientId/gst-status',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      final status =
+          data['gstShareStatus'] ?? data['gst_share_status'] ?? data['status'];
+      if (status != null && status.toString().trim().isNotEmpty) {
+        return status.toString().trim();
+      }
+    }
+    return 'Not Shared';
   }
 
   Future<List<Map<String, dynamic>>> getClientDocuments({
@@ -460,7 +580,25 @@ class CaRepository {
     );
   }
 
-  // Q. Rule 11 Audit Logs
+  // Q. Compliance Scan (Smart Vouching)
+  Future<CaComplianceScanModel> runComplianceScan({
+    int materiality = 5000,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.post(
+      '/ca/compliance-scan',
+      body: {'materiality': materiality},
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaComplianceScanModel.fromJson(data);
+    }
+    return const CaComplianceScanModel();
+  }
+
+  // R. Rule 11 Audit Logs
   Future<List<Map<String, dynamic>>> getRule11Logs({
     String? accountEmail,
     String? branchId,

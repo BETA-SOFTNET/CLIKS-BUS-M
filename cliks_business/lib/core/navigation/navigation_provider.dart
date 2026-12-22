@@ -156,6 +156,7 @@ final mobileCalculatorSplitScreenProvider = StateProvider<bool>((ref) => false);
 /// Opens the full BitToolCalculatorModule in the main section area
 final bitToolCalculatorMainViewProvider = StateProvider<bool>((ref) => false);
 
-/// Controls visibility of the FIN-PRO button in the top navigation bar (defaults to true)
-final finProTopButtonVisibleProvider = StateProvider<bool>((ref) => true);
+/// Controls visibility of the FIN-PRO button in the top navigation bar.
+/// Visible only when ICAI verification and FIN-PRO subscription are active.
+final finProTopButtonVisibleProvider = StateProvider<bool>((ref) => false);
 

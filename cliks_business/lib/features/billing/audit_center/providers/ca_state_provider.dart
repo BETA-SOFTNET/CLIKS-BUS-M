@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/navigation/navigation_provider.dart';
 import '../../../../data/account_provider.dart';
 import '../../../../models/account_model.dart';
 import '../../../navigation/widgets/macos_showroom_menu_card.dart';
@@ -65,6 +66,14 @@ class CaState {
   final CaResourceState<CaEarningsModel> earnings;
   final CaResourceState<List<CaAuditSessionModel>> auditSessions;
   final CaResourceState<List<CaChatMessageModel>> chatMessages;
+  final CaResourceState<CaVerificationModel> icaiVerification;
+  final CaResourceState<List<Map<String, dynamic>>> folders;
+  final CaResourceState<CaTeamPermissionsModel> teamPermissions;
+  final CaResourceState<List<Map<String, dynamic>>> timesheets;
+  final CaResourceState<List<Map<String, dynamic>>> rule11Logs;
+  final CaResourceState<CaComplianceScanModel> complianceScan;
+  final Map<String, String> clientGstStatusByClientId;
+  final Map<String, List<Map<String, dynamic>>> clientDocumentsByClientId;
   final int unreadChatCount;
 
   const CaState({
@@ -86,6 +95,14 @@ class CaState {
     this.earnings = const CaResourceState(data: CaEarningsModel()),
     this.auditSessions = const CaResourceState(data: []),
     this.chatMessages = const CaResourceState(data: []),
+    this.icaiVerification = const CaResourceState(data: CaVerificationModel()),
+    this.folders = const CaResourceState(data: []),
+    this.teamPermissions = const CaResourceState(data: CaTeamPermissionsModel()),
+    this.timesheets = const CaResourceState(data: []),
+    this.rule11Logs = const CaResourceState(data: []),
+    this.complianceScan = const CaResourceState(data: CaComplianceScanModel()),
+    this.clientGstStatusByClientId = const {},
+    this.clientDocumentsByClientId = const {},
     this.unreadChatCount = 0,
   });
 
@@ -163,6 +180,14 @@ class CaState {
     CaResourceState<CaEarningsModel>? earnings,
     CaResourceState<List<CaAuditSessionModel>>? auditSessions,
     CaResourceState<List<CaChatMessageModel>>? chatMessages,
+    CaResourceState<CaVerificationModel>? icaiVerification,
+    CaResourceState<List<Map<String, dynamic>>>? folders,
+    CaResourceState<CaTeamPermissionsModel>? teamPermissions,
+    CaResourceState<List<Map<String, dynamic>>>? timesheets,
+    CaResourceState<List<Map<String, dynamic>>>? rule11Logs,
+    CaResourceState<CaComplianceScanModel>? complianceScan,
+    Map<String, String>? clientGstStatusByClientId,
+    Map<String, List<Map<String, dynamic>>>? clientDocumentsByClientId,
     int? unreadChatCount,
   }) {
     return CaState(
@@ -184,6 +209,16 @@ class CaState {
       earnings: earnings ?? this.earnings,
       auditSessions: auditSessions ?? this.auditSessions,
       chatMessages: chatMessages ?? this.chatMessages,
+      icaiVerification: icaiVerification ?? this.icaiVerification,
+      folders: folders ?? this.folders,
+      teamPermissions: teamPermissions ?? this.teamPermissions,
+      timesheets: timesheets ?? this.timesheets,
+      rule11Logs: rule11Logs ?? this.rule11Logs,
+      complianceScan: complianceScan ?? this.complianceScan,
+      clientGstStatusByClientId:
+          clientGstStatusByClientId ?? this.clientGstStatusByClientId,
+      clientDocumentsByClientId:
+          clientDocumentsByClientId ?? this.clientDocumentsByClientId,
       unreadChatCount: unreadChatCount ?? this.unreadChatCount,
     );
   }
@@ -191,17 +226,25 @@ class CaState {
 
 class CaStateNotifier extends StateNotifier<CaState> {
   final CaRepository _repo;
+  final void Function(bool visible)? onFinProAccessChanged;
   bool _initialized = false;
 
   CaStateNotifier(
     this._repo, {
     String accountKey = '',
     String branchScope = 'All Showrooms',
+    this.onFinProAccessChanged,
   }) : super(CaState.fresh(
           accountKey: accountKey,
           branchScope: branchScope,
           generation: 1,
         ));
+
+  void _syncFinProTopButton(CaVerificationModel verification) {
+    onFinProAccessChanged?.call(
+      verification.isVerified && verification.isSubscribed,
+    );
+  }
 
   String? get _effectiveAccountEmail =>
       state.accountKey.trim().isNotEmpty ? state.accountKey.trim() : null;
@@ -225,6 +268,7 @@ class CaStateNotifier extends StateNotifier<CaState> {
       generation: state.generation + 1,
     );
     _initialized = false;
+    onFinProAccessChanged?.call(false);
     if (normAcct.isNotEmpty) {
       initializeIfNeeded();
     }
@@ -248,6 +292,13 @@ class CaStateNotifier extends StateNotifier<CaState> {
       fetchInvoices(force: true),
       fetchPayments(force: true),
       fetchAuditSessions(force: true),
+      fetchIcaiVerification(force: true),
+      fetchFolders(force: true),
+      fetchTeamPermissionsInfo(force: true),
+      fetchTeamMembers(force: true),
+      fetchTeamRequests(force: true),
+      fetchTimesheets(force: true),
+      fetchRule11Logs(force: true),
     ]);
   }
 
@@ -603,6 +654,292 @@ class CaStateNotifier extends StateNotifier<CaState> {
     } catch (_) {}
   }
 
+  Future<void> fetchTeamPermissionsInfo({bool force = false}) async {
+    if (state.teamPermissions.isLoading) return;
+    if (!force &&
+        state.teamPermissions.isLoaded &&
+        !state.teamPermissions.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      teamPermissions: state.teamPermissions.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.getTeamPermissionsInfo(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        teamPermissions: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        teamPermissions: state.teamPermissions.copyWith(
+          status: CaLoadStatus.error,
+          error: msg,
+        ),
+      );
+    }
+  }
+
+  Future<void> fetchTimesheets({bool force = false}) async {
+    if (state.timesheets.isLoading) return;
+    if (!force && state.timesheets.isLoaded && !state.timesheets.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      timesheets: state.timesheets.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.getTimesheets(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        timesheets: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        timesheets: state.timesheets.copyWith(
+          status: CaLoadStatus.error,
+          error: msg,
+        ),
+      );
+    }
+  }
+
+  Future<void> fetchRule11Logs({bool force = false}) async {
+    if (state.rule11Logs.isLoading) return;
+    if (!force && state.rule11Logs.isLoaded && !state.rule11Logs.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      rule11Logs: state.rule11Logs.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.getRule11Logs(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        rule11Logs: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        rule11Logs: state.rule11Logs.copyWith(
+          status: CaLoadStatus.error,
+          error: msg,
+        ),
+      );
+    }
+  }
+
+  Future<void> fetchIcaiVerification({bool force = false}) async {
+    if (state.icaiVerification.isLoading) return;
+    if (!force &&
+        state.icaiVerification.isLoaded &&
+        !state.icaiVerification.isStale()) {
+      return;
+    }
+    final gen = state.generation;
+    state = state.copyWith(
+      icaiVerification: state.icaiVerification.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.getIcaiVerification(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        icaiVerification: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+      _syncFinProTopButton(result);
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      if (e is CaApiException && e.statusCode == 404) {
+        const empty = CaVerificationModel();
+        state = state.copyWith(
+          icaiVerification: CaResourceState(
+            data: empty,
+            status: CaLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        _syncFinProTopButton(empty);
+        return;
+      }
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        icaiVerification: state.icaiVerification.copyWith(
+          status: CaLoadStatus.error,
+          error: msg,
+        ),
+      );
+    }
+  }
+
+  Future<void> fetchFolders({bool force = false}) async {
+    if (state.folders.isLoading) return;
+    if (!force && state.folders.isLoaded && !state.folders.isStale()) return;
+    final gen = state.generation;
+    state = state.copyWith(
+      folders: state.folders.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.getFolders(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        folders: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      if (e is CaApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          folders: CaResourceState(
+            data: const [],
+            status: CaLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        folders: state.folders.copyWith(
+          status: CaLoadStatus.error,
+          error: msg,
+        ),
+      );
+    }
+  }
+
+  Future<CaVerificationModel> submitIcaiVerification(
+    Map<String, dynamic> payload,
+  ) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final result = await _repo.submitIcaiVerification(
+        payload: payload,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return result;
+      state = state.copyWith(
+        isSubmitting: false,
+        icaiVerification: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+      _syncFinProTopButton(result);
+      return result;
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> activateFinPro(String planName) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.activateFinPro(
+        planName: planName,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await fetchIcaiVerification(force: true);
+      if (!mounted) return;
+      if (!state.icaiVerification.data.isSubscribed) {
+        final current = state.icaiVerification.data;
+        final updated = CaVerificationModel(
+          id: current.id,
+          userId: current.userId,
+          fullName: current.fullName,
+          firmName: current.firmName,
+          membershipNumber: current.membershipNumber,
+          email: current.email,
+          copStatus: current.copStatus,
+          associateFellow: current.associateFellow,
+          region: current.region,
+          address: current.address,
+          status: current.status,
+          rejectionReason: current.rejectionReason,
+          verifiedAt: current.verifiedAt,
+          createdAt: current.createdAt,
+          updatedAt: current.updatedAt,
+          isVerified: current.isVerified,
+          isSubscribed: true,
+          subscription: {'plan_name': planName},
+        );
+        state = state.copyWith(
+          icaiVerification: CaResourceState(
+            data: updated,
+            status: CaLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        _syncFinProTopButton(updated);
+      }
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
   Future<void> fetchUnreadChatCount() async {
     // /ca/chat/unread-count is not supported on backend; keep local count at 0.
     if (!mounted) return;
@@ -640,6 +977,108 @@ class CaStateNotifier extends StateNotifier<CaState> {
 
   // ── Mutations ──
 
+  Future<void> addTeamMember({
+    required String email,
+    required String role,
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.addTeamMember(
+        email: email,
+        role: role,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await Future.wait([
+        fetchTeamMembers(force: true),
+        fetchTeamRequests(force: true),
+      ]);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> fetchClientWorkpaperData(
+    String clientId, {
+    bool force = false,
+  }) async {
+    if (clientId.trim().isEmpty) return;
+    if (!force &&
+        state.clientGstStatusByClientId.containsKey(clientId) &&
+        state.clientDocumentsByClientId.containsKey(clientId)) {
+      return;
+    }
+    final gen = state.generation;
+    try {
+      final results = await Future.wait([
+        _repo.getClientGstStatus(
+          clientId: clientId,
+          accountEmail: _effectiveAccountEmail,
+          branchId: _effectiveBranchId,
+        ),
+        _repo.getClientDocuments(
+          clientId: clientId,
+          accountEmail: _effectiveAccountEmail,
+          branchId: _effectiveBranchId,
+        ),
+      ]);
+      if (!mounted || gen != state.generation) return;
+      final gstStatus = results[0] as String;
+      final docs = results[1] as List<Map<String, dynamic>>;
+      state = state.copyWith(
+        clientGstStatusByClientId: {
+          ...state.clientGstStatusByClientId,
+          clientId: gstStatus,
+        },
+        clientDocumentsByClientId: {
+          ...state.clientDocumentsByClientId,
+          clientId: docs,
+        },
+      );
+    } catch (_) {}
+  }
+
+  Future<CaComplianceScanModel> runComplianceScan({
+    int materiality = 5000,
+  }) async {
+    state = state.copyWith(
+      complianceScan: state.complianceScan.copyWith(
+        status: CaLoadStatus.loading,
+        clearError: true,
+      ),
+    );
+    try {
+      final result = await _repo.runComplianceScan(
+        materiality: materiality,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return result;
+      state = state.copyWith(
+        complianceScan: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+      return result;
+    } catch (e) {
+      if (mounted) {
+        final msg = e is CaApiException ? e.message : e.toString();
+        state = state.copyWith(
+          complianceScan: state.complianceScan.copyWith(
+            status: CaLoadStatus.error,
+            error: msg,
+          ),
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<void> inviteTeamMember({
     required String email,
     String role = 'Accountant',
@@ -655,6 +1094,48 @@ class CaStateNotifier extends StateNotifier<CaState> {
       if (!mounted) return;
       state = state.copyWith(isSubmitting: false);
       await Future.wait([fetchClients(force: true), fetchInvitations(force: true)]);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> acceptClientRequest(String requestId) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.acceptClientRequest(
+        requestId: requestId,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await Future.wait([
+        fetchClients(force: true),
+        fetchClientRequests(force: true),
+        fetchInvitations(force: true),
+        fetchTeamMembers(force: true),
+      ]);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> rejectClientRequest(String requestId) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.rejectClientRequest(
+        requestId: requestId,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await Future.wait([
+        fetchClientRequests(force: true),
+        fetchInvitations(force: true),
+      ]);
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;
@@ -739,6 +1220,9 @@ final caStateProvider =
     repo,
     accountKey: account.email.trim().toLowerCase(),
     branchScope: branchScope,
+    onFinProAccessChanged: (visible) {
+      ref.read(finProTopButtonVisibleProvider.notifier).state = visible;
+    },
   );
   ref.listen<AccountModel>(activeAccountProvider, (_, next) {
     notifier.syncContext(

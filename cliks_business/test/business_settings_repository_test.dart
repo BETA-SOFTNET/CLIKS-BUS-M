@@ -68,8 +68,11 @@ void main() {
         'customProgramName': 'Keep this program name',
       };
       final expectedWrites = {
-        '/settings': ('PUT', {'invoicePrefix': 'NEW', 'signatureUrl': null}),
-        '/profile': ('PUT', {'address': 'New address', 'phone': '54321'}),
+        '/settings': (
+          'PATCH',
+          {'phone': '54321', 'signatureUrl': null, 'invoicePrefix': 'NEW'},
+        ),
+        '/profile': ('PATCH', {'address': 'New address'}),
         '/loyalty/program-settings': ('PATCH', {'pointValueCurrency': 2}),
       };
       final calls = <String>[];
@@ -113,8 +116,8 @@ void main() {
         'pointValueCurrency': 2,
       });
       expect(calls.take(3), [
-        'PUT /settings',
-        'PUT /profile',
+        'PATCH /settings',
+        'PATCH /profile',
         'PATCH /loyalty/program-settings',
       ]);
       expect(
@@ -135,26 +138,37 @@ void main() {
     },
   );
 
-  test('falls back to PATCH when PUT is unsupported', () async {
+  test('uses PATCH for /settings and /profile writes', () async {
     final methods = <String>[];
     final repo = repository(
       MockClient((request) async {
-        if (request.url.path.endsWith('/profile')) return envelope({});
+        if (request.url.path.endsWith('/profile')) {
+          if (request.method == 'PATCH') {
+            methods.add('PATCH /profile');
+            return http.Response('', 204);
+          }
+          return envelope({'business_name': 'New Co', 'address': 'Addr 2'});
+        }
         if (request.url.path.endsWith('/program-settings')) {
           return http.Response('Not found', 404);
         }
-        methods.add(request.method);
-        return switch (request.method) {
-          'PUT' => http.Response('<html>Method not allowed</html>', 405),
-          'PATCH' => http.Response('', 204),
-          _ => envelope({'allowCreditSales': '0'}),
-        };
+        if (request.method == 'PATCH') {
+          methods.add('PATCH /settings');
+          return http.Response('', 204);
+        }
+        return envelope({'allowCreditSales': '0'});
       }),
     );
 
-    final saved = await repo.save({'allowCreditSales': false});
-    expect(methods, ['PUT', 'PATCH', 'GET']);
+    final saved = await repo.save({
+      'allowCreditSales': false,
+      'companyName': 'New Co',
+      'registeredAddress': 'Addr 2',
+    });
+    expect(methods, ['PATCH /settings', 'PATCH /profile']);
     expect(saved['allowCreditSales'], '0');
+    expect(saved['companyName'], 'New Co');
+    expect(saved['registeredAddress'], 'Addr 2');
   });
 
   test(
@@ -163,7 +177,7 @@ void main() {
       final repo = repository(
         MockClient((request) async {
           if (!request.url.path.endsWith('/settings')) return envelope({});
-          return request.method == 'PUT'
+          return request.method == 'PATCH'
               ? http.Response('{"success":true}', 200)
               : envelope({'notifications': true});
         }),
@@ -210,7 +224,7 @@ void main() {
     () async {
       final repo = repository(
         MockClient((request) async {
-          expect(request.method, 'PUT');
+          expect(request.method, 'PATCH');
           expect(request.url.path, '/api/v1/settings');
           return http.Response(
             '{"success":false,"message":"Invalid configuration"}',
@@ -235,7 +249,7 @@ void main() {
   test('surfaces the HTTP failure when the backend returns HTML', () async {
     final repo = repository(
       MockClient((request) async {
-        expect(request.method, 'PUT');
+        expect(request.method, 'PATCH');
         return http.Response('<html>Bad gateway</html>', 502);
       }),
     );
@@ -246,7 +260,7 @@ void main() {
         isA<CliksAuthException>().having(
           (error) => error.message,
           'message',
-          'PUT /settings failed (HTTP 502).',
+          'PATCH /settings failed (HTTP 502).',
         ),
       ),
     );
@@ -282,7 +296,7 @@ void main() {
           }
           final isSettings = request.url.path.endsWith('/settings');
           final data = isSettings ? settings : profile;
-          if (request.method == 'PUT') {
+          if (request.method == 'PATCH') {
             writes.add(request.url.path);
             final patch = jsonDecode(request.body) as Map<String, dynamic>;
             expect(patch, {'address': updatedAddress});
@@ -321,7 +335,7 @@ void main() {
       await tester.tap(find.text('Customization'));
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(Tab, 'FIN-PRO'), findsNothing);
+      expect(find.widgetWithText(Tab, 'FIN-PRO'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'PLD'), findsOneWidget);
 
       final address = find.widgetWithText(TextField, 'Original address');

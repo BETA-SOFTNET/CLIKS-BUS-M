@@ -10,11 +10,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/network/cliks_auth_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../billing/loyalty/providers/loyalty_state_provider.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../data/business_settings_repository.dart';
+import '../widgets/fin_pro_settings_tab.dart';
 import '../widgets/settings_form_widgets.dart';
+import '../../billing/audit_center/providers/ca_state_provider.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
 
@@ -217,11 +220,16 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 9, vsync: this);
+    _tabController = TabController(length: 10, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
     _loadSettings();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(caStateProvider.notifier).fetchIcaiVerification();
+      }
+    });
   }
 
   Future<void> _loadSettings() async {
@@ -253,7 +261,10 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               _pendingFields.contains(field.key))
             field.key: field.value,
       };
-      if (changes.isEmpty) return;
+      if (changes.isEmpty) {
+        AppSnackbar.show(context, 'No changes to save.', type: SnackType.info);
+        return;
+      }
       if (changes['companyName'] == '') {
         throw const FormatException('Enter a business name.');
       }
@@ -537,6 +548,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
       _cardPaymentSettlements = _readFlag(data['paymentCard']);
       _automatedReminders = _readFlag(data['paymentReminders']);
       _darkMode = _readFlag(data['darkMode']);
+      ref.read(appDarkModeProvider.notifier).state = (_darkMode == true);
       _language = data['language']?.toString();
       _pushNotifications = _readFlag(data['notifications']);
       _emailDigest = _readFlag(data['emailDigest']);
@@ -619,8 +631,9 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     bool isMobile,
     bool isMacOS,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: isDark ? const Color(0xFF0B1120) : Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
@@ -645,7 +658,10 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                     title: 'Dark Mode',
                     subtitle: 'Use a dark theme for the application interface.',
                     value: _darkMode,
-                    onChanged: (val) => setState(() => _darkMode = val),
+                    onChanged: (val) {
+                      setState(() => _darkMode = val);
+                      ref.read(appDarkModeProvider.notifier).state = val;
+                    },
                   ),
                   _buildDivider(),
                   _buildLanguageRow(),
@@ -858,32 +874,74 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   }
 
   Widget _buildCustomizationButton() {
-    return OutlinedButton.icon(
-      onPressed: () {
-        setState(() {
-          _showCustomization = true;
-        });
-      },
-      icon: const Icon(
-        LucideIcons.slidersHorizontal,
-        size: 15,
-        color: Color(0xFF334155),
-      ),
-      label: const Text(
-        'Customization',
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: Color(0xFF1E293B),
+    final icai = ref.watch(caStateProvider).icaiVerification.data;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (icai.isVerified && icai.isSubscribed)
+          OutlinedButton.icon(
+            onPressed: () {
+              setState(() {
+                _showCustomization = true;
+              });
+              _tabController.animateTo(8);
+              ref.read(caStateProvider.notifier).fetchIcaiVerification();
+            },
+            icon: const Icon(
+              LucideIcons.zap,
+              size: 15,
+              color: Color(0xFF15803D),
+            ),
+            label: const Text(
+              'FIN-PRO',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF15803D),
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xFFF0FDF4),
+              foregroundColor: const Color(0xFF15803D),
+              side: const BorderSide(color: Color(0xFF86EFAC)),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: () {
+            setState(() {
+              _showCustomization = true;
+            });
+            ref.read(caStateProvider.notifier).fetchIcaiVerification();
+          },
+          icon: const Icon(
+            LucideIcons.slidersHorizontal,
+            size: 15,
+            color: Color(0xFF334155),
+          ),
+          label: const Text(
+            'Customization',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF1E293B),
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF1E293B),
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
         ),
-      ),
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF1E293B),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+      ],
     );
   }
 
@@ -918,12 +976,16 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   }
 
   Widget _buildSettingsCard({required List<Widget> children}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? const Color(0xFF111827) : Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+        border: Border.all(
+          color: isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.015),
@@ -945,6 +1007,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     required bool? value,
     required ValueChanged<bool> onChanged,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
@@ -955,28 +1018,32 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: isDark
+                        ? const Color(0xFFF8FAFC)
+                        : const Color(0xFF1E293B),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 16),
-          Switch.adaptive(
+          Switch(
             value: value ?? false,
             onChanged: onChanged,
-            activeColor: Colors.white,
+            activeThumbColor: Colors.white,
             activeTrackColor: const Color(0xFF166534),
             inactiveThumbColor: Colors.white,
             inactiveTrackColor: const Color(0xFFCBD5E1),
@@ -1088,7 +1155,12 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   }
 
   Widget _buildDivider() {
-    return const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: isDark ? const Color(0xFF1F2937) : const Color(0xFFF1F5F9),
+    );
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -1160,6 +1232,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                       Tab(text: 'Contacts'),
                       Tab(text: 'Accounting'),
                       Tab(text: 'Payment'),
+                      Tab(text: 'FIN-PRO'),
                       Tab(text: 'PLD'),
                     ],
                   ),
@@ -1179,6 +1252,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               _buildContactsTab(),
               _buildAccountingTab(),
               _buildPaymentTab(),
+              const FinProSettingsTab(),
               _buildBetaClubTab(),
             ],
           ),
@@ -1955,6 +2029,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               setState(() {
                 _darkMode = v;
               });
+              ref.read(appDarkModeProvider.notifier).state = v;
             },
           ),
           const Divider(height: 1, color: AppColors.border),

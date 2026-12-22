@@ -110,6 +110,9 @@ class CaClientModel {
   final String status;
   final String connectedAt;
   final String role;
+  final String regime;
+  final double income;
+  final int pendingFilings;
 
   const CaClientModel({
     required this.id,
@@ -118,6 +121,9 @@ class CaClientModel {
     required this.status,
     this.connectedAt = '',
     this.role = '',
+    this.regime = '',
+    this.income = 0.0,
+    this.pendingFilings = 0,
   });
 
   factory CaClientModel.fromJson(Map<String, dynamic> json) {
@@ -134,6 +140,69 @@ class CaClientModel {
         json['connected_at'] ?? json['connectedAt'] ?? json['created_at'],
       ),
       role: _caToStr(json['role'], 'FIN-PRO Partner'),
+      regime: _caToStr(json['regime']),
+      income: _caToDouble(
+        json['income'] ?? json['est_income'] ?? json['estIncome'],
+      ),
+      pendingFilings: _caToInt(
+        json['pendingFilings'] ?? json['pending_filings'],
+        0,
+      ),
+    );
+  }
+}
+
+class CaComplianceScanModel {
+  final int compliance;
+  final int issues;
+  final String status;
+  final int itemsChecked;
+  final List<Map<String, dynamic>> flaggedExpenses;
+
+  const CaComplianceScanModel({
+    this.compliance = 100,
+    this.issues = 0,
+    this.status = 'Compliant',
+    this.itemsChecked = 0,
+    this.flaggedExpenses = const [],
+  });
+
+  factory CaComplianceScanModel.fromJson(Map<String, dynamic> json) {
+    final rawFlagged = json['flaggedExpenses'] ?? json['flagged_expenses'];
+    final flaggedList = rawFlagged is List
+        ? rawFlagged.whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    return CaComplianceScanModel(
+      compliance: _caToInt(json['compliance'], 100),
+      issues: _caToInt(json['issues'], 0),
+      status: _caToStr(json['status'], 'Compliant'),
+      itemsChecked: _caToInt(json['itemsChecked'] ?? json['items_checked'], 0),
+      flaggedExpenses: flaggedList,
+    );
+  }
+}
+
+class CaTeamPermissionsModel {
+  final bool canManageTeam;
+  final String role;
+  final bool isMainAuditor;
+  final String mainAuditorEmail;
+
+  const CaTeamPermissionsModel({
+    this.canManageTeam = false,
+    this.role = '',
+    this.isMainAuditor = false,
+    this.mainAuditorEmail = '',
+  });
+
+  factory CaTeamPermissionsModel.fromJson(Map<String, dynamic> json) {
+    return CaTeamPermissionsModel(
+      canManageTeam: _caToBool(json['canManageTeam'] ?? json['can_manage_team']),
+      role: _caToStr(json['role']),
+      isMainAuditor: _caToBool(json['isMainAuditor'] ?? json['is_main_auditor']),
+      mainAuditorEmail: _caToStr(
+        json['mainAuditorEmail'] ?? json['main_auditor_email'],
+      ),
     );
   }
 }
@@ -478,25 +547,82 @@ class CaEarningsModel {
 }
 
 class CaVerificationModel {
-  final String status;
+  final String id;
+  final String userId;
+  final String fullName;
+  final String firmName;
   final String membershipNumber;
+  final String email;
+  final String copStatus;
+  final String associateFellow;
+  final String region;
+  final String address;
+  final String status;
+  final String rejectionReason;
   final String verifiedAt;
+  final String createdAt;
+  final String updatedAt;
   final bool isVerified;
+  final bool isSubscribed;
+  final Map<String, dynamic>? subscription;
 
   const CaVerificationModel({
-    this.status = 'UNVERIFIED',
+    this.id = '',
+    this.userId = '',
+    this.fullName = '',
+    this.firmName = '',
     this.membershipNumber = '',
+    this.email = '',
+    this.copStatus = '',
+    this.associateFellow = '',
+    this.region = '',
+    this.address = '',
+    this.status = 'UNVERIFIED',
+    this.rejectionReason = '',
     this.verifiedAt = '',
+    this.createdAt = '',
+    this.updatedAt = '',
     this.isVerified = false,
+    this.isSubscribed = false,
+    this.subscription,
   });
 
+  bool get isPending => status == 'PENDING' || status == 'SUBMITTED';
+  bool get isRejected => status == 'REJECTED';
+
   factory CaVerificationModel.fromJson(Map<String, dynamic> json) {
-    final statusStr = _caToStr(json['status'] ?? json['verification_status'], 'UNVERIFIED').toUpperCase();
+    final statusStr = _caToStr(
+      json['status'] ?? json['verification_status'],
+      'UNVERIFIED',
+    ).toUpperCase();
+    final rawSub = json['subscription'];
     return CaVerificationModel(
+      id: _caToStr(json['id'] ?? json['_id']),
+      userId: _caToStr(json['user_id'] ?? json['userId']),
+      fullName: _caToStr(json['full_name'] ?? json['fullName']),
+      firmName: _caToStr(json['firm_name'] ?? json['firmName']),
+      membershipNumber: _caToStr(
+        json['membership_no'] ?? json['membership_number'] ?? json['icai_number'],
+      ),
+      email: _caToStr(json['email']),
+      copStatus: _caToStr(json['cop_status'] ?? json['copStatus']),
+      associateFellow: _caToStr(
+        json['associate_fellow'] ?? json['associateFellow'],
+      ),
+      region: _caToStr(json['region']),
+      address: _caToStr(json['address']),
       status: statusStr,
-      membershipNumber: _caToStr(json['membership_number'] ?? json['icai_number']),
+      rejectionReason: _caToStr(
+        json['rejection_reason'] ?? json['rejectionReason'],
+      ),
       verifiedAt: _caToStr(json['verified_at'] ?? json['verifiedAt']),
-      isVerified: _caToBool(json['is_verified']) || statusStr == 'VERIFIED',
+      createdAt: _caToStr(json['created_at'] ?? json['createdAt']),
+      updatedAt: _caToStr(json['updated_at'] ?? json['updatedAt']),
+      isVerified:
+          _caToBool(json['isVerified'] ?? json['is_verified']) ||
+          statusStr == 'VERIFIED',
+      isSubscribed: _caToBool(json['isSubscribed'] ?? json['is_subscribed']),
+      subscription: rawSub is Map<String, dynamic> ? rawSub : null,
     );
   }
 }

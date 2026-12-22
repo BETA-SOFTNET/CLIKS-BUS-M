@@ -21,7 +21,6 @@ class BusinessSettingsRepository {
   static const _profileFields = {
     'companyName': 'business_name',
     'gstinRef': 'gstin',
-    'phone': 'phone',
     'registeredAddress': 'address',
   };
 
@@ -54,15 +53,10 @@ class BusinessSettingsRepository {
     // Wait for each write to complete before beginning the next one. Both
     // settings and profile may be stored on the same record by the API.
     if (settings.isNotEmpty) {
-      try {
-        await _request('PUT', _settingsEndpoint, body: settings);
-      } on CliksAuthException catch (error) {
-        if (error.statusCode != 405 && error.statusCode != 501) rethrow;
-        await _request('PATCH', _settingsEndpoint, body: settings);
-      }
+      await _request('PATCH', _settingsEndpoint, body: settings);
     }
     if (profile.isNotEmpty) {
-      await _request('PUT', _profileEndpoint, body: profile);
+      await _request('PATCH', _profileEndpoint, body: profile);
     }
     if (loyalty.isNotEmpty) {
       await _request('PATCH', _loyaltyEndpoint, body: loyalty);
@@ -121,7 +115,7 @@ class BusinessSettingsRepository {
       ..._configuration(_storedSettings(profile['settings'])),
       ...settings,
       for (final field in _profileFields.entries)
-        if (profile.containsKey(field.value)) field.key: profile[field.value],
+        if (profile[field.value] != null) field.key: profile[field.value],
       ...loyalty,
     };
     combined['invoicePrefix'] = _invoicePrefix(combined);

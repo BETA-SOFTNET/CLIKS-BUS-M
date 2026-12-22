@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../audit_center/providers/ca_state_provider.dart';
 
 String _formatInr(num amount) {
   final isNeg = amount < 0;
@@ -21,19 +23,21 @@ String _formatInr(num amount) {
 // ═══════════════════════════════════════════════════════════════
 // 1. SMART VOUCHING & AUDIT SAMPLER (SA 530)
 // ═══════════════════════════════════════════════════════════════
-class SmartVouchingEngineCard extends StatefulWidget {
+class SmartVouchingEngineCard extends ConsumerStatefulWidget {
   final bool isMobile;
 
   const SmartVouchingEngineCard({super.key, required this.isMobile});
 
   @override
-  State<SmartVouchingEngineCard> createState() =>
+  ConsumerState<SmartVouchingEngineCard> createState() =>
       _SmartVouchingEngineCardState();
 }
 
-class _SmartVouchingEngineCardState extends State<SmartVouchingEngineCard> {
+class _SmartVouchingEngineCardState
+    extends ConsumerState<SmartVouchingEngineCard> {
   final TextEditingController _materialityCtrl =
       TextEditingController(text: '5000');
+  bool _isScanning = false;
 
   final List<Map<String, dynamic>> _vouchers = [
     {
@@ -82,36 +86,61 @@ class _SmartVouchingEngineCardState extends State<SmartVouchingEngineCard> {
 
   int get _materiality => int.tryParse(_materialityCtrl.text.trim()) ?? 5000;
 
-  void _runScan() {
+  Future<void> _runScan() async {
+    if (_isScanning) return;
     final threshold = _materiality;
-    setState(() {
-      for (final v in _vouchers) {
-        final amt = (v['amount'] as int?) ?? 0;
-        if (v['flagged'] == true) {
-          v['status'] = 'Flagged Anomaly';
-        } else if (v['vouched'] == true) {
-          v['status'] = 'Vouched & Verified';
-        } else {
-          v['status'] =
-              amt >= threshold ? 'Sampled (High Value)' : 'Routine Check';
+    setState(() => _isScanning = true);
+    try {
+      final result = await ref
+          .read(caStateProvider.notifier)
+          .runComplianceScan(materiality: threshold);
+      if (!mounted) return;
+      setState(() {
+        for (final v in _vouchers) {
+          final amt = (v['amount'] as int?) ?? 0;
+          if (v['flagged'] == true) {
+            v['status'] = 'Flagged Anomaly';
+          } else if (v['vouched'] == true) {
+            v['status'] = 'Vouched & Verified';
+          } else {
+            v['status'] =
+                amt >= threshold ? 'Sampled (High Value)' : 'Routine Check';
+          }
         }
-      }
-    });
-    AppSnackbar.show(
-      context,
-      'AI Voucher Scan completed at materiality ₹$threshold.',
-      type: SnackType.success,
-    );
+      });
+      AppSnackbar.show(
+        context,
+        'Compliance scan completed: ${result.compliance}% ${result.status} (${result.itemsChecked} items checked).',
+        type: SnackType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'Compliance scan failed: $e',
+        type: SnackType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final threshold = _materiality;
+    final caState = ref.watch(caStateProvider);
+    final scan = caState.complianceScan.data;
+    final hasScan = caState.complianceScan.isLoaded;
     final total = _vouchers.length;
     final highValue =
         _vouchers.where((v) => ((v['amount'] as int?) ?? 0) >= threshold).length;
     final vouched = _vouchers.where((v) => v['vouched'] == true).length;
-    final flagged = _vouchers.where((v) => v['flagged'] == true).length;
+    final flagged = hasScan
+        ? scan.issues
+        : _vouchers.where((v) => v['flagged'] == true).length;
+    final anomalyValue = hasScan
+        ? '${scan.compliance}% ${scan.status}'
+        : '$flagged Flagged';
 
     final table = Column(
       children: [
@@ -364,11 +393,11 @@ class _SmartVouchingEngineCardState extends State<SmartVouchingEngineCard> {
                     ),
                   ),
                   ElevatedButton.icon(
-                    onPressed: _runScan,
+                    onPressed: _isScanning ? null : _runScan,
                     icon: const Icon(LucideIcons.refreshCw, size: 13),
-                    label: const Text(
-                      'Run AI Voucher Scan',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    label: Text(
+                      _isScanning ? 'Scanning...' : 'Run AI Voucher Scan',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF166534),
@@ -401,8 +430,10 @@ class _SmartVouchingEngineCardState extends State<SmartVouchingEngineCard> {
               _kpiBox('VERIFIED / VOUCHED', '$vouched', const Color(0xFF15803D)),
               _kpiBox(
                 'ANOMALY SCORE / FLAGGED',
-                '$flagged Flagged',
-                const Color(0xFFDC2626),
+                anomalyValue,
+                hasScan && scan.issues == 0
+                    ? const Color(0xFF15803D)
+                    : const Color(0xFFDC2626),
               ),
             ];
             if (constraints.maxWidth >= 700) {

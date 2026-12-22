@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../audit_center/providers/ca_state_provider.dart';
 
-class AssignTaskDialog extends StatefulWidget {
+class AssignTaskDialog extends ConsumerStatefulWidget {
   const AssignTaskDialog({super.key});
 
   @override
-  State<AssignTaskDialog> createState() => _AssignTaskDialogState();
+  ConsumerState<AssignTaskDialog> createState() => _AssignTaskDialogState();
 }
 
-class _AssignTaskDialogState extends State<AssignTaskDialog> {
+class _AssignTaskDialogState extends ConsumerState<AssignTaskDialog> {
   final _emailController = TextEditingController();
   final _titleController = TextEditingController();
   final _dueDateController = TextEditingController();
@@ -17,14 +19,17 @@ class _AssignTaskDialogState extends State<AssignTaskDialog> {
   String _selectedPriority = 'Medium';
   bool _requireUpload = false;
 
-  final List<String> _clients = [
-    'Reliance Industries Ltd (Client-01)',
-    'Tata Consultancy Services (Client-02)',
-    'Infosys Ltd (Client-03)',
-    'Balaji Heavy Roadways (Client-04)',
-    'Sharma Logistics (Client-05)',
-    'Apex Retailers LLP (Client-06)',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final clients = ref.read(caStateProvider).clients;
+      if (clients.data.isEmpty && !clients.isLoading) {
+        ref.read(caStateProvider.notifier).fetchClients();
+      }
+    });
+  }
 
   final List<String> _priorities = [
     'Low',
@@ -149,30 +154,64 @@ class _AssignTaskDialogState extends State<AssignTaskDialog> {
                   border: Border.all(color: const Color(0xFFD1D5DB), width: 1.2),
                 ),
                 child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedClient,
-                    isExpanded: true,
-                    hint: const SizedBox.shrink(),
-                    icon: const Icon(LucideIcons.chevronDown, size: 16, color: Color(0xFF4B5563)),
-                    items: _clients.map((client) {
-                      return DropdownMenuItem<String>(
-                        value: client,
-                        child: Text(
-                          client,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: Color(0xFF111827),
-                            fontWeight: FontWeight.w500,
-                          ),
+                  child: () {
+                    final liveClients = ref.watch(caStateProvider).clients.data;
+                    final clientNames = liveClients
+                        .map((c) => c.name.isNotEmpty ? c.name : c.email)
+                        .where((s) => s.isNotEmpty)
+                        .toSet()
+                        .toList();
+                    final selectedValue =
+                        clientNames.contains(_selectedClient)
+                            ? _selectedClient
+                            : null;
+                    return DropdownButton<String>(
+                      value: selectedValue,
+                      isExpanded: true,
+                      hint: Text(
+                        clientNames.isEmpty
+                            ? 'No practice clients found'
+                            : 'Select a practice client',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: Color(0xFF9CA3AF),
                         ),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedClient = val;
-                      });
-                    },
-                  ),
+                      ),
+                      icon: const Icon(
+                        LucideIcons.chevronDown,
+                        size: 16,
+                        color: Color(0xFF4B5563),
+                      ),
+                      items: clientNames.map((client) {
+                        return DropdownMenuItem<String>(
+                          value: client,
+                          child: Text(
+                            client,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: Color(0xFF111827),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedClient = val;
+                          if (val != null) {
+                            for (final c in liveClients) {
+                              final label =
+                                  c.name.isNotEmpty ? c.name : c.email;
+                              if (label == val && c.email.isNotEmpty) {
+                                _emailController.text = c.email;
+                                break;
+                              }
+                            }
+                          }
+                        });
+                      },
+                    );
+                  }(),
                 ),
               ),
               const SizedBox(height: 18),

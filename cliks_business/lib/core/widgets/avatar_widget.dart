@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../network/api_client.dart';
 import '../network/token_service.dart';
@@ -50,7 +51,7 @@ class AvatarWidget extends StatelessWidget {
       }
     }
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
       return _buildLetterAvatar(firstLetter);
     }
 
@@ -60,9 +61,12 @@ class AvatarWidget extends StatelessWidget {
       final url = avatarUrl!.trim();
       final isDataUri = url.startsWith('data:image') || url.contains(';base64,');
 
-      // Check if it's an existing local file on the device
+      // Check if it's an existing local file on the device (non-web only)
       bool isLocalFile = false;
-      if (!isDataUri && !url.startsWith('http://') && !url.startsWith('https://')) {
+      if (!kIsWeb &&
+          !isDataUri &&
+          !url.startsWith('http://') &&
+          !url.startsWith('https://')) {
         try {
           if (File(url).existsSync()) {
             isLocalFile = true;
@@ -119,18 +123,17 @@ class AvatarWidget extends StatelessWidget {
           final absoluteUrl = isRelativeApi ? '${ApiClient.baseUrl}$url' : url;
           final token = TokenService.cachedAccessToken;
           final headers = <String, String>{
-            'Cache-Control': 'no-cache',
+            if (!kIsWeb) 'Cache-Control': 'no-cache',
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
           };
-          if (token != null && token.isNotEmpty) {
-            headers['Authorization'] = 'Bearer $token';
-          }
           imageWidget = Image.network(
             absoluteUrl,
             key: ValueKey(absoluteUrl),
             width: size,
             height: size,
             fit: BoxFit.cover,
-            headers: headers,
+            headers: headers.isEmpty ? null : headers,
             errorBuilder: (context, error, stackTrace) {
               print('[AVATAR IMAGE LOAD ERROR] URL: $absoluteUrl | Error: $error');
               return _buildLetterAvatar(firstLetter);

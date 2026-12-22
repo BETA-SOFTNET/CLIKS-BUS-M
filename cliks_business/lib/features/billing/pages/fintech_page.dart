@@ -619,6 +619,13 @@ class _FintechPageState extends ConsumerState<FintechPage> {
     final partners = caState.connectedPartners;
     final partner = partners.isNotEmpty ? partners.first : null;
     final isConnected = partner != null;
+    final pendingOutgoing = caState.outgoingInvitations.data
+        .where((inv) {
+          final st = inv.status.toUpperCase();
+          return st == 'PENDING' || st == 'INVITED' || st == 'SENT';
+        })
+        .toList();
+    final hasPendingAcceptance = !isConnected && pendingOutgoing.isNotEmpty;
 
     return Container(
       decoration: BoxDecoration(
@@ -667,33 +674,49 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                       decoration: BoxDecoration(
                         color: isConnected
                             ? const Color(0xFFECFDF5)
-                            : const Color(0xFFF1F5F9),
+                            : hasPendingAcceptance
+                                ? const Color(0xFFFEF3C7)
+                                : const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isConnected
                               ? const Color(0xFFBBF7D0)
-                              : const Color(0xFFE2E8F0),
+                              : hasPendingAcceptance
+                                  ? const Color(0xFFFDE68A)
+                                  : const Color(0xFFE2E8F0),
                         ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            isConnected ? LucideIcons.check : LucideIcons.userX,
+                            isConnected
+                                ? LucideIcons.check
+                                : hasPendingAcceptance
+                                    ? LucideIcons.clock
+                                    : LucideIcons.userX,
                             size: 12,
                             color: isConnected
                                 ? const Color(0xFF16A34A)
-                                : const Color(0xFF64748B),
+                                : hasPendingAcceptance
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF64748B),
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            isConnected ? 'Connected' : 'Not Connected',
+                            isConnected
+                                ? 'Connected'
+                                : hasPendingAcceptance
+                                    ? 'Pending Acceptance'
+                                    : 'Not Connected',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: isConnected
                                   ? const Color(0xFF16A34A)
-                                  : const Color(0xFF64748B),
+                                  : hasPendingAcceptance
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF64748B),
                             ),
                           ),
                         ],
@@ -920,6 +943,44 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                     ),
                   ],
                 ),
+                if (hasPendingAcceptance) ...[
+                  const SizedBox(height: 12),
+                  ...pendingOutgoing.map(
+                    (inv) => Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.clock,
+                            size: 14,
+                            color: Color(0xFFB45309),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Invitation sent to ${inv.email.isNotEmpty ? inv.email : inv.name} — awaiting acceptance',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 const Text(
                   'What you will share with your FIN-PRO:',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../auth/pages/login_screen.dart';
 import '../../profile/presentation/manage_account_screen.dart';
@@ -20,7 +21,6 @@ class MacOSAccountMenuCard extends ConsumerWidget {
     final username = email.contains('@')
         ? email.split('@').first
         : (activeAccount.name.isNotEmpty ? activeAccount.name : 'User');
-    final initialLetter = username.isNotEmpty ? username[0].toUpperCase() : 'U';
 
     return Material(
       color: Colors.transparent,
@@ -51,22 +51,11 @@ class MacOSAccountMenuCard extends ConsumerWidget {
               Stack(
                 alignment: Alignment.bottomRight,
                 children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF1D68BD),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      initialLetter,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
+                  AvatarWidget(
+                    name: username,
+                    avatarUrl: activeAccount.avatarUrl,
+                    size: 72,
+                    fontSize: 32,
                   ),
                   Container(
                     width: 22,
@@ -219,7 +208,9 @@ class MacOSAccountMenuCard extends ConsumerWidget {
                         ),
                       ),
                       ...otherAccounts.map((acc) {
-                        final accInitial = acc.email.isNotEmpty ? acc.email[0].toUpperCase() : 'U';
+                        final accDisplayName = acc.name.isNotEmpty
+                            ? acc.name
+                            : acc.email.split('@').first;
                         return InkWell(
                           onTap: () async {
                             ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
@@ -232,13 +223,11 @@ class MacOSAccountMenuCard extends ConsumerWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                             child: Row(
                               children: [
-                                CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: const Color(0xFF2563EB),
-                                  child: Text(
-                                    accInitial,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                                  ),
+                                AvatarWidget(
+                                  name: accDisplayName,
+                                  avatarUrl: acc.avatarUrl,
+                                  size: 28,
+                                  fontSize: 11,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(

@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_ui_kit.dart';
+import '../audit_center/providers/ca_state_provider.dart';
+import '../widgets/client_connection_requests_card.dart';
 import '../widgets/request_document_dialog.dart';
 import '../widgets/assign_task_dialog.dart';
 import '../widgets/register_client_dialog.dart';
@@ -81,14 +84,14 @@ class _TaxAuditModule {
 }
 
 
-class AuditHubPage extends StatefulWidget {
+class AuditHubPage extends ConsumerStatefulWidget {
   const AuditHubPage({super.key});
 
   @override
-  State<AuditHubPage> createState() => AuditHubPageState();
+  ConsumerState<AuditHubPage> createState() => AuditHubPageState();
 }
 
-class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderStateMixin {
+class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerProviderStateMixin {
   @visibleForTesting
   void setTestState({
     int? activeAdvisoryTab,
@@ -115,38 +118,44 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   Map<String, dynamic>? _selectedLedgerRequest;
   String _clientSearchQuery = '';
   String _selectedAuditTaxpayerFilter = 'All Taxpayers';
-  final int _timesheetCount = 0;
-
   final List<Map<String, dynamic>> _outboundDocumentRequests = [];
 
-  final List<Map<String, dynamic>> _taxpayerClients = [
-    {
-      'name': 'rohan',
-      'email': 'connectwithravi2004@gmail.com',
-      'regime': 'Old Regime',
-      'estIncome': '₹70,000',
-      'pendingFilings': '✓ Up to date',
-      'status': 'Active',
-    },
-    {
-      'name': 'adithya birla',
-      'email': 'ravinew2004@bnxmail.com',
-      'regime': 'Old Regime',
-      'estIncome': '₹8,000',
-      'pendingFilings': '✓ Up to date',
-      'status': 'Active',
-    },
-  ];
+  final List<Map<String, dynamic>> _localClients = [];
+  List<Map<String, dynamic>> get _taxpayerClients {
+    final liveClients = ref.read(caStateProvider).clients.data.map((c) {
+      return <String, dynamic>{
+        'id': c.id,
+        'name': c.name.isNotEmpty ? c.name : c.email,
+        'email': c.email,
+        'regime': c.regime.isNotEmpty
+            ? c.regime
+            : (c.role.isNotEmpty ? c.role : '—'),
+        'estIncome': c.income > 0 ? '₹${c.income.round()}' : '—',
+        'pendingFilings': c.pendingFilings > 0
+            ? '${c.pendingFilings} Pending'
+            : '✓ Up to date',
+        'status': c.status,
+      };
+    });
+    return [...liveClients, ..._localClients];
+  }
 
-  final List<Map<String, dynamic>> _practiceTasks = [
-    {
-      'title': 'draft return',
-      'client': 'adithya birla',
-      'dueDate': '2026-11-18',
-      'priority': 'Medium',
-      'status': 'In Progress',
-    },
-  ];
+  final List<Map<String, dynamic>> _localTasks = [];
+  List<Map<String, dynamic>> get _practiceTasks {
+    final liveTasks = ref.read(caStateProvider).tasks.data.map((t) {
+      return <String, dynamic>{
+        'id': t.id,
+        'title': t.title,
+        'client': t.clientName,
+        'dueDate': t.dueDate,
+        'priority': t.priority,
+        'status': t.status,
+      };
+    });
+    return [...liveTasks, ..._localTasks];
+  }
+
+  int get _timesheetCount => ref.read(caStateProvider).timesheets.data.length;
 
   String? _selectedWorkpaperClient;
   final TextEditingController _workpaperItemController = TextEditingController();
@@ -185,32 +194,43 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
     );
   }
 
-  final List<Map<String, String>> _practiceActivities = [
-    {
-      'title': 'adithya birla uploaded document: form 18',
-      'subtitle': 'Due by 2026-11-20',
-    },
-    {
-      'title': 'Working on: "draft return" for adithya birla',
-      'subtitle': 'Due 2026-11-18',
-    },
-  ];
+  final List<Map<String, String>> _localPracticeActivities = [];
+  List<Map<String, String>> get _practiceActivities {
+    final live = ref.read(caStateProvider).tasks.data.map((t) {
+      return <String, String>{
+        'title':
+            '${t.status}: "${t.title}"${t.clientName.isNotEmpty ? " for ${t.clientName}" : ""}',
+        'subtitle': t.dueDate.isNotEmpty ? 'Due ${t.dueDate}' : '',
+      };
+    });
+    return [...live, ..._localPracticeActivities];
+  }
 
-  final List<Map<String, String>> _rule11gAuditLogs = [];
+  final List<Map<String, String>> _localRule11gAuditLogs = [];
+  List<Map<String, String>> get _rule11gAuditLogs {
+    final live = ref.read(caStateProvider).rule11Logs.data.map((l) {
+      return <String, String>{
+        'timestamp': (l['created_at'] ?? l['timestamp'] ?? '').toString(),
+        'action': (l['action'] ?? l['event'] ?? '').toString(),
+        'actor': (l['actor'] ?? l['user_email'] ?? '').toString(),
+        'client': (l['client_name'] ?? l['client'] ?? 'All Taxpayers').toString(),
+      };
+    });
+    return [...live, ..._localRule11gAuditLogs];
+  }
   final List<Map<String, dynamic>> _tdsCalculationHistory = [];
   final TextEditingController _seniorCaSubjectCtrl = TextEditingController();
   final TextEditingController _seniorCaQueryCtrl = TextEditingController();
   String _seniorCaClientContext = 'General Advisory';
 
-  bool _aruntestRemoved = false;
   final TextEditingController _emailController = TextEditingController();
 
-  // ICAI Verification & Accreditation State
+  // ICAI Verification & Accreditation State (hydrated from /ca/icai-verification)
   bool _isIcaiVerified = false;
-  String _caFullName = 'CA Rajesh Sharma';
-  String _icaiMembershipNo = '508219';
+  String _caFullName = '';
+  String _icaiMembershipNo = '';
   String _memberDesignation = 'Associate Member (ACA)';
-  String _firmPracticeName = 'Sharma & Associates LLP';
+  String _firmPracticeName = '';
   String _icaiChapter = 'Southern India Regional Council (SIRC)';
 
   String get _memberDesignationShort {
@@ -263,6 +283,15 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(caStateProvider.notifier).initializeIfNeeded();
+    });
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _workpaperItemController.dispose();
@@ -273,6 +302,21 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
   @override
   Widget build(BuildContext context) {
+    final caState = ref.watch(caStateProvider);
+    final icai = caState.icaiVerification.data;
+    if (caState.icaiVerification.isLoaded) {
+      _isIcaiVerified = icai.isVerified;
+      if (icai.fullName.isNotEmpty) _caFullName = icai.fullName;
+      if (icai.membershipNumber.isNotEmpty) {
+        _icaiMembershipNo = icai.membershipNumber;
+      }
+      if (icai.firmName.isNotEmpty) _firmPracticeName = icai.firmName;
+      if (icai.associateFellow.isNotEmpty) {
+        _memberDesignation = icai.associateFellow;
+      }
+      if (icai.region.isNotEmpty) _icaiChapter = icai.region;
+    }
+
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 950;
     final isDesktop = !isMobile || screenWidth >= 950 || AppColors.isDesktopPlatform(context);
@@ -6822,9 +6866,22 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         .where((t) => (t['status'] ?? 'Open').toString() != 'Completed')
         .length;
 
+    final caState = ref.read(caStateProvider);
+    final hasPendingClientRequests = [
+      ...caState.incomingInvitations.data,
+      ...caState.clientRequests.data,
+    ].any((r) {
+      final st = r.status.toUpperCase();
+      return st == 'PENDING' || st == 'INVITED' || st == 'SENT';
+    });
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (hasPendingClientRequests) ...[
+          const ClientConnectionRequestsCard(),
+          const SizedBox(height: 16),
+        ],
         // 4 Practice Stat Cards Grid
         if (isMobile)
           Column(
@@ -7033,7 +7090,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                             builder: (_) => const RegisterClientDialog(),
                           );
                           if (res != null) {
-                            setState(() => _taxpayerClients.add(res));
+                            setState(() => _localClients.add(res));
                           }
                         },
                         icon: const Icon(LucideIcons.plus, size: 14, color: Colors.white),
@@ -7106,7 +7163,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                       builder: (_) => const RegisterClientDialog(),
                     );
                     if (res != null) {
-                      setState(() => _taxpayerClients.add(res));
+                      setState(() => _localClients.add(res));
                     }
                   },
                   icon: const Icon(LucideIcons.plus, size: 16, color: Colors.white),
@@ -7447,6 +7504,8 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
           ),
         ],
 
+        const SizedBox(height: 20),
+        const ClientConnectionRequestsCard(),
         const SizedBox(height: 24),
 
         // Main Content Area: Left Ledger + Right Collaboration Simulator (Screenshot 2)
@@ -7948,7 +8007,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
         client['estIncome'] = '₹${incomeCtrl.text.trim()}';
         client['pendingFilings'] = filings;
         client['status'] = status;
-        _rule11gAuditLogs.insert(0, {
+        _localRule11gAuditLogs.insert(0, {
           'time': 'Just now',
           'action': 'Updated taxpayer profile ($regime, $status)',
           'actor': _caFullName,
@@ -8134,12 +8193,12 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
               );
               if (res != null && mounted) {
                 setState(() {
-                  _taxpayerClients.add(res);
-                  _practiceActivities.insert(0, {
+                  _localClients.add(res);
+                  _localPracticeActivities.insert(0, {
                     'title': 'Added taxpayer client: ${res['name']}',
                     'subtitle': 'Regime: ${res['regime']} • ${res['estIncome']}',
                   });
-                  _rule11gAuditLogs.insert(0, {
+                  _localRule11gAuditLogs.insert(0, {
                     'time': 'Just now',
                     'action': 'Onboarded taxpayer client',
                     'actor': _caFullName,
@@ -8164,12 +8223,12 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                     ...res,
                     'status': 'Pending',
                   });
-                  _practiceActivities.insert(0, {
+                  _localPracticeActivities.insert(0, {
                     'title':
                         'Requested document: ${res['docName'] ?? res['document'] ?? 'Compliance Doc'}',
                     'subtitle': 'Due by ${res['dueDate'] ?? '2026-12-30'}',
                   });
-                  _rule11gAuditLogs.insert(0, {
+                  _localRule11gAuditLogs.insert(0, {
                     'time': 'Just now',
                     'action': 'Issued client document request',
                     'actor': _caFullName,
@@ -8190,13 +8249,13 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
               );
               if (res != null && mounted) {
                 setState(() {
-                  _practiceTasks.insert(0, res);
-                  _practiceActivities.insert(0, {
+                  _localTasks.insert(0, res);
+                  _localPracticeActivities.insert(0, {
                     'title':
                         'Working on: "${res['title']}" for ${res['client']}',
                     'subtitle': 'Due ${res['dueDate']}',
                   });
-                  _rule11gAuditLogs.insert(0, {
+                  _localRule11gAuditLogs.insert(0, {
                     'time': 'Just now',
                     'action': 'Created compliance task: ${res['title']}',
                     'actor': _caFullName,
@@ -8737,7 +8796,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                           if (val == null) return;
                           setState(() {
                             task['status'] = val;
-                            _rule11gAuditLogs.insert(0, {
+                            _localRule11gAuditLogs.insert(0, {
                               'time': 'Just now',
                               'action':
                                   'Updated task "${task['title']}" to $val',
@@ -8795,16 +8854,16 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                 );
                 if (res != null && mounted) {
                   setState(() {
-                    _practiceTasks.insert(0, {
+                    _localTasks.insert(0, {
                       ...res,
                       'priority': res['priority'] ?? 'Medium',
                     });
-                    _practiceActivities.insert(0, {
+                    _localPracticeActivities.insert(0, {
                       'title':
                           'Working on: "${res['title']}" for ${res['client']}',
                       'subtitle': 'Due ${res['dueDate']}',
                     });
-                    _rule11gAuditLogs.insert(0, {
+                    _localRule11gAuditLogs.insert(0, {
                       'time': 'Just now',
                       'action': 'Created compliance task: ${res['title']}',
                       'actor': _caFullName,
@@ -8975,54 +9034,132 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
 
         const SizedBox(height: 18),
 
-        // Empty state card matching Image 2
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 90, horizontal: 24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+        // Team Invitations & Requests from /ca/team/requests
+        ...() {
+          final caState = ref.read(caStateProvider);
+          final requests = caState.teamRequests.data;
+          if (requests.isEmpty) {
+            return [
               Container(
-                width: 52,
-                height: 52,
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 90, horizontal: 24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: const Icon(
-                  LucideIcons.userCheck,
-                  size: 24,
-                  color: Color(0xFF94A3B8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFF1F5F9)),
+                      ),
+                      child: const Icon(
+                        LucideIcons.userCheck,
+                        size: 24,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'No Pending Requests',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'All team invitations and member requests have been fully processed.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF64748B),
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'No Pending Requests',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
+            ];
+          }
+          return [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'All team invitations and member requests have been fully processed.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Color(0xFF64748B),
-                ),
-                textAlign: TextAlign.center,
+              child: Column(
+                children: requests.map((req) {
+                  final displayName = req.name.isNotEmpty ? req.name : req.email;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayName,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (req.email.isNotEmpty)
+                                Text(
+                                  '${req.email} • ${req.role}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            req.status,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB45309),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
               ),
-            ],
-          ),
-        ),
+            ),
+          ];
+        }(),
       ],
     );
   }
@@ -9082,7 +9219,11 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                   const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => showDialog(context: context, builder: (_) => const InviteTeamDialog()),
+                      onPressed: () => showDialog(context: context, builder: (_) => InviteTeamDialog(
+                        onSubmit: (email, role) => ref
+                            .read(caStateProvider.notifier)
+                            .addTeamMember(email: email, role: role),
+                      )),
                       icon: const Icon(LucideIcons.plus, size: 13),
                       label: const Text(
                         'Add Team Member',
@@ -9145,7 +9286,11 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
               ),
               const SizedBox(width: 8),
               ElevatedButton.icon(
-                onPressed: () => showDialog(context: context, builder: (_) => const InviteTeamDialog()),
+                onPressed: () => showDialog(context: context, builder: (_) => InviteTeamDialog(
+                        onSubmit: (email, role) => ref
+                            .read(caStateProvider.notifier)
+                            .addTeamMember(email: email, role: role),
+                      )),
                 icon: const Icon(LucideIcons.plus, size: 14),
                 label: const Text('Add Team Member', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
@@ -9217,149 +9362,210 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                     ),
                   ),
 
-                  // Member row (aruntest)
-                  if (!_aruntestRemoved)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                      child: Row(
-                        children: [
-                          // Team Member
-                          Expanded(
-                            flex: 3,
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: const Color(0xFFDCFCE7),
-                                  child: const Text(
-                                    'A',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF15803D),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                const Expanded(
-                                  child: Text(
-                                    'aruntest',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // Email Address
-                          const Expanded(
-                            flex: 4,
+                  // Live Team Members from /ca/team/members
+                  ...() {
+                    final caState = ref.read(caStateProvider);
+                    final members = caState.teamMembers.data;
+                    final canManage = caState.teamPermissions.data.canManageTeam;
+                    if (caState.teamMembers.isLoading && members.isEmpty) {
+                      return const [
+                        Padding(
+                          padding: EdgeInsets.symmetric(vertical: 28),
+                          child: Center(
                             child: Text(
-                              'aruntest@bnxmail.com',
+                              'Loading team members...',
                               style: TextStyle(
                                 fontSize: 13,
-                                fontFamily: 'monospace',
-                                color: Color(0xFF334155),
+                                color: Color(0xFF64748B),
                               ),
                             ),
                           ),
-                          // Designation / Role
-                          Expanded(
-                            flex: 3,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEFF6FF),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Text(
-                                  'CS Specialist',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF2563EB),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Status
-                          Expanded(
-                            flex: 2,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF0FDF4),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Text(
-                                  'Active',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF16A34A),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Actions
-                          SizedBox(
-                            width: 90,
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: OutlinedButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _aruntestRemoved = true;
-                                  });
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Team member removed'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: Color(0xFFFECACA)),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text(
-                                  'Remove',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFFEF4444),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(
-                        child: Text(
-                          'No team members found',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
-                      ),
-                    ),
+                      ];
+                    }
+                    if (members.isEmpty) {
+                      return const [
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 28,
+                          ),
+                          child: Center(
+                            child: Text(
+                              'No team members yet.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ];
+                    }
+                    return members.map((member) {
+                      final displayName = member.name.isNotEmpty
+                          ? member.name
+                          : member.email;
+                      final initial = displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'T';
+                      final isActive =
+                          member.status.toUpperCase() == 'ACTIVE';
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 14,
+                                    backgroundColor: const Color(0xFFDCFCE7),
+                                    child: Text(
+                                      initial,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                member.email,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontFamily: 'monospace',
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEFF6FF),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    member.role,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? const Color(0xFFF0FDF4)
+                                        : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    member.status,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isActive
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 90,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: canManage
+                                    ? OutlinedButton(
+                                        onPressed: () async {
+                                          await ref
+                                              .read(caStateProvider.notifier)
+                                              .removeTeamMember(member.id);
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content:
+                                                  Text('Team member removed'),
+                                              duration: Duration(seconds: 2),
+                                            ),
+                                          );
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          side: const BorderSide(
+                                            color: Color(0xFFFECACA),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 6,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        child: const Text(
+                                          'Remove',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: Color(0xFFEF4444),
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList();
+                  }(),
                 ],
               );
 
@@ -9938,8 +10144,18 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                       child: Align(
                         alignment: Alignment.centerRight,
                         child: ElevatedButton(
-                          onPressed: () =>
-                              setState(() => _selectedWorkpaperClient = name),
+                          onPressed: () {
+                            setState(() => _selectedWorkpaperClient = name);
+                            for (final c in ref.read(caStateProvider).clients.data) {
+                              final label = c.name.isNotEmpty ? c.name : c.email;
+                              if (label == name && c.id.isNotEmpty) {
+                                ref
+                                    .read(caStateProvider.notifier)
+                                    .fetchClientWorkpaperData(c.id, force: true);
+                                break;
+                              }
+                            }
+                          },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF166534),
                             foregroundColor: Colors.white,
@@ -10317,51 +10533,80 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(LucideIcons.lock, size: 15, color: Color(0xFFD97706)),
-                  const SizedBox(width: 7),
-                  const Expanded(
-                    child: Text(
-                      'Government & Compliance Portal Credentials',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+              ...() {
+                final caState = ref.read(caStateProvider);
+                String? clientId;
+                for (final c in caState.clients.data) {
+                  final label = c.name.isNotEmpty ? c.name : c.email;
+                  if (label == clientName) {
+                    clientId = c.id;
+                    break;
+                  }
+                }
+                final gstStatus = clientId != null
+                    ? (caState.clientGstStatusByClientId[clientId] ?? 'Not Shared')
+                    : 'Not Shared';
+                final isShared = gstStatus.toLowerCase() == 'shared';
+                return [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        isShared ? LucideIcons.unlock : LucideIcons.lock,
+                        size: 15,
+                        color: isShared
+                            ? const Color(0xFF16A34A)
+                            : const Color(0xFFD97706),
                       ),
+                      const SizedBox(width: 7),
+                      const Expanded(
+                        child: Text(
+                          'Government & Compliance Portal Credentials',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isShared
+                              ? const Color(0xFFDCFCE7)
+                              : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '• $gstStatus',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: isShared
+                                ? const Color(0xFF15803D)
+                                : const Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    isShared
+                        ? 'Portal credentials shared by $clientName.'
+                        : 'Waiting for Business Owner...',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: Color(0xFF64748B),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '• Waiting for Business Owner',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFB45309),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Waiting for Business Owner...',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  color: Color(0xFF64748B),
-                ),
-              ),
+                ];
+              }(),
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerRight,
@@ -10559,40 +10804,99 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
                   width: 820,
-                  child: Column(
-                    children: const [
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            Expanded(flex: 2, child: Text('Document Name', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('File Type', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('Uploaded By', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('Phase', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(flex: 2, child: Text('Upload Date & Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(flex: 2, child: Text('Task / Checklist Item', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('Review Status', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('Version', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                            Expanded(child: Text('Actions', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
-                          ],
-                        ),
-                      ),
-                      Divider(height: 1, color: Color(0xFFE2E8F0)),
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 26),
-                        child: Center(
-                          child: Text(
-                            'No documents uploaded by the business owner yet.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontStyle: FontStyle.italic,
-                              color: Color(0xFF94A3B8),
-                            ),
+                  child: () {
+                    final caState = ref.read(caStateProvider);
+                    String? clientId;
+                    for (final c in caState.clients.data) {
+                      final label = c.name.isNotEmpty ? c.name : c.email;
+                      if (label == clientName) {
+                        clientId = c.id;
+                        break;
+                      }
+                    }
+                    final docs = clientId != null
+                        ? (caState.clientDocumentsByClientId[clientId] ??
+                            const <Map<String, dynamic>>[])
+                        : const <Map<String, dynamic>>[];
+
+                    return Column(
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(flex: 2, child: Text('Document Name', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('File Type', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('Uploaded By', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('Phase', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(flex: 2, child: Text('Upload Date & Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(flex: 2, child: Text('Task / Checklist Item', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('Review Status', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('Version', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                              Expanded(child: Text('Actions', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)))),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                        if (docs.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 26),
+                            child: Center(
+                              child: Text(
+                                'No documents uploaded by the business owner yet.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          ...docs.map((doc) {
+                            final docName = (doc['document_name'] ??
+                                    doc['name'] ??
+                                    doc['title'] ??
+                                    '—')
+                                .toString();
+                            final fileType =
+                                (doc['file_type'] ?? doc['type'] ?? '—')
+                                    .toString();
+                            final uploadedBy =
+                                (doc['uploaded_by'] ?? clientName).toString();
+                            final phase = (doc['phase'] ?? '—').toString();
+                            final uploadedAt = (doc['created_at'] ??
+                                    doc['uploaded_at'] ??
+                                    '—')
+                                .toString();
+                            final taskItem = (doc['task_title'] ??
+                                    doc['checklist_item'] ??
+                                    '—')
+                                .toString();
+                            final reviewStatus =
+                                (doc['status'] ?? 'Pending').toString();
+                            final version =
+                                (doc['version'] ?? 'v1').toString();
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(flex: 2, child: Text(docName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                  Expanded(child: Text(fileType, style: const TextStyle(fontSize: 12))),
+                                  Expanded(child: Text(uploadedBy, style: const TextStyle(fontSize: 12))),
+                                  Expanded(child: Text(phase, style: const TextStyle(fontSize: 12))),
+                                  Expanded(flex: 2, child: Text(uploadedAt, style: const TextStyle(fontSize: 12))),
+                                  Expanded(flex: 2, child: Text(taskItem, style: const TextStyle(fontSize: 12))),
+                                  Expanded(child: Text(reviewStatus, style: const TextStyle(fontSize: 12))),
+                                  Expanded(child: Text(version, style: const TextStyle(fontSize: 12))),
+                                  const Expanded(child: Text('View', style: TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w700))),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    );
+                  }(),
                 ),
               ),
             ],
@@ -11475,7 +11779,7 @@ class AuditHubPageState extends State<AuditHubPage> with SingleTickerProviderSta
                   return;
                 }
                 setState(() {
-                  _rule11gAuditLogs.insert(0, {
+                  _localRule11gAuditLogs.insert(0, {
                     'time': 'Just now',
                     'action': 'Escalated to Senior CA: $subj',
                     'actor': _caFullName,

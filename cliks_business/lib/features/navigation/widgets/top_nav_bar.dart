@@ -5,7 +5,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../core/widgets/avatar_widget.dart';
 import '../../../widgets/modals/finance_modals.dart';
+import '../../billing/audit_center/providers/ca_state_provider.dart';
 import '../../billing/providers/expenses_provider.dart';
 import '../../billing/providers/mobile_pos_header_provider.dart';
 import '../providers/bit_tool_provider.dart';
@@ -24,6 +26,16 @@ class TopNavBar extends ConsumerStatefulWidget {
 class _TopNavBarState extends ConsumerState<TopNavBar> {
   bool _isSearchExpanded = false;
   final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(caStateProvider.notifier).fetchIcaiVerification();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -880,22 +892,16 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           height: 24,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: const Color(0xFF0F291A),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.28),
                               width: 1,
                             ),
                           ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            userDisplayName.isNotEmpty
-                                ? userDisplayName[0].toUpperCase()
-                                : 'U',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: AvatarWidget(
+                            name: userDisplayName,
+                            avatarUrl: activeAccount.avatarUrl,
+                            size: 22,
+                            fontSize: 11,
                           ),
                         ),
                         if (!isTiny) ...[
