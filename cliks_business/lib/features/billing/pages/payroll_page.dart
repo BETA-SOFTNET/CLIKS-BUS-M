@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../hr_payroll/models/hr_payroll_models.dart';
 import '../hr_payroll/providers/hr_payroll_state_provider.dart';
 import '../hr_staff/models/hr_staff_models.dart';
@@ -38,6 +39,11 @@ class PayrollPage extends ConsumerStatefulWidget {
 
 class _PayrollPageState extends ConsumerState<PayrollPage> {
   int _activeTab = 0;
+  int _registerPage = 0;
+  int _structuresPage = 0;
+  int _compliancePage = 0;
+  int _loansPage = 0;
+  int _advancesPage = 0;
   final TextEditingController _searchCtrl = TextEditingController();
 
   static const List<_MonthOption> _monthOptions = [
@@ -1378,7 +1384,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                           ),
                         )
                       else
-                        ...filtered.map((record) {
+                        ...PaginationControls.paginate(filtered, _registerPage).map((record) {
                           return Material(
                             color: Colors.transparent,
                             child: InkWell(
@@ -1599,6 +1605,16 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             ),
                           );
                         }),
+                      if (filtered.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: PaginationControls(
+                            totalItems: filtered.length,
+                            currentPage: _registerPage,
+                            itemLabel: 'payroll records',
+                            onPageChanged: (p) => setState(() => _registerPage = p),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1679,7 +1695,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                           ),
                         )
                       else
-                        ...employees.map((e) {
+                        ...PaginationControls.paginate(employees, _structuresPage).map((e) {
                           final monthlyGross = e.baseSalary + e.hra + e.bonus;
                           final annualCtc = monthlyGross * 12;
                           return Container(
@@ -1698,6 +1714,16 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             ),
                           );
                         }),
+                      if (employees.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: PaginationControls(
+                            totalItems: employees.length,
+                            currentPage: _structuresPage,
+                            itemLabel: 'employees',
+                            onPageChanged: (p) => setState(() => _structuresPage = p),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1790,7 +1816,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                           ),
                         )
                       else
-                        ...employees.map((e) {
+                        ...PaginationControls.paginate(employees, _structuresPage).map((e) {
                           final rec = payrollByEmpId[e.id] ??
                               payrollByName[e.name.trim().toLowerCase()];
                           final effectiveBase =
@@ -1825,6 +1851,16 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             ),
                           );
                         }),
+                      if (employees.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: PaginationControls(
+                            totalItems: employees.length,
+                            currentPage: _compliancePage,
+                            itemLabel: 'employees',
+                            onPageChanged: (p) => setState(() => _compliancePage = p),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1916,7 +1952,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                           ),
                         )
                       else
-                        ...loans.map((l) {
+                        ...PaginationControls.paginate(loans, _loansPage).map((l) {
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                             decoration: const BoxDecoration(
@@ -1988,6 +2024,16 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             ),
                           );
                         }),
+                      if (loans.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: PaginationControls(
+                            totalItems: loans.length,
+                            currentPage: _loansPage,
+                            itemLabel: 'loans',
+                            onPageChanged: (p) => setState(() => _loansPage = p),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -2079,7 +2125,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                           ),
                         )
                       else
-                        ...advances.map((adv) {
+                        ...PaginationControls.paginate(advances, _advancesPage).map((adv) {
                           final dateStr = formatLocalYyyyMmDd(adv.disbursalDate);
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -2152,6 +2198,16 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                             ),
                           );
                         }),
+                      if (advances.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: PaginationControls(
+                            totalItems: advances.length,
+                            currentPage: _advancesPage,
+                            itemLabel: 'advances',
+                            onPageChanged: (p) => setState(() => _advancesPage = p),
+                          ),
+                        ),
                     ],
                   ),
                 ),

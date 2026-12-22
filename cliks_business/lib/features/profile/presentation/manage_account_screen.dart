@@ -93,11 +93,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       selectedIcon: LucideIcons.users,
     ),
     _TabItem(
-      title: 'Account storage',
-      icon: LucideIcons.package,
-      selectedIcon: LucideIcons.package,
-    ),
-    _TabItem(
       title: 'B2Auth',
       icon: LucideIcons.shieldCheck,
       selectedIcon: LucideIcons.shieldCheck,
@@ -109,12 +104,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     super.initState();
     _selectedTab = widget.initialTab.clamp(0, _tabs.length - 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialTab == 4) {
-        setState(() => _selectedTab = 0);
-        _navigateToStoragePage();
-      } else {
-        _loadAccountData();
-      }
+      _loadAccountData();
     });
   }
 
@@ -317,15 +307,19 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       ),
                     ],
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
                           onPressed: isSubmitting
                               ? null
                               : () async {
@@ -386,7 +380,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                 )
                               : const Text('Update Password'),
                         ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -523,17 +518,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               size: 24,
                             ),
                             const SizedBox(width: 10),
-                            Text(
-                              'Set Up 2-Step Verification',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF202124),
+                            Expanded(
+                              child: Text(
+                                'Set Up 2-Step Verification',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF202124),
+                                ),
                               ),
                             ),
-                            const Spacer(),
                             IconButton(
                               icon: const Icon(LucideIcons.x, size: 20),
                               onPressed: () => Navigator.pop(dialogCtx),
@@ -1449,9 +1445,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: Image.asset(
-                      'assets/beta_logo.jpg',
-                      height: 32,
-                      width: 32,
+                      'assets/images/beta_account_logo.png',
+                      height: 36,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => const Icon(
                         LucideIcons.circleUser,
@@ -1753,10 +1748,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               padding: const EdgeInsets.only(bottom: 6),
               child: InkWell(
                 onTap: () {
-                  if (index == 4) {
-                    _navigateToStoragePage();
-                    return;
-                  }
                   setState(() {
                     _selectedTab = index;
                     if (index == 0) _homeSubPage = 0;
@@ -1878,10 +1869,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: InkWell(
               onTap: () {
-                if (index == 4) {
-                  _navigateToStoragePage();
-                  return;
-                }
                 setState(() {
                   _selectedTab = index;
                   if (index == 0) _homeSubPage = 0;
@@ -2016,14 +2003,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       case 3:
         return _buildTeamAndSubIdsTab(account, isDark, isMobile);
       case 4:
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_selectedTab == 4) {
-            setState(() => _selectedTab = 0);
-          }
-          _navigateToStoragePage();
-        });
-        return const SizedBox.shrink();
-      case 5:
         return _buildB2AuthTab(account, isDark, isMobile);
       default:
         return _buildHomeTab(account, isDark, isMobile);
@@ -3178,7 +3157,11 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                                 .settings
                                                 ?.twoFactorEnabled ??
                                             false;
-                                        return Row(
+                                        return Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               '2-Step Verification',
@@ -3190,7 +3173,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                                     : const Color(0xFF202124),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
@@ -4013,20 +3995,24 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Cliks Business Subscription',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF202124),
+                  Expanded(
+                    child: Text(
+                      'Cliks Business Subscription',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : const Color(0xFF202124),
+                      ),
                     ),
                   ),
-                  if (subscriptionState.isLoading)
+                  if (subscriptionState.isLoading) ...[
+                    const SizedBox(width: 12),
                     const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -4061,31 +4047,34 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'ACTIVE PLAN',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1A73E8),
-                                  letterSpacing: 0.5,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'ACTIVE PLAN',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF1A73E8),
+                                    letterSpacing: 0.5,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                planName,
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF202124),
+                                const SizedBox(height: 4),
+                                Text(
+                                  planName,
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF202124),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 12),
                           // Active / Status Chip
                           Container(
                             padding: const EdgeInsets.symmetric(

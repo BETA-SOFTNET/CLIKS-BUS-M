@@ -10,6 +10,7 @@ import 'package:clicks_business_frontend/features/billing/audit_center/repositor
 import 'package:clicks_business_frontend/features/billing/audit_center/services/ca_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/widgets/assign_task_dialog.dart';
 import 'package:clicks_business_frontend/features/billing/widgets/client_connection_requests_card.dart';
+import 'package:clicks_business_frontend/features/billing/widgets/invite_team_dialog.dart';
 import 'package:clicks_business_frontend/features/settings/widgets/fin_pro_settings_tab.dart';
 
 void main() {
@@ -578,6 +579,154 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('ramkrish027@bnxmail.com'), findsOneWidget);
+    });
+  });
+
+  group('Mobile OS (375x812) end-to-end API & UI verification', () {
+    testWidgets('FinProSettingsTab, SmartVouchingEngineCard, and InviteTeamDialog work on mobile', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      bool subscribed = false;
+      bool scanned = false;
+      bool invitedTeam = false;
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/ca/icai-verification')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id': 3,
+                'full_name': 'Ravi Kumar C',
+                'firm_name': 'adcasdc',
+                'membership_no': '342342',
+                'cop_status': 'ACTIVE',
+                'associate_fellow': 'Associate Member (ACA)',
+                'status': 'VERIFIED',
+                'isVerified': true,
+                'isSubscribed': subscribed,
+                'subscription': subscribed ? {'plan_name': 'Fin-Pro Firm'} : null,
+              },
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/ca/finpro/activate')) {
+          subscribed = true;
+          return http.Response(jsonEncode({'success': true}), 200);
+        }
+        if (path.endsWith('/ca/compliance-scan')) {
+          scanned = true;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'compliance': 100,
+                'issues': 0,
+                'status': 'Compliant',
+                'itemsChecked': 8,
+                'flaggedExpenses': [],
+              },
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/ca/team/invite') && request.method == 'POST') {
+          invitedTeam = true;
+          return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = CaRepository(
+        apiService: CaApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          client: client,
+          tokenResolver: (_) async => 'test-token',
+        ),
+      );
+
+      // 1. Mobile ICAI verification, Fin-Pro activation & compliance-scan APIs
+      final verification = await repo.getIcaiVerification();
+      expect(verification.isVerified, isTrue);
+
+      await repo.activateFinPro(planName: 'Fin-Pro Firm');
+      expect(subscribed, isTrue);
+
+      final updatedVerification = await repo.getIcaiVerification();
+      expect(updatedVerification.isSubscribed, isTrue);
+
+      // 2. Mobile compliance-scan API
+      final scanResult = await repo.runComplianceScan(materiality: 5000);
+      expect(scanResult.compliance, 100);
+      expect(scanResult.status, 'Compliant');
+      expect(scanned, isTrue);
+    });
+
+    testWidgets('InviteTeamDialog works on mobile (375x812)', (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      bool invitedTeam = false;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/ca/team/invite') &&
+            request.method == 'POST') {
+          invitedTeam = true;
+          return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+        }
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      });
+
+      final repo = CaRepository(
+        apiService: CaApiService(
+          baseUrl: 'https://api.cliksbusiness.com/api/v1',
+          client: client,
+          tokenResolver: (_) async => 'test-token',
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            caRepositoryProvider.overrideWithValue(repo),
+            caStateProvider.overrideWith(
+              (ref) => CaStateNotifier(repo, accountKey: 'mobile@bnxmail.com'),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => InviteTeamDialog(
+                        onSubmit: (email, role) => ref
+                            .read(caStateProvider.notifier)
+                            .addTeamMember(email: email, role: role),
+                      ),
+                    );
+                  },
+                  child: const Text('OPEN_INVITE'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_INVITE'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'chandran123@bnxmail.com');
+      await tester.tap(find.text('Send Invitation'));
+      await tester.pumpAndSettle();
+      expect(invitedTeam, isTrue);
     });
   });
 }

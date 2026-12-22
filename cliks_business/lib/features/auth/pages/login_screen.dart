@@ -223,11 +223,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             children: [
               SlideTransition(
                 position: _logoSlideAnimation,
-                child: const BnxMailLogo(size: 50),
+                child: Image.asset(
+                  'assets/images/beta_logo.png',
+                  height: 52,
+                  fit: BoxFit.contain,
+                ),
               ),
               const SizedBox(height: 18),
               Text(
-                'Welcome Back',
+                'Sign in to B2Auth',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: isCompact ? 24 : 26,
@@ -238,10 +242,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
               const SizedBox(height: 6),
               Text(
-                'Securely access your BNX Mail account.',
+                'Use your BETA Account',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
-                  fontSize: 13,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w400,
                   color: BnxAuthPalette.textSecondary,
                 ),
@@ -258,7 +262,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ],
                       const SizedBox(height: 26),
                       Text(
-                        'Email Address',
+                        'Email:',
                         style: GoogleFonts.inter(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -287,7 +291,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           ),
                           decoration: InputDecoration(
                             isDense: true,
-                            hintText: 'you@bnxmail.com',
+                            hintText: 'Enter email address',
                             hintStyle: GoogleFonts.inter(
                               fontSize: 13.5,
                               color: const Color(0xFF94A3B8),
@@ -316,7 +320,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ],
                       const SizedBox(height: 18),
                       Text(
-                        'Password',
+                        'Password:',
                         style: GoogleFonts.inter(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -346,11 +350,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           ),
                           decoration: InputDecoration(
                             isDense: true,
-                            hintText: '••••••••',
+                            hintText: 'Enter password',
                             hintStyle: GoogleFonts.inter(
                               fontSize: 13.5,
                               color: const Color(0xFF94A3B8),
-                              letterSpacing: 2,
                             ),
                             border: InputBorder.none,
                             contentPadding: const EdgeInsets.fromLTRB(

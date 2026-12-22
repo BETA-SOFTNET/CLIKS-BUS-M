@@ -32,13 +32,29 @@ class PlanFeaturesComparisonTable extends StatefulWidget {
   final bool isMobile;
   final int activeTierNumber; // 1: Starter, 2: Micro, 3: Standard, 4: Growth, 5: Elite Suite
   final ValueChanged<int>? onUpgrade;
+  final bool showModuleExplorer;
 
   const PlanFeaturesComparisonTable({
     super.key,
     this.isMobile = false,
     this.activeTierNumber = 5,
     this.onUpgrade,
+    this.showModuleExplorer = true,
   });
+
+  static Widget buildModuleExplorerContent({
+    required BuildContext context,
+    required bool isMobile,
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+  }) {
+    return _PlanFeaturesComparisonTableState.buildModuleExplorerContent(
+      context: context,
+      isMobile: isMobile,
+      activeTierNumber: activeTierNumber,
+      onUpgrade: onUpgrade,
+    );
+  }
 
   @override
   State<PlanFeaturesComparisonTable> createState() =>
@@ -50,15 +66,7 @@ class _PlanFeaturesComparisonTableState
   // Brand colors
   static const Color _darkForestGreen = Color(0xFF135029);
 
-  // Search and Module Filter state
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  String _selectedCategory = 'All Categories (93)';
-
-  // Collapsed categories state (empty means all are expanded by default)
-  final Set<String> _collapsedCategories = {};
-
-  // Horizontal scroll controller for the table
+  // Horizontal scroll controller for the desktop summary table
   final ScrollController _horizontalScrollController = ScrollController();
 
   // Hover state tracking for rows
@@ -73,7 +81,6 @@ class _PlanFeaturesComparisonTableState
 
   @override
   void dispose() {
-    _searchController.dispose();
     _horizontalScrollController.dispose();
     super.dispose();
   }
@@ -1016,44 +1023,302 @@ class _PlanFeaturesComparisonTableState
     return LucideIcons.shieldAlert;
   }
 
-  List<PlanComparisonFeatureItem> get _filteredFeatures {
+  static const List<({int tier, String name})> _tierMeta = [
+    (tier: 1, name: 'Starter'),
+    (tier: 2, name: 'Micro'),
+    (tier: 3, name: 'Standard'),
+    (tier: 4, name: 'Growth'),
+    (tier: 5, name: 'Elite'),
+  ];
+
+  static String _valueForTier(PlanComparisonFeatureItem item, int tier) {
+    switch (tier) {
+      case 1:
+        return item.micro;
+      case 2:
+        return item.starter;
+      case 3:
+        return item.standard;
+      case 4:
+        return item.growth;
+      default:
+        return item.elite;
+    }
+  }
+
+  static List<PlanComparisonFeatureItem> _filterFeatures(
+    String selectedCategory,
+    String searchQuery,
+  ) {
     return _allFeatures.where((item) {
-      // Category filter
-      if (_selectedCategory != 'All Categories (93)') {
-        final cleanCategory = _selectedCategory.replaceAll(RegExp(r'\s+\d+$'), '').trim().toLowerCase();
-        final itemClean = item.category.replaceAll(RegExp(r'^\d+\.\s*'), '').trim().toLowerCase();
-        if (!itemClean.contains(cleanCategory) && !cleanCategory.contains(itemClean)) {
+      if (selectedCategory != 'All Categories (93)') {
+        final cleanCategory = selectedCategory
+            .replaceAll(RegExp(r'\s+\d+$'), '')
+            .trim()
+            .toLowerCase();
+        final itemClean = item.category
+            .replaceAll(RegExp(r'^\d+\.\s*'), '')
+            .trim()
+            .toLowerCase();
+        if (!itemClean.contains(cleanCategory) &&
+            !cleanCategory.contains(itemClean)) {
           return false;
         }
       }
 
-      // Search filter
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
-        final matchesName = item.featureName.toLowerCase().contains(q);
-        final matchesCat = item.category.toLowerCase().contains(q);
-        final matchesMicro = item.micro.toLowerCase().contains(q);
-        final matchesStarter = item.starter.toLowerCase().contains(q);
-        final matchesStandard = item.standard.toLowerCase().contains(q);
-        final matchesGrowth = item.growth.toLowerCase().contains(q);
-        final matchesElite = item.elite.toLowerCase().contains(q);
-
-        return matchesName ||
-            matchesCat ||
-            matchesMicro ||
-            matchesStarter ||
-            matchesStandard ||
-            matchesGrowth ||
-            matchesElite;
+      if (searchQuery.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
+        return item.featureName.toLowerCase().contains(q) ||
+            item.category.toLowerCase().contains(q) ||
+            item.micro.toLowerCase().contains(q) ||
+            item.starter.toLowerCase().contains(q) ||
+            item.standard.toLowerCase().contains(q) ||
+            item.growth.toLowerCase().contains(q) ||
+            item.elite.toLowerCase().contains(q);
       }
 
       return true;
     }).toList();
   }
 
+  static void openFullMatrixModal({
+    required BuildContext context,
+    required bool isMobile,
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+    String? initialCategory,
+  }) {
+    if (isMobile) {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          return DraggableScrollableSheet(
+            initialChildSize: 0.92,
+            minChildSize: 0.6,
+            maxChildSize: 0.96,
+            expand: false,
+            builder: (_, scrollController) {
+              return Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: _FullFeatureMatrixModal(
+                  isMobile: true,
+                  activeTierNumber: activeTierNumber,
+                  initialCategory: initialCategory ?? 'All Categories (93)',
+                  scrollController: scrollController,
+                  onUpgrade: onUpgrade == null
+                      ? null
+                      : (tier) {
+                          Navigator.of(sheetContext).pop();
+                          onUpgrade(tier);
+                        },
+                ),
+              );
+            },
+          );
+        },
+      );
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 1280,
+              maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.88,
+            ),
+            child: _FullFeatureMatrixModal(
+              isMobile: false,
+              activeTierNumber: activeTierNumber,
+              initialCategory: initialCategory ?? 'All Categories (93)',
+              onUpgrade: onUpgrade == null
+                  ? null
+                  : (tier) {
+                      Navigator.of(dialogContext).pop();
+                      onUpgrade(tier);
+                    },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static Widget buildModuleExplorerContent({
+    required BuildContext context,
+    required bool isMobile,
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+  }) {
+    final moduleCats = _categories.skip(1).toList();
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 14 : 20),
+      color: const Color(0xFFFBFDFF),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                LucideIcons.layers,
+                size: 15,
+                color: Color(0xFF135029),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Explore All 9 Feature Modules',
+                style: GoogleFonts.inter(
+                  fontSize: isMobile ? 12.5 : 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Tap any module',
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: moduleCats.map((cat) {
+              final countMatch = RegExp(r'\s+(\d+)$').firstMatch(cat);
+              final count = countMatch?.group(1) ?? '';
+              final label = cat.replaceAll(RegExp(r'\s+\d+$'), '').trim();
+              return InkWell(
+                onTap: () => openFullMatrixModal(
+                  context: context,
+                  isMobile: isMobile,
+                  activeTierNumber: activeTierNumber,
+                  onUpgrade: onUpgrade,
+                  initialCategory: cat,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _getCategoryIcon(label),
+                        size: 13,
+                        color: _darkForestGreen,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF334155),
+                        ),
+                      ),
+                      if (count.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                          ),
+                          child: Text(
+                            count,
+                            style: GoogleFonts.inter(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: _darkForestGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: isMobile ? double.infinity : null,
+            child: ElevatedButton.icon(
+              onPressed: () => openFullMatrixModal(
+                context: context,
+                isMobile: isMobile,
+                activeTierNumber: activeTierNumber,
+                onUpgrade: onUpgrade,
+              ),
+              icon: const Icon(LucideIcons.maximize2, size: 15),
+              label: Text(
+                'Compare All 93 Features',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _darkForestGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openFullMatrixModal({String? initialCategory}) {
+    openFullMatrixModal(
+      context: context,
+      isMobile: widget.isMobile,
+      activeTierNumber: widget.activeTierNumber,
+      onUpgrade: widget.onUpgrade,
+      initialCategory: initialCategory,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final features = _filteredFeatures;
+    final highlightFeatures = _allFeatures.take(7).toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -1072,20 +1337,235 @@ class _PlanFeaturesComparisonTableState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ─── 1. TOP CARD HEADER ───
+          // ─── 1. COMPACT SUMMARY HEADER ───
           _buildCardHeader(),
 
           const Divider(height: 1, color: Color(0xFFE2E8F0)),
 
-          // ─── 2. SEARCH & CATEGORY FILTER BAR ───
-          _buildFilterBar(),
+          // ─── 2. KEY QUOTAS SNAPSHOT (7 CORE LIMITS) ───
+          _buildCompactKeyQuotas(highlightFeatures),
 
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          if (widget.showModuleExplorer) ...[
+            const Divider(height: 1, color: Color(0xFFE2E8F0)),
 
-          // ─── 3. RESPONSIVE TABLE WITH HORIZONTAL SCROLL ───
-          _buildTableContent(features),
+            // ─── 3. EXPLORE BY MODULE + COMPARE ALL CTA ───
+            _buildModuleExplorerFooter(),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildCompactKeyQuotas(List<PlanComparisonFeatureItem> highlights) {
+    if (widget.isMobile) {
+      return Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Key Quotas at a Glance',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF334155),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Tap tier to preview',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: const Color(0xFF94A3B8),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(3.5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: _tierMeta.map((t) {
+                  final selected = _mobileSelectedTier == t.tier;
+                  final isCurrent = widget.activeTierNumber == t.tier;
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _mobileSelectedTier = t.tier),
+                      borderRadius: BorderRadius.circular(8),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? _darkForestGreen : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                t.name,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected
+                                      ? Colors.white
+                                      : const Color(0xFF475569),
+                                ),
+                              ),
+                              if (isCurrent) ...[
+                                const SizedBox(width: 3.5),
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF16A34A),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: highlights.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final item = entry.value;
+                  final val = _valueForTier(item, _mobileSelectedTier);
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: idx.isEven ? Colors.white : const Color(0xFFFAFCFF),
+                      border: idx == 0
+                          ? null
+                          : const Border(
+                              top: BorderSide(color: Color(0xFFF1F5F9)),
+                            ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            item.featureName,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: 2,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: _buildTierValueCell(
+                              rawText: val,
+                              tierNumber: _mobileSelectedTier,
+                              isCurrent: widget.activeTierNumber == _mobileSelectedTier,
+                              isLast: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            if (widget.onUpgrade != null &&
+                _mobileSelectedTier != widget.activeTierNumber) ...[
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: () => widget.onUpgrade!(_mobileSelectedTier),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _darkForestGreen,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: Text(
+                  'Switch to ${_tierMeta[_mobileSelectedTier - 1].name}',
+                  style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    const double featureColWidth = 280.0;
+    const double totalTableWidth = 1140.0;
+
+    return Scrollbar(
+      controller: _horizontalScrollController,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _horizontalScrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: SizedBox(
+          width: totalTableWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildTableHeader(featureColWidth),
+              ...highlights.asMap().entries.map((entry) {
+                return _buildFeatureComparisonRow(
+                  item: entry.value,
+                  rowIndex: entry.key,
+                  featureColWidth: featureColWidth,
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModuleExplorerFooter() {
+    return buildModuleExplorerContent(
+      context: context,
+      isMobile: widget.isMobile,
+      activeTierNumber: widget.activeTierNumber,
+      onUpgrade: widget.onUpgrade,
     );
   }
 
@@ -1096,14 +1576,14 @@ class _PlanFeaturesComparisonTableState
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: widget.isMobile ? 16 : 24,
-        vertical: 18,
+        vertical: 16,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               color: const Color(0xFFE6F4EA),
               borderRadius: BorderRadius.circular(12),
@@ -1113,712 +1593,118 @@ class _PlanFeaturesComparisonTableState
               child: Icon(
                 LucideIcons.shieldCheck,
                 color: Color(0xFF135029),
-                size: 22,
+                size: 20,
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Full Subscription Features & Limit Allocation Matrix',
+                  'Plan Features & Limits',
                   style: GoogleFonts.inter(
-                    fontSize: widget.isMobile ? 16 : 20,
+                    fontSize: widget.isMobile ? 15.5 : 19,
                     fontWeight: FontWeight.w800,
                     color: const Color(0xFF0F172A),
                     letterSpacing: -0.4,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
-                  'Comprehensive breakdown across 9 categories (94+ platform features) based on the official Cliks Business Feature Allocation Document.',
+                  'Key quotas at a glance · 93 features across 9 modules',
                   style: GoogleFonts.inter(
                     fontSize: widget.isMobile ? 11.5 : 13,
                     fontWeight: FontWeight.w500,
                     color: const Color(0xFF64748B),
-                    height: 1.35,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // 2. FILTER BAR (Search + Expand/Collapse All + Category Filter Chips)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildFilterBar() {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: widget.isMobile ? 16 : 24,
-        vertical: 14,
-      ),
-      color: const Color(0xFFFBFDFF),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.isMobile) ...[
-            Container(
-              height: 38,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (val) => setState(() => _searchQuery = val),
+          if (!widget.isMobile) ...[
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: () => _openFullMatrixModal(),
+              icon: const Icon(LucideIcons.table2, size: 15),
+              label: Text(
+                'Full Matrix',
                 style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: const Color(0xFF1E293B),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
                 ),
-                decoration: InputDecoration(
-                  hintText: 'Search features (e.g. E-Invoicing, BRS, C...',
-                  hintStyle: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    color: const Color(0xFF94A3B8),
-                  ),
-                  prefixIcon: const Icon(
-                    LucideIcons.search,
-                    size: 16,
-                    color: Color(0xFF94A3B8),
-                  ),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(LucideIcons.x, size: 14),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  filled: false,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _darkForestGreen,
+                side: const BorderSide(color: Color(0xFFBBF7D0)),
+                backgroundColor: const Color(0xFFF0FDF4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _collapsedCategories.clear();
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                LucideIcons.chevronDown,
-                                size: 13,
-                                color: Color(0xFF475569),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Expand All',
-                                style: GoogleFonts.inter(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF475569),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _collapsedCategories.addAll(
-                          _allFeatures.map((f) => f.category).toSet(),
-                        );
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                LucideIcons.chevronUp,
-                                size: 13,
-                                color: Color(0xFF475569),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Collapse All',
-                                style: GoogleFonts.inter(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF475569),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ] else ...[
-            Row(
-              children: [
-                // Search Input
-                Expanded(
-                  child: Container(
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (val) => setState(() => _searchQuery = val),
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        color: const Color(0xFF1E293B),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Search features (e.g. E-Invoicing, BRS, C...',
-                        hintStyle: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          color: const Color(0xFF94A3B8),
-                        ),
-                        prefixIcon: const Icon(
-                          LucideIcons.search,
-                          size: 16,
-                          color: Color(0xFF94A3B8),
-                        ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(LucideIcons.x, size: 14),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        disabledBorder: InputBorder.none,
-                        errorBorder: InputBorder.none,
-                        focusedErrorBorder: InputBorder.none,
-                        filled: false,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Expand All Button
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _collapsedCategories.clear();
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          LucideIcons.chevronDown,
-                          size: 13,
-                          color: Color(0xFF475569),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Expand All',
-                          style: GoogleFonts.inter(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF475569),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Collapse All Button
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _collapsedCategories.addAll(
-                        _allFeatures.map((f) => f.category).toSet(),
-                      );
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          LucideIcons.chevronUp,
-                          size: 13,
-                          color: Color(0xFF475569),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Collapse All',
-                          style: GoogleFonts.inter(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF475569),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ],
-          const SizedBox(height: 12),
-          // Scrollable category filter chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: _categories.map((cat) {
-                final isSelected = _selectedCategory == cat;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: InkWell(
-                    onTap: () => setState(() => _selectedCategory = cat),
-                    borderRadius: BorderRadius.circular(8),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? _darkForestGreen
-                            : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isSelected
-                              ? _darkForestGreen
-                              : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: Text(
-                        cat,
-                        style: GoogleFonts.inter(
-                          fontSize: 11.5,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? Colors.white
-                              : const Color(0xFF475569),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // 3. TABLE CONTENT WITH HORIZONTAL SCROLL
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildTableContent(List<PlanComparisonFeatureItem> features) {
-    if (features.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-        alignment: Alignment.center,
-        child: Column(
-          children: [
-            const Icon(LucideIcons.search, size: 36, color: Color(0xFF94A3B8)),
-            const SizedBox(height: 12),
-            Text(
-              'No features match "$_searchQuery"',
-              style: GoogleFonts.inter(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF334155),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Try adjusting your search terms or filter selection.',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                color: const Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (widget.isMobile) {
-      return _buildMobileAccordionComparison(features);
-    }
-
-    final double featureColWidth = widget.isMobile ? 175.0 : 280.0;
-    final double totalTableWidth = widget.isMobile ? 960.0 : 1260.0;
-
-    return Scrollbar(
-      controller: _horizontalScrollController,
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        controller: _horizontalScrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.all(widget.isMobile ? 12 : 20),
-        child: SizedBox(
-          width: totalTableWidth,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // ─── TABLE HEADER ROW ───
-              _buildTableHeader(featureColWidth),
-
-              // ─── TABLE BODY ROWS (Grouped by category with collapse/expand) ───
-              ..._buildGroupedFeatureRows(features, featureColWidth),
-
-              // ─── BOTTOM ACTIONS ROW ───
-              _buildTableFooterActions(featureColWidth),
-            ],
-          ),
-        ),
-      ),
+  Widget _buildTableHeader(double featureColWidth) {
+    return _PlanMatrixHelpers.buildTableHeader(
+      featureColWidth: featureColWidth,
+      activeTierNumber: widget.activeTierNumber,
+      onUpgrade: widget.onUpgrade,
     );
   }
 
-  Widget _buildMobileAccordionComparison(
-    List<PlanComparisonFeatureItem> features,
-  ) {
-    const tierLabels = <({int tier, String name})>[
-      (tier: 1, name: 'Starter'),
-      (tier: 2, name: 'Micro'),
-      (tier: 3, name: 'Standard'),
-      (tier: 4, name: 'Growth'),
-      (tier: 5, name: 'Elite'),
-    ];
-
-    final grouped = <String, List<PlanComparisonFeatureItem>>{};
-    for (final f in features) {
-      grouped.putIfAbsent(f.category, () => []).add(f);
-    }
-
-    String valueForTier(PlanComparisonFeatureItem item, int tier) {
-      switch (tier) {
-        case 1:
-          return item.micro;
-        case 2:
-          return item.starter;
-        case 3:
-          return item.standard;
-        case 4:
-          return item.growth;
-        default:
-          return item.elite;
-      }
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: tierLabels.map((t) {
-                final selected = _mobileSelectedTier == t.tier;
-                final isCurrent = widget.activeTierNumber == t.tier;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: InkWell(
-                    onTap: () => setState(() => _mobileSelectedTier = t.tier),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected ? _darkForestGreen : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: selected
-                              ? _darkForestGreen
-                              : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            t.name,
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: selected
-                                  ? Colors.white
-                                  : const Color(0xFF334155),
-                            ),
-                          ),
-                          if (isCurrent) ...[
-                            const SizedBox(width: 5),
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? const Color(0xFF4ADE80)
-                                    : const Color(0xFF16A34A),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          if (widget.onUpgrade != null) ...[
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _mobileSelectedTier == widget.activeTierNumber
-                  ? null
-                  : () => widget.onUpgrade!(_mobileSelectedTier),
-              child: Text(
-                _mobileSelectedTier == widget.activeTierNumber
-                    ? 'Active Plan'
-                    : 'Select ${tierLabels[_mobileSelectedTier - 1].name}',
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          ...grouped.entries.map((entry) {
-            final category = entry.key;
-            final items = entry.value;
-            final isCollapsed = _collapsedCategories.contains(category);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        if (isCollapsed) {
-                          _collapsedCategories.remove(category);
-                        } else {
-                          _collapsedCategories.add(category);
-                        }
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      color: const Color(0xFFF0FDF4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              category,
-                              style: GoogleFonts.inter(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: _darkForestGreen,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFBBF7D0),
-                              ),
-                            ),
-                            child: Text(
-                              '${items.length}',
-                              style: GoogleFonts.inter(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: _darkForestGreen,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            isCollapsed
-                                ? LucideIcons.chevronDown
-                                : LucideIcons.chevronUp,
-                            size: 14,
-                            color: _darkForestGreen,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (!isCollapsed)
-                    ...items.asMap().entries.map((rowEntry) {
-                      final idx = rowEntry.key;
-                      final item = rowEntry.value;
-                      final val = valueForTier(item, _mobileSelectedTier);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: idx.isEven
-                              ? Colors.white
-                              : const Color(0xFFFAFCFF),
-                          border: const Border(
-                            top: BorderSide(color: Color(0xFFF1F5F9)),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                item.featureName,
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF1E293B),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              flex: 2,
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: _buildTierValueCell(
-                                  rawText: val,
-                                  tierNumber: _mobileSelectedTier,
-                                  isCurrent:
-                                      widget.activeTierNumber ==
-                                      _mobileSelectedTier,
-                                  isLast: true,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
+  Widget _buildFeatureComparisonRow({
+    required PlanComparisonFeatureItem item,
+    required int rowIndex,
+    required double featureColWidth,
+  }) {
+    return _PlanMatrixHelpers.buildFeatureComparisonRow(
+      item: item,
+      rowIndex: rowIndex,
+      featureColWidth: featureColWidth,
+      activeTierNumber: widget.activeTierNumber,
+      isHovered: _hoveredRowIndex == rowIndex,
+      onHoverChanged: (hovering) {
+        setState(() => _hoveredRowIndex = hovering ? rowIndex : null);
+      },
     );
   }
 
+  Widget _buildTierValueCell({
+    required String rawText,
+    required int tierNumber,
+    required bool isCurrent,
+    bool isLast = false,
+  }) {
+    return _PlanMatrixHelpers.buildTierValueCell(
+      rawText: rawText,
+      tierNumber: tierNumber,
+      isCurrent: isCurrent,
+      isLast: isLast,
+    );
+  }
+}
+
+class _PlanMatrixHelpers {
+  static const Color _darkForestGreen = Color(0xFF135029);
   // ═══════════════════════════════════════════════════════════════
   // TABLE HEADER ROW (Platform/Feature + 5 Tiers)
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildTableHeader(double featureColWidth) {
+  static Widget buildTableHeader({
+    required double featureColWidth,
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+  }) {
     return Container(
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -1870,32 +1756,38 @@ class _PlanFeaturesComparisonTableState
           // ── 2. STARTER (Teal #0F766E) ──
           Expanded(
             child: _buildTierHeaderColumn(
+              activeTierNumber: activeTierNumber,
+              onUpgrade: onUpgrade,
               tierNumber: 1,
               title: 'Starter',
               annualPrice: '₹3,000 / yr',
               monthlySubtext: '₹250 / mo',
               buttonText: 'Select Starter',
               backgroundColor: const Color(0xFF0F766E),
-              isCurrent: widget.activeTierNumber == 1,
+              isCurrent: activeTierNumber == 1,
             ),
           ),
 
           // ── 3. MICRO (Green #16A34A) ──
           Expanded(
             child: _buildTierHeaderColumn(
+              activeTierNumber: activeTierNumber,
+              onUpgrade: onUpgrade,
               tierNumber: 2,
               title: 'Micro',
               annualPrice: '₹6,996 / yr',
               monthlySubtext: '₹583 / mo',
               buttonText: 'Select Micro',
               backgroundColor: const Color(0xFF16A34A),
-              isCurrent: widget.activeTierNumber == 2,
+              isCurrent: activeTierNumber == 2,
             ),
           ),
 
           // ── 4. STANDARD (Royal Blue #2563EB with RECOMMENDED badge) ──
           Expanded(
             child: _buildTierHeaderColumn(
+              activeTierNumber: activeTierNumber,
+              onUpgrade: onUpgrade,
               tierNumber: 3,
               title: 'Standard',
               annualPrice: '₹10,788 / yr',
@@ -1903,33 +1795,37 @@ class _PlanFeaturesComparisonTableState
               buttonText: 'Select Standard',
               topBadgeText: 'RECOMMENDED',
               backgroundColor: const Color(0xFF2563EB),
-              isCurrent: widget.activeTierNumber == 3,
+              isCurrent: activeTierNumber == 3,
             ),
           ),
 
           // ── 5. GROWTH (Sky Blue #0284C7) ──
           Expanded(
             child: _buildTierHeaderColumn(
+              activeTierNumber: activeTierNumber,
+              onUpgrade: onUpgrade,
               tierNumber: 4,
               title: 'Growth',
               annualPrice: '₹17,988 / yr',
               monthlySubtext: '₹1,499 / mo',
               buttonText: 'Select Growth',
               backgroundColor: const Color(0xFF0284C7),
-              isCurrent: widget.activeTierNumber == 4,
+              isCurrent: activeTierNumber == 4,
             ),
           ),
 
           // ── 6. ELITE (Purple #7C3AED) ──
           Expanded(
             child: _buildTierHeaderColumn(
+              activeTierNumber: activeTierNumber,
+              onUpgrade: onUpgrade,
               tierNumber: 5,
               title: 'Elite',
               annualPrice: '₹29,988 / yr',
               monthlySubtext: '₹2,499 / mo',
               buttonText: 'CURRENT PLAN',
               backgroundColor: const Color(0xFF7C3AED),
-              isCurrent: widget.activeTierNumber == 5,
+              isCurrent: activeTierNumber == 5,
               isLast: true,
             ),
           ),
@@ -1941,7 +1837,9 @@ class _PlanFeaturesComparisonTableState
   // ═══════════════════════════════════════════════════════════════
   // SINGLE TIER HEADER COLUMN
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildTierHeaderColumn({
+  static Widget _buildTierHeaderColumn({
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
     required int tierNumber,
     required String title,
     required String annualPrice,
@@ -2031,8 +1929,8 @@ class _PlanFeaturesComparisonTableState
                     const SizedBox(height: 8),
                     InkWell(
                       onTap: () {
-                        if (!isCurrent && widget.onUpgrade != null) {
-                          widget.onUpgrade!(tierNumber);
+                        if (!isCurrent && onUpgrade != null) {
+                          onUpgrade(tierNumber);
                         }
                       },
                       borderRadius: BorderRadius.circular(20),
@@ -2078,155 +1976,24 @@ class _PlanFeaturesComparisonTableState
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // GROUPED FEATURE ROWS WITH COLLAPSIBLE CATEGORY HEADERS
-  // ═══════════════════════════════════════════════════════════════
-  List<Widget> _buildGroupedFeatureRows(
-    List<PlanComparisonFeatureItem> features,
-    double featureColWidth,
-  ) {
-    final List<Widget> rows = [];
-    final Map<String, List<PlanComparisonFeatureItem>> grouped = {};
-
-    for (final item in features) {
-      grouped.putIfAbsent(item.category, () => []).add(item);
-    }
-
-    int rowIndex = 0;
-    grouped.forEach((category, items) {
-      final isCollapsed = _collapsedCategories.contains(category);
-      // Category header
-      rows.add(_buildCategoryHeader(category, items.length));
-
-      // Category rows (if not collapsed)
-      if (!isCollapsed) {
-        for (final item in items) {
-          rows.add(
-            _buildFeatureComparisonRow(
-              item: item,
-              rowIndex: rowIndex++,
-              featureColWidth: featureColWidth,
-            ),
-          );
-        }
-      }
-    });
-
-    return rows;
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // CATEGORY HEADER BAR WITH COLLAPSE / EXPAND TOGGLE
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildCategoryHeader(String category, int count) {
-    final isCollapsed = _collapsedCategories.contains(category);
-
-    return InkWell(
-      onTap: () {
-        setState(() {
-          if (isCollapsed) {
-            _collapsedCategories.remove(category);
-          } else {
-            _collapsedCategories.add(category);
-          }
-        });
-      },
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: const BoxDecoration(
-          color: Color(0xFFF0FDF4),
-          border: Border(
-            top: BorderSide(color: Color(0xFFDCFCE7), width: 1.0),
-            bottom: BorderSide(color: Color(0xFFDCFCE7), width: 1.0),
-            left: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
-            right: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: const Color(0xFF166534),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Center(
-                child: Icon(
-                  _getCategoryIcon(category),
-                  size: 13,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              category,
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '$count Features',
-                style: GoogleFonts.inter(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF166534),
-                ),
-              ),
-            ),
-            const Spacer(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  isCollapsed ? 'Expand' : 'Collapse',
-                  style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF475569),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  isCollapsed ? LucideIcons.chevronDown : LucideIcons.chevronUp,
-                  size: 13,
-                  color: const Color(0xFF475569),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
   // SINGLE FEATURE COMPARISON ROW
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildFeatureComparisonRow({
+  static Widget buildFeatureComparisonRow({
     required PlanComparisonFeatureItem item,
     required int rowIndex,
     required double featureColWidth,
+    required int activeTierNumber,
+    required bool isHovered,
+    required ValueChanged<bool> onHoverChanged,
   }) {
     final isEven = rowIndex % 2 == 0;
-    final isHovered = _hoveredRowIndex == rowIndex;
     final baseColor = isHovered
         ? const Color(0xFFF8FAFC)
         : (isEven ? Colors.white : const Color(0xFFFAFCFF));
 
     return MouseRegion(
-      onEnter: (_) => setState(() => _hoveredRowIndex = rowIndex),
-      onExit: (_) => setState(() => _hoveredRowIndex = null),
+      onEnter: (_) => onHoverChanged(true),
+      onExit: (_) => onHoverChanged(false),
       child: Container(
         decoration: BoxDecoration(
           color: baseColor,
@@ -2281,46 +2048,46 @@ class _PlanFeaturesComparisonTableState
 
               // ── 2. TIER 1 (MICRO) VALUE CELL ──
               Expanded(
-                child: _buildTierValueCell(
+                child: buildTierValueCell(
                   rawText: item.micro,
                   tierNumber: 1,
-                  isCurrent: widget.activeTierNumber == 1,
+                  isCurrent: activeTierNumber == 1,
                 ),
               ),
 
               // ── 3. TIER 2 (STARTER) VALUE CELL ──
               Expanded(
-                child: _buildTierValueCell(
+                child: buildTierValueCell(
                   rawText: item.starter,
                   tierNumber: 2,
-                  isCurrent: widget.activeTierNumber == 2,
+                  isCurrent: activeTierNumber == 2,
                 ),
               ),
 
               // ── 4. TIER 3 (STANDARD) VALUE CELL ──
               Expanded(
-                child: _buildTierValueCell(
+                child: buildTierValueCell(
                   rawText: item.standard,
                   tierNumber: 3,
-                  isCurrent: widget.activeTierNumber == 3,
+                  isCurrent: activeTierNumber == 3,
                 ),
               ),
 
               // ── 5. TIER 4 (GROWTH) VALUE CELL ──
               Expanded(
-                child: _buildTierValueCell(
+                child: buildTierValueCell(
                   rawText: item.growth,
                   tierNumber: 4,
-                  isCurrent: widget.activeTierNumber == 4,
+                  isCurrent: activeTierNumber == 4,
                 ),
               ),
 
               // ── 6. TIER 5 (ELITE) VALUE CELL ──
               Expanded(
-                child: _buildTierValueCell(
+                child: buildTierValueCell(
                   rawText: item.elite,
                   tierNumber: 5,
-                  isCurrent: widget.activeTierNumber == 5,
+                  isCurrent: activeTierNumber == 5,
                   isLast: true,
                 ),
               ),
@@ -2334,7 +2101,7 @@ class _PlanFeaturesComparisonTableState
   // ═══════════════════════════════════════════════════════════════
   // CELL VALUE RENDERER
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildTierValueCell({
+  static Widget buildTierValueCell({
     required String rawText,
     required int tierNumber,
     required bool isCurrent,
@@ -2361,7 +2128,7 @@ class _PlanFeaturesComparisonTableState
   // ═══════════════════════════════════════════════════════════════
   // CELL VALUE FORMATTER (Locked Badges, Available Badges, Text)
   // ═══════════════════════════════════════════════════════════════
-  Widget _formatCellValue(String text) {
+  static Widget _formatCellValue(String text) {
     // 1. Red locked badge: "🔒 Locked"
     if (text == '🔒 Locked') {
       return FittedBox(
@@ -2499,10 +2266,11 @@ class _PlanFeaturesComparisonTableState
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // BOTTOM ACTIONS ROW
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildTableFooterActions(double featureColWidth) {
+  static Widget buildTableFooterActions({
+    required double featureColWidth,
+    required int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+  }) {
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFFF8FAFC),
@@ -2527,28 +2295,30 @@ class _PlanFeaturesComparisonTableState
               ),
             ),
           ),
-          Expanded(child: _buildFooterActionButton(1, 'Select Starter', const Color(0xFF0F766E))),
-          Expanded(child: _buildFooterActionButton(2, 'Select Micro', const Color(0xFF16A34A))),
-          Expanded(child: _buildFooterActionButton(3, 'Select Standard', const Color(0xFF2563EB))),
-          Expanded(child: _buildFooterActionButton(4, 'Select Growth', const Color(0xFF0284C7))),
-          Expanded(child: _buildFooterActionButton(5, 'Select Elite', const Color(0xFF7C3AED))),
+          Expanded(child: _buildFooterActionButton(1, 'Select Starter', const Color(0xFF0F766E), activeTierNumber, onUpgrade)),
+          Expanded(child: _buildFooterActionButton(2, 'Select Micro', const Color(0xFF16A34A), activeTierNumber, onUpgrade)),
+          Expanded(child: _buildFooterActionButton(3, 'Select Standard', const Color(0xFF2563EB), activeTierNumber, onUpgrade)),
+          Expanded(child: _buildFooterActionButton(4, 'Select Growth', const Color(0xFF0284C7), activeTierNumber, onUpgrade)),
+          Expanded(child: _buildFooterActionButton(5, 'Select Elite', const Color(0xFF7C3AED), activeTierNumber, onUpgrade)),
         ],
       ),
     );
   }
 
-  Widget _buildFooterActionButton(int tierNumber, String label, Color color) {
-    final isCurrent = widget.activeTierNumber == tierNumber;
+  static Widget _buildFooterActionButton(
+    int tierNumber,
+    String label,
+    Color color,
+    int activeTierNumber,
+    ValueChanged<int>? onUpgrade,
+  ) {
+    final isCurrent = activeTierNumber == tierNumber;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: ElevatedButton(
-        onPressed: isCurrent
+        onPressed: isCurrent || onUpgrade == null
             ? null
-            : () {
-                if (widget.onUpgrade != null) {
-                  widget.onUpgrade!(tierNumber);
-                }
-              },
+            : () => onUpgrade(tierNumber),
         style: ElevatedButton.styleFrom(
           backgroundColor: isCurrent ? const Color(0xFFE2E8F0) : color,
           foregroundColor: isCurrent ? const Color(0xFF94A3B8) : Colors.white,
@@ -2564,6 +2334,870 @@ class _PlanFeaturesComparisonTableState
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+}
+
+class _FullFeatureMatrixModal extends StatefulWidget {
+  final bool isMobile;
+  final int activeTierNumber;
+  final String initialCategory;
+  final ScrollController? scrollController;
+  final ValueChanged<int>? onUpgrade;
+
+  const _FullFeatureMatrixModal({
+    required this.isMobile,
+    required this.activeTierNumber,
+    required this.initialCategory,
+    this.scrollController,
+    this.onUpgrade,
+  });
+
+  @override
+  State<_FullFeatureMatrixModal> createState() => _FullFeatureMatrixModalState();
+}
+
+class _FullFeatureMatrixModalState extends State<_FullFeatureMatrixModal> {
+  static const Color _darkForestGreen = Color(0xFF135029);
+
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _horizontalScrollController = ScrollController();
+
+  String _searchQuery = '';
+  late String _selectedCategory;
+  final Set<String> _collapsedCategories = {};
+  int? _hoveredRowIndex;
+  late int _mobileSelectedTier;
+  bool _compareTwoPlans = false;
+  late int _compareSecondTier;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+    _mobileSelectedTier = widget.activeTierNumber.clamp(1, 5);
+    _compareSecondTier = _mobileSelectedTier == 5 ? 3 : 5;
+
+    // When opening "All Categories", keep only the first category expanded by default
+    // so the modal stays scannable and professional instead of an overwhelming wall.
+    if (_selectedCategory == 'All Categories (93)') {
+      final allCats = _PlanFeaturesComparisonTableState._allFeatures
+          .map((f) => f.category)
+          .toList();
+      if (allCats.isNotEmpty) {
+        final firstCat = allCats.first;
+        _collapsedCategories.addAll(allCats.where((c) => c != firstCat));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _horizontalScrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final features = _PlanFeaturesComparisonTableState._filterFeatures(
+      _selectedCategory,
+      _searchQuery,
+    );
+
+    return Column(
+      children: [
+        if (widget.isMobile)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+
+        // ─── MODAL HEADER ───
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            widget.isMobile ? 16 : 24,
+            widget.isMobile ? 8 : 18,
+            widget.isMobile ? 12 : 18,
+            12,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE6F4EA),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFCEEAD6)),
+                ),
+                child: const Icon(
+                  LucideIcons.shieldCheck,
+                  color: _darkForestGreen,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Full Feature & Limit Matrix',
+                      style: GoogleFonts.inter(
+                        fontSize: widget.isMobile ? 16 : 19,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    Text(
+                      '${features.length} features shown across 5 plans',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(LucideIcons.x, size: 20),
+                color: const Color(0xFF475569),
+                tooltip: 'Close',
+              ),
+            ],
+          ),
+        ),
+
+        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+
+        // ─── SEARCH & CATEGORY FILTER BAR ───
+        _buildModalFilterBar(),
+
+        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+
+        // ─── SCROLLABLE MATRIX CONTENT ───
+        Expanded(
+          child: features.isEmpty
+              ? _buildEmptyState()
+              : widget.isMobile
+                  ? _buildMobileMatrix(features)
+                  : _buildDesktopMatrix(features),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.search, size: 36, color: Color(0xFF94A3B8)),
+            const SizedBox(height: 12),
+            Text(
+              'No features match "$_searchQuery"',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF334155),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Try adjusting your search terms or selecting a different module.',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: const Color(0xFF64748B),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModalFilterBar() {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.isMobile ? 14 : 24,
+        vertical: 12,
+      ),
+      color: const Color(0xFFFBFDFF),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (val) => setState(() => _searchQuery = val),
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      color: const Color(0xFF1E293B),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search features (e.g. e-invoice, payroll, escrow)...',
+                      hintStyle: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        color: const Color(0xFF94A3B8),
+                      ),
+                      prefixIcon: const Icon(
+                        LucideIcons.search,
+                        size: 16,
+                        color: Color(0xFF94A3B8),
+                      ),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(LucideIcons.x, size: 14),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _buildExpandCollapseButton(
+                label: 'Expand',
+                icon: LucideIcons.chevronDown,
+                onTap: () => setState(() => _collapsedCategories.clear()),
+              ),
+              const SizedBox(width: 6),
+              _buildExpandCollapseButton(
+                label: 'Collapse',
+                icon: LucideIcons.chevronUp,
+                onTap: () => setState(() {
+                  _collapsedCategories.addAll(
+                    _PlanFeaturesComparisonTableState._allFeatures
+                        .map((f) => f.category)
+                        .toSet(),
+                  );
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: _PlanFeaturesComparisonTableState._categories.map((cat) {
+                final isSelected = _selectedCategory == cat;
+                final label = cat == 'All Categories (93)'
+                    ? 'All (93)'
+                    : cat.replaceAll(RegExp(r'\s+\d+$'), '').trim();
+                return Padding(
+                  padding: const EdgeInsets.only(right: 7),
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedCategory = cat;
+                        if (cat != 'All Categories (93)') {
+                          _collapsedCategories.clear();
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected ? _darkForestGreen : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isSelected
+                              ? _darkForestGreen
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected
+                              ? Colors.white
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpandCollapseButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: const Color(0xFF475569)),
+            if (!widget.isMobile) ...[
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: GoogleFonts.inter(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF475569),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileMatrix(List<PlanComparisonFeatureItem> features) {
+    final grouped = <String, List<PlanComparisonFeatureItem>>{};
+    for (final f in features) {
+      grouped.putIfAbsent(f.category, () => []).add(f);
+    }
+
+    final forceExpanded =
+        _searchQuery.isNotEmpty || _selectedCategory != 'All Categories (93)';
+
+    return ListView(
+      controller: widget.scrollController,
+      padding: const EdgeInsets.all(14),
+      children: [
+        // Tier selector + Compare 2 Plans toggle
+        Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: _PlanFeaturesComparisonTableState._tierMeta.map((t) {
+                    final selected = _mobileSelectedTier == t.tier;
+                    final isCurrent = widget.activeTierNumber == t.tier;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        onTap: () => setState(() => _mobileSelectedTier = t.tier),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? _darkForestGreen : Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected
+                                  ? _darkForestGreen
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                t.name,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected
+                                      ? Colors.white
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
+                              if (isCurrent) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF16A34A),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            InkWell(
+              onTap: () => setState(() => _compareTwoPlans = !_compareTwoPlans),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: _compareTwoPlans
+                      ? const Color(0xFFF0FDF4)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _compareTwoPlans
+                        ? const Color(0xFF86EFAC)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.gitCompareArrows,
+                      size: 14,
+                      color: _compareTwoPlans
+                          ? _darkForestGreen
+                          : const Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Compare 2 Plans',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: _compareTwoPlans
+                            ? _darkForestGreen
+                            : const Color(0xFF475569),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_compareTwoPlans) ...[
+              const SizedBox(width: 8),
+              Text(
+                'vs',
+                style: GoogleFonts.inter(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF94A3B8),
+                ),
+              ),
+              const SizedBox(width: 8),
+              DropdownButtonHideUnderline(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: DropdownButton<int>(
+                    value: _compareSecondTier,
+                    isDense: true,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+                    items: _PlanFeaturesComparisonTableState._tierMeta
+                        .map(
+                          (t) => DropdownMenuItem(
+                            value: t.tier,
+                            child: Text(t.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _compareSecondTier = val);
+                    },
+                  ),
+                ),
+              ),
+            ],
+            const Spacer(),
+            if (widget.onUpgrade != null &&
+                _mobileSelectedTier != widget.activeTierNumber)
+              TextButton(
+                onPressed: () => widget.onUpgrade!(_mobileSelectedTier),
+                child: Text(
+                  'Select ${_PlanFeaturesComparisonTableState._tierMeta[_mobileSelectedTier - 1].name}',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: _darkForestGreen,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        ...grouped.entries.map((entry) {
+          final category = entry.key;
+          final items = entry.value;
+          final isCollapsed =
+              !forceExpanded && _collapsedCategories.contains(category);
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isCollapsed) {
+                        _collapsedCategories.remove(category);
+                      } else {
+                        _collapsedCategories.add(category);
+                      }
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    color: const Color(0xFFF0FDF4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            category,
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: _darkForestGreen,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFFBBF7D0),
+                            ),
+                          ),
+                          child: Text(
+                            '${items.length}',
+                            style: GoogleFonts.inter(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: _darkForestGreen,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          isCollapsed
+                              ? LucideIcons.chevronDown
+                              : LucideIcons.chevronUp,
+                          size: 14,
+                          color: _darkForestGreen,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isCollapsed)
+                  ...items.asMap().entries.map((rowEntry) {
+                    final idx = rowEntry.key;
+                    final item = rowEntry.value;
+                    final val1 = _PlanFeaturesComparisonTableState._valueForTier(
+                      item,
+                      _mobileSelectedTier,
+                    );
+                    final val2 = _PlanFeaturesComparisonTableState._valueForTier(
+                      item,
+                      _compareSecondTier,
+                    );
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: idx.isEven
+                            ? Colors.white
+                            : const Color(0xFFFAFCFF),
+                        border: const Border(
+                          top: BorderSide(color: Color(0xFFF1F5F9)),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: _compareTwoPlans ? 4 : 3,
+                            child: Text(
+                              item.featureName,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF1E293B),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _PlanMatrixHelpers.buildTierValueCell(
+                                rawText: val1,
+                                tierNumber: _mobileSelectedTier,
+                                isCurrent:
+                                    widget.activeTierNumber == _mobileSelectedTier,
+                                isLast: !_compareTwoPlans,
+                              ),
+                            ),
+                          ),
+                          if (_compareTwoPlans) ...[
+                            const SizedBox(width: 6),
+                            Expanded(
+                              flex: 2,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: _PlanMatrixHelpers.buildTierValueCell(
+                                  rawText: val2,
+                                  tierNumber: _compareSecondTier,
+                                  isCurrent:
+                                      widget.activeTierNumber == _compareSecondTier,
+                                  isLast: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildDesktopMatrix(List<PlanComparisonFeatureItem> features) {
+    const double featureColWidth = 280.0;
+    const double totalTableWidth = 1200.0;
+
+    final grouped = <String, List<PlanComparisonFeatureItem>>{};
+    for (final item in features) {
+      grouped.putIfAbsent(item.category, () => []).add(item);
+    }
+
+    final forceExpanded =
+        _searchQuery.isNotEmpty || _selectedCategory != 'All Categories (93)';
+
+    int rowIndex = 0;
+    final List<Widget> rows = [];
+    grouped.forEach((category, items) {
+      final isCollapsed =
+          !forceExpanded && _collapsedCategories.contains(category);
+      rows.add(_buildDesktopCategoryHeader(category, items.length, isCollapsed));
+      if (!isCollapsed) {
+        for (final item in items) {
+          final currentIdx = rowIndex++;
+          rows.add(
+            _PlanMatrixHelpers.buildFeatureComparisonRow(
+              item: item,
+              rowIndex: currentIdx,
+              featureColWidth: featureColWidth,
+              activeTierNumber: widget.activeTierNumber,
+              isHovered: _hoveredRowIndex == currentIdx,
+              onHoverChanged: (hovering) {
+                setState(() => _hoveredRowIndex = hovering ? currentIdx : null);
+              },
+            ),
+          );
+        }
+      }
+    });
+
+    return Scrollbar(
+      controller: _horizontalScrollController,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.vertical,
+        padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
+          controller: _horizontalScrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SizedBox(
+            width: totalTableWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _PlanMatrixHelpers.buildTableHeader(
+                  featureColWidth: featureColWidth,
+                  activeTierNumber: widget.activeTierNumber,
+                  onUpgrade: widget.onUpgrade,
+                ),
+                ...rows,
+                _PlanMatrixHelpers.buildTableFooterActions(
+                  featureColWidth: featureColWidth,
+                  activeTierNumber: widget.activeTierNumber,
+                  onUpgrade: widget.onUpgrade,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopCategoryHeader(
+    String category,
+    int count,
+    bool isCollapsed,
+  ) {
+    return InkWell(
+      onTap: () {
+        setState(() {
+          if (isCollapsed) {
+            _collapsedCategories.remove(category);
+          } else {
+            _collapsedCategories.add(category);
+          }
+        });
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF0FDF4),
+          border: Border(
+            top: BorderSide(color: Color(0xFFDCFCE7), width: 1.0),
+            bottom: BorderSide(color: Color(0xFFDCFCE7), width: 1.0),
+            left: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+            right: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: const Color(0xFF166534),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Center(
+                child: Icon(
+                  _PlanFeaturesComparisonTableState._getCategoryIcon(category),
+                  size: 13,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                category,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: _darkForestGreen,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
+              ),
+              child: Text(
+                '$count features',
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: _darkForestGreen,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              isCollapsed ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+              size: 16,
+              color: _darkForestGreen,
+            ),
+          ],
         ),
       ),
     );

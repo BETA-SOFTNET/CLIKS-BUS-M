@@ -815,6 +815,13 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   }
 
   Widget _buildPrimaryHeader(bool isMobile) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final subtitleColor = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -824,12 +831,12 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Settings',
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: titleColor,
                   letterSpacing: -0.5,
                 ),
               ),
@@ -837,9 +844,9 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Manage your application preferences and system configurations.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 13, color: subtitleColor),
           ),
         ],
       );
@@ -849,7 +856,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Column(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -857,14 +864,14 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+                color: titleColor,
                 letterSpacing: -0.5,
               ),
             ),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Text(
               'Manage your application preferences and system configurations.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 13, color: subtitleColor),
             ),
           ],
         ),
@@ -874,6 +881,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   }
 
   Widget _buildCustomizationButton() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final icai = ref.watch(caStateProvider).icaiVerification.data;
     return Wrap(
       spacing: 8,
@@ -888,23 +896,33 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               _tabController.animateTo(8);
               ref.read(caStateProvider.notifier).fetchIcaiVerification();
             },
-            icon: const Icon(
+            icon: Icon(
               LucideIcons.zap,
               size: 15,
-              color: Color(0xFF15803D),
+              color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
             ),
-            label: const Text(
+            label: Text(
               'FIN-PRO',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF15803D),
+                color: isDark
+                    ? const Color(0xFF4ADE80)
+                    : const Color(0xFF15803D),
               ),
             ),
             style: OutlinedButton.styleFrom(
-              backgroundColor: const Color(0xFFF0FDF4),
-              foregroundColor: const Color(0xFF15803D),
-              side: const BorderSide(color: Color(0xFF86EFAC)),
+              backgroundColor: isDark
+                  ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                  : const Color(0xFFF0FDF4),
+              foregroundColor: isDark
+                  ? const Color(0xFF4ADE80)
+                  : const Color(0xFF15803D),
+              side: BorderSide(
+                color: isDark
+                    ? const Color(0xFF166534)
+                    : const Color(0xFF86EFAC),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -918,23 +936,27 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
             });
             ref.read(caStateProvider.notifier).fetchIcaiVerification();
           },
-          icon: const Icon(
+          icon: Icon(
             LucideIcons.slidersHorizontal,
             size: 15,
-            color: Color(0xFF334155),
+            color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
           ),
-          label: const Text(
+          label: Text(
             'Customization',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF1E293B),
+              color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B),
             ),
           ),
           style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: const Color(0xFF1E293B),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            foregroundColor: isDark
+                ? const Color(0xFFF8FAFC)
+                : const Color(0xFF1E293B),
+            side: BorderSide(
+              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
@@ -949,25 +971,32 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     required IconData icon,
     required String title,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         Container(
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: const Color(0xFFE0F2FE),
+            color: isDark
+                ? const Color(0xFF0C4A6E).withValues(alpha: 0.45)
+                : const Color(0xFFE0F2FE),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, size: 18, color: const Color(0xFF0284C7)),
+          child: Icon(
+            icon,
+            size: 18,
+            color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
             ),
           ),
         ),
@@ -1073,6 +1102,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     required TextEditingController controller,
     required String unitSuffix,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
@@ -1083,18 +1113,22 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: isDark
+                        ? const Color(0xFFF8FAFC)
+                        : const Color(0xFF1E293B),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
                   ),
                 ),
               ],
@@ -1108,8 +1142,12 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                 width: 76,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0),
+                  ),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
@@ -1117,10 +1155,12 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                   controller: controller,
                   textAlign: TextAlign.center,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF1E293B),
+                    color: isDark
+                        ? const Color(0xFFF8FAFC)
+                        : const Color(0xFF1E293B),
                   ),
                   decoration: const InputDecoration(
                     isDense: true,
@@ -1171,11 +1211,17 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     bool isMobile,
     bool isMacOS,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: isMacOS ? const Color(0xFFF8F9FB) : Colors.white,
+      backgroundColor: isDark
+          ? const Color(0xFF0B1120)
+          : (isMacOS ? const Color(0xFFF8F9FB) : Colors.white),
       appBar: isMobile
           ? AppBar(
-              backgroundColor: Colors.white,
+              backgroundColor:
+                  isDark ? const Color(0xFF111827) : Colors.white,
+              foregroundColor:
+                  isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
               surfaceTintColor: Colors.transparent,
               toolbarHeight: 72,
               leading: IconButton(
@@ -1188,6 +1234,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               title: const Text(
                 'Advanced Engine Configuration',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                overflow: TextOverflow.ellipsis,
               ),
               actions: [
                 Padding(

@@ -311,22 +311,21 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         '${aging.collectionEfficiencyPct.toStringAsFixed(0)}%';
 
     return Container(
-      margin: EdgeInsets.fromLTRB(
-        isMobile ? 12 : 24,
-        isMobile ? 8 : 16,
-        isMobile ? 12 : 24,
-        4,
-      ),
-      padding: EdgeInsets.all(isMobile ? 14 : 24),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(isMobile ? 16 : 22),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -334,104 +333,130 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: EdgeInsets.all(isMobile ? 8 : 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(isMobile ? 10 : 14),
-                ),
-                child: Icon(
-                  LucideIcons.users,
-                  color: const Color(0xFF15803D),
-                  size: isMobile ? 18 : 22,
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Text(
-                      'Customers & Udhaar Ledger',
-                      style: TextStyle(
-                        fontSize: isMobile ? 14.5 : 19,
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
-                        letterSpacing: -0.3,
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      child: const Icon(
+                        LucideIcons.users,
+                        color: Colors.white,
+                        size: 12,
+                      ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      'Profiles, credit limits, and statement ledgers',
-                      style: TextStyle(
-                        fontSize: isMobile ? 10.5 : 12,
-                        color: const Color(0xFF64748B),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'CUSTOMERS & UDHAAR LEDGER',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(
-                  LucideIcons.refreshCw,
-                  size: 16,
-                  color: Color(0xFF334155),
-                ),
-                onPressed: () =>
-                    ref.read(customersStateProvider.notifier).refreshAll(),
-                tooltip: 'Refresh',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              ),
-              IconButton(
-                icon: const Icon(
-                  LucideIcons.download,
-                  size: 16,
-                  color: Color(0xFF334155),
-                ),
-                onPressed: () => _exportCustomersCsv(state),
-                tooltip: 'Download Customers (CSV)',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              const SizedBox(width: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.activity,
+                          size: 11,
+                          color: Colors.greenAccent.shade100,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'LIVE LEDGER',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.greenAccent.shade100,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () =>
+                        ref.read(customersStateProvider.notifier).refreshAll(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.refreshCw,
+                        size: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _exportCustomersCsv(state),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.download,
+                        size: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          SizedBox(height: isMobile ? 12 : 16),
-          Row(
-            children: [
-              Expanded(
-                child: _buildHeroChip(
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroChip(
                   'Active',
                   '${state.activeCustomersCount}',
                   isMobile,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroChip(
+                const SizedBox(width: 6),
+                _buildHeroChip(
                   'Receivables',
                   formatInr(state.totalOutstanding),
                   isMobile,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroChip(
+                const SizedBox(width: 6),
+                _buildHeroChip(
                   'Advance',
                   formatInr(state.totalAdvance),
                   isMobile,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroChip('Recovery', efficiencyText, isMobile),
-              ),
-            ],
+                const SizedBox(width: 6),
+                _buildHeroChip('Recovery', efficiencyText, isMobile),
+              ],
+            ),
           ),
         ],
       ),
@@ -440,35 +465,34 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 
   Widget _buildHeroChip(String label, String value, bool isMobile) {
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 7 : 10,
-        vertical: isMobile ? 6 : 8,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
             style: TextStyle(
-              fontSize: isMobile ? 9 : 10,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF64748B),
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.75),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
           Text(
             value,
-            style: TextStyle(
-              fontSize: isMobile ? 11.5 : 13.5,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F172A),
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -528,28 +552,16 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         ),
         const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Customers & Udhaar Ledger',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: 3),
-              Text(
-                'Manage customer profiles, credit limits, record payments, and export transaction statements.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Text(
+            'Customers & Udhaar Ledger',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],

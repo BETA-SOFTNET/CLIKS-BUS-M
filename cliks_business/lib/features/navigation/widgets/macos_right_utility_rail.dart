@@ -2197,6 +2197,47 @@ class _MacOSRightUtilityRailState extends ConsumerState<MacOSRightUtilityRail> {
               ),
             ),
             const SizedBox(height: 12),
+            const Text('Date (Custom Date)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: () async {
+                final cur = ref.read(bitToolCalendarProvider).selectedDate;
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: cur,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                );
+                if (picked != null) {
+                  ref.read(bitToolCalendarProvider.notifier).selectDate(picked);
+                }
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Builder(
+                      builder: (context) {
+                        final sel = ref.watch(bitToolCalendarProvider).selectedDate;
+                        final d = '${sel.year}-${sel.month.toString().padLeft(2, '0')}-${sel.day.toString().padLeft(2, '0')}';
+                        return Text(
+                          d,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF111827)),
+                        );
+                      },
+                    ),
+                    const Spacer(),
+                    const Icon(LucideIcons.calendar, size: 13, color: Color(0xFF64748B)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             const Text('Description', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(

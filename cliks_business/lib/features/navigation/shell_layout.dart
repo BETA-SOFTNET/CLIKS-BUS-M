@@ -22,14 +22,12 @@ import '../people/pages/people_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../help/pages/help_page.dart';
 import '../payments/pages/rewards_page.dart';
-import '../social/pages/trading_docs_page.dart';
 import '../social/pages/beta_club_page.dart';
 import '../payments/pages/wallet_page.dart';
 import '../payments/pages/transaction_page.dart';
 import '../payments/pages/segregation_page.dart';
 import '../payments/pages/split_collect_page.dart';
 import '../payments/pages/planner_page.dart';
-import '../payments/pages/referral_page.dart';
 import '../profile/pages/profile_page.dart';
 import '../settings/pages/settings_page.dart';
 import '../billing/pages/new_invoice_page.dart';
@@ -87,12 +85,21 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 950;
     final platform = Theme.of(context).platform;
-    final isMacOS = (defaultTargetPlatform == TargetPlatform.macOS || platform == TargetPlatform.macOS);
-    final isWindows = (defaultTargetPlatform == TargetPlatform.windows || platform == TargetPlatform.windows);
-    final isLinux = (defaultTargetPlatform == TargetPlatform.linux || platform == TargetPlatform.linux);
+    final isMacOS =
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+        platform == TargetPlatform.macOS);
+    final isWindows =
+        (defaultTargetPlatform == TargetPlatform.windows ||
+        platform == TargetPlatform.windows);
+    final isLinux =
+        (defaultTargetPlatform == TargetPlatform.linux ||
+        platform == TargetPlatform.linux);
     final isDesktopPlatform =
         isMacOS || isWindows || isLinux || isDesktop || kIsWeb;
-    final isSplitCalculator = !isDesktopPlatform && !isDesktop && ref.watch(mobileCalculatorSplitScreenProvider);
+    final isSplitCalculator =
+        !isDesktopPlatform &&
+        !isDesktop &&
+        ref.watch(mobileCalculatorSplitScreenProvider);
     final isMainCalculator = ref.watch(bitToolCalculatorMainViewProvider);
     final isProfileModule = navigation.currentModule == AppModule.profile;
     final headerColor = (!isDesktop && isProfileModule)
@@ -133,7 +140,8 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
       _lastModule = navigation.currentModule;
     }
 
-    final isOverlay = navigation.currentRoute == AppRoute.recordExpense ||
+    final isOverlay =
+        navigation.currentRoute == AppRoute.recordExpense ||
         navigation.currentRoute == AppRoute.lodgeStaffClaim ||
         navigation.currentRoute == AppRoute.generateEWayBill ||
         navigation.currentRoute == AppRoute.generateEInvoice ||
@@ -163,9 +171,12 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
 
     final showMobileNavigation =
         !isDesktop && !isOverlay && !isSplitCalculator && !isMainCalculator;
-    final reserveNavigationSpace = showMobileNavigation &&
+    final reserveNavigationSpace =
+        showMobileNavigation &&
         switch (navigation.currentRoute) {
-          AppRoute.settings || AppRoute.dashboard || AppRoute.simpleBilling => true,
+          AppRoute.settings ||
+          AppRoute.dashboard ||
+          AppRoute.simpleBilling => true,
           _ => false,
         };
 
@@ -176,106 +187,117 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         statusBarBrightness: Brightness.dark,
       ),
       child: PopScope(
-        canPop: (navigation.currentModule == AppModule.books && navigation.currentRoute == AppRoute.dashboard) && !isOverlay && !isSplitCalculator,
-      onPopInvoked: (didPop) {
-        if (didPop) return;
-        
-        if (isSplitCalculator) {
-          setState(() {
-            _splitCalculatorHeight = null;
-          });
-          ref.read(mobileCalculatorSplitScreenProvider.notifier).state = false;
-          return;
-        }
+        canPop:
+            (navigation.currentModule == AppModule.books &&
+                navigation.currentRoute == AppRoute.dashboard) &&
+            !isOverlay &&
+            !isSplitCalculator,
+        onPopInvoked: (didPop) {
+          if (didPop) return;
 
-        if (isOverlay) {
-          final baseRoute = () {
-            if (navigation.currentRoute == AppRoute.recordExpense ||
-                navigation.currentRoute == AppRoute.lodgeStaffClaim) {
-              return AppRoute.expenses;
-            }
-            if (navigation.currentRoute == AppRoute.generateEWayBill ||
-                navigation.currentRoute == AppRoute.generateEInvoice) {
-              return AppRoute.gst;
-            }
-            if (navigation.currentRoute == AppRoute.invoiceTemplates) {
-              return AppRoute.billing;
-            }
-            if (navigation.currentRoute == AppRoute.newSalesOrder) {
-              return AppRoute.sales;
-            }
-            if (navigation.currentRoute == AppRoute.addCustomer) {
-              return AppRoute.customers;
-            }
-            if (navigation.currentRoute == AppRoute.newCustomerReturn ||
-                navigation.currentRoute == AppRoute.newSupplierReturn) {
-              return AppRoute.returns;
-            }
-            if (navigation.currentRoute == AppRoute.newPO ||
-                navigation.currentRoute == AppRoute.newPurchaseBill ||
-                navigation.currentRoute == AppRoute.purchaseReturn) {
-              return AppRoute.purchase;
-            }
-            if (navigation.currentRoute == AppRoute.registerProduct) {
-              return AppRoute.products;
-            }
-            if (navigation.currentRoute == AppRoute.registerSupplier) {
-              return AppRoute.suppliers;
-            }
-            if (navigation.currentRoute == AppRoute.manualPunchEntry ||
-                navigation.currentRoute == AppRoute.regularizeMissedPunch) {
-              return AppRoute.attendance;
-            }
-            if (navigation.currentRoute == AppRoute.allocateEmployeeLoan ||
-                navigation.currentRoute == AppRoute.processMonthlyPayroll ||
-                navigation.currentRoute == AppRoute.disburseSalaryAdvance) {
-              return AppRoute.payroll;
-            }
-            if (navigation.currentRoute == AppRoute.adjustStock ||
-                navigation.currentRoute == AppRoute.warehouseTransfer ||
-                navigation.currentRoute == AppRoute.registerWarehouse ||
-                navigation.currentRoute == AppRoute.goodsInwardReceipt ||
-                navigation.currentRoute == AppRoute.interWarehouseTransfer ||
-                navigation.currentRoute == AppRoute.secureAuditExport ||
-                navigation.currentRoute == AppRoute.recordAccountingEntry) {
-              return AppRoute.stock;
-            }
-            if (navigation.currentRoute == AppRoute.newInvoice) {
-              return AppRoute.billing;
-            }
-            return navigation.currentModule == AppModule.payments
-                ? AppRoute.people
-                : (navigation.currentModule == AppModule.social ? AppRoute.betaClub : AppRoute.dashboard);
-          }();
-          ref.read(navigationProvider.notifier).setRoute(baseRoute);
-          return;
-        }
-
-        final mainRoute = () {
-          switch (navigation.currentModule) {
-            case AppModule.books:
-              return AppRoute.dashboard;
-            case AppModule.payments:
-              return AppRoute.people;
-            case AppModule.social:
-              return AppRoute.betaClub;
-            case AppModule.profile:
-              return AppRoute.profile;
+          if (isSplitCalculator) {
+            setState(() {
+              _splitCalculatorHeight = null;
+            });
+            ref.read(mobileCalculatorSplitScreenProvider.notifier).state =
+                false;
+            return;
           }
-        }();
 
-        if (navigation.currentRoute == AppRoute.newInvoice) {
-          ref.read(navigationProvider.notifier).setRoute(AppRoute.billing);
-          return;
-        }
+          if (isOverlay) {
+            final baseRoute = () {
+              if (navigation.currentRoute == AppRoute.recordExpense ||
+                  navigation.currentRoute == AppRoute.lodgeStaffClaim) {
+                return AppRoute.expenses;
+              }
+              if (navigation.currentRoute == AppRoute.generateEWayBill ||
+                  navigation.currentRoute == AppRoute.generateEInvoice) {
+                return AppRoute.gst;
+              }
+              if (navigation.currentRoute == AppRoute.invoiceTemplates) {
+                return AppRoute.billing;
+              }
+              if (navigation.currentRoute == AppRoute.newSalesOrder) {
+                return AppRoute.sales;
+              }
+              if (navigation.currentRoute == AppRoute.addCustomer) {
+                return AppRoute.customers;
+              }
+              if (navigation.currentRoute == AppRoute.newCustomerReturn ||
+                  navigation.currentRoute == AppRoute.newSupplierReturn) {
+                return AppRoute.returns;
+              }
+              if (navigation.currentRoute == AppRoute.newPO ||
+                  navigation.currentRoute == AppRoute.newPurchaseBill ||
+                  navigation.currentRoute == AppRoute.purchaseReturn) {
+                return AppRoute.purchase;
+              }
+              if (navigation.currentRoute == AppRoute.registerProduct) {
+                return AppRoute.products;
+              }
+              if (navigation.currentRoute == AppRoute.registerSupplier) {
+                return AppRoute.suppliers;
+              }
+              if (navigation.currentRoute == AppRoute.manualPunchEntry ||
+                  navigation.currentRoute == AppRoute.regularizeMissedPunch) {
+                return AppRoute.attendance;
+              }
+              if (navigation.currentRoute == AppRoute.allocateEmployeeLoan ||
+                  navigation.currentRoute == AppRoute.processMonthlyPayroll ||
+                  navigation.currentRoute == AppRoute.disburseSalaryAdvance) {
+                return AppRoute.payroll;
+              }
+              if (navigation.currentRoute == AppRoute.adjustStock ||
+                  navigation.currentRoute == AppRoute.warehouseTransfer ||
+                  navigation.currentRoute == AppRoute.registerWarehouse ||
+                  navigation.currentRoute == AppRoute.goodsInwardReceipt ||
+                  navigation.currentRoute == AppRoute.interWarehouseTransfer ||
+                  navigation.currentRoute == AppRoute.secureAuditExport ||
+                  navigation.currentRoute == AppRoute.recordAccountingEntry) {
+                return AppRoute.stock;
+              }
+              if (navigation.currentRoute == AppRoute.newInvoice) {
+                return AppRoute.billing;
+              }
+              return navigation.currentModule == AppModule.payments
+                  ? AppRoute.people
+                  : (navigation.currentModule == AppModule.social
+                        ? AppRoute.betaClub
+                        : AppRoute.dashboard);
+            }();
+            ref.read(navigationProvider.notifier).setRoute(baseRoute);
+            return;
+          }
 
-        if (navigation.currentRoute != mainRoute) {
-          ref.read(navigationProvider.notifier).setModuleAndRoute(navigation.currentModule, mainRoute);
-        } else {
-          ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.books, AppRoute.dashboard);
-        }
-      },
-      child: Scaffold(
+          final mainRoute = () {
+            switch (navigation.currentModule) {
+              case AppModule.books:
+                return AppRoute.dashboard;
+              case AppModule.payments:
+                return AppRoute.people;
+              case AppModule.social:
+                return AppRoute.betaClub;
+              case AppModule.profile:
+                return AppRoute.profile;
+            }
+          }();
+
+          if (navigation.currentRoute == AppRoute.newInvoice) {
+            ref.read(navigationProvider.notifier).setRoute(AppRoute.billing);
+            return;
+          }
+
+          if (navigation.currentRoute != mainRoute) {
+            ref
+                .read(navigationProvider.notifier)
+                .setModuleAndRoute(navigation.currentModule, mainRoute);
+          } else {
+            ref
+                .read(navigationProvider.notifier)
+                .setModuleAndRoute(AppModule.books, AppRoute.dashboard);
+          }
+        },
+        child: Scaffold(
           body: Stack(
             children: [
               // Seamless header & status bar background filler for mobile
@@ -297,7 +319,9 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                     Expanded(
                       child: Row(
                         children: [
-                          if (isDesktop && navigation.currentModule != AppModule.profile) const Sidebar(),
+                          if (isDesktop &&
+                              navigation.currentModule != AppModule.profile)
+                            const Sidebar(),
                           Expanded(
                             child: RefreshIndicator(
                               color: AppColors.primaryGreen,
@@ -308,7 +332,9 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                                 setState(() {
                                   _refreshKey++;
                                 });
-                                await Future.delayed(const Duration(milliseconds: 600));
+                                await Future.delayed(
+                                  const Duration(milliseconds: 600),
+                                );
                               },
                               child: GestureDetector(
                                 onTap: () {
@@ -317,78 +343,118 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                                 child: () {
                                   final content = () {
                                     final baseRoute = () {
-                                      if (navigation.currentRoute == AppRoute.recordExpense ||
-                                          navigation.currentRoute == AppRoute.lodgeStaffClaim) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.recordExpense ||
+                                          navigation.currentRoute ==
+                                              AppRoute.lodgeStaffClaim) {
                                         return AppRoute.expenses;
                                       }
-                                      if (navigation.currentRoute == AppRoute.generateEWayBill ||
-                                          navigation.currentRoute == AppRoute.generateEInvoice) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.generateEWayBill ||
+                                          navigation.currentRoute ==
+                                              AppRoute.generateEInvoice) {
                                         return AppRoute.gst;
                                       }
-                                      if (navigation.currentRoute == AppRoute.invoiceTemplates) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.invoiceTemplates) {
                                         return AppRoute.billing;
                                       }
-                                      if (navigation.currentRoute == AppRoute.newSalesOrder) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.newSalesOrder) {
                                         return AppRoute.sales;
                                       }
-                                      if (navigation.currentRoute == AppRoute.addCustomer) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.addCustomer) {
                                         return AppRoute.customers;
                                       }
-                                      if (navigation.currentRoute == AppRoute.newCustomerReturn ||
-                                          navigation.currentRoute == AppRoute.newSupplierReturn) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.newCustomerReturn ||
+                                          navigation.currentRoute ==
+                                              AppRoute.newSupplierReturn) {
                                         return AppRoute.returns;
                                       }
-                                      if (navigation.currentRoute == AppRoute.newPO ||
-                                          navigation.currentRoute == AppRoute.newPurchaseBill ||
-                                          navigation.currentRoute == AppRoute.purchaseReturn) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.newPO ||
+                                          navigation.currentRoute ==
+                                              AppRoute.newPurchaseBill ||
+                                          navigation.currentRoute ==
+                                              AppRoute.purchaseReturn) {
                                         return AppRoute.purchase;
                                       }
-                                      if (navigation.currentRoute == AppRoute.registerProduct) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.registerProduct) {
                                         return AppRoute.products;
                                       }
-                                      if (navigation.currentRoute == AppRoute.registerSupplier) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.registerSupplier) {
                                         return AppRoute.suppliers;
                                       }
-                                      if (navigation.currentRoute == AppRoute.manualPunchEntry ||
-                                          navigation.currentRoute == AppRoute.regularizeMissedPunch) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.manualPunchEntry ||
+                                          navigation.currentRoute ==
+                                              AppRoute.regularizeMissedPunch) {
                                         return AppRoute.attendance;
                                       }
-                                      if (navigation.currentRoute == AppRoute.allocateEmployeeLoan ||
-                                          navigation.currentRoute == AppRoute.processMonthlyPayroll ||
-                                          navigation.currentRoute == AppRoute.disburseSalaryAdvance) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.allocateEmployeeLoan ||
+                                          navigation.currentRoute ==
+                                              AppRoute.processMonthlyPayroll ||
+                                          navigation.currentRoute ==
+                                              AppRoute.disburseSalaryAdvance) {
                                         return AppRoute.payroll;
                                       }
-                                      if (navigation.currentRoute == AppRoute.adjustStock ||
-                                          navigation.currentRoute == AppRoute.warehouseTransfer ||
-                                          navigation.currentRoute == AppRoute.registerWarehouse ||
-                                          navigation.currentRoute == AppRoute.goodsInwardReceipt ||
-                                          navigation.currentRoute == AppRoute.interWarehouseTransfer ||
-                                          navigation.currentRoute == AppRoute.secureAuditExport ||
-                                          navigation.currentRoute == AppRoute.recordAccountingEntry) {
+                                      if (navigation.currentRoute ==
+                                              AppRoute.adjustStock ||
+                                          navigation.currentRoute ==
+                                              AppRoute.warehouseTransfer ||
+                                          navigation.currentRoute ==
+                                              AppRoute.registerWarehouse ||
+                                          navigation.currentRoute ==
+                                              AppRoute.goodsInwardReceipt ||
+                                          navigation.currentRoute ==
+                                              AppRoute.interWarehouseTransfer ||
+                                          navigation.currentRoute ==
+                                              AppRoute.secureAuditExport ||
+                                          navigation.currentRoute ==
+                                              AppRoute.recordAccountingEntry) {
                                         return AppRoute.stock;
                                       }
-                                      if (navigation.currentRoute == AppRoute.newInvoice) {
+                                      if (navigation.currentRoute ==
+                                          AppRoute.newInvoice) {
                                         return AppRoute.billing;
                                       }
-                                      return navigation.currentModule == AppModule.payments
+                                      return navigation.currentModule ==
+                                              AppModule.payments
                                           ? AppRoute.people
-                                          : (navigation.currentModule == AppModule.social ? AppRoute.betaClub : AppRoute.dashboard);
+                                          : (navigation.currentModule ==
+                                                    AppModule.social
+                                                ? AppRoute.betaClub
+                                                : AppRoute.dashboard);
                                     }();
 
                                     if (isOverlay) {
                                       return Stack(
-                                        key: ValueKey('${navigation.currentRoute}_$_refreshKey'),
+                                        key: ValueKey(
+                                          '${navigation.currentRoute}_$_refreshKey',
+                                        ),
                                         children: [
                                           _getPage(baseRoute),
                                           Positioned.fill(
                                             child: ClipRect(
                                               child: BackdropFilter(
-                                                filter: ImageFilter.blur(sigmaX: 0, sigmaY: 0),
+                                                filter: ImageFilter.blur(
+                                                  sigmaX: 0,
+                                                  sigmaY: 0,
+                                                ),
                                                 child: Container(
-                                                  color: Colors.black.withValues(alpha: 0.3),
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.3),
                                                   child: Align(
-                                                    alignment: Alignment.bottomCenter,
-                                                    child: _getPage(navigation.currentRoute),
+                                                    alignment:
+                                                        Alignment.bottomCenter,
+                                                    child: _getPage(
+                                                      navigation.currentRoute,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -402,27 +468,44 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
 
                                   final renderedPage = isDesktopPlatform
                                       ? KeyedSubtree(
-                                          key: ValueKey('${navigation.currentRoute}_$_refreshKey'),
+                                          key: ValueKey(
+                                            '${navigation.currentRoute}_$_refreshKey',
+                                          ),
                                           child: content,
                                         )
                                       : AnimatedSwitcher(
-                                          duration: const Duration(milliseconds: 300),
-                                          transitionBuilder: (child, animation) {
-                                            final slideAnimation = Tween<Offset>(
-                                              begin: _slideForward ? const Offset(0.08, 0) : const Offset(-0.08, 0),
-                                              end: Offset.zero,
-                                            ).animate(CurvedAnimation(
-                                              parent: animation,
-                                              curve: Curves.easeOutCubic,
-                                            ));
-                                            return FadeTransition(
-                                              opacity: animation,
-                                              child: SlideTransition(
-                                                position: slideAnimation,
-                                                child: child,
-                                              ),
-                                            );
-                                          },
+                                          duration: const Duration(
+                                            milliseconds: 300,
+                                          ),
+                                          transitionBuilder:
+                                              (child, animation) {
+                                                final slideAnimation =
+                                                    Tween<Offset>(
+                                                      begin: _slideForward
+                                                          ? const Offset(
+                                                              0.08,
+                                                              0,
+                                                            )
+                                                          : const Offset(
+                                                              -0.08,
+                                                              0,
+                                                            ),
+                                                      end: Offset.zero,
+                                                    ).animate(
+                                                      CurvedAnimation(
+                                                        parent: animation,
+                                                        curve:
+                                                            Curves.easeOutCubic,
+                                                      ),
+                                                    );
+                                                return FadeTransition(
+                                                  opacity: animation,
+                                                  child: SlideTransition(
+                                                    position: slideAnimation,
+                                                    child: child,
+                                                  ),
+                                                );
+                                              },
                                           child: content,
                                         );
 
@@ -430,18 +513,23 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                                     return _buildMainSectionCalculator(
                                       context,
                                       ref,
-                                      allowSplit: !isDesktopPlatform && !isDesktop,
+                                      allowSplit:
+                                          !isDesktopPlatform && !isDesktop,
                                     );
                                   }
 
                                   if (isSplitCalculator) {
                                     return LayoutBuilder(
                                       builder: (context, constraints) {
-                                        final totalHeight = constraints.maxHeight;
+                                        final totalHeight =
+                                            constraints.maxHeight;
                                         final minHeight = 200.0;
-                                        final maxHeight = (totalHeight - 80.0).clamp(minHeight, totalHeight);
-                                        final calcHeight = (_splitCalculatorHeight ?? (totalHeight * 0.64))
-                                            .clamp(minHeight, maxHeight);
+                                        final maxHeight = (totalHeight - 80.0)
+                                            .clamp(minHeight, totalHeight);
+                                        final calcHeight =
+                                            (_splitCalculatorHeight ??
+                                                    (totalHeight * 0.64))
+                                                .clamp(minHeight, maxHeight);
 
                                         return Column(
                                           children: [
@@ -457,8 +545,15 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                                                 ref,
                                                 onDragUpdate: (deltaY) {
                                                   setState(() {
-                                                    final current = _splitCalculatorHeight ?? calcHeight;
-                                                    _splitCalculatorHeight = (current - deltaY).clamp(minHeight, maxHeight);
+                                                    final current =
+                                                        _splitCalculatorHeight ??
+                                                        calcHeight;
+                                                    _splitCalculatorHeight =
+                                                        (current - deltaY)
+                                                            .clamp(
+                                                              minHeight,
+                                                              maxHeight,
+                                                            );
                                                   });
                                                 },
                                               ),
@@ -474,7 +569,10 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                               ),
                             ),
                           ),
-                          if (isDesktopPlatform && isDesktop && navigation.currentModule != AppModule.profile && ref.watch(macosBetaAppsVisibleProvider))
+                          if (isDesktopPlatform &&
+                              isDesktop &&
+                              navigation.currentModule != AppModule.profile &&
+                              ref.watch(macosBetaAppsVisibleProvider))
                             const MacOSRightUtilityRail(),
                         ],
                       ),
@@ -500,7 +598,8 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      ref.read(macosAccountMenuVisibleProvider.notifier).state = false;
+                      ref.read(macosAccountMenuVisibleProvider.notifier).state =
+                          false;
                     },
                     child: const ColoredBox(color: Colors.transparent),
                   ),
@@ -510,7 +609,12 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                   right: isDesktop ? 24 : 12,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isDesktop ? 340 : math.min(340, MediaQuery.of(context).size.width - 24),
+                      maxWidth: isDesktop
+                          ? 340
+                          : math.min(
+                              340,
+                              MediaQuery.of(context).size.width - 24,
+                            ),
                       maxHeight: MediaQuery.of(context).size.height - 90,
                     ),
                     child: const MacOSAccountMenuCard(),
@@ -524,7 +628,10 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      ref.read(macosShowroomMenuVisibleProvider.notifier).state = false;
+                      ref
+                              .read(macosShowroomMenuVisibleProvider.notifier)
+                              .state =
+                          false;
                     },
                     child: const ColoredBox(color: Colors.transparent),
                   ),
@@ -534,7 +641,12 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                   left: isDesktop ? 172 : 12,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isDesktop ? 340 : math.min(340, MediaQuery.of(context).size.width - 24),
+                      maxWidth: isDesktop
+                          ? 340
+                          : math.min(
+                              340,
+                              MediaQuery.of(context).size.width - 24,
+                            ),
                       maxHeight: MediaQuery.of(context).size.height - 90,
                     ),
                     child: const MacOSShowroomMenuCard(),
@@ -543,7 +655,9 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
               ],
             ],
           ),
-          drawer: (isDesktop || navigation.currentModule == AppModule.profile) ? null : const Drawer(child: Sidebar()),
+          drawer: (isDesktop || navigation.currentModule == AppModule.profile)
+              ? null
+              : const Drawer(child: Sidebar()),
         ),
       ),
     );
@@ -580,7 +694,9 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                border: Border(bottom: BorderSide(color: AppColors.border, width: 0.8)),
+                border: Border(
+                  bottom: BorderSide(color: AppColors.border, width: 0.8),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -606,7 +722,9 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                           Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF27AE60).withValues(alpha: 0.12),
+                              color: const Color(
+                                0xFF27AE60,
+                              ).withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Icon(
@@ -626,9 +744,14 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                              color: AppColors.primaryGreen.withValues(
+                                alpha: 0.1,
+                              ),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Text(
@@ -652,8 +775,20 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                               setState(() {
                                 _splitCalculatorHeight = null;
                               });
-                              ref.read(mobileCalculatorSplitScreenProvider.notifier).state = false;
-                              ref.read(bitToolCalculatorMainViewProvider.notifier).state = true;
+                              ref
+                                      .read(
+                                        mobileCalculatorSplitScreenProvider
+                                            .notifier,
+                                      )
+                                      .state =
+                                  false;
+                              ref
+                                      .read(
+                                        bitToolCalculatorMainViewProvider
+                                            .notifier,
+                                      )
+                                      .state =
+                                  true;
                             },
                             borderRadius: BorderRadius.circular(16),
                             child: Container(
@@ -675,7 +810,13 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                               setState(() {
                                 _splitCalculatorHeight = null;
                               });
-                              ref.read(mobileCalculatorSplitScreenProvider.notifier).state = false;
+                              ref
+                                      .read(
+                                        mobileCalculatorSplitScreenProvider
+                                            .notifier,
+                                      )
+                                      .state =
+                                  false;
                             },
                             borderRadius: BorderRadius.circular(16),
                             child: Container(
@@ -756,11 +897,17 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                     child: OutlinedButton.icon(
                       onPressed: () {
                         ref
-                            .read(bitToolCalculatorMainViewProvider.notifier)
-                            .state = false;
+                                .read(
+                                  bitToolCalculatorMainViewProvider.notifier,
+                                )
+                                .state =
+                            false;
                         ref
-                            .read(mobileCalculatorSplitScreenProvider.notifier)
-                            .state = true;
+                                .read(
+                                  mobileCalculatorSplitScreenProvider.notifier,
+                                )
+                                .state =
+                            true;
                       },
                       icon: const Icon(LucideIcons.columns2, size: 13),
                       label: const Text(
@@ -789,9 +936,8 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                   ),
                 InkWell(
                   onTap: () {
-                    ref
-                        .read(bitToolCalculatorMainViewProvider.notifier)
-                        .state = false;
+                    ref.read(bitToolCalculatorMainViewProvider.notifier).state =
+                        false;
                   },
                   borderRadius: BorderRadius.circular(18),
                   child: Container(
@@ -820,32 +966,70 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     );
   }
 
-  Widget _buildTopSectionBar(BuildContext context, WidgetRef ref, NavigationState navigation) {
+  Widget _buildTopSectionBar(
+    BuildContext context,
+    WidgetRef ref,
+    NavigationState navigation,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: isDark ? const Color(0xFF111827) : Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
+          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+          border: Border.all(
+            color: (isDark ? const Color(0xFF334155) : AppColors.border)
+                .withValues(alpha: 0.5),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _buildTopTab(ref, navigation, AppModule.books, LucideIcons.bookOpen, 'Books'),
-            _buildTopTab(ref, navigation, AppModule.payments, LucideIcons.wallet, 'Payments'),
-            _buildTopTab(ref, navigation, AppModule.social, LucideIcons.messageCircle, 'Social'),
-            _buildTopTab(ref, navigation, AppModule.profile, LucideIcons.user, 'Profile'),
+            _buildTopTab(
+              ref,
+              navigation,
+              AppModule.books,
+              LucideIcons.bookOpen,
+              'Books',
+            ),
+            _buildTopTab(
+              ref,
+              navigation,
+              AppModule.payments,
+              LucideIcons.wallet,
+              'Payments',
+            ),
+            _buildTopTab(
+              ref,
+              navigation,
+              AppModule.social,
+              LucideIcons.messageCircle,
+              'Social',
+            ),
+            _buildTopTab(
+              ref,
+              navigation,
+              AppModule.profile,
+              LucideIcons.user,
+              'Profile',
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTopTab(WidgetRef ref, NavigationState navigation, AppModule module, IconData icon, String label) {
+  Widget _buildTopTab(
+    WidgetRef ref,
+    NavigationState navigation,
+    AppModule module,
+    IconData icon,
+    String label,
+  ) {
     final isActive = navigation.currentModule == module;
     return GestureDetector(
       onTap: () => _switchToModule(ref, module),
@@ -892,7 +1076,12 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     );
   }
 
-  Widget _buildStylishBottomBar(BuildContext context, WidgetRef ref, NavigationState navigation) {
+  Widget _buildStylishBottomBar(
+    BuildContext context,
+    WidgetRef ref,
+    NavigationState navigation,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final double bottomInset = MediaQuery.of(context).padding.bottom;
     final screenWidth = MediaQuery.of(context).size.width;
     final isCompact = screenWidth < 700;
@@ -905,20 +1094,21 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         ),
         alignment: Alignment.bottomCenter,
         child: Container(
-          constraints: BoxConstraints(
-            maxWidth: isCompact ? 330 : 440,
-          ),
+          constraints: BoxConstraints(maxWidth: isCompact ? 330 : 440),
           margin: EdgeInsets.symmetric(horizontal: isCompact ? 24 : 32),
           padding: EdgeInsets.symmetric(
             vertical: isCompact ? 8 : 10,
             horizontal: isCompact ? 8 : 12,
           ),
           decoration: BoxDecoration(
-            color: AppColors.cardBackground,
+            color: isDark ? const Color(0xFF111827) : AppColors.cardBackground,
             borderRadius: BorderRadius.circular(36),
+            border: isDark
+                ? Border.all(color: const Color(0xFF1F2937), width: 1)
+                : null,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
                 blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
@@ -927,10 +1117,38 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildBottomTab(ref, navigation, AppModule.books, LucideIcons.bookOpen, 'Books', isCompact),
-              _buildBottomTab(ref, navigation, AppModule.payments, LucideIcons.wallet, 'Payments', isCompact),
-              _buildBottomTab(ref, navigation, AppModule.social, LucideIcons.messageCircle, 'Social', isCompact),
-              _buildBottomTab(ref, navigation, AppModule.profile, LucideIcons.user, 'Profile', isCompact),
+              _buildBottomTab(
+                ref,
+                navigation,
+                AppModule.books,
+                LucideIcons.bookOpen,
+                'Books',
+                isCompact,
+              ),
+              _buildBottomTab(
+                ref,
+                navigation,
+                AppModule.payments,
+                LucideIcons.wallet,
+                'Payments',
+                isCompact,
+              ),
+              _buildBottomTab(
+                ref,
+                navigation,
+                AppModule.social,
+                LucideIcons.messageCircle,
+                'Social',
+                isCompact,
+              ),
+              _buildBottomTab(
+                ref,
+                navigation,
+                AppModule.profile,
+                LucideIcons.user,
+                'Profile',
+                isCompact,
+              ),
             ],
           ),
         ),
@@ -938,8 +1156,16 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     );
   }
 
-  Widget _buildBottomTab(WidgetRef ref, NavigationState navigation, AppModule module, IconData icon, String label, [bool isCompact = false]) {
+  Widget _buildBottomTab(
+    WidgetRef ref,
+    NavigationState navigation,
+    AppModule module,
+    IconData icon,
+    String label, [
+    bool isCompact = false,
+  ]) {
     final isActive = navigation.currentModule == module;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: () => _switchToModule(ref, module),
       behavior: HitTestBehavior.opaque,
@@ -959,7 +1185,11 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
           children: [
             Icon(
               icon,
-              color: isActive ? Colors.white : AppColors.secondaryText,
+              color: isActive
+                  ? Colors.white
+                  : (isDark
+                        ? const Color(0xFF94A3B8)
+                        : AppColors.secondaryText),
               size: isCompact ? 20 : 22,
             ),
             AnimatedSize(
@@ -990,28 +1220,62 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
 
   Widget _getPage(AppRoute route) {
     final minimum = switch (route) {
-      AppRoute.billing || AppRoute.sales || AppRoute.simpleBilling || AppRoute.newInvoice ||
-      AppRoute.customers || AppRoute.addCustomer || AppRoute.purchase ||
-      AppRoute.newPurchaseBill || AppRoute.suppliers || AppRoute.registerSupplier ||
-      AppRoute.products || AppRoute.stock ||
-      AppRoute.registerProduct || AppRoute.adjustStock || AppRoute.reports ||
-      AppRoute.planner || AppRoute.wallet || AppRoute.segregation ||
-      AppRoute.splitCollect || AppRoute.people => BusinessTier.starter,
-      AppRoute.accounting || AppRoute.expenses || AppRoute.inventory ||
-      AppRoute.returns || AppRoute.newSalesOrder || AppRoute.newCustomerReturn ||
-      AppRoute.newSupplierReturn || AppRoute.purchaseReturn || AppRoute.newPO ||
-      AppRoute.hr || AppRoute.staff || AppRoute.attendance ||
-      AppRoute.manualPunchEntry || AppRoute.regularizeMissedPunch ||
-      AppRoute.payroll || AppRoute.allocateEmployeeLoan ||
-      AppRoute.processMonthlyPayroll || AppRoute.disburseSalaryAdvance ||
-      AppRoute.lodgeStaffClaim || AppRoute.recordExpense ||
-      AppRoute.recordAccountingEntry || AppRoute.pos || AppRoute.marketing ||
+      AppRoute.billing ||
+      AppRoute.sales ||
+      AppRoute.simpleBilling ||
+      AppRoute.newInvoice ||
+      AppRoute.customers ||
+      AppRoute.addCustomer ||
+      AppRoute.purchase ||
+      AppRoute.newPurchaseBill ||
+      AppRoute.suppliers ||
+      AppRoute.registerSupplier ||
+      AppRoute.products ||
+      AppRoute.stock ||
+      AppRoute.registerProduct ||
+      AppRoute.adjustStock ||
+      AppRoute.reports ||
+      AppRoute.planner ||
+      AppRoute.wallet ||
+      AppRoute.segregation ||
+      AppRoute.splitCollect ||
+      AppRoute.people => BusinessTier.starter,
+      AppRoute.accounting ||
+      AppRoute.expenses ||
+      AppRoute.inventory ||
+      AppRoute.returns ||
+      AppRoute.newSalesOrder ||
+      AppRoute.newCustomerReturn ||
+      AppRoute.newSupplierReturn ||
+      AppRoute.purchaseReturn ||
+      AppRoute.newPO ||
+      AppRoute.hr ||
+      AppRoute.staff ||
+      AppRoute.attendance ||
+      AppRoute.manualPunchEntry ||
+      AppRoute.regularizeMissedPunch ||
+      AppRoute.payroll ||
+      AppRoute.allocateEmployeeLoan ||
+      AppRoute.processMonthlyPayroll ||
+      AppRoute.disburseSalaryAdvance ||
+      AppRoute.lodgeStaffClaim ||
+      AppRoute.recordExpense ||
+      AppRoute.recordAccountingEntry ||
+      AppRoute.pos ||
+      AppRoute.marketing ||
       AppRoute.barcodeGen => BusinessTier.micro,
-      AppRoute.gst || AppRoute.auditHub || AppRoute.warehouse ||
-      AppRoute.warehouseTransfer || AppRoute.goodsInwardReceipt ||
-      AppRoute.interWarehouseTransfer || AppRoute.rewards || AppRoute.registerWarehouse ||
-      AppRoute.generateEInvoice || AppRoute.generateEWayBill => BusinessTier.standard,
-      AppRoute.secureAuditExport || AppRoute.scheduleReturnReminder => BusinessTier.elite,
+      AppRoute.gst ||
+      AppRoute.auditHub ||
+      AppRoute.warehouse ||
+      AppRoute.warehouseTransfer ||
+      AppRoute.goodsInwardReceipt ||
+      AppRoute.interWarehouseTransfer ||
+      AppRoute.rewards ||
+      AppRoute.registerWarehouse ||
+      AppRoute.generateEInvoice ||
+      AppRoute.generateEWayBill => BusinessTier.standard,
+      AppRoute.secureAuditExport ||
+      AppRoute.scheduleReturnReminder => BusinessTier.elite,
       AppRoute.subIds => BusinessTier.micro,
       _ => null,
     };
@@ -1047,8 +1311,6 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         return HelpPage(key: ValueKey(route));
       case AppRoute.rewards:
         return RewardsPage(key: ValueKey(route));
-      case AppRoute.tradingDocs:
-        return TradingDocsPage(key: ValueKey(route));
       case AppRoute.betaClub:
         return BetaClubPage(key: ValueKey(route));
       case AppRoute.wallet:
@@ -1061,8 +1323,6 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
         return SplitCollectPage(key: ValueKey(route));
       case AppRoute.planner:
         return PlannerPage(key: ValueKey(route));
-      case AppRoute.referral:
-        return ReferralPage(key: ValueKey(route));
       case AppRoute.profile:
         return ProfilePage(key: ValueKey(route));
       case AppRoute.manageAccount:
@@ -1182,13 +1442,21 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
 
   void _switchToModule(WidgetRef ref, AppModule module) {
     if (module == AppModule.books) {
-      ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.books, AppRoute.dashboard);
+      ref
+          .read(navigationProvider.notifier)
+          .setModuleAndRoute(AppModule.books, AppRoute.dashboard);
     } else if (module == AppModule.payments) {
-      ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.payments, AppRoute.people);
+      ref
+          .read(navigationProvider.notifier)
+          .setModuleAndRoute(AppModule.payments, AppRoute.people);
     } else if (module == AppModule.social) {
-      ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.social, AppRoute.betaClub);
+      ref
+          .read(navigationProvider.notifier)
+          .setModuleAndRoute(AppModule.social, AppRoute.betaClub);
     } else if (module == AppModule.profile) {
-      ref.read(navigationProvider.notifier).setModuleAndRoute(AppModule.profile, AppRoute.profile);
+      ref
+          .read(navigationProvider.notifier)
+          .setModuleAndRoute(AppModule.profile, AppRoute.profile);
     }
   }
 }

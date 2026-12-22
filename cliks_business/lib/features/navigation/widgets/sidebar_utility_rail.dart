@@ -639,23 +639,45 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
       e.startTime.day == _selectedCalendarDate.day
     ).toList();
 
-    String eventText = 'No business scheduled for today.';
-    if (dayEvents.isNotEmpty) {
-      final ev = dayEvents.first;
-      final hr = ev.startTime.hour % 12 == 0 ? 12 : ev.startTime.hour % 12;
-      final mn = ev.startTime.minute.toString().padLeft(2, '0');
-      final ampm = ev.startTime.hour >= 12 ? 'PM' : 'AM';
-      eventText = '${ev.title} @ $hr:$mn $ampm';
-    }
+    final selectedDateStr =
+        '${_selectedCalendarDate.year}-${_selectedCalendarDate.month.toString().padLeft(2, '0')}-${_selectedCalendarDate.day.toString().padLeft(2, '0')}';
+    final dayReminders = calendarState.reminders.where((r) {
+      final d = r.date.trim();
+      if (d.isEmpty) return true;
+      return d.startsWith(selectedDateStr);
+    }).toList();
 
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              monthLabel,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+            InkWell(
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _selectedCalendarDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _selectedCalendarDate = picked);
+                  ref.read(bitToolCalendarProvider.notifier).selectDate(picked);
+                  ref.read(bitToolCalendarProvider.notifier).loadForMonth(picked);
+                }
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    monthLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(LucideIcons.calendarDays, size: 12, color: Color(0xFF15803D)),
+                ],
+              ),
             ),
             Row(
               children: [
@@ -780,34 +802,6 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
           }),
         ),
         const SizedBox(height: 8),
-        const Divider(height: 8, color: AppColors.border),
-        Padding(
-          padding: const EdgeInsets.only(top: 4.0),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: dayEvents.isNotEmpty
-                      ? Colors.amber
-                      : Colors.grey.shade400,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  eventText,
-                  style: const TextStyle(fontSize: 10, color: Colors.grey),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -817,7 +811,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                 onTap: () => _showCalendarAddNewDialog(initialTab: 0),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Expanded(
               child: _buildMiniCalendarActionBtn(
                 label: 'Note',
@@ -825,7 +819,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                 onTap: () => _showCalendarAddNewDialog(initialTab: 1),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Expanded(
               child: _buildMiniCalendarActionBtn(
                 label: 'Reminder',
@@ -834,6 +828,139 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 88, maxHeight: 170),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: (dayEvents.isEmpty && dayReminders.isEmpty)
+              ? const Center(
+                  child: Text(
+                    'No business scheduled for this date.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    ...dayEvents.map((ev) {
+                      final hr = ev.startTime.hour % 12 == 0
+                          ? 12
+                          : ev.startTime.hour % 12;
+                      final mn =
+                          ev.startTime.minute.toString().padLeft(2, '0');
+                      final ampm = ev.startTime.hour >= 12 ? 'PM' : 'AM';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFDBEAFE)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(top: 4),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF2563EB),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    ev.title,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$hr:$mn $ampm • Event',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF475569),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    ...dayReminders.map((rem) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(top: 4),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFD97706),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rem.title,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${rem.time.isNotEmpty ? rem.time : 'All day'} • Reminder',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFB45309),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
         ),
       ],
     );
@@ -846,9 +973,9 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         decoration: BoxDecoration(
           color: const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(6),
@@ -857,7 +984,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 10, color: const Color(0xFF0F172A)),
+            Icon(icon, size: 9.5, color: const Color(0xFF0F172A)),
             const SizedBox(width: 3),
             Flexible(
               child: Text(
@@ -865,7 +992,7 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 9.5,
+                  fontSize: 9,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF0F172A),
                 ),
@@ -883,11 +1010,15 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
     final descCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
+    DateTime customDate = _selectedCalendarDate;
     TimeOfDay? startTime;
     TimeOfDay? endTime;
     TimeOfDay? reminderTime;
     String? titleError;
     bool isSaving = false;
+
+    String fmtDate(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     String fmtTime(TimeOfDay? t) {
       if (t == null) return '--:-- --';
@@ -1040,6 +1171,58 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                     const SizedBox(height: 12),
                     if (activeTab == 0) ...[
                       const Text(
+                        'Date (Custom Date)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: dialogCtx,
+                            initialDate: customDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => customDate = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                fmtDate(customDate),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF0F172A),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Icon(
+                                LucideIcons.calendar,
+                                size: 15,
+                                color: Color(0xFF475569),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
                         'Description',
                         style: TextStyle(
                           fontSize: 12,
@@ -1128,6 +1311,58 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                       ),
                     ] else ...[
                       const Text(
+                        'Date (Custom Date)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: dialogCtx,
+                            initialDate: customDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => customDate = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                fmtDate(customDate),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF0F172A),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Icon(
+                                LucideIcons.calendar,
+                                size: 15,
+                                color: Color(0xFF475569),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
                         'Description',
                         style: TextStyle(
                           fontSize: 12,
@@ -1192,8 +1427,15 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                                   return;
                                 }
                                 setDialogState(() => isSaving = true);
-                                final selectedDate =
-                                    ref.read(bitToolCalendarProvider).selectedDate;
+                                final selectedDate = customDate;
+                                if (mounted) {
+                                  setState(
+                                    () => _selectedCalendarDate = customDate,
+                                  );
+                                }
+                                ref
+                                    .read(bitToolCalendarProvider.notifier)
+                                    .selectDate(customDate);
                                 if (activeTab == 0) {
                                   final st = startTime ?? TimeOfDay.now();
                                   final et = endTime ??

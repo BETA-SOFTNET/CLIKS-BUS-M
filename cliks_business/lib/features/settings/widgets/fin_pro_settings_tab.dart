@@ -287,7 +287,7 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (v.isVerified) ...[
-            _buildVerifiedBanner(v),
+            _buildVerifiedBanner(v, isMobile: isMobile),
             const SizedBox(height: 16),
             if (v.isSubscribed) ...[
               _buildUnlockedAdvisoryCard(v),
@@ -308,7 +308,115 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
     );
   }
 
-  Widget _buildVerifiedBanner(CaVerificationModel v) {
+  Widget _buildVerifiedBanner(CaVerificationModel v, {bool isMobile = false}) {
+    final badgeIcon = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: const Color(0xFF16A34A),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(
+        LucideIcons.shieldCheck,
+        color: Colors.white,
+        size: 22,
+      ),
+    );
+    final detailsColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF15803D),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'ICAI VERIFIED & APPROVED',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            Text(
+              'ICAI #${v.membershipNumber.isNotEmpty ? v.membershipNumber : '—'}',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF15803D),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Verified Chartered Accountant — ${v.associateFellow.isNotEmpty ? v.associateFellow : 'Member'}',
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF0F172A),
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Your ICAI credentials have been officially authenticated by the administrator. Full access to FIN-PRO advisory modules and practice tools is unlocked.',
+          style: TextStyle(
+            fontSize: 13,
+            color: Color(0xFF334155),
+            height: 1.45,
+          ),
+        ),
+        if (v.fullName.isNotEmpty || v.firmName.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              if (v.fullName.isNotEmpty)
+                Text(
+                  'Member: ${v.fullName}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+              if (v.firmName.isNotEmpty)
+                Text(
+                  'Firm: ${v.firmName}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+              if (v.copStatus.isNotEmpty)
+                Text(
+                  'COP: ${v.copStatus}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -319,121 +427,19 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16A34A),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  LucideIcons.shieldCheck,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF15803D),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'ICAI VERIFIED & APPROVED',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          'ICAI #${v.membershipNumber.isNotEmpty ? v.membershipNumber : '—'}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF15803D),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Verified Chartered Accountant — ${v.associateFellow.isNotEmpty ? v.associateFellow : 'Member'}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Your ICAI credentials have been officially authenticated by the administrator. Full access to FIN-PRO advisory modules and practice tools is unlocked.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF334155),
-                        height: 1.45,
-                      ),
-                    ),
-                    if (v.fullName.isNotEmpty || v.firmName.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 14,
-                        runSpacing: 4,
-                        children: [
-                          if (v.fullName.isNotEmpty)
-                            Text(
-                              'Member: ${v.fullName}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF166534),
-                              ),
-                            ),
-                          if (v.firmName.isNotEmpty)
-                            Text(
-                              'Firm: ${v.firmName}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF166534),
-                              ),
-                            ),
-                          if (v.copStatus.isNotEmpty)
-                            Text(
-                              'COP: ${v.copStatus}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF166534),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
+          if (isMobile) ...[
+            badgeIcon,
+            const SizedBox(height: 12),
+            detailsColumn,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                badgeIcon,
+                const SizedBox(width: 14),
+                Expanded(child: detailsColumn),
+              ],
+            ),
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: () => _showDossierDialog(v),
@@ -1365,20 +1371,28 @@ class _PlatinumInfoRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            color: Color(0xFF94A3B8),
-            fontWeight: FontWeight.w500,
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: Color(0xFF94A3B8),
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12.5,
-            color: valueColor,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: valueColor,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

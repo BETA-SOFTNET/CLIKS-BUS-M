@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../../../core/widgets/safe_currency_text.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../hr_staff/models/hr_staff_models.dart';
@@ -22,6 +23,10 @@ class StaffPage extends ConsumerStatefulWidget {
 
 class _StaffPageState extends ConsumerState<StaffPage> {
   int _activeTab = 0; // 0: Profiles, 1: Leaves & Shifts, 2: Appraisals, 3: Reimbursements
+  int _profilesPage = 0;
+  int _leavesPage = 0;
+  int _appraisalsPage = 0;
+  int _claimsPage = 0;
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _claimSearchController = TextEditingController();
   String _searchQuery = '';
@@ -1476,7 +1481,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                     DataColumn(label: _TableHeaderText('RESIDENTIAL ADDRESS')),
                     DataColumn(label: _TableHeaderText('ACTION')),
                   ],
-                  rows: filtered.map((emp) {
+                  rows: PaginationControls.paginate(filtered, _profilesPage).map((emp) {
                     final ageLabel = _computeAgeLabel(emp.dob);
                     return DataRow(
                       cells: [
@@ -1684,6 +1689,13 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                 ),
               ),
             ),
+          if (filtered.isNotEmpty)
+            PaginationControls(
+              totalItems: filtered.length,
+              currentPage: _profilesPage,
+              itemLabel: 'employees',
+              onPageChanged: (p) => setState(() => _profilesPage = p),
+            ),
         ],
       ),
     );
@@ -1794,7 +1806,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                     DataColumn(label: _TableHeaderText('WEEKLY HOLIDAY')),
                     DataColumn(label: _TableHeaderText('ACTIONS')),
                   ],
-                  rows: employees.map((emp) {
+                  rows: PaginationControls.paginate(employees, _leavesPage).map((emp) {
                     final annualBonusEst = (emp.bonusPercent != null && emp.bonusPercent! > 0)
                         ? (emp.baseSalary * (emp.bonusPercent! / 100.0))
                         : emp.bonus;
@@ -1998,6 +2010,13 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                 ),
               ),
             ),
+          if (employees.isNotEmpty)
+            PaginationControls(
+              totalItems: employees.length,
+              currentPage: _leavesPage,
+              itemLabel: 'employees',
+              onPageChanged: (p) => setState(() => _leavesPage = p),
+            ),
         ],
       ),
     );
@@ -2091,7 +2110,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                     DataColumn(label: _TableHeaderText('Appraisal Target Date')),
                     DataColumn(label: _TableHeaderText('Action')),
                   ],
-                  rows: employees.map((emp) {
+                  rows: PaginationControls.paginate(employees, _appraisalsPage).map((emp) {
                     final kpiVal = emp.kpiScore;
                     return DataRow(
                       cells: [
@@ -2270,6 +2289,13 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                 ),
               ),
             ),
+          if (employees.isNotEmpty)
+            PaginationControls(
+              totalItems: employees.length,
+              currentPage: _appraisalsPage,
+              itemLabel: 'employees',
+              onPageChanged: (p) => setState(() => _appraisalsPage = p),
+            ),
         ],
       ),
     );
@@ -2398,7 +2424,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                     DataColumn(label: _TableHeaderText('CLAIM AMOUNT')),
                     DataColumn(label: _TableHeaderText('ACTIONS')),
                   ],
-                  rows: claims.map((c) {
+                  rows: PaginationControls.paginate(claims, _claimsPage).map((c) {
                     final busy = hrState.isClaimProcessing(c.id);
                     return DataRow(
                       cells: [
@@ -2476,6 +2502,13 @@ class _StaffPageState extends ConsumerState<StaffPage> {
                   }).toList(),
                 ),
               ),
+            ),
+          if (claims.isNotEmpty)
+            PaginationControls(
+              totalItems: claims.length,
+              currentPage: _claimsPage,
+              itemLabel: 'claims',
+              onPageChanged: (p) => setState(() => _claimsPage = p),
             ),
         ],
       ),

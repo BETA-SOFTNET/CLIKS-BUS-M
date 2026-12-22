@@ -4,13 +4,18 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 
 class ReferEarnDialog extends StatelessWidget {
-  const ReferEarnDialog({super.key});
+  final VoidCallback? onViewDashboard;
 
-  static void show(BuildContext context) {
+  const ReferEarnDialog({super.key, this.onViewDashboard});
+
+  static void show(
+    BuildContext context, {
+    VoidCallback? onViewDashboard,
+  }) {
     showDialog(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (context) => const ReferEarnDialog(),
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (context) => ReferEarnDialog(onViewDashboard: onViewDashboard),
     );
   }
 
@@ -18,59 +23,131 @@ class ReferEarnDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final isMobile = size.width < 600;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      alignment: Alignment.bottomCenter,
-      insetPadding: EdgeInsets.zero,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: isMobile ? double.infinity : 500,
-          maxHeight: size.height * 0.65,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(32),
-            topRight: Radius.circular(32),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildHeader(context),
-              Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildReferralLinkSection(context),
-                    const SizedBox(height: 32),
-                    _buildBenefitItem(
-                      icon: LucideIcons.users,
-                      iconColor: const Color(0xFF27AE60),
-                      text: 'Friends join using your exclusive gateway link',
-                    ),
-                    const SizedBox(height: 16),
-                    _buildBenefitItem(
-                      icon: LucideIcons.link,
-                      iconColor: const Color(0xFFF2994A),
-                      text: 'Earn 500 points credited directly to wallet',
-                    ),
-                    const SizedBox(height: 16),
-                    _buildBenefitItem(
-                      icon: LucideIcons.checkCircle,
-                      iconColor: const Color(0xFF2F80ED),
-                      text: 'Redeem points for premium subscription cycles',
-                    ),
-                    const SizedBox(height: 32),
-                    _buildSocialSection(),
-                  ],
-                ),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 18 : 24,
+        vertical: 24,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF111827) : Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: isDark
+                ? Border.all(color: const Color(0xFF1F2937))
+                : null,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.22),
+                blurRadius: 32,
+                offset: const Offset(0, 14),
               ),
             ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildHeader(context),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    isMobile ? 18 : 24,
+                    20,
+                    isMobile ? 18 : 24,
+                    22,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // ── Points Highlight Pill ──
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                              : const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFFD1FAE5),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Text('🎁', style: TextStyle(fontSize: 15)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'You earn 200 Points when your referral becomes active.',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? const Color(0xFF6EE7B7)
+                                      : const Color(0xFF065F46),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // ── Referral Link Box ──
+                      _buildReferralLinkSection(context),
+                      if (onViewDashboard != null) ...[
+                        const SizedBox(height: 20),
+
+                        // ── View Referral Dashboard CTA ──
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onViewDashboard?.call();
+                          },
+                          icon: const Icon(
+                            LucideIcons.sparkles,
+                            size: 16,
+                            color: Color(0xFFFDE047),
+                          ),
+                          label: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'View Referral Dashboard',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(width: 6),
+                              Icon(LucideIcons.externalLink, size: 14),
+                            ],
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0D683F),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -80,81 +157,89 @@ class ReferEarnDialog extends StatelessWidget {
   Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: AppColors.heroGradientColors,
-        ),
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(32),
-          topRight: Radius.circular(32),
+          colors: [
+            Color(0xFF0A4D31),
+            Color(0xFF0E6B43),
+          ],
         ),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 24),
+      padding: const EdgeInsets.fromLTRB(22, 16, 16, 24),
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Drag Handle
           Positioned(
             top: 0,
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 10,
             right: 0,
-            child: IconButton(
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(LucideIcons.x, size: 16, color: Colors.white70),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.1),
-                shape: const CircleBorder(),
-                padding: const EdgeInsets.all(8),
+            child: InkWell(
+              onTap: () => Navigator.of(context).pop(),
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  LucideIcons.x,
+                  size: 16,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
-          Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF2C94C),
-                  borderRadius: BorderRadius.circular(12),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5B82E),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    LucideIcons.gift,
+                    color: AppColors.stylishDarkGreen,
+                    size: 25,
+                  ),
                 ),
-                child: Icon(LucideIcons.gift, color: AppColors.stylishDarkGreen, size: 32),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Refer & Earn Premium',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 14),
+                const Text(
+                  'Refer. Grow. Earn Premium.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              RichText(
-                textAlign: TextAlign.center,
-                text: const TextSpan(
-                  style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.5),
-                  children: [
-                    TextSpan(text: 'Introduce associates to CLIKS. For every active Initialization, collect '),
-                    TextSpan(
-                      text: '500 Points',
-                      style: TextStyle(color: Color(0xFFF2C94C), fontWeight: FontWeight.bold),
-                    ),
-                    TextSpan(text: ' instantly!'),
-                  ],
+                const SizedBox(height: 8),
+                const Text(
+                  'Refer a business owner → They join Cliks → They become active → You both earn rewards.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                    height: 1.45,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -162,37 +247,43 @@ class ReferEarnDialog extends StatelessWidget {
   }
 
   Widget _buildReferralLinkSection(BuildContext context) {
-    const String referralLink = 'https://cliksbusiness.com/join?ref=CLIK...';
+    const String referralLink = 'https://cliksbusiness.com/join?ref=CLIKS-BIZ-8241';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'YOUR UNIQUE REFERRAL LINK',
           style: TextStyle(
-            color: Color(0xFF828282),
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
+            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(14, 7, 7, 7),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE0E0E0)),
+            border: Border.all(
+              color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+              width: 1.1,
+            ),
           ),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   referralLink,
                   style: TextStyle(
-                    color: Color(0xFF27AE60),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? const Color(0xFFF8FAFC)
+                        : const Color(0xFF0F172A),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -202,16 +293,26 @@ class ReferEarnDialog extends StatelessWidget {
                 onPressed: () {
                   Clipboard.setData(const ClipboardData(text: referralLink));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Link copied to clipboard')),
+                    const SnackBar(
+                      content: Text('Referral link copied to clipboard'),
+                    ),
                   );
                 },
-                icon: const Icon(LucideIcons.copy, size: 16),
-                label: const Text('Copy URL'),
+                icon: const Icon(LucideIcons.copy, size: 13),
+                label: const Text(
+                  'Copy URL',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF132238),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
                   elevation: 0,
                 ),
               ),
@@ -219,70 +320,6 @@ class ReferEarnDialog extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildBenefitItem({
-    required IconData icon,
-    required Color iconColor,
-    required String text,
-  }) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: iconColor, size: 18),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              color: Color(0xFF4F4F4F),
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSocialSection() {
-    return Row(
-      children: [
-        const Text(
-          'Share Instantly:',
-          style: TextStyle(
-            color: Color(0xFF4F4F4F),
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const Spacer(),
-        _buildSocialIcon(LucideIcons.share2, const Color(0xFFF2F2F2), const Color(0xFF4F4F4F)),
-        const SizedBox(width: 12),
-        _buildSocialIcon(LucideIcons.send, const Color(0xFFE3F2FD), const Color(0xFF2196F3)),
-        const SizedBox(width: 12),
-        _buildSocialIcon(LucideIcons.messageCircle, const Color(0xFFE8EAF6), const Color(0xFF3F51B5)),
-        const SizedBox(width: 12),
-        _buildSocialIcon(LucideIcons.globe, const Color(0xFFE1F5FE), const Color(0xFF039BE5)),
-      ],
-    );
-  }
-
-  Widget _buildSocialIcon(IconData icon, Color bgColor, Color iconColor) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Icon(icon, color: iconColor, size: 20),
     );
   }
 }

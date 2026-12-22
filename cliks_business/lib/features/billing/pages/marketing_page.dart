@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../data/account_provider.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
@@ -478,25 +480,25 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
 
     final state = ref.watch(marketingStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 950;
+    final isMobile = screenWidth < 768;
     final horizontalPad = isMobile ? 14.0 : 24.0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: isMobile ? const Color(0xFFF8F9FB) : const Color(0xFFF8FAFC),
       floatingActionButton: isMobile
           ? Padding(
-              padding: const EdgeInsets.only(bottom: 76),
+              padding: const EdgeInsets.only(bottom: 84),
               child: FloatingActionButton.extended(
                 onPressed: () => _openComposeDialog(),
                 backgroundColor: const Color(0xFF166534),
+                foregroundColor: Colors.white,
                 elevation: 4,
-                icon: const Icon(LucideIcons.plus, color: Colors.white, size: 18),
+                icon: const Icon(LucideIcons.plus, size: 16),
                 label: const Text(
-                  'Create Email Campaign',
+                  'Create Campaign',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
                   ),
                 ),
               ),
@@ -508,39 +510,43 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
-              isMobile ? 14 : 20,
+              isMobile ? 12 : 20,
               horizontalPad,
-              0,
+              isMobile ? 10 : 18,
             ),
             sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildPageHeader(isMobile),
-                  const SizedBox(height: 18),
-                  _buildKpiRow(screenWidth, state),
-                  const SizedBox(height: 18),
-                ],
-              ),
+              child: isMobile
+                  ? _buildMobileHeroSummary(state)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildPageHeader(isMobile),
+                        const SizedBox(height: 18),
+                        _buildKpiRow(screenWidth, state),
+                      ],
+                    ),
             ),
           ),
           SliverPersistentHeader(
             pinned: true,
             delegate: _StickyTabNavDelegate(
-              height: 48,
+              height: isMobile ? 42 : 48,
               child: Container(
                 color: const Color(0xFFF8FAFC),
-                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-                child: _buildUnderlineTabs(),
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPad,
+                  vertical: 2,
+                ),
+                child: _buildUnderlineTabs(isMobile),
               ),
             ),
           ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
-              16,
+              14,
               horizontalPad,
-              isMobile ? 140 : 40,
+              isMobile ? 160 : 40,
             ),
             sliver: SliverToBoxAdapter(
               child: _buildActiveTabBody(screenWidth, isMobile, state),
@@ -551,9 +557,164 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     );
   }
 
+  Widget _buildMobileHeroSummary(MarketingState state) {
+    final sentCampaigns = state.campaigns.data
+        .where((c) =>
+            c.campaignStatus.trim().toLowerCase() == 'sent' || c.sentCount > 0)
+        .toList();
+    final double? campaignAvgRoi = sentCampaigns.isNotEmpty
+        ? sentCampaigns.fold<double>(0, (s, c) => s + c.roiPercentage) /
+            sentCampaigns.length
+        : null;
+    final roi = campaignAvgRoi ?? state.roiAnalytics.data.effectiveRoiPercent;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        LucideIcons.megaphone,
+                        color: Colors.white,
+                        size: 12,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'EMAIL CAMPAIGNS & ENGAGEMENT',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.activity,
+                      size: 11,
+                      color: Colors.greenAccent.shade100,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'LIVE CAMPAIGNS',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.greenAccent.shade100,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroKpiChip('Total Sent', '${state.totalSentCount}', LucideIcons.send),
+                const SizedBox(width: 6),
+                _buildHeroKpiChip('ROI', roi != null ? '${roi.round()}%' : '—', LucideIcons.trendingUp),
+                const SizedBox(width: 6),
+                _buildHeroKpiChip('Automations', '${state.activeAutomationsCount} Active', LucideIcons.clock),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroKpiChip(String label, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11, color: Colors.white),
+          const SizedBox(width: 5),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.75),
+                ),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPageHeader(bool isMobile) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: isMobile ? 38 : 42,
@@ -570,27 +731,16 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Email Campaigns & Engagement',
-                style: TextStyle(
-                  fontSize: isMobile ? 19 : 23,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF14532D),
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 3),
-              const Text(
-                'Draft and automate high-conversion email newsletters, promotional codes, and automated follow-ups.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-            ],
+          child: Text(
+            'Email Campaigns & Engagement',
+            style: TextStyle(
+              fontSize: isMobile ? 19 : 22,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF0F172A),
+              letterSpacing: -0.4,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (!isMobile) ...[
@@ -726,13 +876,9 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
   }
 
   Widget _buildKpiCard(_KpiData data) {
-    return Container(
+    return AppCard(
+      topAccentColor: data.iconColor,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
       child: Row(
         children: [
           Expanded(
@@ -745,7 +891,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: Color(0xFF64748B),
                     letterSpacing: 0.4,
                   ),
@@ -757,7 +903,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
                   child: Text(
                     data.value,
                     style: const TextStyle(
-                      fontSize: 21,
+                      fontSize: 20,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF0F172A),
                       letterSpacing: -0.5,
@@ -769,44 +915,38 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
           ),
           const SizedBox(width: 10),
           Container(
-            width: 38,
-            height: 38,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: data.iconBg,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(data.icon, color: data.iconColor, size: 18),
+            child: Icon(data.icon, color: data.iconColor, size: 17),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildUnderlineTabs() {
-    return Container(
-      height: 48,
-      alignment: Alignment.centerLeft,
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            for (int index = 0; index < _tabs.length; index++) ...[
-              if (index > 0) const SizedBox(width: 10),
-              _buildSingleUnderlineTab(index),
-            ],
+  Widget _buildUnderlineTabs(bool isMobile) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: [
+          for (int index = 0; index < _tabs.length; index++) ...[
+            if (index > 0) SizedBox(width: isMobile ? 6 : 8),
+            _buildSingleUnderlineTab(index, isMobile),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildSingleUnderlineTab(int index) {
+  Widget _buildSingleUnderlineTab(int index, bool isMobile) {
     final isSelected = _activeTab == index;
     final tab = _tabs[index];
+    const activeColor = Color(0xFF166534);
     return InkWell(
       onTap: () {
         setState(() => _activeTab = index);
@@ -814,38 +954,44 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
           ref.read(marketingStateProvider.notifier).loadRoiAnalytics();
         }
       },
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 10 : 16,
+          vertical: isMobile ? 6 : 10,
+        ),
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: isSelected
-                  ? const Color(0xFF166534)
-                  : Colors.transparent,
-              width: 2.5,
-            ),
+          color: isSelected ? activeColor : Colors.white,
+          borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
+          border: Border.all(
+            color: isSelected ? activeColor : const Color(0xFFE2E8F0),
           ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: activeColor.withValues(alpha: 0.22),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : [],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               tab.icon,
-              size: 15,
-              color: isSelected
-                  ? const Color(0xFF14532D)
-                  : const Color(0xFF64748B),
+              size: isMobile ? 12 : 14,
+              color: isSelected ? Colors.white : const Color(0xFF64748B),
             ),
-            const SizedBox(width: 7),
+            SizedBox(width: isMobile ? 5 : 7),
             Text(
               tab.label,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected
-                    ? const Color(0xFF14532D)
-                    : const Color(0xFF475569),
+                fontSize: isMobile ? 11 : 12.5,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                color: isSelected ? Colors.white : const Color(0xFF475569),
               ),
             ),
           ],
@@ -2654,7 +2800,12 @@ class _StickyTabNavDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return child;
+    return SizedBox.expand(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: child,
+      ),
+    );
   }
 
   @override

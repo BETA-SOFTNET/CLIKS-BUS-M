@@ -650,6 +650,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     BuildContext context, {
     bool isMobile = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final timeframeItems = [
       ('today', 'Today', null),
       ('this_month', 'This Month', null),
@@ -679,30 +680,45 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark ? const Color(0xFF111827) : Colors.white,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFCCE6D8)),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCCE6D8),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     LucideIcons.calendarDays,
                     size: 15,
-                    color: Color(0xFF166534),
+                    color: isDark
+                        ? const Color(0xFF4ADE80)
+                        : const Color(0xFF166534),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     timeframeItems
                         .firstWhere((item) => item.$1 == _selectedTimeframe)
                         .$2,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? const Color(0xFFF8FAFC)
+                          : const Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(LucideIcons.chevronDown, size: 14),
+                  Icon(
+                    LucideIcons.chevronDown,
+                    size: 14,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569),
+                  ),
                 ],
               ),
             ),
@@ -711,9 +727,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? const Color(0xFF111827) : Colors.white,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                color: isDark
+                    ? const Color(0xFF1F2937)
+                    : const Color(0xFFE2E8F0),
+              ),
             ),
             child: Wrap(
               spacing: 2,

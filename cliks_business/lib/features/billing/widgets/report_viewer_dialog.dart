@@ -205,24 +205,38 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
     final contributors = _contributorBreakdown(rows);
     final ds = _dataset;
 
+    final isMobileScreen = MediaQuery.sizeOf(context).width < 680;
+
     return Dialog(
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobileScreen ? 10 : 20,
+        vertical: isMobileScreen ? 14 : 20,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 1020,
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
+          maxHeight: MediaQuery.of(context).size.height * (isMobileScreen ? 0.92 : 0.9),
         ),
         child: LayoutBuilder(
           builder: (context, box) {
             final isWide = box.maxWidth >= 780;
+            final isMobile = box.maxWidth < 600;
+            final boundingRangeWidget = _buildBoundingRangeBar(isMobile);
+            final vizViewWidget = _buildVizViewBar(isMobile);
+
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Header
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 18, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    isMobile ? 16 : 22,
+                    isMobile ? 14 : 18,
+                    isMobile ? 14 : 18,
+                    isMobile ? 8 : 12,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -231,7 +245,11 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
                           children: [
                             Text(
                               widget.title,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              style: TextStyle(
+                                fontSize: isMobile ? 16 : 18,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF0F172A),
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -259,101 +277,37 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
                   ),
                 ),
 
-                // Bounding Range Bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(LucideIcons.calendar, size: 13, color: _magenta),
-                            SizedBox(width: 6),
-                            Text('BOUNDING RANGE:', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
-                          ],
-                        ),
-                        _datePickerChip(_fromDate, (picked) {
-                          if (picked == null) return;
-                          if (picked.isAfter(_toDate)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('From Date cannot be after To Date.')),
-                            );
-                            return;
-                          }
-                          setState(() => _fromDate = picked);
-                          _loadReport();
-                        }),
-                        const Text('TO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8))),
-                        _datePickerChip(_toDate, (picked) {
-                          if (picked == null) return;
-                          if (picked.isBefore(_fromDate)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('To Date cannot be before From Date.')),
-                            );
-                            return;
-                          }
-                          setState(() => _toDate = picked);
-                          _loadReport();
-                        }),
-                        OutlinedButton.icon(
-                          onPressed: _isLoading ? null : () => _loadReport(forceRefresh: true),
-                          icon: const Icon(LucideIcons.refreshCw, size: 12),
-                          label: const Text('Refresh', style: TextStyle(fontSize: 11.5)),
-                        ),
-                      ],
-                    ),
+                if (!isMobile) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                    child: boundingRangeWidget,
                   ),
-                ),
-                const SizedBox(height: 10),
-
-                // Visualization View Switcher
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        const Text('VISUALIZATION VIEW:', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _vizChip('Tabular View', LucideIcons.table2, ReportVizView.tabular),
-                            _vizChip('Integrated Graph', LucideIcons.barChart2, ReportVizView.graph),
-                            _vizChip('Dual Split View', LucideIcons.columns2, ReportVizView.dualSplit),
-                          ],
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                    child: vizViewWidget,
                   ),
-                ),
-                const SizedBox(height: 12),
+                  const SizedBox(height: 12),
+                ],
 
                 // Body
                 Flexible(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    child: _isLoading
-                        ? const Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isMobile ? 14 : 22,
+                      vertical: isMobile ? 4 : 0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isMobile) ...[
+                          boundingRangeWidget,
+                          const SizedBox(height: 8),
+                          vizViewWidget,
+                          const SizedBox(height: 10),
+                        ],
+                        if (_isLoading)
+                          const Padding(
                             padding: EdgeInsets.symmetric(vertical: 48),
                             child: Center(
                               child: Column(
@@ -369,55 +323,56 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
                               ),
                             ),
                           )
-                        : _error != null
-                            ? Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(28),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF2F2),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFFFECACA)),
+                        else if (_error != null)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFFECACA)),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(LucideIcons.circleAlert, size: 28, color: Color(0xFFDC2626)),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'Unable to load this report. Please try again.',
+                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF991B1B)),
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(LucideIcons.circleAlert, size: 28, color: Color(0xFFDC2626)),
-                                    const SizedBox(height: 10),
-                                    const Text(
-                                      'Unable to load this report. Please try again.',
-                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF991B1B)),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _error!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    ElevatedButton(
-                                      onPressed: () => _loadReport(forceRefresh: true),
-                                      style: ElevatedButton.styleFrom(backgroundColor: _magenta, foregroundColor: Colors.white),
-                                      child: const Text('Retry'),
-                                    ),
-                                  ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  _error!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
                                 ),
-                              )
-                            : ds != null && !ds.isSupported
-                                ? Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(28),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFFFFBEB),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: const Color(0xFFFDE68A)),
-                                    ),
-                                    child: Text(
-                                      ds.unavailableReason ?? 'This report is not supported by the current backend API.',
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
-                                    ),
-                                  )
-                                : Column(
+                                const SizedBox(height: 12),
+                                ElevatedButton(
+                                  onPressed: () => _loadReport(forceRefresh: true),
+                                  style: ElevatedButton.styleFrom(backgroundColor: _magenta, foregroundColor: Colors.white),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (ds != null && !ds.isSupported)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: Text(
+                              ds.unavailableReason ?? 'This report is not supported by the current backend API.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                            ),
+                          )
+                        else
+                          Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
                                       if (ds != null && ds.summaryMetrics.isNotEmpty) ...[
@@ -491,51 +446,253 @@ class _ReportViewerDialogState extends ConsumerState<ReportViewerDialog> {
                                         ),
                                     ],
                                   ),
+                      ],
+                    ),
                   ),
                 ),
 
                 // Footer
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+                  padding: EdgeInsets.fromLTRB(
+                    isMobile ? 14 : 22,
+                    10,
+                    isMobile ? 14 : 22,
+                    isMobile ? 12 : 16,
+                  ),
                   decoration: const BoxDecoration(
                     border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF334155),
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  child: isMobile
+                      ? Row(
+                          children: [
+                            OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF334155),
+                                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const Text('Close', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: (_isLoading || rows.isEmpty) ? null : () => _exportCsv(rows),
+                                icon: const Icon(LucideIcons.download, size: 14),
+                                label: const Text(
+                                  'Export CSV',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _magenta,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF334155),
+                                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const Text('Close', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            ),
+                            ElevatedButton.icon(
+                              onPressed: (_isLoading || rows.isEmpty) ? null : () => _exportCsv(rows),
+                              icon: const Icon(LucideIcons.download, size: 14),
+                              label: const Text('Export Statement (CSV)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _magenta,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ],
                         ),
-                        child: const Text('Close', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: (_isLoading || rows.isEmpty) ? null : () => _exportCsv(rows),
-                        icon: const Icon(LucideIcons.download, size: 14),
-                        label: const Text('Export Statement (CSV)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _magenta,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildBoundingRangeBar(bool isMobile) {
+    if (isMobile) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _datePickerChip(_fromDate, (picked) {
+                if (picked == null) return;
+                if (picked.isAfter(_toDate)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('From Date cannot be after To Date.')),
+                  );
+                  return;
+                }
+                setState(() => _fromDate = picked);
+                _loadReport();
+              }),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Text('→', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+            ),
+            Expanded(
+              child: _datePickerChip(_toDate, (picked) {
+                if (picked == null) return;
+                if (picked.isBefore(_fromDate)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('To Date cannot be before From Date.')),
+                  );
+                  return;
+                }
+                setState(() => _toDate = picked);
+                _loadReport();
+              }),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              onTap: _isLoading ? null : () => _loadReport(forceRefresh: true),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Icon(LucideIcons.refreshCw, size: 14, color: Color(0xFF334155)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.calendar, size: 13, color: _magenta),
+              SizedBox(width: 6),
+              Text('BOUNDING RANGE:', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+            ],
+          ),
+          _datePickerChip(_fromDate, (picked) {
+            if (picked == null) return;
+            if (picked.isAfter(_toDate)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('From Date cannot be after To Date.')),
+              );
+              return;
+            }
+            setState(() => _fromDate = picked);
+            _loadReport();
+          }),
+          const Text('TO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8))),
+          _datePickerChip(_toDate, (picked) {
+            if (picked == null) return;
+            if (picked.isBefore(_fromDate)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('To Date cannot be before From Date.')),
+              );
+              return;
+            }
+            setState(() => _toDate = picked);
+            _loadReport();
+          }),
+          OutlinedButton.icon(
+            onPressed: _isLoading ? null : () => _loadReport(forceRefresh: true),
+            icon: const Icon(LucideIcons.refreshCw, size: 12),
+            label: const Text('Refresh', style: TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVizViewBar(bool isMobile) {
+    if (isMobile) {
+      return Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Expanded(child: _vizChip('Table', LucideIcons.table2, ReportVizView.tabular)),
+            const SizedBox(width: 4),
+            Expanded(child: _vizChip('Graph', LucideIcons.barChart2, ReportVizView.graph)),
+            const SizedBox(width: 4),
+            Expanded(child: _vizChip('Split', LucideIcons.columns2, ReportVizView.dualSplit)),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text('VISUALIZATION VIEW:', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _vizChip('Tabular View', LucideIcons.table2, ReportVizView.tabular),
+              _vizChip('Integrated Graph', LucideIcons.barChart2, ReportVizView.graph),
+              _vizChip('Dual Split View', LucideIcons.columns2, ReportVizView.dualSplit),
+            ],
+          ),
+        ],
       ),
     );
   }

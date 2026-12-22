@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 
 // ─── DATA MODELS ──────────────────────────────────────────────
@@ -139,6 +141,8 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
   // 4: Showroom Promos & Discounts
   // 5: Cross-Branch Loyalty & Credit
   int _activeTabIndex = 0;
+  int _branchStockPage = 0;
+  int _lowStockPage = 0;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   bool _selectAllReplenishment = false;
@@ -572,31 +576,82 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 900;
+    final isMobile = screenWidth < 768;
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8F9FB),
+        floatingActionButton: Padding(
+          padding: const EdgeInsets.only(bottom: 84),
+          child: FloatingActionButton.extended(
+            onPressed: _openTransferStockDialog,
+            backgroundColor: const Color(0xFF166534),
+            foregroundColor: Colors.white,
+            elevation: 4,
+            icon: const Icon(LucideIcons.arrowRightLeft, size: 16),
+            label: const Text(
+              'Transfer Stock',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                  child: _buildMobileHeroSummary(),
+                ),
+              ),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _ShowroomsStickyTabDelegate(
+                  child: Container(
+                    color: const Color(0xFFF8FAFC),
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: _buildMobileTabNav(),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 160),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildSearchBar(),
+                      const SizedBox(height: 14),
+                      _buildActiveTabContent(true),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: const Color(0xFFF8FAFC),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          isMobile ? 14 : 28,
-          isMobile ? 16 : 24,
-          isMobile ? 14 : 28,
-          isMobile ? 90 : 40,
-        ),
+        padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // ─── 1. TOP HEADER BANNER & ACTION BUTTONS ───
-            _buildTopBanner(isMobile),
+            _buildTopBanner(false),
             const SizedBox(height: 20),
 
-            // ─── 2. 5 SUMMARY METRIC CARDS ───
-            _buildSummaryMetricCards(isMobile),
+            // ─── 2. SUMMARY METRIC CARDS ───
+            _buildSummaryMetricCards(false),
             const SizedBox(height: 22),
 
             // ─── 3. SEGMENTED TABS BAR ───
-            _buildSegmentedTabBar(isMobile),
+            _buildSegmentedTabBar(false),
             const SizedBox(height: 18),
 
             // ─── 4. SEARCH INPUT BAR ───
@@ -604,8 +659,198 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
             const SizedBox(height: 18),
 
             // ─── 5. ACTIVE TAB CONTENT VIEW ───
-            _buildActiveTabContent(isMobile),
+            _buildActiveTabContent(false),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileHeroSummary() {
+    final totalUnits = _products.fold<double>(0.0, (s, p) => s + p.stock);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        LucideIcons.store,
+                        color: Colors.white,
+                        size: 12,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'SHOWROOMS & MULTI-BRANCH',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.activity,
+                      size: 11,
+                      color: Colors.greenAccent.shade100,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'LIVE BRANCHES',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.greenAccent.shade100,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroChip('Showrooms', '${_showrooms.length}'),
+                const SizedBox(width: 6),
+                _buildHeroChip('Total Units', totalUnits.toStringAsFixed(0)),
+                const SizedBox(width: 6),
+                _buildHeroChip('Low Stock', '$_criticalStockCount'),
+                const SizedBox(width: 6),
+                _buildHeroChip('Transfers', '${_transfers.length}'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileTabNav() {
+    final labels = [
+      'Showrooms (${_showrooms.length})',
+      'Branch Stock Matrix',
+      'Low Stock ($_criticalStockCount)',
+      'Transfers (${_transfers.length})',
+      'Promos & Discounts',
+      'Loyalty & Credit',
+    ];
+    return SizedBox(
+      height: 38,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: Row(
+          children: List.generate(labels.length, (i) {
+            final isSelected = _activeTabIndex == i;
+            return GestureDetector(
+              onTap: () => setState(() => _activeTabIndex = i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF166534) : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF166534)
+                        : const Color(0xFFE5E7EB),
+                  ),
+                ),
+                child: Text(
+                  labels[i],
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                    color: isSelected ? Colors.white : const Color(0xFF374151),
+                  ),
+                ),
+              ),
+            );
+          }),
         ),
       ),
     );
@@ -641,28 +886,14 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
         ),
         const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Showrooms & Multi-Branch',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.4,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Multi-outlet inventory control, showroom billing separation, and inter-branch stock transfers.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
+          child: Text(
+            'Showrooms & Multi-Branch',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.4,
+            ),
           ),
         ),
       ],
@@ -1741,7 +1972,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                 DataColumn(label: Text('STATUS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                 DataColumn(label: Text('ACTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
               ],
-              rows: filtered.map((p) {
+              rows: PaginationControls.paginate(filtered, _branchStockPage).map((p) {
                 final isOutOfStock = p.stock == 0;
 
                 return DataRow(
@@ -1834,6 +2065,12 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
               }).toList(),
             ),
           ),
+        ),
+        PaginationControls(
+          totalItems: filtered.length,
+          currentPage: _branchStockPage,
+          itemLabel: 'products',
+          onPageChanged: (p) => setState(() => _branchStockPage = p),
         ),
       ],
     );
@@ -2192,7 +2429,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                     DataColumn(label: Text('SUGGESTED REORDER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                     DataColumn(label: Text('REPLENISH ACTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                   ],
-                  rows: shortages.map((p) {
+                  rows: PaginationControls.paginate(shortages, _lowStockPage).map((p) {
                     return DataRow(
                       cells: [
                         // Checkbox + Product Details
@@ -2338,6 +2575,12 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
               ),
             ],
           ),
+        ),
+        PaginationControls(
+          totalItems: shortages.length,
+          currentPage: _lowStockPage,
+          itemLabel: 'low stock items',
+          onPageChanged: (p) => setState(() => _lowStockPage = p),
         ),
       ],
     );
@@ -4996,4 +5239,32 @@ InputDecoration _buildInputDecoration({String? hint}) {
       borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5),
     ),
   );
+}
+
+class _ShowroomsStickyTabDelegate extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  const _ShowroomsStickyTabDelegate({required this.child});
+
+  @override
+  double get minExtent => 42;
+
+  @override
+  double get maxExtent => 42;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox.expand(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ShowroomsStickyTabDelegate oldDelegate) => true;
 }

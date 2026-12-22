@@ -268,107 +268,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ],
           );
         } else {
-          // Mobile / Narrow Layout: use top header toggle when inside ResponsiveShell,
-          // or fallback in-body switcher when CalculatorScreen is mounted standalone.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.mobileTabNotifier == null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF334155)
-                          : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => setState(() => _mobileTab = 0),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: _mobileTab == 0
-                                  ? primaryColor
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Calculator',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: _mobileTab == 0
-                                    ? Colors.white
-                                    : (isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => setState(() => _mobileTab = 1),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: _mobileTab == 1
-                                  ? primaryColor
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Cross-App History',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: _mobileTab == 1
-                                    ? Colors.white
-                                    : (isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: _mobileTab == 0
-                    ? _buildCalculatorCard(
-                        context,
-                        calcProvider,
-                        isDark,
-                        primaryColor,
-                        onSurface,
-                      )
-                    : CrossAppHistoryWidget(
-                        onLoadTape: (tape) {
-                          _loadCrossAppTape(tape, calcProvider);
-                          if (widget.mobileTabNotifier != null) {
-                            widget.mobileTabNotifier!.value = 0;
-                          } else {
-                            setState(() => _mobileTab = 0);
-                          }
-                        },
-                      ),
-              ),
-            ],
+          // Mobile / Narrow Layout: show Calculator directly without Cross-App History tab bar
+          return _buildCalculatorCard(
+            context,
+            calcProvider,
+            isDark,
+            primaryColor,
+            onSurface,
           );
         }
       },
@@ -1756,7 +1662,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 14 : 16,
-        vertical: compact ? 8 : 14,
+        vertical: compact ? 6 : 9,
       ),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -1766,18 +1672,19 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'CONTINUE',
             style: TextStyle(
-              fontSize: compact ? 10 : 11,
+              fontSize: compact ? 10 : 10.5,
               fontWeight: FontWeight.w700,
               color: Colors.grey.shade500,
               letterSpacing: 0.6,
             ),
           ),
-          SizedBox(height: compact ? 2 : 4),
+          SizedBox(height: compact ? 2 : 3),
           Row(
             children: [
               Text(
@@ -1796,7 +1703,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                   child: Text(
                     calc.currentInput,
                     style: TextStyle(
-                      fontSize: compact ? 20 : 24,
+                      fontSize: compact ? 20 : 22,
                       fontWeight: FontWeight.bold,
                       color: onSurface,
                     ),

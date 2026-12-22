@@ -36,7 +36,6 @@ class _RegisterAccountTypeScreenState
   bool _phoneOtpSent = false;
   bool _isSendingMobileOtp = false;
   bool _isVerifyingMobileOtp = false;
-  bool _showPassword = false;
   late CountryOption _selectedCountry;
   String get _selectedCountryCode => _selectedCountry.code;
   final _otpController = TextEditingController();
@@ -3411,16 +3410,112 @@ class _RegisterAccountTypeScreenState
     }
   }
 
-  Widget _buildPersonalPasswordStep(bool isMobile) {
+  Widget _buildSecureAccountPasswordSection({
+    required TextEditingController passwordController,
+    required TextEditingController confirmController,
+    required bool obscurePassword,
+    required bool obscureConfirm,
+    required VoidCallback onToggleObscurePassword,
+    required VoidCallback onToggleObscureConfirm,
+    required String? passwordError,
+    required String? confirmError,
+    required VoidCallback onPasswordChanged,
+    required VoidCallback onConfirmChanged,
+    required VoidCallback onBack,
+    required VoidCallback? onComplete,
+    required bool isLoading,
+    String primaryLabel = 'Complete Setup',
+  }) {
+    final pass = passwordController.text;
+    final confirm = confirmController.text;
+
+    final hasMinLen = pass.length >= 8;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'\d').hasMatch(pass);
+    final hasSpecial = RegExp(
+      r'[!@#\$%^&*(),.?":{}|<>_\-\[\]\\\/~`+=;\x27]',
+    ).hasMatch(pass);
+    final noSpaces = pass.isNotEmpty && !pass.contains(' ');
+
+    int score = 0;
+    if (hasMinLen) score++;
+    if (hasUpper && hasLower) score++;
+    if (hasDigit) score++;
+    if (hasSpecial) score++;
+    if (!noSpaces && score > 0) score = (score - 1).clamp(0, 4);
+
+    String strengthLabel = '';
+    Color strengthColor = const Color(0xFF94A3B8);
+    int activeSegments = 0;
+    if (pass.isNotEmpty) {
+      if (score <= 1) {
+        strengthLabel = 'Weak';
+        strengthColor = const Color(0xFFEF4444);
+        activeSegments = 1;
+      } else if (score == 2) {
+        strengthLabel = 'Medium';
+        strengthColor = const Color(0xFFD97706);
+        activeSegments = 2;
+      } else if (score == 3) {
+        strengthLabel = 'Strong';
+        strengthColor = const Color(0xFF16A34A);
+        activeSegments = 3;
+      } else {
+        strengthLabel = 'Very Strong';
+        strengthColor = const Color(0xFF16A34A);
+        activeSegments = 4;
+      }
+    }
+
+    final hasConfirmInput = confirm.isNotEmpty;
+    final passwordsMatch = hasConfirmInput && pass == confirm;
+    final Color confirmBorderColor = !hasConfirmInput
+        ? const Color(0xFFE2E8F0)
+        : (passwordsMatch
+              ? const Color(0xFF16A34A)
+              : const Color(0xFFDC2626));
+
+    Widget ruleRow(String label, bool satisfied) {
+      final color = pass.isEmpty
+          ? const Color(0xFF64748B)
+          : (satisfied ? const Color(0xFF16A34A) : const Color(0xFFDC2626));
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Row(
+          children: [
+            Icon(
+              pass.isEmpty
+                  ? Icons.circle_outlined
+                  : (satisfied ? Icons.check_rounded : Icons.close_rounded),
+              size: pass.isEmpty ? 12 : 14,
+              color: color,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Center(
           child: Text(
-            'Create Password',
+            'Secure your account',
             style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
               color: Color(0xFF0F172A),
             ),
           ),
@@ -3428,97 +3523,330 @@ class _RegisterAccountTypeScreenState
         const SizedBox(height: 6),
         const Center(
           child: Text(
-            'Create a strong password to protect your account.',
+            'Set a strong password for your new account.',
             style: TextStyle(
               fontSize: 13,
               color: Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
             ),
             textAlign: TextAlign.center,
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        _buildSimpleInput(
-          label: 'Password',
-          controller: _passwordController,
-          hintText: 'Enter at least 8 characters',
-          errorText: _passwordError,
-          obscureText: !_showPassword,
-          onChanged: (v) {
-            if (_passwordError != null) {
-              setState(() => _passwordError = null);
-            }
-          },
+        // ── Password Field ──
+        const Text(
+          'Password',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1E293B),
+          ),
         ),
-        const SizedBox(height: 16),
-
-        _buildSimpleInput(
-          label: 'Retype Password',
-          controller: _retypePasswordController,
-          hintText: 'Confirm your password',
-          errorText: _retypePasswordError,
-          obscureText: !_showPassword,
-          onChanged: (v) {
-            if (_retypePasswordError != null) {
-              setState(() => _retypePasswordError = null);
-            }
-          },
+        const SizedBox(height: 6),
+        TextField(
+          controller: passwordController,
+          obscureText: obscurePassword,
+          onChanged: (_) => onPasswordChanged(),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF0F172A),
+          ),
+          decoration: InputDecoration(
+            hintText: 'Enter password',
+            hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+            filled: true,
+            fillColor: const Color(0xFFEFF4F9),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.4),
+            ),
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: const Color(0xFF64748B),
+                size: 19,
+              ),
+              onPressed: onToggleObscurePassword,
+            ),
+          ),
         ),
-        const SizedBox(height: 10),
+        if (passwordError != null) ...[
+          const SizedBox(height: 5),
+          Text(
+            passwordError,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: Color(0xFFDC2626),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
 
+        // ── Password Strength Meter ──
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Checkbox(
-                value: _showPassword,
-                activeColor: const Color(0xFF4F46E5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                onChanged: (val) {
-                  setState(() => _showPassword = val ?? false);
-                },
+            const Text(
+              'Password strength',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() => _showPassword = !_showPassword);
-                },
-                child: const Text(
-                  'Show password',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF334155),
-                    fontWeight: FontWeight.w500,
-                  ),
+            if (strengthLabel.isNotEmpty)
+              Text(
+                strengthLabel,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: strengthColor,
+                  fontWeight: FontWeight.w700,
                 ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: List.generate(4, (idx) {
+            final filled = idx < activeSegments;
+            return Expanded(
+              child: Container(
+                height: 4,
+                margin: EdgeInsets.only(right: idx == 3 ? 0 : 6),
+                decoration: BoxDecoration(
+                  color: filled ? strengthColor : const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 12),
+
+        // ── 2-Column Password Rules Checklist ──
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ruleRow('Minimum 8 characters', hasMinLen),
+                  ruleRow('At least one lowercase letter', hasLower),
+                  ruleRow('At least one special character', hasSpecial),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ruleRow('At least one uppercase letter', hasUpper),
+                  ruleRow('At least one number', hasDigit),
+                  ruleRow('No spaces', noSpaces),
+                ],
               ),
             ),
           ],
         ),
+        const SizedBox(height: 14),
 
-        const SizedBox(height: 32),
-        _buildStepFooter(
-          onBack: () {
-            setState(() {
-              _phoneOtpSent = false;
-              if (_selectedType == 'child') {
-                _currentChildStep = 'mobile-verify';
-              } else if (_selectedType == 'business') {
-                _currentBusinessStep = 'mobile-verify';
-              } else {
-                _currentPersonalStep = 'mobile-verify';
-              }
-            });
-          },
-          primaryLabel: 'Create Account',
-          onPrimary: _registerAndCreateAccount,
-          isLoading: _isRegistering,
-          showArrow: true,
+        // ── Confirm Password Field ──
+        const Text(
+          'Confirm Password',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1E293B),
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: confirmController,
+          obscureText: obscureConfirm,
+          onChanged: (_) => onConfirmChanged(),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF0F172A),
+          ),
+          decoration: InputDecoration(
+            hintText: 'Confirm your password',
+            hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: confirmBorderColor, width: 1.5),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: confirmBorderColor, width: 1.5),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: hasConfirmInput
+                    ? confirmBorderColor
+                    : const Color(0xFF4F46E5),
+                width: 1.7,
+              ),
+            ),
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscureConfirm
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: const Color(0xFF64748B),
+                size: 19,
+              ),
+              onPressed: onToggleObscureConfirm,
+            ),
+          ),
+        ),
+        if (hasConfirmInput) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                passwordsMatch ? Icons.check_rounded : Icons.close_rounded,
+                size: 14,
+                color: passwordsMatch
+                    ? const Color(0xFF16A34A)
+                    : const Color(0xFFDC2626),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                passwordsMatch
+                    ? 'Passwords match'
+                    : 'Passwords do not match',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: passwordsMatch
+                      ? const Color(0xFF16A34A)
+                      : const Color(0xFFDC2626),
+                ),
+              ),
+            ],
+          ),
+        ] else if (confirmError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            confirmError,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: Color(0xFFDC2626),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+
+        // ── Bottom Actions (Back + Complete Setup) ──
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: isLoading ? null : onBack,
+              child: const Text(
+                'Back',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: isLoading ? null : onComplete,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4F46E5),
+                disabledBackgroundColor: const Color(0xFFA5B4FC),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 13,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      primaryLabel,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _buildPersonalPasswordStep(bool isMobile) {
+    return _buildSecureAccountPasswordSection(
+      passwordController: _passwordController,
+      confirmController: _retypePasswordController,
+      obscurePassword: _obscurePassword,
+      obscureConfirm: _obscureRetypePassword,
+      onToggleObscurePassword: () =>
+          setState(() => _obscurePassword = !_obscurePassword),
+      onToggleObscureConfirm: () =>
+          setState(() => _obscureRetypePassword = !_obscureRetypePassword),
+      passwordError: _passwordError,
+      confirmError: _retypePasswordError,
+      onPasswordChanged: () => setState(() => _passwordError = null),
+      onConfirmChanged: () => setState(() => _retypePasswordError = null),
+      onBack: () {
+        setState(() {
+          _phoneOtpSent = false;
+          if (_selectedType == 'child') {
+            _currentChildStep = 'mobile-verify';
+          } else if (_selectedType == 'business') {
+            _currentBusinessStep = 'mobile-verify';
+          } else {
+            _currentPersonalStep = 'mobile-verify';
+          }
+        });
+      },
+      onComplete: _registerAndCreateAccount,
+      isLoading: _isRegistering,
+      primaryLabel: 'Complete Setup',
     );
   }
 
@@ -6179,206 +6507,110 @@ class _RegisterAccountTypeScreenState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Secure your account',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+              _buildSecureAccountPasswordSection(
+                passwordController: _passwordController,
+                confirmController: _retypePasswordController,
+                obscurePassword: _obscurePassword,
+                obscureConfirm: _obscureRetypePassword,
+                onToggleObscurePassword: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                onToggleObscureConfirm: () => setState(
+                  () => _obscureRetypePassword = !_obscureRetypePassword,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Set a strong password for your new account.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.grey.shade500,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 20),
+                passwordError: _passwordError,
+                confirmError: _retypePasswordError,
+                onPasswordChanged: () => setState(() => _passwordError = null),
+                onConfirmChanged: () =>
+                    setState(() => _retypePasswordError = null),
+                onBack: () => setState(() => _personalStep = 2),
+                isLoading: _isRegistering,
+                onComplete: () async {
+                  final pass = _passwordController.text;
+                  final repass = _retypePasswordController.text;
 
-              _buildFormField(
-                label: 'Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                errorText: _passwordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_passwordError != null) {
-                    setState(() => _passwordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscurePassword = !_obscurePassword;
-                    });
-                  },
-                ),
-              ),
-              _buildFormField(
-                label: 'Confirm Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _retypePasswordController,
-                obscureText: _obscureRetypePassword,
-                errorText: _retypePasswordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_retypePasswordError != null) {
-                    setState(() => _retypePasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureRetypePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureRetypePassword = !_obscureRetypePassword;
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
+                  setState(() {
+                    _passwordError = validatePasswordStrength(pass);
+                    _retypePasswordError = repass.isEmpty
+                        ? 'Please confirm your password'
+                        : (pass != repass ? 'Passwords do not match' : null);
+                  });
 
-              // Complete Button
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF195BAC),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
-                  ),
-                  onPressed: _isRegistering
-                      ? null
-                      : () async {
-                          final pass = _passwordController.text;
-                          final repass = _retypePasswordController.text;
+                  if (_passwordError == null && _retypePasswordError == null) {
+                    setState(() => _isRegistering = true);
+                    try {
+                      // Register the account
+                      final token = await AuthRepository.register(
+                        mode: 'PERSONAL',
+                        firstName: _firstNameController.text.trim(),
+                        lastName: _lastNameController.text.trim(),
+                        username: _usernameController.text.trim(),
+                        password: pass,
+                        dob: _dobController.text.trim(),
+                      );
 
-                          setState(() {
-                            _passwordError = validatePasswordStrength(pass);
-                            _retypePasswordError = repass.isEmpty
-                                ? 'Please confirm your password'
-                                : (pass != repass
-                                      ? 'Passwords do not match'
-                                      : null);
-                          });
+                      // Create mailbox
+                      await AuthRepository.createMailbox(
+                        tempToken: token,
+                        emailName: _usernameController.text.trim(),
+                        password: pass,
+                        isPrimary: true,
+                      );
 
-                          if (_passwordError == null &&
-                              _retypePasswordError == null) {
-                            setState(() => _isRegistering = true);
-                            try {
-                              // Register the account
-                              final token = await AuthRepository.register(
-                                mode: 'PERSONAL',
-                                firstName: _firstNameController.text.trim(),
-                                lastName: _lastNameController.text.trim(),
-                                username: _usernameController.text.trim(),
-                                password: pass,
-                                dob: _dobController.text.trim(),
-                              );
+                      if (!mounted) return;
+                      setState(() => _isRegistering = false);
 
-                              // Create mailbox
-                              await AuthRepository.createMailbox(
-                                tempToken: token,
-                                emailName: _usernameController.text.trim(),
-                                password: pass,
-                                isPrimary: true,
-                              );
-
-                              if (!mounted) return;
-                              setState(() => _isRegistering = false);
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Account successfully created! Please log in.',
-                                  ),
-                                  backgroundColor: Color(0xFF22C55E),
-                                ),
-                              );
-                              Navigator.of(context).pushAndRemoveUntil(
-                                MaterialPageRoute(
-                                  builder: (_) => const LoginScreen(),
-                                ),
-                                (route) => false,
-                              );
-                            } catch (e) {
-                              if (!mounted) return;
-                              setState(() => _isRegistering = false);
-                              final rawError = e
-                                  .toString()
-                                  .replaceAll('Exception: ', '')
-                                  .replaceAll('ApiException(400): ', '');
-                              final errorMsg = _sanitizeRegistrationError(rawError);
-                              if (errorMsg.toLowerCase().contains('username') ||
-                                  errorMsg.toLowerCase().contains('exists') ||
-                                  errorMsg.toLowerCase().contains('taken') ||
-                                  errorMsg.toLowerCase().contains('exceed')) {
-                                setState(() {
-                                  _usernameError = errorMsg;
-                                  _personalStep =
-                                      2; // Go back to username selection step
-                                });
-                                final fName = _firstNameController.text.trim();
-                                final lName = _lastNameController.text.trim();
-                                final dob = _dobController.text.trim();
-                                await _fetchSuggestions(
-                                  fName,
-                                  lName,
-                                  dob,
-                                  false,
-                                );
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Registration failed: $errorMsg',
-                                    ),
-                                    backgroundColor: Colors.redAccent,
-                                  ),
-                                );
-                              }
-                            }
-                          }
-                        },
-                  child: _isRegistering
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: Colors.white,
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Account successfully created! Please log in.',
                           ),
-                        )
-                      : const Text(
-                          'Complete Setup',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          backgroundColor: Color(0xFF22C55E),
                         ),
-                ),
+                      );
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(
+                          builder: (_) => const LoginScreen(),
+                        ),
+                        (route) => false,
+                      );
+                    } catch (e) {
+                      if (!mounted) return;
+                      setState(() => _isRegistering = false);
+                      final rawError = e
+                          .toString()
+                          .replaceAll('Exception: ', '')
+                          .replaceAll('ApiException(400): ', '');
+                      final errorMsg = _sanitizeRegistrationError(rawError);
+                      if (errorMsg.toLowerCase().contains('username') ||
+                          errorMsg.toLowerCase().contains('exists') ||
+                          errorMsg.toLowerCase().contains('taken') ||
+                          errorMsg.toLowerCase().contains('exceed')) {
+                        setState(() {
+                          _usernameError = errorMsg;
+                          _personalStep = 2; // Go back to username selection step
+                        });
+                        final fName = _firstNameController.text.trim();
+                        final lName = _lastNameController.text.trim();
+                        final dob = _dobController.text.trim();
+                        await _fetchSuggestions(
+                          fName,
+                          lName,
+                          dob,
+                          false,
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Registration failed: $errorMsg',
+                            ),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
+                    }
+                  }
+                },
               ),
               const SizedBox(height: 20),
               _buildPageIndicator(),

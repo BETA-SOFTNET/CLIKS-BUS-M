@@ -9,9 +9,9 @@ import '../../../core/navigation/navigation_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
 import '../../payments/widgets/bank_reconciliation_workspace_dialog.dart';
+import '../../payments/widgets/refer_earn_dialog.dart';
 import '../../billing/pages/subscription_page.dart';
-import '../pages/macos_storage_page.dart';
-import '../pages/mobile_storage_page.dart';
+import '../../subscription/providers/subscription_provider.dart';
 import 'sidebar_utility_rail.dart';
 
 class Sidebar extends ConsumerWidget {
@@ -33,15 +33,20 @@ class Sidebar extends ConsumerWidget {
       return _buildMacOSSidebar(context, ref, navigation);
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final double topPadding = MediaQuery.of(context).padding.top;
     final double screenWidth = MediaQuery.of(context).size.width;
     final double drawerWidth = (screenWidth * 0.85).clamp(295.0, 315.0);
 
     return Container(
       width: drawerWidth,
-      decoration: const BoxDecoration(
-        color: AppColors.sidebarBackground,
-        border: Border(right: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : AppColors.sidebarBackground,
+        border: Border(
+          right: BorderSide(
+            color: isDark ? const Color(0xFF1F2937) : AppColors.border,
+          ),
+        ),
       ),
       child: Column(
         children: [
@@ -71,18 +76,18 @@ class Sidebar extends ConsumerWidget {
                         children: [
                           Container(
                             clipBehavior: Clip.antiAlias,
-                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFE8F5E9,
-                              ), // Light green covering the curvy square
+                              color: const Color(0xFFE3FBEE),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Image.asset(
-                              'assets/images/icon.png',
-                              width: 28,
-                              height: 28,
-                              fit: BoxFit.contain,
+                            child: Transform.scale(
+                              scale: 1.04,
+                              child: Image.asset(
+                                'assets/images/icon.png',
+                                width: 32,
+                                height: 32,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -155,8 +160,12 @@ class Sidebar extends ConsumerWidget {
                               color:
                                   (navigation.currentRoute ==
                                       AppRoute.dashboard)
-                                  ? AppColors.primaryGreen
-                                  : AppColors.secondaryText,
+                                  ? (isDark
+                                        ? const Color(0xFF4ADE80)
+                                        : AppColors.primaryGreen)
+                                  : (isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : AppColors.secondaryText),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -166,8 +175,12 @@ class Sidebar extends ConsumerWidget {
                                   color:
                                       (navigation.currentRoute ==
                                           AppRoute.dashboard)
-                                      ? AppColors.primaryGreen
-                                      : AppColors.darkText,
+                                      ? (isDark
+                                            ? const Color(0xFF4ADE80)
+                                            : AppColors.primaryGreen)
+                                      : (isDark
+                                            ? const Color(0xFFF8FAFC)
+                                            : AppColors.darkText),
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
                                 ),
@@ -574,14 +587,6 @@ class Sidebar extends ConsumerWidget {
                           .setRoute(AppRoute.marketing);
                     },
                   ),
-                  _SidebarItem(
-                    icon: LucideIcons.sparkles,
-                    label: 'Refer & Earn',
-                    isSelected: navigation.currentRoute == AppRoute.referral,
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.referral),
-                  ),
                 ] else if (navigation.currentModule == AppModule.payments) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -660,14 +665,6 @@ class Sidebar extends ConsumerWidget {
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.falc),
                   ),
-                  _SidebarItem(
-                    icon: LucideIcons.sparkles,
-                    label: 'Refer & Earn',
-                    isSelected: navigation.currentRoute == AppRoute.referral,
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.referral),
-                  ),
                 ] else if (navigation.currentModule == AppModule.social) ...[
                   _SidebarItem(
                     icon: LucideIcons.userCheck,
@@ -676,22 +673,6 @@ class Sidebar extends ConsumerWidget {
                     onTap: () => ref
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.betaClub),
-                  ),
-                  _SidebarItem(
-                    icon: LucideIcons.trendingUp,
-                    label: 'Trading Docs',
-                    isSelected: navigation.currentRoute == AppRoute.tradingDocs,
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.tradingDocs),
-                  ),
-                  _SidebarItem(
-                    icon: LucideIcons.sparkles,
-                    label: 'Refer & Earn',
-                    isSelected: navigation.currentRoute == AppRoute.referral,
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.referral),
                   ),
                 ] else if (navigation.currentModule == AppModule.profile) ...[
                   _SidebarItem(
@@ -706,6 +687,19 @@ class Sidebar extends ConsumerWidget {
               ],
             ),
           ),
+          if (navigation.currentModule == AppModule.payments ||
+              navigation.currentModule == AppModule.social)
+            _MacOSReferAndEarnTile(
+              isSelected: false,
+              onTap: () {
+                final scaffold = Scaffold.maybeOf(context);
+                final navContext = scaffold?.context ?? context;
+                if (scaffold != null && scaffold.isDrawerOpen) {
+                  Navigator.pop(context);
+                }
+                ReferEarnDialog.show(navContext);
+              },
+            ),
           const _MobileSidebarBottomFixed(),
         ],
       ),
@@ -1235,14 +1229,6 @@ class Sidebar extends ConsumerWidget {
                         .read(navigationProvider.notifier)
                         .setRoute(AppRoute.betaClub),
                   ),
-                  _buildMacOSItem(
-                    icon: LucideIcons.fileText,
-                    label: 'Trading Docs',
-                    isSelected: navigation.currentRoute == AppRoute.tradingDocs,
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.tradingDocs),
-                  ),
                 ] else if (navigation.currentModule == AppModule.profile) ...[
                   _buildMacOSItem(
                     icon: LucideIcons.user,
@@ -1257,8 +1243,10 @@ class Sidebar extends ConsumerWidget {
             ),
           ),
 
-          // Refer & Earn Section (centered with purple gift icon as in reference image)
-          _buildMacOSReferAndEarn(context, ref, navigation),
+          // Refer & Earn Section (Payments & Social sections)
+          if (navigation.currentModule == AppModule.payments ||
+              navigation.currentModule == AppModule.social)
+            _buildMacOSReferAndEarn(context, ref, navigation),
 
           // Bottom Area (Storage, Badges, Settings, Help)
           _buildMacOSBottomSection(context, ref, navigation),
@@ -1273,9 +1261,8 @@ class Sidebar extends ConsumerWidget {
     NavigationState navigation,
   ) {
     return _MacOSReferAndEarnTile(
-      isSelected: navigation.currentRoute == AppRoute.referral,
-      onTap: () =>
-          ref.read(navigationProvider.notifier).setRoute(AppRoute.referral),
+      isSelected: false,
+      onTap: () => ReferEarnDialog.show(context),
     );
   }
 
@@ -1310,39 +1297,18 @@ class Sidebar extends ConsumerWidget {
         children: [
           const SizedBox(height: 8),
 
-          // 1. Storage Card (Compact size)
+          // 1. Storage Card (Display-only, no navigation on tap)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  final isDesktopStorage =
-                      Theme.of(context).platform == TargetPlatform.macOS ||
-                      defaultTargetPlatform == TargetPlatform.macOS ||
-                      Theme.of(context).platform == TargetPlatform.windows ||
-                      defaultTargetPlatform == TargetPlatform.windows ||
-                      Theme.of(context).platform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.linux ||
-                      (MediaQuery.of(context).size.width >= 950);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => isDesktopStorage
-                          ? const MacOsStoragePage()
-                          : const MobileStoragePage(),
-                    ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
                       color: const Color(0xFFDBEAFE),
                       width: 1,
                     ),
@@ -1399,71 +1365,81 @@ class Sidebar extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
-            ),
           ),
 
-          // 2. Dual Badges Capsule (Subscription Button - Previous Original Design)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0C1938),
-              borderRadius: BorderRadius.circular(12),
-              border: navigation.currentRoute == AppRoute.subscription
-                  ? Border.all(color: const Color(0xFFF2C94C), width: 1.5)
-                  : null,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: Tooltip(
-                message: 'Subscription Plans',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const SubscriptionPage(),
+          // 2. Subscription Badge Capsule (BOOK only, Fin-Pro removed)
+          Builder(
+            builder: (context) {
+              final subScope = ref.watch(currentSubscriptionScopeProvider);
+              final sub = ref.watch(activeSubscriptionProvider(subScope)).valueOrNull;
+              final trialCfg = ref.watch(trialConfigProvider).valueOrNull;
+              final isTrial = sub?.isTrial == true ||
+                  ((sub == null || !sub.isCurrent) &&
+                      sub?.trialUsed != true &&
+                      trialCfg?.trialEnabled == true);
+              final daysCount = sub?.expiresAt != null
+                  ? sub!.expiresAt!.difference(DateTime.now()).inDays.clamp(0, 999)
+                  : (trialCfg?.defaultTrialDays ?? 14);
+              final tierLabel = isTrial
+                  ? 'TRIAL PERIOD'
+                  : (sub?.tier.isNotEmpty == true ? sub!.tier.toUpperCase() : 'STARTER');
+              final daysSubLabel = isTrial ? 'TRIAL DAYS' : 'DAYS';
+
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0C1938),
+                  borderRadius: BorderRadius.circular(11),
+                  border: navigation.currentRoute == AppRoute.subscription
+                      ? Border.all(color: const Color(0xFFF2C94C), width: 1.5)
+                      : null,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: Tooltip(
+                    message: 'Subscription Plans',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const SubscriptionPage(),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _buildMacOSDaysBadge(
+                              '$daysCount',
+                              daysSubLabel,
+                              'BOOK',
+                              tierLabel,
+                              const Color(0xFFF2C94C),
+                            ),
+                            Icon(
+                              LucideIcons.chevronRight,
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.7),
+                            ),
+                          ],
+                        ),
                       ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        // Badge 1: 293 DAYS BOOK ELITE
-                        _buildMacOSDaysBadge(
-                          '293',
-                          'DAYS',
-                          'BOOK',
-                          'ELITE',
-                          const Color(0xFFF2C94C),
-                        ),
-                        Container(width: 1, height: 26, color: Colors.white24),
-                        // Badge 2: 354 DAYS FIN-PRO FIRM
-                        _buildMacOSDaysBadge(
-                          '354',
-                          'DAYS',
-                          'FIN-PRO',
-                          'FIRM',
-                          const Color(0xFFF2C94C),
-                        ),
-                      ],
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
 
-          const SizedBox(height: 4),
-
-          // 3 & 4. Side-by-side Settings and Help & Support buttons (Matching Screenshot)
+          // 3 & 4. Side-by-side Settings and Help & Support buttons
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: Row(
               children: [
                 Expanded(
@@ -1511,6 +1487,7 @@ class Sidebar extends ConsumerWidget {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(10),
@@ -1518,13 +1495,23 @@ class Sidebar extends ConsumerWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 38,
+          height: 33,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
-            borderRadius: BorderRadius.circular(10),
+            color: isSelected
+                ? (isDark
+                      ? const Color(0xFF166534).withValues(alpha: 0.25)
+                      : const Color(0xFFF0FDF4))
+                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              color: isSelected
+                  ? (isDark
+                        ? const Color(0xFF4ADE80)
+                        : const Color(0xFF166534))
+                  : (isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE5E7EB)),
               width: isSelected ? 1.5 : 1.0,
             ),
             boxShadow: const [
@@ -1540,21 +1527,39 @@ class Sidebar extends ConsumerWidget {
             children: [
               Icon(
                 icon,
-                size: 14,
-                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+                size: 13,
+                color: isSelected
+                    ? (isDark
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFF166534))
+                    : (label == 'Settings'
+                          ? (isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF166534))
+                          : (isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF4B5563))),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 4),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: isSelected
-                        ? const Color(0xFF166534)
-                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
+                        ? (isDark
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF166534))
+                        : (label == 'Settings'
+                              ? (isDark
+                                    ? const Color(0xFF4ADE80)
+                                    : const Color(0xFF166534))
+                              : (isDark
+                                    ? const Color(0xFFE2E8F0)
+                                    : const Color(0xFF374151))),
                   ),
                 ),
               ),
@@ -1940,6 +1945,7 @@ class _SidebarItemState extends State<_SidebarItem> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final trailingWidget = widget.trailing;
     final isHighlighted = widget.isSelected || _isHovered;
 
@@ -1963,9 +1969,13 @@ class _SidebarItemState extends State<_SidebarItem> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             decoration: BoxDecoration(
               color: widget.isSelected
-                  ? const Color(0xFFDCF2E4)
+                  ? (isDark
+                        ? const Color(0xFF166534).withValues(alpha: 0.28)
+                        : const Color(0xFFDCF2E4))
                   : (_isHovered
-                        ? const Color(0xFF166534).withValues(alpha: 0.06)
+                        ? (isDark
+                              ? const Color(0xFF4ADE80).withValues(alpha: 0.1)
+                              : const Color(0xFF166534).withValues(alpha: 0.06))
                         : Colors.transparent),
               borderRadius: BorderRadius.circular(10),
             ),
@@ -1975,8 +1985,12 @@ class _SidebarItemState extends State<_SidebarItem> {
                   widget.icon,
                   size: 19,
                   color: isHighlighted
-                      ? const Color(0xFF166534)
-                      : AppColors.secondaryText,
+                      ? (isDark
+                            ? const Color(0xFF4ADE80)
+                            : const Color(0xFF166534))
+                      : (isDark
+                            ? const Color(0xFF94A3B8)
+                            : AppColors.secondaryText),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1984,8 +1998,12 @@ class _SidebarItemState extends State<_SidebarItem> {
                     widget.label,
                     style: TextStyle(
                       color: isHighlighted
-                          ? const Color(0xFF166534)
-                          : AppColors.darkText,
+                          ? (isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF166534))
+                          : (isDark
+                                ? const Color(0xFFF8FAFC)
+                                : AppColors.darkText),
                       fontWeight: widget.isSelected
                           ? FontWeight.w700
                           : FontWeight.w500,
@@ -2148,25 +2166,31 @@ class _SidebarBottomFixed extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final navigation = ref.watch(navigationProvider);
     final double bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + bottomPadding),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFDCF2E4), width: 1)),
+      padding: EdgeInsets.fromLTRB(10, 7, 10, 7 + bottomPadding),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF111827) : Colors.white,
+        border: Border(
+          top: BorderSide(
+            color: isDark ? const Color(0xFF1F2937) : const Color(0xFFDCF2E4),
+            width: 1,
+          ),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // 1. Storage Card
           _buildStorageCard(context, ref),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
-          // 2. Dual Badges Capsule (Subscription Button)
+          // 2. Subscription Badge Capsule
           _buildSubscriptionBadgesCard(context, ref, navigation),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
           // 3 & 4. Side-by-side Settings and Help & Support (Matching Screenshot)
           Row(
@@ -2226,93 +2250,74 @@ class _SidebarBottomFixed extends ConsumerWidget {
         ? storageQuota.percentageFormatted
         : '0%';
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(10),
-        onTap: () {
-          final isDesktopStorage =
-              Theme.of(context).platform == TargetPlatform.macOS ||
-              defaultTargetPlatform == TargetPlatform.macOS ||
-              Theme.of(context).platform == TargetPlatform.windows ||
-              defaultTargetPlatform == TargetPlatform.windows ||
-              Theme.of(context).platform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.linux ||
-              (MediaQuery.of(context).size.width >= 950);
-          if (isDesktopStorage) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => const MacOsStoragePage(),
-              ),
-            );
-          } else {
-            final scaffold = Scaffold.maybeOf(context);
-            if (scaffold != null && scaffold.isDrawerOpen) {
-              Navigator.pop(context);
-            }
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => const MobileStoragePage(),
-              ),
-            );
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFDBEAFE), width: 1),
+        border: Border.all(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFDBEAFE),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            LucideIcons.cloud,
+            color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+            size: 15,
           ),
-          child: Row(
-            children: [
-              const Icon(LucideIcons.cloud, color: Color(0xFF2563EB), size: 15),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Storage',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11.5,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      storageUsageLabel,
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF475569),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 26,
-                height: 26,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFDBEAFE),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  storagePercentageLabel,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2563EB),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Storage',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11.5,
+                    color: isDark
+                        ? const Color(0xFFF8FAFC)
+                        : const Color(0xFF0F172A),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 1),
+                Text(
+                  storageUsageLabel,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 6),
+          Container(
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1D4ED8).withValues(alpha: 0.3) : const Color(0xFFDBEAFE),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              storagePercentageLabel,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.bold,
+                color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2324,6 +2329,7 @@ class _SidebarBottomFixed extends ConsumerWidget {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(10),
@@ -2331,13 +2337,23 @@ class _SidebarBottomFixed extends ConsumerWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 38,
+          height: 33,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFF0FDF4) : Colors.white,
-            borderRadius: BorderRadius.circular(10),
+            color: isSelected
+                ? (isDark
+                      ? const Color(0xFF166534).withValues(alpha: 0.25)
+                      : const Color(0xFFF0FDF4))
+                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: isSelected ? const Color(0xFF166534) : const Color(0xFFE5E7EB),
+              color: isSelected
+                  ? (isDark
+                        ? const Color(0xFF4ADE80)
+                        : const Color(0xFF166534))
+                  : (isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE5E7EB)),
               width: isSelected ? 1.5 : 1.0,
             ),
             boxShadow: const [
@@ -2353,21 +2369,39 @@ class _SidebarBottomFixed extends ConsumerWidget {
             children: [
               Icon(
                 icon,
-                size: 14,
-                color: isSelected ? const Color(0xFF166534) : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF4B5563)),
+                size: 13,
+                color: isSelected
+                    ? (isDark
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFF166534))
+                    : (label == 'Settings'
+                          ? (isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF166534))
+                          : (isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF4B5563))),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 4),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: isSelected
-                        ? const Color(0xFF166534)
-                        : (label == 'Settings' ? const Color(0xFF166534) : const Color(0xFF374151)),
+                        ? (isDark
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF166534))
+                        : (label == 'Settings'
+                              ? (isDark
+                                    ? const Color(0xFF4ADE80)
+                                    : const Color(0xFF166534))
+                              : (isDark
+                                    ? const Color(0xFFE2E8F0)
+                                    : const Color(0xFF374151))),
                   ),
                 ),
               ),
@@ -2383,6 +2417,21 @@ class _SidebarBottomFixed extends ConsumerWidget {
     WidgetRef ref,
     NavigationState navigation,
   ) {
+    final subScope = ref.watch(currentSubscriptionScopeProvider);
+    final sub = ref.watch(activeSubscriptionProvider(subScope)).valueOrNull;
+    final trialCfg = ref.watch(trialConfigProvider).valueOrNull;
+    final isTrial = sub?.isTrial == true ||
+        ((sub == null || !sub.isCurrent) &&
+            sub?.trialUsed != true &&
+            trialCfg?.trialEnabled == true);
+    final daysCount = sub?.expiresAt != null
+        ? sub!.expiresAt!.difference(DateTime.now()).inDays.clamp(0, 999)
+        : (trialCfg?.defaultTrialDays ?? 14);
+    final tierLabel = isTrial
+        ? 'TRIAL PERIOD'
+        : (sub?.tier.isNotEmpty == true ? sub!.tier.toUpperCase() : 'STARTER');
+    final daysSubLabel = isTrial ? 'TRIAL\nDAYS' : 'DAYS';
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2399,182 +2448,99 @@ class _SidebarBottomFixed extends ConsumerWidget {
           );
         },
         child: Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: const Color(0xFF0B1329), // Dark navy
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(13),
             border: navigation.currentRoute == AppRoute.subscription
                 ? Border.all(color: const Color(0xFFF59E0B), width: 1.5)
                 : null,
           ),
-          child: Row(
-            children: [
-              // Badge 1: 290 DAYS BOOK ELITE
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFF132247),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF132247),
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B),
+                      width: 2.0,
+                    ),
                   ),
-                  child: Row(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFFF59E0B),
-                            width: 2.2,
-                          ),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '290',
-                              style: TextStyle(
-                                color: Color(0xFF0B1329),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10.5,
-                                height: 1.0,
-                              ),
-                            ),
-                            Text(
-                              'DAYS',
-                              style: TextStyle(
-                                color: Color(0xFF0B1329),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 6.5,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        '$daysCount',
+                        style: const TextStyle(
+                          color: Color(0xFF0B1329),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10,
+                          height: 1.0,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'BOOK',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 11,
-                              height: 1.1,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                          Text(
-                            'ELITE',
-                            style: TextStyle(
-                              color: Color(0xFFF59E0B),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 11,
-                              height: 1.1,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Badge 2: 351 DAYS FIN-PRO FIRM
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF132247),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFFF59E0B),
-                            width: 2.2,
-                          ),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '351',
-                              style: TextStyle(
-                                color: Color(0xFF0B1329),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10.5,
-                                height: 1.0,
-                              ),
-                            ),
-                            Text(
-                              'DAYS',
-                              style: TextStyle(
-                                color: Color(0xFF0B1329),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 6.5,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'FIN-PRO',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 10.5,
-                                  height: 1.1,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                              Text(
-                                'FIRM',
-                                style: TextStyle(
-                                  color: Color(0xFFF59E0B),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 10.5,
-                                  height: 1.1,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                            ],
-                          ),
+                      Text(
+                        daysSubLabel,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFF0B1329),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 5.2,
+                          height: 1.0,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'BOOK',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10.5,
+                          height: 1.1,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      Text(
+                        tierLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFF59E0B),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10,
+                          height: 1.1,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 15,
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2640,7 +2606,10 @@ class _MacOSReferAndEarnTileState extends State<_MacOSReferAndEarnTile> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isHighlighted = widget.isSelected || _isHovered;
+    final accentColor =
+        isDark ? const Color(0xFFC4B5FD) : const Color(0xFF7C3AED);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -2657,9 +2626,11 @@ class _MacOSReferAndEarnTileState extends State<_MacOSReferAndEarnTile> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: widget.isSelected
-                  ? const Color(0xFFF3E8FF)
+                  ? (isDark
+                        ? const Color(0xFF4C1D95).withValues(alpha: 0.35)
+                        : const Color(0xFFF3E8FF))
                   : (_isHovered
-                        ? const Color(0xFF7C3AED).withValues(alpha: 0.08)
+                        ? accentColor.withValues(alpha: 0.08)
                         : Colors.transparent),
               borderRadius: BorderRadius.circular(10),
             ),
@@ -2671,8 +2642,10 @@ class _MacOSReferAndEarnTileState extends State<_MacOSReferAndEarnTile> {
                   LucideIcons.gift,
                   size: 18,
                   color: isHighlighted
-                      ? const Color(0xFF7C3AED)
-                      : const Color(0xFF6B7280),
+                      ? accentColor
+                      : (isDark
+                            ? const Color(0xFFCBD5E1)
+                            : const Color(0xFF6B7280)),
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -2684,8 +2657,10 @@ class _MacOSReferAndEarnTileState extends State<_MacOSReferAndEarnTile> {
                         ? FontWeight.w800
                         : (isHighlighted ? FontWeight.w700 : FontWeight.w600),
                     color: isHighlighted
-                        ? const Color(0xFF7C3AED)
-                        : const Color(0xFF4B5563),
+                        ? accentColor
+                        : (isDark
+                              ? const Color(0xFFE2E8F0)
+                              : const Color(0xFF4B5563)),
                     letterSpacing: -0.2,
                   ),
                 ),

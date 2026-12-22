@@ -89,6 +89,11 @@ final currentSubscriptionScopeProvider = Provider<SubscriptionScope>((ref) {
   return (email.trim().toLowerCase(), ref.watch(selectedShowroomScopeProvider));
 });
 
+final trialConfigProvider = FutureProvider<TrialConfig>((ref) {
+  final scope = ref.watch(currentSubscriptionScopeProvider);
+  return ref.watch(subscriptionRepositoryProvider(scope)).getTrialConfig();
+});
+
 final currentSubscriptionLimitsProvider =
     Provider<AsyncValue<SubscriptionLimits>>((ref) {
       final scope = ref.watch(currentSubscriptionScopeProvider);

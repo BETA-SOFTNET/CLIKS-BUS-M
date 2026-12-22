@@ -169,10 +169,10 @@ void main() {
           // Verify down table features comparison
           expect(find.byType(PlanFeaturesComparisonTable), findsOneWidget);
 
-          // Verify add-ons, zoho comparison removed, and billing history invoice
+          // Verify add-ons (desktop only; mobile uses cart modal), zoho comparison removed, and billing history invoice
           expect(
             find.text('Cliks Business — Optional Capability Add-ons'),
-            findsOneWidget,
+            size.width >= 950 ? findsOneWidget : findsNothing,
           );
           expect(
             find.text('Why Indian Businesses Choose Cliks Over Zoho Books'),

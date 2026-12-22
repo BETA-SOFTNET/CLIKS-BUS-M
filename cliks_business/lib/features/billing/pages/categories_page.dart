@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../inventory_categories/models/category_models.dart';
 import '../inventory_categories/providers/categories_state_provider.dart';
@@ -20,6 +22,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   CategoryViewMode _viewMode = CategoryViewMode.cardGrid;
   final Set<String> _collapsedMainIds = {};
+  int _categoriesPage = 0;
 
   @override
   void dispose() {
@@ -108,18 +111,59 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(categoriesStateProvider);
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 760;
+    final isMobile = screenWidth < 768;
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8F9FB),
+        floatingActionButton: Padding(
+          padding: const EdgeInsets.only(bottom: 84),
+          child: FloatingActionButton.extended(
+            onPressed: () => _openCreateCategoryDialog(),
+            backgroundColor: const Color(0xFF166534),
+            foregroundColor: Colors.white,
+            elevation: 4,
+            icon: const Icon(LucideIcons.plus, size: 16),
+            label: const Text(
+              'Add Category',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                  child: _buildMobileHeroSummary(state),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 160),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildSearchAndControls(state, true),
+                      const SizedBox(height: 14),
+                      _buildMainContent(state, true),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          isMobile ? 14 : 24,
-          isMobile ? 14 : 20,
-          isMobile ? 14 : 24,
-          isMobile ? 100 : 40,
-        ),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -132,6 +176,163 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
             _buildMainContent(state, isMobile),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileHeroSummary(CategoriesState state) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        LucideIcons.folderTree,
+                        color: Colors.white,
+                        size: 12,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'PRODUCT CATEGORIES',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.activity,
+                          size: 11,
+                          color: Colors.greenAccent.shade100,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'LIVE TREE',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.greenAccent.shade100,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () =>
+                        ref.read(categoriesStateProvider.notifier).refreshAll(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.refreshCw,
+                        size: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroChip('Categories', '${state.mainCategories.length}'),
+                const SizedBox(width: 6),
+                _buildHeroChip('Subcategories', '${state.subcategories.length}'),
+                const SizedBox(width: 6),
+                _buildHeroChip('Catalog Items', '${state.totalCatalogProducts}'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -155,28 +356,16 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
         ),
         const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Product Categories & Subcategories',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Organize your catalog into parent categories (e.g. Snacks) and nested subcategories (e.g. Tea, Coffee) with cover images.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Text(
+            'Product Categories & Subcategories',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
@@ -609,10 +798,21 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
       );
     }
 
-    if (_viewMode == CategoryViewMode.treeView) {
-      return _buildTreeView(state, filteredMains);
-    }
-    return _buildCardGrid(state, filteredMains);
+    final pagedMains = PaginationControls.paginate(filteredMains, _categoriesPage);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _viewMode == CategoryViewMode.treeView
+            ? _buildTreeView(state, pagedMains)
+            : _buildCardGrid(state, pagedMains),
+        PaginationControls(
+          totalItems: filteredMains.length,
+          currentPage: _categoriesPage,
+          itemLabel: 'categories',
+          onPageChanged: (p) => setState(() => _categoriesPage = p),
+        ),
+      ],
+    );
   }
 
   Widget _buildCardGrid(

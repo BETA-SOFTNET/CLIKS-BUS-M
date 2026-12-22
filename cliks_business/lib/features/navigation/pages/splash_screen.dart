@@ -60,41 +60,42 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFF7F9FB),
-              Color(0xFFFFFFFF),
-              Color(0xFFF7F9FB),
-            ],
-          ),
-        ),
+        color: const Color(0xFFE3FBEE),
         child: SafeArea(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Spacer(flex: 3),
-              // App Logo inside the curvy light-green square
+              // Highlighted centre logo card
               Container(
-                width: 160,
-                height: 160,
-                clipBehavior: Clip.antiAlias,
+                width: 158,
+                height: 158,
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9), // Light green covering curvy square fully
-                  borderRadius: BorderRadius.circular(28),
+                  color: const Color(0xFFE3FBEE),
+                  borderRadius: BorderRadius.circular(34),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.95),
+                    width: 2.2,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    )
+                      color: AppColors.primaryGreen.withValues(alpha: 0.16),
+                      blurRadius: 28,
+                      spreadRadius: 2,
+                      offset: const Offset(0, 10),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
                   ],
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Image.asset(
                   'assets/images/icon.png',
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                 ),
               ),
               const SizedBox(height: 32),

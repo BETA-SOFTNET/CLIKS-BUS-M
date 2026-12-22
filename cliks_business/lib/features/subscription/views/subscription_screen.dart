@@ -94,9 +94,8 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
 
   // Section Navigation Tabs (BUSINESS, FIN-PRO, PARTNER LAUNCH DESK)
   int _selectedMainTab = 0; // 0: BUSINESS, 1: FIN-PRO, 2: PARTNER LAUNCH DESK
-  int _selectedBusinessSubTab =
-      0; // 0: Standard Tiers, 1: ✦ Customizable Plan & Add-Ons
   int _selectedPartnerTab = 0; // 0: Investor Club, 1: Products & Ideas
+  int _selectedBottomTab = 0; // 0: Feature Modules, 1: Billing History
 
   // Active optional capability add-ons
   final Set<String> _activeAddOns = {};
@@ -231,7 +230,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
         0;
   }
 
-  SubscriptionBillingCycle _billingCycle = SubscriptionBillingCycle.yearly;
+  final SubscriptionBillingCycle _billingCycle = SubscriptionBillingCycle.yearly;
   TrialConfig? _trialConfig;
   String? _trialConfigError;
   ActiveSubscription? get _subscription {
@@ -822,11 +821,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 ),
                 const SizedBox(height: 12),
               ],
-              // ─── 1. TOP HEADER (Subscription & Billing with Credit Card Icon & Cycle Pill) ───
-              Container(key: _topHeaderKey, child: _buildTopHeader(isMobile)),
-              SizedBox(height: isMobile ? 14 : 18),
-
-              // ─── 2. ACTIVE PLAN HERO BANNER (Dark green color long tab) ───
+              // ─── ACTIVE PLAN HERO BANNER (Dark green color long tab) ───
               Container(
                 key: _activePlanKey,
                 child: _buildActivePlanBanner(isMobile),
@@ -848,14 +843,14 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
               if (_pendingPayment != null) _buildPendingPaymentCard(),
               SizedBox(height: isMobile ? 18 : 24),
 
-              // ─── BUSINESS SECTION (Standard Tiers + Customizable Plan Builder) ───
+              // ─── BUSINESS SECTION (Standard Tiers + Key Quotas) ───
               _buildBusinessSection(isMobile),
-              const SizedBox(height: 36),
+              SizedBox(height: isMobile ? 20 : 28),
 
-              // ─── BILLING & STATEMENT HISTORY ───
+              // ─── BOTTOM TABS: FEATURE MODULES & BILLING HISTORY ───
               Container(
                 key: _billingHistoryKey,
-                child: _buildBillingHistorySection(),
+                child: _buildBottomTabsSection(isMobile),
               ),
             ],
           ),
@@ -918,40 +913,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       ],
     );
 
-    final billingCyclePill = SegmentedButton<SubscriptionBillingCycle>(
-      segments: const [
-        ButtonSegment(
-          value: SubscriptionBillingCycle.monthly,
-          label: Text('Monthly'),
-        ),
-        ButtonSegment(
-          value: SubscriptionBillingCycle.yearly,
-          label: Text('Yearly'),
-        ),
-      ],
-      selected: {_billingCycle},
-      onSelectionChanged: _busy
-          ? null
-          : (selection) => setState(() => _billingCycle = selection.single),
-      showSelectedIcon: false,
-    );
-
-    if (isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [titleSection, const SizedBox(height: 12), billingCyclePill],
-      );
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: titleSection),
-        const SizedBox(width: 16),
-        billingCyclePill,
-      ],
-    );
+    return titleSection;
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -1394,63 +1356,73 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
             child: Row(
               children: List.generate(_tiers.length, (i) {
                 final tier = _tiers[i];
                 final isSelected = i == safeIdx;
                 final isCurrent = tier.tierNumber == _currentBusinessTier;
-                return Padding(
-                  padding: EdgeInsets.only(
-                    right: i == _tiers.length - 1 ? 0 : 8,
-                  ),
+                return Expanded(
                   child: InkWell(
                     key: ValueKey('subscription-tier-${tier.tierNumber}'),
                     onTap: () => setState(() => _selectedMobileTierIndex = i),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
+                    borderRadius: BorderRadius.circular(9),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+                        horizontal: 4,
+                        vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected ? _darkForestGreen : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected
-                              ? _darkForestGreen
-                              : const Color(0xFFE2E8F0),
-                        ),
+                        color: isSelected ? _darkForestGreen : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: _darkForestGreen.withValues(alpha: 0.2),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            tier.name,
-                            style: GoogleFonts.inter(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: isSelected
-                                  ? Colors.white
-                                  : const Color(0xFF334155),
-                            ),
-                          ),
-                          if (isCurrent) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              tier.name,
+                              style: GoogleFonts.inter(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                                 color: isSelected
-                                    ? const Color(0xFF4ADE80)
-                                    : const Color(0xFF16A34A),
-                                shape: BoxShape.circle,
+                                    ? Colors.white
+                                    : const Color(0xFF475569),
                               ),
                             ),
+                            if (isCurrent) ...[
+                              const SizedBox(width: 4),
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFF4ADE80)
+                                      : const Color(0xFF16A34A),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1458,7 +1430,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
               }),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           cards[safeIdx],
         ],
       );
@@ -2605,8 +2577,24 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       return;
     }
     final cycle = _billingCycle;
-    final amount = _planAmount(tier, cycle);
+    final isAnnual = cycle == SubscriptionBillingCycle.yearly;
+    final baseAmount = _planAmount(tier, cycle).toDouble();
     final planName = tier.name == 'Elite' ? 'Elite Suite' : '${tier.name} Plan';
+
+    final cartResult = await showDialog<double>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => _SubscriptionAddonsCartDialog(
+        planName: planName,
+        tierNumber: tier.tierNumber,
+        planAmount: baseAmount,
+        isAnnual: isAnnual,
+        formatCurrency: (val) => _formatCurrency(val.round()),
+      ),
+    );
+    if (!mounted || cartResult == null) return;
+
+    final amount = cartResult.round();
     final formKey = GlobalKey<FormState>();
     var name = account.name.trim();
     var phone = account.phone?.trim() ?? '';
@@ -2622,7 +2610,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Plan price ₹${_formatCurrency(amount)} · ${cycle.name} billing',
+                'Total payable ₹${_formatCurrency(amount)} (incl. 18% GST) · ${cycle.name} billing',
               ),
               if (widget.repository.usesRecurringCheckout)
                 const Text('Authorize recurring payments in Cashfree.')
@@ -2707,28 +2695,212 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
         (_hasCurrentSubscription && _subscription?.isTrial != true)) {
       return const SizedBox.shrink();
     }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Icon(LucideIcons.sparkles, color: _darkForestGreen),
-            if (_subscription?.isTrial == true)
-              Text('Trial active until $_expiryLabel')
-            else if (_subscription?.trialUsed != true)
-              FilledButton(
-                onPressed:
-                    _busy || _loadingPendingPayment || _pendingPayment != null
-                    ? null
-                    : _startTrial,
-                child: Text('Start ${config.defaultTrialDays}-Day Free Trial'),
+
+    final isTrialActive = _subscription?.isTrial == true;
+    final remainingDays = isTrialActive && _subscription?.expiresAt != null
+        ? _subscription!.expiresAt!
+            .difference(DateTime.now())
+            .inDays
+            .clamp(0, config.defaultTrialDays)
+        : config.defaultTrialDays;
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
+
+    final badgeOrButton = isTrialActive
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0E683F),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'Active Trial ($remainingDays Days Left)',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
               ),
-          ],
-        ),
+            ),
+          )
+        : (_subscription?.trialUsed != true
+              ? FilledButton(
+                  onPressed:
+                      _busy || _loadingPendingPayment || _pendingPayment != null
+                      ? null
+                      : _startTrial,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0E683F),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: Text(
+                    'Start ${config.defaultTrialDays}-Day Free Trial',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink());
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF135029), width: 1.3),
       ),
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0E683F),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        LucideIcons.sparkles,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Trial Period — All Features Unlocked',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFD1FAE5),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  '${config.defaultTrialDays} DAYS DURATION',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xFF065F46),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '$remainingDays Trial Period day(s) remaining. Enjoy unlimited access to all Business modules before automatic transition to Free Plan.',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: const Color(0xFF334155),
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                badgeOrButton,
+              ],
+            )
+          : Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E683F),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    LucideIcons.sparkles,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Trial Period — All Features Unlocked',
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF0F172A),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD1FAE5),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${config.defaultTrialDays} DAYS DURATION',
+                              style: GoogleFonts.inter(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF065F46),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$remainingDays Trial Period day(s) remaining. Enjoy unlimited access to all Business modules before automatic transition to Free Plan.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          color: const Color(0xFF334155),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                badgeOrButton,
+              ],
+            ),
     );
   }
 
@@ -2881,161 +3053,38 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Sub-selector tabs: [ Standard Tiers ] [ ✦ Customizable Plan & Add-Ons ]
-        Center(
-          child: isMobile
-              ? Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _buildBusinessSubTab(
-                      index: 0,
-                      label: 'Standard Tiers',
-                      icon: LucideIcons.layers,
-                      isMobile: isMobile,
-                    ),
-                    _buildBusinessSubTab(
-                      index: 1,
-                      label: '✦ Customizable Plan & Add-Ons',
-                      icon: LucideIcons.sliders,
-                      isMobile: isMobile,
-                    ),
-                  ],
-                )
-              : SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildBusinessSubTab(
-                        index: 0,
-                        label: 'Standard Tiers',
-                        icon: LucideIcons.layers,
-                        isMobile: isMobile,
-                      ),
-                      const SizedBox(width: 14),
-                      _buildBusinessSubTab(
-                        index: 1,
-                        label: '✦ Customizable Plan & Add-Ons',
-                        icon: LucideIcons.sliders,
-                        isMobile: isMobile,
-                      ),
-                    ],
-                  ),
-                ),
+        // ─── UPGRADE WORKSPACE TIER SECTION TITLE ───
+        Container(
+          key: _upgradeTiersKey,
+          child: _buildUpgradeSectionHeader(
+            'Upgrade Workspace Tier',
+            isMobile,
+          ),
         ),
-        SizedBox(height: isMobile ? 18 : 24),
+        SizedBox(height: isMobile ? 12 : 16),
 
-        if (_selectedBusinessSubTab == 0) ...[
-          // ─── 4. UPGRADE WORKSPACE TIER SECTION TITLE ───
-          Container(
-            key: _upgradeTiersKey,
-            child: _buildUpgradeSectionHeader(
-              'Upgrade Workspace Tier',
-              isMobile,
+        // ─── FIVE SUBSCRIPTION CARDS ───
+        _buildTierCards(isMobile),
+        SizedBox(height: isMobile ? 20 : 28),
+
+        // ─── PLAN FEATURES COMPARISON SUMMARY + MODAL ───
+        Container(
+          key: _featuresComparisonKey,
+          child: PlanFeaturesComparisonTable(
+            isMobile: isMobile,
+            activeTierNumber: _currentBusinessTier,
+            showModuleExplorer: false,
+            onUpgrade: (newTier) => _showPlanUpgradeDialog(
+              _tiers.firstWhere((tier) => tier.tierNumber == newTier),
+              (_) {},
             ),
           ),
-          const SizedBox(height: 18),
+        ),
+        SizedBox(height: isMobile ? 20 : 28),
 
-          // ─── 5. FIVE SUBSCRIPTION CARDS (SIDE-BY-SIDE WITH UPGRADE PLAN LOGIC) ───
-          _buildTierCards(isMobile),
-          SizedBox(height: isMobile ? 26 : 36),
-
-          // ─── 6. PLAN FEATURES COMPARISON TABLE (94 FEATURES x 5 TIERS MATRIX) ───
-          Container(
-            key: _featuresComparisonKey,
-            child: PlanFeaturesComparisonTable(
-              isMobile: isMobile,
-              activeTierNumber: _currentBusinessTier,
-              onUpgrade: (newTier) => _showPlanUpgradeDialog(
-                _tiers.firstWhere((tier) => tier.tierNumber == newTier),
-                (_) {},
-              ),
-            ),
-          ),
-          SizedBox(height: isMobile ? 26 : 36),
-
-          // ─── 7. OPTIONAL CAPABILITY ADD-ONS ───
-          _buildAddOnsSection(isMobile),
-        ] else ...[
-          // ─── 4. OPTIONAL CAPABILITY ADD-ONS ALONE (NO BOOSTERS OR EXTRA SECTIONS) ───
-          _buildAddOnsSection(isMobile),
-        ],
+        // ─── OPTIONAL CAPABILITY ADD-ONS (Desktop only; mobile uses Cart Modal) ───
+        if (!isMobile) _buildAddOnsSection(isMobile),
       ],
-    );
-  }
-
-  Widget _buildBusinessSubTab({
-    required int index,
-    required String label,
-    required IconData icon,
-    bool isMobile = false,
-  }) {
-    final bool isSelected = _selectedBusinessSubTab == index;
-    final Color activeColor = _darkForestGreen;
-
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedBusinessSubTab = index;
-        });
-      },
-      borderRadius: BorderRadius.circular(25),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: isMobile ? 42 : 48,
-        padding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 14 : 24,
-          vertical: isMobile ? 6 : 0,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected ? activeColor : Colors.white,
-          borderRadius: BorderRadius.circular(25),
-          border: isSelected
-              ? null
-              : Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: activeColor.withValues(alpha: 0.35),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: isMobile ? 14 : 16,
-              color: isSelected ? Colors.white : const Color(0xFF1E293B),
-            ),
-            SizedBox(width: isMobile ? 6 : 9),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: isMobile ? 12.5 : 14,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : const Color(0xFF1E293B),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -4901,120 +4950,241 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // 4. BILLING & STATEMENT HISTORY (Matching uploaded Image 2 exactly)
+  // 4. BOTTOM TABS: FEATURE MODULES & BILLING HISTORY
   // ═══════════════════════════════════════════════════════════════
-  Widget _buildBillingHistorySection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Title & History Icon OUTSIDE on top of container
-        Row(
+  Widget _buildBottomTabsSection(bool isMobile) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(isMobile ? 10 : 14),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildBottomTabButton(
+                      index: 0,
+                      icon: LucideIcons.layers,
+                      label: 'Feature Modules (9)',
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _buildBottomTabButton(
+                      index: 1,
+                      icon: LucideIcons.history,
+                      label: 'Billing History',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          if (_selectedBottomTab == 0)
+            PlanFeaturesComparisonTable.buildModuleExplorerContent(
+              context: context,
+              isMobile: isMobile,
+              activeTierNumber: _currentBusinessTier,
+              onUpgrade: (newTier) => _showPlanUpgradeDialog(
+                _tiers.firstWhere((tier) => tier.tierNumber == newTier),
+                (_) {},
+              ),
+            )
+          else
+            _buildBillingHistoryContent(isMobile),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomTabButton({
+    required int index,
+    required IconData icon,
+    required String label,
+  }) {
+    final isSelected = _selectedBottomTab == index;
+    return InkWell(
+      onTap: () => setState(() => _selectedBottomTab = index),
+      borderRadius: BorderRadius.circular(9),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: isSelected ? _darkForestGreen : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: _darkForestGreen.withValues(alpha: 0.2),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(LucideIcons.history, color: _darkForestGreen, size: 19),
-            const SizedBox(width: 9),
-            Expanded(
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : const Color(0xFF475569),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
               child: Text(
-                'Billing & Statement History',
-                style: GoogleFonts.inter(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: _darkForestGreen,
-                  letterSpacing: -0.3,
-                ),
+                label,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? Colors.white : const Color(0xFF475569),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+      ),
+    );
+  }
 
-        // White card container with table
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.tableBorder),
-            boxShadow: const [],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final double minWidth = 840;
-              final bool shouldScroll = constraints.maxWidth < minWidth;
+  Widget _buildBillingHistoryContent(bool isMobile) {
+    if (isMobile) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+        child: Column(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                LucideIcons.receipt,
+                size: 20,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No billing history yet',
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF1E293B),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Your subscription invoices and payment receipts will appear here.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-              final tableWidget = SizedBox(
-                width: shouldScroll ? minWidth : constraints.maxWidth,
-                child: Column(
-                  children: [
-                    // Table Header Bar (#F8FAFC)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF8FAFC),
-                        border: Border(
-                          bottom: BorderSide(
-                            color: Color(0xFFE5E7EB),
-                            width: 1.0,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: _buildTableHeaderText('INVOICE ID'),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: _buildTableHeaderText('BILLING DATE'),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: _buildTableHeaderText('TIER DETAILS'),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: _buildTableHeaderText('PAYMENT MODE'),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: _buildTableHeaderText('STATUS'),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: _buildTableHeaderText(
-                              'AMOUNT PAID',
-                              alignRight: true,
-                            ),
-                          ),
-                        ],
-                      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const double minWidth = 840;
+        final bool shouldScroll = constraints.maxWidth < minWidth;
+
+        final tableWidget = SizedBox(
+          width: shouldScroll ? minWidth : constraints.maxWidth,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Color(0xFFE5E7EB),
+                      width: 1.0,
                     ),
-
-                    const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text('No billing history is available here.'),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: _buildTableHeaderText('INVOICE ID'),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: _buildTableHeaderText('BILLING DATE'),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: _buildTableHeaderText('TIER DETAILS'),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: _buildTableHeaderText('PAYMENT MODE'),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: _buildTableHeaderText('STATUS'),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: _buildTableHeaderText(
+                        'AMOUNT PAID',
+                        alignRight: true,
+                      ),
                     ),
                   ],
                 ),
-              );
-
-              if (shouldScroll) {
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: tableWidget,
-                );
-              }
-              return tableWidget;
-            },
+              ),
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No billing history is available here.'),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+
+        if (shouldScroll) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: tableWidget,
+          );
+        }
+        return tableWidget;
+      },
     );
   }
 
@@ -5028,6 +5198,535 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
           fontWeight: FontWeight.bold,
           color: AppColors.darkText,
           letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+class _SubscriptionAddonsCartDialog extends StatefulWidget {
+  final String planName;
+  final int tierNumber;
+  final double planAmount;
+  final bool isAnnual;
+  final String Function(double) formatCurrency;
+
+  const _SubscriptionAddonsCartDialog({
+    required this.planName,
+    required this.tierNumber,
+    required this.planAmount,
+    required this.isAnnual,
+    required this.formatCurrency,
+  });
+
+  @override
+  State<_SubscriptionAddonsCartDialog> createState() =>
+      _SubscriptionAddonsCartDialogState();
+}
+
+class _SubscriptionAddonsCartDialogState
+    extends State<_SubscriptionAddonsCartDialog> {
+  final Map<String, int> _quantities = {};
+  int _cloudStoragePackIdx = 0; // 0: 10 GB, 1: 25 GB, 2: 50 GB
+
+  static const _cloudPacks = [
+    (label: '10 GB', monthly: 149.0, annual: 1788.0),
+    (label: '25 GB', monthly: 349.0, annual: 4188.0),
+    (label: '50 GB', monthly: 599.0, annual: 7188.0),
+  ];
+
+  List<({String name, String unit, double rate, int minTier, bool isCloud})>
+      get _catalog {
+    final a = widget.isAnnual;
+    final cloud = _cloudPacks[_cloudStoragePackIdx];
+    return [
+      (
+        name: 'Extra Sub IDs',
+        unit: a ? 'user / yr' : 'user / mo',
+        rate: a ? 1428.0 : 119.0,
+        minTier: 2,
+        isCloud: false,
+      ),
+      (
+        name: 'Extra Branches',
+        unit: a ? 'branch / yr' : 'branch / mo',
+        rate: a ? 7200.0 : 600.0,
+        minTier: 4,
+        isCloud: false,
+      ),
+      (
+        name: 'Cloud Storage',
+        unit: a ? 'pack / yr' : 'pack / mo',
+        rate: a ? cloud.annual : cloud.monthly,
+        minTier: 1,
+        isCloud: true,
+      ),
+      (
+        name: 'E-Way Bill Packs',
+        unit: a ? 'pack / yr' : 'pack / mo',
+        rate: 299.0,
+        minTier: 3,
+        isCloud: false,
+      ),
+      (
+        name: 'Priority Support',
+        unit: a ? 'plan / yr' : 'plan / mo',
+        rate: a ? 9588.0 : 799.0,
+        minTier: 3,
+        isCloud: false,
+      ),
+      (
+        name: 'Sales E-Invoice Packs',
+        unit: a ? 'pack / yr' : 'pack / mo',
+        rate: 299.0,
+        minTier: 3,
+        isCloud: false,
+      ),
+      (
+        name: 'Employees',
+        unit: a ? 'employee / yr' : 'employee / mo',
+        rate: a ? 720.0 : 60.0,
+        minTier: 2,
+        isCloud: false,
+      ),
+    ];
+  }
+
+  double get _addonsSubtotal {
+    var sum = 0.0;
+    for (final item in _catalog) {
+      final qty = _quantities[item.name] ?? 0;
+      if (qty > 0) sum += item.rate * qty;
+    }
+    return sum;
+  }
+
+  String _formatDecimalAmount(double value) {
+    final rounded = (value * 100).round() / 100;
+    final whole = rounded.truncate();
+    final cents = ((rounded - whole) * 100).round();
+    final wholeStr = widget.formatCurrency(whole.toDouble());
+    if (cents == 0) return wholeStr;
+    return '$wholeStr.${cents.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final eligible = _catalog
+        .where((c) => widget.tierNumber >= c.minTier)
+        .toList();
+    final subtotal = widget.planAmount + _addonsSubtotal;
+    final totalWithGst = subtotal * 1.18;
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 24,
+        vertical: 20,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 540,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Green Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+              color: const Color(0xFF065F46),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      LucideIcons.shoppingCart,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Subscription & Add-ons Cart',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Customize your plan with optional capability add-ons before checkout',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFD1FAE5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        LucideIcons.x,
+                        color: Colors.white,
+                        size: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Body
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Selected Plan Box
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'SELECTED PLAN',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF15803D),
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  widget.planName,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${widget.isAnnual ? 'Annual' : 'Monthly'} Billing • Excl. of 18% GST',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '₹${widget.formatCurrency(widget.planAmount)}',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      'OPTIONAL ADD-ONS (${widget.isAnnual ? 'ANNUAL' : 'MONTHLY'})',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF475569),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    ...eligible.map((item) {
+                      final qty = _quantities[item.name] ?? 0;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: qty > 0
+                                ? const Color(0xFF86EFAC)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.name,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '₹${widget.formatCurrency(item.rate)} / ${item.unit}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                  if (item.isCloud) ...[
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      height: 32,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: const Color(0xFFCBD5E1),
+                                        ),
+                                      ),
+                                      child: DropdownButtonHideUnderline(
+                                        child: DropdownButton<int>(
+                                          value: _cloudStoragePackIdx,
+                                          isDense: true,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                          items: List.generate(
+                                            _cloudPacks.length,
+                                            (idx) {
+                                              final p = _cloudPacks[idx];
+                                              final price = widget.isAnnual
+                                                  ? p.annual
+                                                  : p.monthly;
+                                              final suffix =
+                                                  widget.isAnnual ? 'yr' : 'mo';
+                                              return DropdownMenuItem<int>(
+                                                value: idx,
+                                                child: Text(
+                                                  '${p.label} — ₹${widget.formatCurrency(price)}/$suffix',
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                          onChanged: (val) {
+                                            if (val != null) {
+                                              setState(
+                                                () => _cloudStoragePackIdx = val,
+                                              );
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            if (qty == 0)
+                              OutlinedButton.icon(
+                                onPressed: () => setState(
+                                  () => _quantities[item.name] = 1,
+                                ),
+                                icon: const Icon(LucideIcons.plus, size: 13),
+                                label: const Text(
+                                  'Add',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF15803D),
+                                  side: const BorderSide(
+                                    color: Color(0xFFBBF7D0),
+                                  ),
+                                  backgroundColor: const Color(0xFFF0FDF4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              )
+                            else
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0FDF4),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF86EFAC),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(
+                                        LucideIcons.minus,
+                                        size: 13,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                      onPressed: () => setState(() {
+                                        if (qty <= 1) {
+                                          _quantities.remove(item.name);
+                                        } else {
+                                          _quantities[item.name] = qty - 1;
+                                        }
+                                      }),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      child: Text(
+                                        '$qty',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF15803D),
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(
+                                        LucideIcons.plus,
+                                        size: 13,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _quantities[item.name] = qty + 1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
+
+            // Footer
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              ),
+              child: Row(
+                children: [
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF334155),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () =>
+                          Navigator.of(context).pop(totalWithGst),
+                      icon: const Icon(LucideIcons.arrowRight, size: 15),
+                      iconAlignment: IconAlignment.end,
+                      label: Text(
+                        'Proceed to Pay ₹${_formatDecimalAmount(totalWithGst)}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF059669),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

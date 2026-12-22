@@ -17,23 +17,37 @@ export 'providers/currency_converter_provider.dart';
 class BitToolCalculatorModule extends StatelessWidget {
   final ValueNotifier<int>? mobileTabNotifier;
   final Future<String?> Function()? tokenProvider;
+  final CalculatorProvider? calculatorProvider;
+  final CurrencyConverterProvider? currencyProvider;
 
   const BitToolCalculatorModule({
     super.key,
     this.mobileTabNotifier,
     this.tokenProvider,
+    this.calculatorProvider,
+    this.currencyProvider,
   });
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider<CalculatorProvider>(
-          create: (_) => CalculatorProvider(null, tokenProvider),
-        ),
-        ChangeNotifierProvider<CurrencyConverterProvider>(
-          create: (_) => CurrencyConverterProvider(),
-        ),
+        if (calculatorProvider != null)
+          ChangeNotifierProvider<CalculatorProvider>.value(
+            value: calculatorProvider!,
+          )
+        else
+          ChangeNotifierProvider<CalculatorProvider>(
+            create: (_) => CalculatorProvider(null, tokenProvider),
+          ),
+        if (currencyProvider != null)
+          ChangeNotifierProvider<CurrencyConverterProvider>.value(
+            value: currencyProvider!,
+          )
+        else
+          ChangeNotifierProvider<CurrencyConverterProvider>(
+            create: (_) => CurrencyConverterProvider(),
+          ),
       ],
       child: CalculatorScreen(mobileTabNotifier: mobileTabNotifier),
     );

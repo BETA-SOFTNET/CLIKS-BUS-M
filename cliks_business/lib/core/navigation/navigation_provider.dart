@@ -45,12 +45,10 @@ enum AppRoute {
   settings,
   storage,
   help,
-  tradingDocs,
   betaClub,
   wallet,
   transaction,
   segregation,
-  referral,
   splitCollect,
   planner,
   newInvoice,
@@ -120,12 +118,10 @@ class NavigationNotifier extends StateNotifier<NavigationState> {
       case AppRoute.splitCollect:
       case AppRoute.planner:
       case AppRoute.falc:
-      case AppRoute.referral:
         module = AppModule.payments;
         break;
       case AppRoute.meetup:
       case AppRoute.betaClub:
-      case AppRoute.tradingDocs:
         module = AppModule.social;
         break;
       case AppRoute.profile:

@@ -50,9 +50,15 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 950;
     final platform = Theme.of(context).platform;
-    final isMacOS = (defaultTargetPlatform == TargetPlatform.macOS || platform == TargetPlatform.macOS);
-    final isWindows = (defaultTargetPlatform == TargetPlatform.windows || platform == TargetPlatform.windows);
-    final isLinux = (defaultTargetPlatform == TargetPlatform.linux || platform == TargetPlatform.linux);
+    final isMacOS =
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+        platform == TargetPlatform.macOS);
+    final isWindows =
+        (defaultTargetPlatform == TargetPlatform.windows ||
+        platform == TargetPlatform.windows);
+    final isLinux =
+        (defaultTargetPlatform == TargetPlatform.linux ||
+        platform == TargetPlatform.linux);
     final isDesktopPlatform =
         isMacOS || isWindows || isLinux || isDesktop || kIsWeb;
     final isProfileModule = navigation.currentModule == AppModule.profile;
@@ -154,8 +160,10 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     builder: (ctx) => IconButton(
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.all(4),
-                      constraints:
-                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
                       icon: const Icon(
                         LucideIcons.menu,
                         color: Colors.white,
@@ -212,26 +220,30 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                         ].contains(navigation.currentRoute)) ...[
                           Container(
                             clipBehavior: Clip.antiAlias,
-                            padding: const EdgeInsets.all(2.5),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9),
-                              borderRadius: BorderRadius.circular(7),
+                              color: const Color(0xFFE3FBEE),
+                              borderRadius: BorderRadius.circular(5),
                             ),
-                            child: Image.asset(
-                              'assets/images/icon.png',
-                              width: 22,
-                              height: 22,
-                              fit: BoxFit.contain,
+                            child: Transform.scale(
+                              scale: 1.04,
+                              child: Image.asset(
+                                'assets/images/icon.png',
+                                width: 24,
+                                height: 24,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
                         ],
-                        if (!isDesktop && navigation.currentRoute == AppRoute.pos)
+                        if (!isDesktop &&
+                            navigation.currentRoute == AppRoute.pos)
                           Flexible(
                             child: InkWell(
                               onTap: () {
-                                final posHeader =
-                                    ref.read(mobilePosHeaderProvider);
+                                final posHeader = ref.read(
+                                  mobilePosHeaderProvider,
+                                );
                                 posHeader.onOpenWarehousePicker?.call();
                               },
                               borderRadius: BorderRadius.circular(6),
@@ -257,8 +269,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                       vertical: 1,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.18),
+                                      color: Colors.white.withValues(
+                                        alpha: 0.18,
+                                      ),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Row(
@@ -368,8 +381,6 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     return 'Human Resources';
                                   case AppRoute.betaClub:
                                     return 'Partner Launch Desk';
-                                  case AppRoute.tradingDocs:
-                                    return 'Trading Docs';
                                   case AppRoute.storage:
                                     return 'Storage';
                                   default:
@@ -487,7 +498,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                             ),
                             _ModulePill(
                               label: 'Payments',
-                              isActive: navigation.currentModule ==
+                              isActive:
+                                  navigation.currentModule ==
                                   AppModule.payments,
                               onTap: () => ref
                                   .read(navigationProvider.notifier)
@@ -522,12 +534,12 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!_isSearchExpanded) ...[
-                  // FIN PRO capsule tab - hidden on mobile
-                  if (ref.watch(finProTopButtonVisibleProvider) &&
-                      navigation.currentRoute == AppRoute.dashboard) ...[
-                    Visibility(
-                      visible: false,
-                      child: Material(
+                // FIN PRO capsule tab - hidden on mobile
+                if (ref.watch(finProTopButtonVisibleProvider) &&
+                    navigation.currentRoute == AppRoute.dashboard) ...[
+                  Visibility(
+                    visible: false,
+                    child: Material(
                       color: Colors.transparent,
                       child: InkWell(
                         onTap: () {
@@ -538,7 +550,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 3.5),
+                            horizontal: 7,
+                            vertical: 3.5,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(14),
@@ -570,76 +584,76 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                         ),
                       ),
                     ),
-                    ),
-                    const SizedBox(width: 3),
-                  ],
-                  if (isDesktop) const _PointsChip(),
-                  if (isDesktop) const SizedBox(width: 8),
-                  if (!isDesktop && navigation.currentRoute == AppRoute.pos)
-                    _buildPosMobileHeaderActions(ref)
-                  else
-                    IconButton(
-                      visualDensity: isDesktop
-                          ? VisualDensity.standard
-                          : VisualDensity.compact,
-                      padding: EdgeInsets.all(isDesktop ? 8 : 4),
-                      constraints: isDesktop
-                          ? const BoxConstraints()
-                          : const BoxConstraints(minWidth: 34, minHeight: 34),
-                      icon: Icon(
-                        LucideIcons.search,
-                        color: Colors.white,
-                        size: isDesktop ? 22 : 20,
-                      ),
-                      onPressed: () => setState(() => _isSearchExpanded = true),
-                      tooltip: 'Search',
-                    ),
-                ],
-                const SizedBox(width: 2),
-                // Notification Button (Hidden on specific Finance/Sales/Inventory pages)
-                if (![
-                  AppRoute.people,
-                  AppRoute.wallet,
-                  AppRoute.transaction,
-                  AppRoute.segregation,
-                  AppRoute.splitCollect,
-                  AppRoute.planner,
-                  AppRoute.accounting,
-                  AppRoute.expenses,
-                  AppRoute.gst,
-                  AppRoute.billing,
-                  AppRoute.simpleBilling,
-                  AppRoute.sales,
-                  AppRoute.newSalesOrder,
-                  AppRoute.customers,
-                  AppRoute.returns,
-                  AppRoute.purchase,
-                  AppRoute.suppliers,
-                  AppRoute.products,
-                  AppRoute.stock,
-                  AppRoute.warehouse,
-                  AppRoute.inventory,
-                  AppRoute.pos,
-                  AppRoute.reports,
-                  AppRoute.marketing,
-                  AppRoute.barcodeGen,
-                  AppRoute.auditHub,
-                  AppRoute.payroll,
-                  AppRoute.allocateEmployeeLoan,
-                  AppRoute.processMonthlyPayroll,
-                  AppRoute.disburseSalaryAdvance,
-                  AppRoute.attendance,
-                  AppRoute.manualPunchEntry,
-                  AppRoute.regularizeMissedPunch,
-                  AppRoute.staff,
-                  AppRoute.hr,
-                ].contains(navigation.currentRoute))
-                  _buildNotificationsPopupMenu(
-                    context,
-                    ref,
-                    iconSize: 18.0,
-                    buttonSize: 34.0,
                   ),
+                  const SizedBox(width: 3),
+                ],
+                if (isDesktop) const _PointsChip(),
+                if (isDesktop) const SizedBox(width: 8),
+                if (!isDesktop && navigation.currentRoute == AppRoute.pos)
+                  _buildPosMobileHeaderActions(ref)
+                else if (!isProfileModule)
+                  IconButton(
+                    visualDensity: isDesktop
+                        ? VisualDensity.standard
+                        : VisualDensity.compact,
+                    padding: EdgeInsets.all(isDesktop ? 8 : 4),
+                    constraints: isDesktop
+                        ? const BoxConstraints()
+                        : const BoxConstraints(minWidth: 34, minHeight: 34),
+                    icon: Icon(
+                      LucideIcons.search,
+                      color: Colors.white,
+                      size: isDesktop ? 22 : 20,
+                    ),
+                    onPressed: () => setState(() => _isSearchExpanded = true),
+                    tooltip: 'Search',
+                  ),
+              ],
+              const SizedBox(width: 2),
+              // Notification Button (Hidden on specific Finance/Sales/Inventory pages)
+              if (![
+                AppRoute.people,
+                AppRoute.wallet,
+                AppRoute.transaction,
+                AppRoute.segregation,
+                AppRoute.splitCollect,
+                AppRoute.planner,
+                AppRoute.accounting,
+                AppRoute.expenses,
+                AppRoute.gst,
+                AppRoute.billing,
+                AppRoute.simpleBilling,
+                AppRoute.sales,
+                AppRoute.newSalesOrder,
+                AppRoute.customers,
+                AppRoute.returns,
+                AppRoute.purchase,
+                AppRoute.suppliers,
+                AppRoute.products,
+                AppRoute.stock,
+                AppRoute.warehouse,
+                AppRoute.inventory,
+                AppRoute.pos,
+                AppRoute.reports,
+                AppRoute.marketing,
+                AppRoute.barcodeGen,
+                AppRoute.auditHub,
+                AppRoute.payroll,
+                AppRoute.allocateEmployeeLoan,
+                AppRoute.processMonthlyPayroll,
+                AppRoute.disburseSalaryAdvance,
+                AppRoute.attendance,
+                AppRoute.manualPunchEntry,
+                AppRoute.regularizeMissedPunch,
+                AppRoute.staff,
+                AppRoute.hr,
+              ].contains(navigation.currentRoute))
+                _buildNotificationsPopupMenu(
+                  context,
+                  ref,
+                  iconSize: 18.0,
+                  buttonSize: 34.0,
+                ),
               const SizedBox(width: 4),
             ],
           ),
@@ -766,16 +780,18 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                   children: [
                     Container(
                       clipBehavior: Clip.antiAlias,
-                      padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEAFAE3),
-                        borderRadius: BorderRadius.circular(8),
+                        color: const Color(0xFFE3FBEE),
+                        borderRadius: BorderRadius.circular(9),
                       ),
-                      child: Image.asset(
-                        'assets/images/icon.png',
-                        width: 24,
-                        height: 24,
-                        fit: BoxFit.contain,
+                      child: Transform.scale(
+                        scale: 1.04,
+                        child: Image.asset(
+                          'assets/images/icon.png',
+                          width: 28,
+                          height: 28,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -878,7 +894,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                     height: (screenWidth < 1250) ? 32.0 : 36.0,
                     tooltip: 'Account Settings',
                     onTap: () {
-                      ref.read(macosShowroomMenuVisibleProvider.notifier).state =
+                      ref
+                              .read(macosShowroomMenuVisibleProvider.notifier)
+                              .state =
                           false;
                       ref
                           .read(macosAccountMenuVisibleProvider.notifier)
@@ -946,9 +964,13 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                       isActive: ref.watch(macosBetaAppsVisibleProvider),
                       size: (screenWidth < 1250) ? 32.0 : 36.0,
                       onTap: () {
-                        ref.read(macosAccountMenuVisibleProvider.notifier).state =
+                        ref
+                                .read(macosAccountMenuVisibleProvider.notifier)
+                                .state =
                             false;
-                        ref.read(macosShowroomMenuVisibleProvider.notifier).state =
+                        ref
+                                .read(macosShowroomMenuVisibleProvider.notifier)
+                                .state =
                             false;
                         ref
                             .read(macosBetaAppsVisibleProvider.notifier)
@@ -1052,7 +1074,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               ),
                               _buildMacOSModulePill(
                                 label: 'Payments',
-                                isActive: navigation.currentModule ==
+                                isActive:
+                                    navigation.currentModule ==
                                     AppModule.payments,
                                 onTap: () => ref
                                     .read(navigationProvider.notifier)
@@ -1064,7 +1087,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                               _buildMacOSModulePill(
                                 label: 'Social',
                                 isActive:
-                                    navigation.currentModule == AppModule.social,
+                                    navigation.currentModule ==
+                                    AppModule.social,
                                 onTap: () => ref
                                     .read(navigationProvider.notifier)
                                     .setModuleAndRoute(
@@ -1342,9 +1366,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
     return PopupMenuButton<String>(
       offset: const Offset(0, 46),
       elevation: 12,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: Colors.white,
       onOpened: () {
         notifNotifier.loadNotifications();
@@ -1485,10 +1507,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
               right: -2,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                constraints: const BoxConstraints(
-                  minWidth: 16,
-                  minHeight: 16,
-                ),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                 decoration: const BoxDecoration(
                   color: Color(0xFFEF4444),
                   shape: BoxShape.circle,
@@ -1537,7 +1556,10 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
               if (unreadCount > 0) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF166534),
                     borderRadius: BorderRadius.circular(12),
@@ -1654,11 +1676,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  LucideIcons.settings,
-                  size: 13,
-                  color: Colors.white,
-                ),
+                Icon(LucideIcons.settings, size: 13, color: Colors.white),
                 SizedBox(width: 4),
                 Text(
                   'Settings',
@@ -1803,11 +1821,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
               height: 40,
               child: Row(
                 children: [
-                  Icon(
-                    LucideIcons.history,
-                    size: 15,
-                    color: Color(0xFF2563EB),
-                  ),
+                  Icon(LucideIcons.history, size: 15, color: Color(0xFF2563EB)),
                   SizedBox(width: 10),
                   Text(
                     'Sales History',
@@ -1943,9 +1957,7 @@ class BitToolIconWidget extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: BitToolIconPainter(color: color),
-      ),
+      child: CustomPaint(painter: BitToolIconPainter(color: color)),
     );
   }
 }

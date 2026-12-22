@@ -11,6 +11,7 @@ import '../inventory_stock/widgets/stock_detail_view.dart';
 import '../inventory_stock/widgets/stock_movement_history_dialog.dart';
 import '../inventory_stock/widgets/stock_warehouse_transfer_dialog.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_controls.dart';
 
 class StockPage extends ConsumerStatefulWidget {
   const StockPage({super.key});
@@ -21,6 +22,9 @@ class StockPage extends ConsumerStatefulWidget {
 
 class _StockPageState extends ConsumerState<StockPage> {
   int _activeTabIndex = 0;
+  int _stockRegistryPage = 0;
+  int _transfersPage = 0;
+  int _batchesPage = 0;
   StockRecordModel? _selectedStock;
   final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _historySearchCtrl = TextEditingController();
@@ -204,17 +208,21 @@ class _StockPageState extends ConsumerState<StockPage> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildHeroSummary(StocksState state, bool isMobile) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.all(14),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -222,83 +230,118 @@ class _StockPageState extends ConsumerState<StockPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF5F3FF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  LucideIcons.layers,
-                  color: Color(0xFF7C3AED),
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Expanded(
+                child: Row(
                   children: [
-                    Text(
-                      'Stock & Inventory Valuation',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      child: const Icon(
+                        LucideIcons.layers,
+                        color: Colors.white,
+                        size: 12,
+                      ),
                     ),
-                    Text(
-                      'Real-time warehouse stock & transfers',
-                      style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'STOCK & INVENTORY VALUATION',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(LucideIcons.refreshCw, size: 16),
-                onPressed: () =>
-                    ref.read(stocksStateProvider.notifier).refreshAll(),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              const SizedBox(width: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.activity,
+                          size: 11,
+                          color: Colors.greenAccent.shade100,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'LIVE ENGINE',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.greenAccent.shade100,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () =>
+                        ref.read(stocksStateProvider.notifier).refreshAll(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.refreshCw,
+                        size: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildHeroKpiChip(
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroKpiChip(
                   'Valuation',
                   formatInr(state.totalValuation),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroKpiChip(
+                const SizedBox(width: 6),
+                _buildHeroKpiChip(
                   'Low Stock',
                   '${state.lowStockAlertsCount}',
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroKpiChip(
+                const SizedBox(width: 6),
+                _buildHeroKpiChip(
                   'Warehouses',
                   '${state.warehousesRegisteredCount}',
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildHeroKpiChip(
+                const SizedBox(width: 6),
+                _buildHeroKpiChip(
                   'In-Transit',
                   '${state.inTransitQty}',
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           Row(
@@ -306,10 +349,25 @@ class _StockPageState extends ConsumerState<StockPage> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _openAdjustStockDialog(),
-                  icon: const Icon(LucideIcons.slidersHorizontal, size: 13),
+                  icon: const Icon(
+                    LucideIcons.slidersHorizontal,
+                    size: 13,
+                    color: Colors.white,
+                  ),
                   label: const Text(
                     'Adjust Stock',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
+                    backgroundColor: Colors.white.withValues(alpha: 0.1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
                 ),
               ),
@@ -323,9 +381,12 @@ class _StockPageState extends ConsumerState<StockPage> {
                     style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C3AED),
-                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF166534),
                     elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
                 ),
               ),
@@ -338,32 +399,34 @@ class _StockPageState extends ConsumerState<StockPage> {
 
   Widget _buildHeroKpiChip(String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.75),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
           Text(
             value,
             style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -380,37 +443,39 @@ class _StockPageState extends ConsumerState<StockPage> {
       'Batches & Expiries',
       'Product Detail & Daily Selling History',
     ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+    return SizedBox(
+      height: 38,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: Row(
           children: List.generate(titles.length, (i) {
             final active = _activeTabIndex == i;
             return GestureDetector(
               onTap: () => setState(() => _activeTabIndex = i),
-              child: Container(
-                margin: const EdgeInsets.only(right: 8),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.only(right: 6),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
+                  horizontal: 10,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: active ? const Color(0xFF7C3AED) : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  color: active ? const Color(0xFF166534) : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: active
-                        ? const Color(0xFF7C3AED)
-                        : const Color(0xFFE2E8F0),
+                        ? const Color(0xFF166534)
+                        : const Color(0xFFE5E7EB),
                   ),
                 ),
                 child: Text(
                   titles[i],
                   style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: active ? Colors.white : const Color(0xFF334155),
+                    fontSize: 10.5,
+                    fontWeight: active ? FontWeight.bold : FontWeight.w600,
+                    color: active ? Colors.white : const Color(0xFF374151),
                   ),
                 ),
               ),
@@ -443,27 +508,15 @@ class _StockPageState extends ConsumerState<StockPage> {
         ),
         const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Stock & Inventory Valuation',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Real-time inventory engine, multi-warehouse branch transfers, batch expiries, FIFO valuation, and reorder levels.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Text(
+            'Stock & Inventory Valuation',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
@@ -798,10 +851,24 @@ class _StockPageState extends ConsumerState<StockPage> {
               ),
             ),
           )
-        else if (isMobile)
-          _buildMobileStockRegistryCardList(filtered, state)
-        else
-          _buildDesktopStockTable(filtered, state),
+        else ...[
+          if (isMobile)
+            _buildMobileStockRegistryCardList(
+              PaginationControls.paginate(filtered, _stockRegistryPage),
+              state,
+            )
+          else
+            _buildDesktopStockTable(
+              PaginationControls.paginate(filtered, _stockRegistryPage),
+              state,
+            ),
+          PaginationControls(
+            totalItems: filtered.length,
+            currentPage: _stockRegistryPage,
+            itemLabel: 'stock items',
+            onPageChanged: (p) => setState(() => _stockRegistryPage = p),
+          ),
+        ],
       ],
     );
   }
@@ -1242,9 +1309,9 @@ class _StockPageState extends ConsumerState<StockPage> {
                 ),
               ),
             )
-          else
+          else ...[
             Column(
-              children: transfers.map((t) {
+              children: PaginationControls.paginate(transfers, _transfersPage).map((t) {
                 return ListTile(
                   dense: true,
                   leading: const Icon(
@@ -1273,6 +1340,13 @@ class _StockPageState extends ConsumerState<StockPage> {
                 );
               }).toList(),
             ),
+            PaginationControls(
+              totalItems: transfers.length,
+              currentPage: _transfersPage,
+              itemLabel: 'transfers',
+              onPageChanged: (p) => setState(() => _transfersPage = p),
+            ),
+          ],
         ],
       ),
     );
@@ -1418,7 +1492,7 @@ class _StockPageState extends ConsumerState<StockPage> {
               ],
             ),
           ),
-          ...batches.map((b) {
+          ...PaginationControls.paginate(batches, _batchesPage).map((b) {
             final days = b.daysToExpiry(now);
             final String statusText;
             final Color pillBg;
@@ -1764,13 +1838,21 @@ class _StockPageState extends ConsumerState<StockPage> {
                     ),
                   ),
                 )
-              else if (isMobile)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(width: 720, child: buildBatchTable()),
-                )
-              else
-                buildBatchTable(),
+              else ...[
+                if (isMobile)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(width: 720, child: buildBatchTable()),
+                  )
+                else
+                  buildBatchTable(),
+                PaginationControls(
+                  totalItems: batches.length,
+                  currentPage: _batchesPage,
+                  itemLabel: 'batches',
+                  onPageChanged: (p) => setState(() => _batchesPage = p),
+                ),
+              ],
             ],
           ),
         ),

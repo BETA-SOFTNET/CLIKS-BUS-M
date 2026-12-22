@@ -15,18 +15,21 @@ class SettingsSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             if (icon != null) ...[icon!, const SizedBox(width: 8)],
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.darkText,
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
+                ),
               ),
             ),
           ],
@@ -36,9 +39,11 @@ class SettingsSectionCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: isDark ? const Color(0xFF111827) : Colors.white,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(
+              color: isDark ? const Color(0xFF1F2937) : AppColors.border,
+            ),
           ),
           child: child,
         ),
@@ -67,16 +72,17 @@ class SettingsTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         RichText(
           text: TextSpan(
             text: label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.darkText,
+              color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
             ),
             children: [
               if (isRequired)
@@ -91,15 +97,26 @@ class SettingsTextField extends StatelessWidget {
         TextFormField(
           controller: controller,
           maxLines: maxLines,
-          style: const TextStyle(fontSize: 14),
+          style: TextStyle(
+            fontSize: 14,
+            color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
+          ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(
-              color: AppColors.secondaryText,
+            hintStyle: TextStyle(
+              color: isDark
+                  ? const Color(0xFF94A3B8)
+                  : AppColors.secondaryText,
               fontSize: 13,
             ),
             prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 18, color: AppColors.secondaryText)
+                ? Icon(
+                    prefixIcon,
+                    size: 18,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : AppColors.secondaryText,
+                  )
                 : null,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
@@ -133,17 +150,19 @@ class SettingsDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedValue = value;
+    final textColor = isDark ? const Color(0xFFF8FAFC) : AppColors.darkText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         RichText(
           text: TextSpan(
             text: label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.darkText,
+              color: textColor,
             ),
             children: [
               if (isRequired)
@@ -158,20 +177,26 @@ class SettingsDropdown extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(
+              color: isDark ? const Color(0xFF334155) : AppColors.border,
+            ),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: value,
               isExpanded: true,
+              dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              iconEnabledColor:
+                  isDark ? const Color(0xFF94A3B8) : AppColors.secondaryText,
+              style: TextStyle(fontSize: 14, color: textColor),
               items: {...items, ?selectedValue}.map((String item) {
                 return DropdownMenuItem<String>(
                   value: item,
                   child: Text(
                     itemLabel?.call(item) ?? item,
-                    style: const TextStyle(fontSize: 14),
+                    style: TextStyle(fontSize: 14, color: textColor),
                   ),
                 );
               }).toList(),
@@ -200,6 +225,7 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
@@ -210,10 +236,10 @@ class SettingsSwitchTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.darkText,
+                    color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
                   ),
                 ),
                 if (value == null)
@@ -222,9 +248,11 @@ class SettingsSwitchTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: AppColors.secondaryText,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : AppColors.secondaryText,
                     ),
                   ),
                 ],
@@ -263,6 +291,7 @@ class SettingsCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -277,15 +306,18 @@ class SettingsCheckbox extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(4),
             ),
-            side: const BorderSide(color: AppColors.border, width: 1.5),
+            side: BorderSide(
+              color: isDark ? const Color(0xFF475569) : AppColors.border,
+              width: 1.5,
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: AppColors.darkText,
+            color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -310,6 +342,7 @@ class SettingsRadioTile<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: () => onChanged(value),
       child: Row(
@@ -324,9 +357,9 @@ class SettingsRadioTile<T> extends StatelessWidget {
           ),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: AppColors.darkText,
+              color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -350,15 +383,16 @@ class SmallSettingsTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: AppColors.secondaryText,
+            color: isDark ? const Color(0xFF94A3B8) : AppColors.secondaryText,
           ),
         ),
         const SizedBox(height: 4),
@@ -366,11 +400,17 @@ class SmallSettingsTextField extends StatelessWidget {
           height: 36,
           child: TextFormField(
             controller: controller,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: isDark ? const Color(0xFFF8FAFC) : AppColors.darkText,
+            ),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: const TextStyle(
-                color: AppColors.secondaryText,
+              hintStyle: TextStyle(
+                color: isDark
+                    ? const Color(0xFF94A3B8)
+                    : AppColors.secondaryText,
                 fontSize: 11,
               ),
               isDense: true,
@@ -378,7 +418,8 @@ class SmallSettingsTextField extends StatelessWidget {
                 horizontal: 10,
                 vertical: 8,
               ),
-              fillColor: AppColors.background,
+              fillColor:
+                  isDark ? const Color(0xFF1E293B) : AppColors.background,
               filled: true,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),

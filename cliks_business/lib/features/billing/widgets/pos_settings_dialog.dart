@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/theme/app_colors.dart';
 
 class PosSystemSettings {
   final bool showInternalPosPictures;
@@ -189,11 +190,11 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'POS System Settings',
                             style: TextStyle(
                               fontSize: 16.5,
@@ -201,10 +202,12 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
                               color: Color(0xFF0F172A),
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'Configure receipt printing, store credit rules, and in-store self-order kiosk',
-                            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                            AppColors.isDesktopPlatform(context)
+                                ? 'Configure receipt printing, store credit rules, and in-store self-order kiosk'
+                                : 'Configure receipt printing and store credit rules',
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                           ),
                         ],
                       ),
@@ -242,7 +245,8 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
                       _buildTab(0, LucideIcons.image, 'Picture & Display'),
                       _buildTab(1, LucideIcons.printer, 'Receipt & Print'),
                       _buildTab(2, LucideIcons.creditCard, 'Credit & Khata'),
-                      _buildTab(3, LucideIcons.monitor, 'Customer View (Kiosk)'),
+                      if (AppColors.isDesktopPlatform(context))
+                        _buildTab(3, LucideIcons.monitor, 'Customer View (Kiosk)'),
                     ],
                   ),
                 ),
@@ -258,7 +262,8 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
                       if (_activeTab == 0) _buildPictureDisplayTab(),
                       if (_activeTab == 1) _buildReceiptPrintTab(),
                       if (_activeTab == 2) _buildCreditKhataTab(),
-                      if (_activeTab == 3) _buildKioskTab(),
+                      if (_activeTab == 3 && AppColors.isDesktopPlatform(context))
+                        _buildKioskTab(),
                     ],
                   ),
                 ),
@@ -459,20 +464,22 @@ class _PosSystemSettingsDialogState extends State<PosSystemSettingsDialog> {
           value: _draft.showInternalPosPictures,
           onChanged: (v) => setState(() => _draft = _draft.copyWith(showInternalPosPictures: v)),
         ),
-        const SizedBox(height: 12),
-        _toggleCard(
-          icon: LucideIcons.monitor,
-          iconBg: const Color(0xFFF5F3FF),
-          iconColor: const Color(0xFF7C3AED),
-          title: 'Show Product Pictures in Customer Kiosk',
-          badge: 'CUSTOMER KIOSK',
-          badgeBg: const Color(0xFFF5F3FF),
-          badgeColor: const Color(0xFF7C3AED),
-          subtitle: 'When enabled, self-ordering customer devices display rich product imagery. Turn off to reduce customer screen bandwidth or use a text-only menu.',
-          value: _draft.showKioskPictures,
-          activeTrackColor: const Color(0xFF7C3AED),
-          onChanged: (v) => setState(() => _draft = _draft.copyWith(showKioskPictures: v)),
-        ),
+        if (AppColors.isDesktopPlatform(context)) ...[
+          const SizedBox(height: 12),
+          _toggleCard(
+            icon: LucideIcons.monitor,
+            iconBg: const Color(0xFFF5F3FF),
+            iconColor: const Color(0xFF7C3AED),
+            title: 'Show Product Pictures in Customer Kiosk',
+            badge: 'CUSTOMER KIOSK',
+            badgeBg: const Color(0xFFF5F3FF),
+            badgeColor: const Color(0xFF7C3AED),
+            subtitle: 'When enabled, self-ordering customer devices display rich product imagery. Turn off to reduce customer screen bandwidth or use a text-only menu.',
+            value: _draft.showKioskPictures,
+            activeTrackColor: const Color(0xFF7C3AED),
+            onChanged: (v) => setState(() => _draft = _draft.copyWith(showKioskPictures: v)),
+          ),
+        ],
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),

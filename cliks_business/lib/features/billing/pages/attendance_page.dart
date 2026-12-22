@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../widgets/roster_shift_dialog.dart';
 import '../../../widgets/bento/bento.dart';
 import '../hr_staff/providers/hr_staff_state_provider.dart';
@@ -86,6 +87,7 @@ class AttendancePage extends ConsumerStatefulWidget {
 class _AttendancePageState extends ConsumerState<AttendancePage>
     with SingleTickerProviderStateMixin {
   int _activeTab = 0; // 0: Today's Logs, 1: History Ledger, 2: Date-wise Lookup, 3: Shift Configs, 4: GPS Fencing, 5: Corrections, 6: Calendar
+  int _logsPage = 0;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -749,8 +751,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
   // ═══════════════════════════════════════════════════════════════
   Widget _buildMobileAttendanceCards() {
     if (_activeTab == 0 || _activeTab == 2) {
+      final paged = PaginationControls.paginate(_filteredLogs, _logsPage);
       return Column(
-        children: _filteredLogs.map((log) {
+        children: [
+          ...paged.map((log) {
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
@@ -815,7 +819,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
               ],
             ),
           );
-        }).toList(),
+        }),
+          PaginationControls(
+            totalItems: _filteredLogs.length,
+            currentPage: _logsPage,
+            itemLabel: 'logs',
+            onPageChanged: (p) => setState(() => _logsPage = p),
+          ),
+        ],
       );
     } else if (_activeTab == 3) {
       return Column(
@@ -957,52 +968,64 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
   // DESKTOP TABLES
   // ═══════════════════════════════════════════════════════════════
   Widget _buildDesktopLogsTable(List<_AttendanceLog> list) {
+    final paged = PaginationControls.paginate(list, _logsPage);
     final headers = ['LOG ID', 'EMPLOYEE PROFILE', 'CHECK-IN / OUT', 'PRODUCTIVE HOURS', 'LOCATION', 'STATUS'];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 950),
-        child: Table(
-          columnWidths: const {
-            0: FixedColumnWidth(110),
-            1: FixedColumnWidth(210),
-            2: FixedColumnWidth(200),
-            3: FixedColumnWidth(160),
-            4: FixedColumnWidth(160),
-            5: FixedColumnWidth(160),
-          },
-          children: [
-            _buildTableHeaderRow(headers),
-            ...list.map((log) => TableRow(
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1))),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 950),
+            child: Table(
+              columnWidths: const {
+                0: FixedColumnWidth(110),
+                1: FixedColumnWidth(210),
+                2: FixedColumnWidth(200),
+                3: FixedColumnWidth(160),
+                4: FixedColumnWidth(160),
+                5: FixedColumnWidth(160),
+              },
               children: [
-                Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.logId, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.secondaryText))),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(log.empName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.darkText)),
-                      Text(log.empId, style: const TextStyle(fontSize: 10, color: AppColors.secondaryText)),
-                    ],
-                  ),
-                ),
-                Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text('${log.checkIn} - ${log.checkOut}', style: const TextStyle(fontSize: 11, color: AppColors.darkText))),
-                Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.productiveHours, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534)))),
-                Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.location, style: const TextStyle(fontSize: 11, color: AppColors.darkText))),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: log.statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-                    child: Text(log.status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: log.statusColor)),
-                  ),
-                ),
+                _buildTableHeaderRow(headers),
+                ...paged.map((log) => TableRow(
+                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1))),
+                  children: [
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.logId, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.secondaryText))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(log.empName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.darkText)),
+                          Text(log.empId, style: const TextStyle(fontSize: 10, color: AppColors.secondaryText)),
+                        ],
+                      ),
+                    ),
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text('${log.checkIn} - ${log.checkOut}', style: const TextStyle(fontSize: 11, color: AppColors.darkText))),
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.productiveHours, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534)))),
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), child: Text(log.location, style: const TextStyle(fontSize: 11, color: AppColors.darkText))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: log.statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
+                        child: Text(log.status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: log.statusColor)),
+                      ),
+                    ),
+                  ],
+                )),
               ],
-            )),
-          ],
+            ),
+          ),
         ),
-      ),
+        PaginationControls(
+          totalItems: list.length,
+          currentPage: _logsPage,
+          itemLabel: 'logs',
+          onPageChanged: (p) => setState(() => _logsPage = p),
+        ),
+      ],
     );
   }
 

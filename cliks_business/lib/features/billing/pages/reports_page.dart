@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../data/account_provider.dart';
 import '../../navigation/widgets/macos_showroom_menu_card.dart';
 import '../reports/models/reports_models.dart';
@@ -463,25 +465,67 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         : formatReportInr(summary.totalExpenses);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF8F9FB),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth;
-          final isNarrow = w < 640;
+          final isMobile = w < 768;
+          final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+          if (isMobile) {
+            return CustomScrollView(
+              physics: const BouncingScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                    child: _buildMobileHeroSummary(
+                      salesValue: salesValue,
+                      purchasesValue: purchasesValue,
+                      expensesValue: expensesValue,
+                    ),
+                  ),
+                ),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _ReportsStickyTabDelegate(
+                    child: Container(
+                      color: const Color(0xFFF8FAFC),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: _buildMobileTabNav(),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(14, 8, 14, 140 + bottomInset),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (state.summaryError != null)
+                          _buildSummaryErrorBanner(state.summaryError!),
+                        ..._buildSections(w),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
 
           return SingleChildScrollView(
-            padding: EdgeInsets.all(isNarrow ? 14 : 24),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Header
+                // 1. Header (no subtitle wording)
                 Row(
                   children: [
                     Container(
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: _magenta,
+                        color: const Color(0xFF166534),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(LucideIcons.barChart2, color: Colors.white, size: 19),
@@ -500,156 +544,106 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Comprehensive analytical insights into every aspect of your enterprise operations.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                ),
                 const SizedBox(height: 18),
 
-                if (state.summaryError != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFECACA)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            state.summaryError!,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => ref.read(reportsStateProvider.notifier).loadDashboardSummary(forceRefresh: true),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                if (state.summaryError != null)
+                  _buildSummaryErrorBanner(state.summaryError!),
+
                 // 2. 3 Summary KPI Cards
-                if (isNarrow)
-                  Column(
-                    children: [
-                      _kpiCard(
+                Row(
+                  children: [
+                    Expanded(
+                      child: _kpiCard(
                         label: 'TOTAL SALES REVENUE',
                         value: salesValue,
                         icon: LucideIcons.trendingUp,
                         iconBg: _magentaSoft,
                         iconColor: _magenta,
                       ),
-                      const SizedBox(height: 10),
-                      _kpiCard(
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _kpiCard(
                         label: 'TOTAL PURCHASING COST',
                         value: purchasesValue,
                         icon: LucideIcons.box,
                         iconBg: const Color(0xFFEFF6FF),
                         iconColor: const Color(0xFF2563EB),
                       ),
-                      const SizedBox(height: 10),
-                      _kpiCard(
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _kpiCard(
                         label: 'TOTAL OPERATING EXPENSES',
                         value: expensesValue,
                         icon: LucideIcons.fileText,
                         iconBg: const Color(0xFFFEF2F2),
                         iconColor: const Color(0xFFDC2626),
                       ),
-                    ],
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _kpiCard(
-                          label: 'TOTAL SALES REVENUE',
-                          value: salesValue,
-                          icon: LucideIcons.trendingUp,
-                          iconBg: _magentaSoft,
-                          iconColor: _magenta,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _kpiCard(
-                          label: 'TOTAL PURCHASING COST',
-                          value: purchasesValue,
-                          icon: LucideIcons.box,
-                          iconBg: const Color(0xFFEFF6FF),
-                          iconColor: const Color(0xFF2563EB),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _kpiCard(
-                          label: 'TOTAL OPERATING EXPENSES',
-                          value: expensesValue,
-                          icon: LucideIcons.fileText,
-                          iconBg: const Color(0xFFFEF2F2),
-                          iconColor: const Color(0xFFDC2626),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 18),
 
-                // 3. Category Filter Pills Bar
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: List.generate(_tabs.length, (idx) {
-                        final t = _tabs[idx];
-                        final active = _activeTab == idx;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: InkWell(
-                            onTap: () => setState(() => _activeTab = idx),
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                              decoration: BoxDecoration(
-                                color: active ? _magenta : Colors.transparent,
-                                borderRadius: BorderRadius.circular(10),
+                // 3. Category Filter Pills Bar (matching Expenses)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: List.generate(_tabs.length, (idx) {
+                      final t = _tabs[idx];
+                      final active = _activeTab == idx;
+                      const activeColor = Color(0xFF166534);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: InkWell(
+                          onTap: () => setState(() => _activeTab = idx),
+                          borderRadius: BorderRadius.circular(10),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: active ? activeColor : Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: active ? activeColor : const Color(0xFFE2E8F0),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    t.icon,
-                                    size: 14,
-                                    color: active ? Colors.white : const Color(0xFF64748B),
+                              boxShadow: active
+                                  ? [
+                                      BoxShadow(
+                                        color: activeColor.withValues(alpha: 0.22),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ]
+                                  : [],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  t.icon,
+                                  size: 14,
+                                  color: active ? Colors.white : const Color(0xFF64748B),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  t.label,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: active ? FontWeight.bold : FontWeight.w600,
+                                    color: active ? Colors.white : const Color(0xFF475569),
                                   ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    t.label,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: active ? Colors.white : const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
-                        );
-                      }),
-                    ),
+                        ),
+                      );
+                    }),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
                 // 4. Categorized Report Grids
                 ..._buildSections(w),
@@ -661,6 +655,236 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     );
   }
 
+  Widget _buildSummaryErrorBanner(String error) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              error,
+              style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton(
+            onPressed: () => ref.read(reportsStateProvider.notifier).loadDashboardSummary(forceRefresh: true),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileHeroSummary({
+    required String salesValue,
+    required String purchasesValue,
+    required String expensesValue,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.heroGradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroShadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        LucideIcons.barChart2,
+                        color: Colors.white,
+                        size: 12,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'BUSINESS REPORTS',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.activity,
+                      size: 11,
+                      color: Colors.greenAccent.shade100,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'LIVE ANALYTICS',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.greenAccent.shade100,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildHeroChip('Sales Revenue', salesValue, LucideIcons.trendingUp),
+                const SizedBox(width: 6),
+                _buildHeroChip('Purchasing', purchasesValue, LucideIcons.box),
+                const SizedBox(width: 6),
+                _buildHeroChip('Expenses', expensesValue, LucideIcons.fileText),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroChip(String label, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11, color: Colors.white),
+          const SizedBox(width: 5),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.75),
+                ),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileTabNav() {
+    return SizedBox(
+      height: 38,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: Row(
+          children: List.generate(_tabs.length, (index) {
+            final isSelected = _activeTab == index;
+            final isLast = index == _tabs.length - 1;
+            return Padding(
+              padding: EdgeInsets.only(right: isLast ? 0 : 6),
+              child: GestureDetector(
+                onTap: () => setState(() => _activeTab = index),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isSelected ? const Color(0xFF166534) : Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isSelected
+                          ? const Color(0xFF166534)
+                          : const Color(0xFFE5E7EB),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _tabs[index].icon,
+                        size: 12,
+                        color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _tabs[index].label,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                          color: isSelected ? Colors.white : const Color(0xFF374151),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
   Widget _kpiCard({
     required String label,
     required String value,
@@ -668,13 +892,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     required Color iconBg,
     required Color iconColor,
   }) {
-    return Container(
+    return AppCard(
+      topAccentColor: iconColor,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
       child: Row(
         children: [
           Expanded(
@@ -686,13 +906,13 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
                     color: Color(0xFF64748B),
                     letterSpacing: 0.4,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   value,
                   maxLines: 1,
@@ -709,13 +929,13 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           ),
           const SizedBox(width: 10),
           Container(
-            width: 38,
-            height: 38,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: iconBg,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 17, color: iconColor),
+            child: Icon(icon, color: iconColor, size: 17),
           ),
         ],
       ),
@@ -906,4 +1126,32 @@ class _ReportHubCardState extends State<_ReportHubCard> {
       ),
     );
   }
+}
+
+class _ReportsStickyTabDelegate extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  const _ReportsStickyTabDelegate({required this.child});
+
+  @override
+  double get minExtent => 42;
+
+  @override
+  double get maxExtent => 42;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox.expand(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ReportsStickyTabDelegate oldDelegate) => true;
 }

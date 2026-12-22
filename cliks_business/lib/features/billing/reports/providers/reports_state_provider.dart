@@ -1628,6 +1628,11 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
           columns: const ['ANNUAL METRIC', 'CATEGORY', 'STATUS', 'AMOUNT'],
           aboutChart:
               'Annual turnover and GST settlement summary from GET /billing/invoices and GET /gst/reconciliation.',
+          summaryMetrics: {
+            'CONSOLIDATED TURNOVER': formatReportInr(taxableAmt),
+            'ANNUAL OUTPUT TAX PAID': formatReportInr(outputTax),
+            'CUMULATIVE AVAILED ITC': formatReportInr(eligibleItc),
+          },
           rows: rows,
         );
       }
@@ -1646,6 +1651,11 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         columns: const ['SECTION', 'DETAILS', 'TYPE', 'AMOUNT'],
         aboutChart:
             'Monthly GST liability and ITC offset summary from GET /billing/invoices and GET /gst/reconciliation.',
+        summaryMetrics: {
+          'OUTWARD LIABILITY (SALES)': formatReportInr(taxableAmt),
+          'INPUT TAX CREDIT (ITC)': formatReportInr(eligibleItc),
+          'NET CASH OUTFLOW': formatReportInr(netCash),
+        },
         rows: rows,
       );
     }
@@ -1721,6 +1731,11 @@ class ReportsStateNotifier extends StateNotifier<ReportsState> {
         columns: const ['CASH FLOW COMPONENT', 'SOURCE', 'PERIOD', 'AMOUNT'],
         aboutChart:
             'Liquidity inflow vs outflow from GET /reports/sales, GET /expenses, and GET /purchases.',
+        summaryMetrics: {
+          'OPERATIONAL CASH INFLOW': formatReportInr(inflow),
+          'OPERATIONAL CASH OUTFLOW': formatReportInr(outflow),
+          'NET CASH EQUILIBRIUM': formatReportInr(netCash),
+        },
         rows: rows,
       );
     }

@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/pagination_controls.dart';
 import '../../../core/widgets/safe_currency_text.dart';
 import '../inventory_warehouses/models/warehouse_models.dart';
 import '../inventory_warehouses/providers/warehouses_state_provider.dart';
@@ -29,6 +30,8 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
   // 1: Warehouse Stock Registry
   // 2: Goods Inward Historical logs
   int _activeTab = 1;
+  int _godownsPage = 0;
+  int _stockPage = 0;
   final TextEditingController _stockSearchCtrl = TextEditingController();
   final TextEditingController _inwardSearchCtrl = TextEditingController();
 
@@ -584,15 +587,6 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Manage multiple physical godowns, branch storage facilities, inter-warehouse transfers, rack zones, and inward receipts.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Color(0xFF64748B),
-              height: 1.35,
-            ),
-          ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -652,24 +646,14 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
         ),
         const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Warehouse, Godowns & Logistics',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              SizedBox(height: 3),
-              Text(
-                'Manage multiple physical godowns, branch storage facilities, inter-warehouse transfers, rack zones, and inward receipts.',
-                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-              ),
-            ],
+          child: Text(
+            'Warehouse, Godowns & Logistics',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -1082,15 +1066,30 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             (constraints.maxWidth - ((crossAxisCount - 1) * 16)) /
                 crossAxisCount;
 
-        return Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: state.warehouses.map((wh) {
-            return SizedBox(
-              width: itemWidth,
-              child: _buildWarehouseCard(wh, state),
-            );
-          }).toList(),
+        final pagedWarehouses = PaginationControls.paginate(
+          state.warehouses,
+          _godownsPage,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: pagedWarehouses.map((wh) {
+                return SizedBox(
+                  width: itemWidth,
+                  child: _buildWarehouseCard(wh, state),
+                );
+              }).toList(),
+            ),
+            PaginationControls(
+              totalItems: state.warehouses.length,
+              currentPage: _godownsPage,
+              itemLabel: 'warehouses',
+              onPageChanged: (p) => setState(() => _godownsPage = p),
+            ),
+          ],
         );
       },
     );
@@ -1489,7 +1488,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           )
         else if (filtered.isEmpty)
           _buildEmptyBox('No warehouse stock records found.')
-        else
+        else ...[
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1499,10 +1498,14 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             clipBehavior: Clip.antiAlias,
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final pagedStock = PaginationControls.paginate(
+                  filtered,
+                  _stockPage,
+                );
                 final isMacOS =
                     AppColors.isDesktopPlatform(context);
                 if (isMobile && !isMacOS) {
-                  return _buildMobileWarehouseStockCardList(filtered, state);
+                  return _buildMobileWarehouseStockCardList(pagedStock, state);
                 }
 
                 const minWidth = 980.0;
@@ -1562,7 +1565,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
                             ],
                           ),
                         ),
-                        ...filtered.map((item) {
+                        ...pagedStock.map((item) {
                           final prodMeta = state.productsById[item.productId];
                           final unit =
                               prodMeta?.unit ?? item.unit;
@@ -1691,6 +1694,13 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
               },
             ),
           ),
+          PaginationControls(
+            totalItems: filtered.length,
+            currentPage: _stockPage,
+            itemLabel: 'stock items',
+            onPageChanged: (p) => setState(() => _stockPage = p),
+          ),
+        ],
       ],
     );
   }
