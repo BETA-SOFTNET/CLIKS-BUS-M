@@ -77,6 +77,9 @@ class BranchTransferItem {
   final String fromBranch;
   final String toBranch;
   final String product;
+  final String fromBranchId;
+  final String toBranchId;
+  final String productId;
   final int quantity;
   final String reason;
   final String status;
@@ -88,6 +91,9 @@ class BranchTransferItem {
     required this.fromBranch,
     required this.toBranch,
     required this.product,
+    this.fromBranchId = '',
+    this.toBranchId = '',
+    this.productId = '',
     required this.quantity,
     required this.reason,
     this.status = 'Dispatched',
@@ -456,6 +462,31 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
 
   // ─── ACTION DIALOGS ──────────────────────────────────────────
 
+  String get _effectiveBranchId {
+    if (_selectedShowroomId.isNotEmpty &&
+        _showrooms.any((b) => b.id == _selectedShowroomId)) {
+      return _selectedShowroomId;
+    }
+    return _showrooms.isNotEmpty ? _showrooms.first.id : '';
+  }
+
+  String? get _activeEmailArg {
+    final e = ref.read(activeAccountProvider).email.trim();
+    return e.isEmpty ? null : e;
+  }
+
+  void _showApiSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? const Color(0xFFDC2626) : const Color(0xFF0E4D34),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
   void _openTransferStockDialog() {
     showDialog(
       context: context,
@@ -463,18 +494,30 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
       builder: (ctx) => _TransferGoodsAcrossShowroomsDialog(
         showrooms: _showrooms,
         products: _products,
-        onConfirmTransfer: (item) {
-          setState(() {
-            _transfers.insert(0, item);
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Dispatched transfer of ${item.quantity} units to ${item.toBranch}.'),
-              backgroundColor: const Color(0xFF0E4D34),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        onConfirmTransfer: (item) async {
+          try {
+            final api = ref.read(salesInvoiceApiServiceProvider);
+            await api.post(
+              '/branches/transfers',
+              accountEmail: _activeEmailArg,
+              body: {
+                'from_branch_id': int.tryParse(item.fromBranchId) ?? item.fromBranchId,
+                'to_branch_id': int.tryParse(item.toBranchId) ?? item.toBranchId,
+                'transfer_type': 'FORWARD',
+                'notes': item.reason,
+                'items': [
+                  {
+                    'product_id': int.tryParse(item.productId) ?? item.productId,
+                    'quantity': item.quantity,
+                  }
+                ],
+              },
+            );
+            await _loadData();
+            _showApiSnack('Dispatched transfer of ${item.quantity} units to ${item.toBranch}.');
+          } catch (e) {
+            _showApiSnack('Failed to dispatch transfer: $e', isError: true);
+          }
         },
       ),
     );
@@ -487,18 +530,30 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
       builder: (ctx) => _ReturnGoodsToMainWarehouseDialog(
         showrooms: _showrooms,
         products: _products,
-        onConfirmReturn: (item) {
-          setState(() {
-            _transfers.insert(0, item);
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Dispatched return of ${item.quantity} units to Central Warehouse.'),
-              backgroundColor: const Color(0xFFDC2626),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        onConfirmReturn: (item) async {
+          try {
+            final api = ref.read(salesInvoiceApiServiceProvider);
+            await api.post(
+              '/branches/transfers/return-to-main',
+              accountEmail: _activeEmailArg,
+              body: {
+                'from_branch_id': int.tryParse(item.fromBranchId) ?? item.fromBranchId,
+                'to_branch_id': int.tryParse(item.toBranchId) ?? item.toBranchId,
+                'return_reason': item.reason,
+                'notes': item.reason,
+                'items': [
+                  {
+                    'product_id': int.tryParse(item.productId) ?? item.productId,
+                    'quantity': item.quantity,
+                  }
+                ],
+              },
+            );
+            await _loadData();
+            _showApiSnack('Dispatched return of ${item.quantity} units to Central Warehouse.');
+          } catch (e) {
+            _showApiSnack('Failed to dispatch return: $e', isError: true);
+          }
         },
       ),
     );
@@ -511,11 +566,10 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
       builder: (ctx) => _RegisterNewShowroomDialog(
         onRegister: (newShowroom) async {
           try {
-            final accountEmail = ref.read(activeAccountProvider).email.trim();
             final api = ref.read(salesInvoiceApiServiceProvider);
             await api.post(
               '/branches',
-              accountEmail: accountEmail.isEmpty ? null : accountEmail,
+              accountEmail: _activeEmailArg,
               body: {
                 'name': newShowroom.name,
                 'code': newShowroom.code,
@@ -524,31 +578,15 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                 'city': newShowroom.city,
                 'phone': newShowroom.phone,
                 'gstin': newShowroom.gstin,
+                'is_main_branch': newShowroom.isHQ ? 1 : 0,
                 'is_hq': newShowroom.isHQ,
               },
             );
             await _loadData();
-          } catch (_) {
-            if (!mounted) return;
-            setState(() {
-              if (newShowroom.isHQ) {
-                for (var s in _showrooms) {
-                  s.isHQ = false;
-                }
-              }
-              _showrooms.add(newShowroom);
-              _activeTabIndex = 0;
-            });
+            _showApiSnack('Showroom "${newShowroom.name}" registered successfully.');
+          } catch (e) {
+            _showApiSnack('Failed to register showroom: $e', isError: true);
           }
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Showroom "${newShowroom.name}" registered successfully.'),
-              backgroundColor: const Color(0xFF0E4D34),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
         },
       ),
     );
@@ -573,25 +611,37 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
   }
 
   void _openAdjustStockDialog(BranchStockProduct product) {
+    final branchId = _effectiveBranchId;
+    final branchName = _showrooms
+            .where((s) => s.id == branchId)
+            .firstOrNull
+            ?.name ??
+        'Showroom';
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (ctx) => _AdjustStockForShowroomDialog(
         product: product,
-        showroomName: _showrooms.isNotEmpty ? _showrooms.first.name : 'Main Showroom',
-        onSave: (newStock) {
-          setState(() {
-            product.stock = newStock;
-            _recalculateShowroomStats();
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Stock updated for "${product.name}" to $newStock PCS.'),
-              backgroundColor: const Color(0xFF0E4D34),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        showroomName: branchName,
+        onSave: (newStock) async {
+          if (branchId.isEmpty) return;
+          try {
+            final api = ref.read(salesInvoiceApiServiceProvider);
+            await api.post(
+              '/branches/stock/adjust',
+              accountEmail: _activeEmailArg,
+              body: {
+                'branch_id': int.tryParse(branchId) ?? branchId,
+                'product_id': int.tryParse(product.id) ?? product.id,
+                'quantity': newStock,
+                'low_stock_threshold': product.threshold,
+              },
+            );
+            await _loadData();
+            _showApiSnack('Stock updated for "${product.name}" to $newStock PCS.');
+          } catch (e) {
+            _showApiSnack('Failed to update stock: $e', isError: true);
+          }
         },
       ),
     );
@@ -603,18 +653,31 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (ctx) => _RequestShowroomPromotionDialog(
         showrooms: _showrooms,
-        onCreated: (newPromo) {
-          setState(() {
-            _promotions.insert(0, newPromo);
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Promotion request submitted for "${newPromo.showroomName}".'),
-              backgroundColor: const Color(0xFF0E4D34),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
+        onCreated: (newPromo) async {
+          try {
+            final api = ref.read(salesInvoiceApiServiceProvider);
+            await api.post(
+              '/branches/promotions/request',
+              accountEmail: _activeEmailArg,
+              body: {
+                'branch_id': int.tryParse(newPromo.showroomId) ?? newPromo.showroomId,
+                'title': newPromo.title,
+                'discount_type': newPromo.discountType,
+                'discount_value': newPromo.discountValue,
+                'discount_percentage': newPromo.discountType.contains('Percentage') ? newPromo.discountValue : 0,
+                'scope': newPromo.scope,
+                'min_bill_amount': newPromo.minBillAmount,
+                'start_date': newPromo.startDate,
+                'end_date': newPromo.endDate,
+                'justification': newPromo.justification,
+                'description': newPromo.justification,
+              },
+            );
+            await _loadData();
+            _showApiSnack('Promotion request submitted for "${newPromo.showroomName}".');
+          } catch (e) {
+            _showApiSnack('Failed to submit promotion: $e', isError: true);
+          }
         },
       ),
     );
@@ -627,66 +690,86 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
     final addrCtrl = TextEditingController(text: showroom.address);
     final cityCtrl = TextEditingController(text: showroom.city);
     final phoneCtrl = TextEditingController(text: showroom.phone);
+    bool isSaving = false;
 
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.4),
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(LucideIcons.pencil, size: 18, color: Color(0xFF0E4D34)),
-            SizedBox(width: 8),
-            Text('Edit Showroom Profile', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          ],
-        ),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Showroom Name')),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(child: TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Branch Code'))),
-                    const SizedBox(width: 12),
-                    Expanded(child: TextField(controller: prefixCtrl, decoration: const InputDecoration(labelText: 'Invoice Prefix'))),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Address')),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(child: TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City'))),
-                    const SizedBox(width: 12),
-                    Expanded(child: TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone Number'))),
-                  ],
-                ),
-              ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(LucideIcons.pencil, size: 18, color: Color(0xFF0E4D34)),
+              SizedBox(width: 8),
+              Text('Edit Showroom Profile', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Showroom Name')),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Branch Code'))),
+                      const SizedBox(width: 12),
+                      Expanded(child: TextField(controller: prefixCtrl, decoration: const InputDecoration(labelText: 'Invoice Prefix'))),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Address')),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City'))),
+                      const SizedBox(width: 12),
+                      Expanded(child: TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone Number'))),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0E4D34), foregroundColor: Colors.white),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      setModalState(() => isSaving = true);
+                      try {
+                        final api = ref.read(salesInvoiceApiServiceProvider);
+                        await api.put(
+                          '/branches/${showroom.id}',
+                          accountEmail: _activeEmailArg,
+                          body: {
+                            'name': nameCtrl.text.trim(),
+                            'code': codeCtrl.text.trim(),
+                            'invoice_prefix': prefixCtrl.text.trim(),
+                            'address': addrCtrl.text.trim(),
+                            'city': cityCtrl.text.trim(),
+                            'phone': phoneCtrl.text.trim(),
+                          },
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _loadData();
+                        _showApiSnack('Showroom updated successfully.');
+                      } catch (e) {
+                        setModalState(() => isSaving = false);
+                        _showApiSnack('Failed to update showroom: $e', isError: true);
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Save Changes'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0E4D34), foregroundColor: Colors.white),
-            onPressed: () {
-              setState(() {
-                showroom.name = nameCtrl.text.trim();
-                showroom.code = codeCtrl.text.trim();
-                showroom.invoicePrefix = prefixCtrl.text.trim();
-                showroom.address = addrCtrl.text.trim();
-                showroom.city = cityCtrl.text.trim();
-                showroom.phone = phoneCtrl.text.trim();
-              });
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save Changes'),
-          ),
-        ],
       ),
     );
   }
@@ -831,7 +914,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
         children: [
           _buildHeaderButton(
             icon: LucideIcons.plus,
-            label: '+ Add Showroom',
+            label: 'Add Showroom',
             isOutlined: false,
             backgroundColor: const Color(0xFF0E4D34),
             textColor: Colors.white,
@@ -1132,7 +1215,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
         // 4. + Add Showroom (Solid Green)
         _buildHeaderButton(
           icon: LucideIcons.plus,
-          label: '+ Add Showroom',
+          label: 'Add Showroom',
           isOutlined: false,
           backgroundColor: const Color(0xFF0E4D34),
           textColor: Colors.white,
@@ -2442,21 +2525,31 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                   Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          for (var p in shortages) {
-                            p.stock += p.suggestedReorder;
-                          }
-                          _recalculateShowroomStats();
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Auto-indent requisition dispatched for ${shortages.length} items to Main Showroom.'),
-                            backgroundColor: const Color(0xFF0E4D34),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
+                      onTap: shortages.isEmpty
+                          ? null
+                          : () async {
+                              final branchId = _effectiveBranchId;
+                              if (branchId.isEmpty) return;
+                              try {
+                                final api = ref.read(salesInvoiceApiServiceProvider);
+                                await api.post(
+                                  '/branches/$branchId/auto-requisition',
+                                  accountEmail: _activeEmailArg,
+                                  body: {
+                                    'items': shortages
+                                        .map((p) => {
+                                              'product_id': int.tryParse(p.id) ?? p.id,
+                                              'quantity': p.suggestedReorder,
+                                            })
+                                        .toList(),
+                                  },
+                                );
+                                await _loadData();
+                                _showApiSnack('Auto-indent requisition dispatched for ${shortages.length} items.');
+                              } catch (e) {
+                                _showApiSnack('Auto-indent failed: $e', isError: true);
+                              }
+                            },
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -2603,34 +2696,83 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Table Top Title Row
+              // Table Top Title Row (responsive to prevent overflow on mobile)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: _selectAllReplenishment,
-                      activeColor: const Color(0xFF059669),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                      onChanged: (val) {
-                        setState(() {
-                          _selectAllReplenishment = val ?? false;
-                          for (var p in shortages) {
-                            p.isSelectedForIndent = _selectAllReplenishment;
-                          }
-                        });
-                      },
-                    ),
-                    const Text(
-                      'Items Requiring Replenishment',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                    ),
-                    const Spacer(),
-                    const Text(
-                      'Central Warehouse: Main Showroom',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                    ),
-                  ],
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Builder(
+                  builder: (context) {
+                    final mainHubName = _showrooms
+                            .where((s) => s.isHQ)
+                            .firstOrNull
+                            ?.name ??
+                        (_showrooms.isNotEmpty ? _showrooms.first.name : 'Main Hub');
+                    return isMobile
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Checkbox(
+                                    value: _selectAllReplenishment,
+                                    activeColor: const Color(0xFF059669),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                                    onChanged: (val) {
+                                      setState(() {
+                                        _selectAllReplenishment = val ?? false;
+                                        for (var p in shortages) {
+                                          p.isSelectedForIndent = _selectAllReplenishment;
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  const Expanded(
+                                    child: Text(
+                                      'Items Requiring Replenishment',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 12),
+                                child: Text(
+                                  'Central Warehouse: $mainHubName',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Checkbox(
+                                value: _selectAllReplenishment,
+                                activeColor: const Color(0xFF059669),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                                onChanged: (val) {
+                                  setState(() {
+                                    _selectAllReplenishment = val ?? false;
+                                    for (var p in shortages) {
+                                      p.isSelectedForIndent = _selectAllReplenishment;
+                                    }
+                                  });
+                                },
+                              ),
+                              const Expanded(
+                                child: Text(
+                                  'Items Requiring Replenishment',
+                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Central Warehouse: $mainHubName',
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          );
+                  },
                 ),
               ),
 
@@ -2758,18 +2900,28 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: () {
-                                setState(() {
-                                  p.stock += p.suggestedReorder;
-                                  _recalculateShowroomStats();
-                                });
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Indent requisition created for "${p.name}". Stock increased by +${p.suggestedReorder} PCS.'),
-                                    backgroundColor: const Color(0xFF0E4D34),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
+                              onTap: () async {
+                                final branchId = _effectiveBranchId;
+                                if (branchId.isEmpty) return;
+                                try {
+                                  final api = ref.read(salesInvoiceApiServiceProvider);
+                                  await api.post(
+                                    '/branches/$branchId/auto-requisition',
+                                    accountEmail: _activeEmailArg,
+                                    body: {
+                                      'items': [
+                                        {
+                                          'product_id': int.tryParse(p.id) ?? p.id,
+                                          'quantity': p.suggestedReorder,
+                                        }
+                                      ],
+                                    },
+                                  );
+                                  await _loadData();
+                                  _showApiSnack('Indent requisition created for "${p.name}".');
+                                } catch (e) {
+                                  _showApiSnack('Indent failed: $e', isError: true);
+                                }
                               },
                               borderRadius: BorderRadius.circular(6),
                               child: Container(
@@ -3575,6 +3727,43 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
     );
   }
 
+  Future<void> _updatePromotionStatus(ShowroomPromotionItem p, String newStatus) async {
+    try {
+      final api = ref.read(salesInvoiceApiServiceProvider);
+      final apiStatus = newStatus == 'Approved / Active'
+          ? 'APPROVED'
+          : (newStatus == 'Paused'
+              ? 'PAUSED'
+              : (newStatus == 'Rejected' ? 'REJECTED' : 'PENDING'));
+      await api.put(
+        '/branches/promotions/${p.id}/status',
+        accountEmail: _activeEmailArg,
+        body: {
+          'status': apiStatus,
+          'rejection_reason': '',
+        },
+      );
+      await _loadData();
+      _showApiSnack('Promotion status updated to $newStatus.');
+    } catch (e) {
+      _showApiSnack('Failed to update promotion: $e', isError: true);
+    }
+  }
+
+  Future<void> _deletePromotion(ShowroomPromotionItem p) async {
+    try {
+      final api = ref.read(salesInvoiceApiServiceProvider);
+      await api.delete(
+        '/branches/promotions/${p.id}',
+        accountEmail: _activeEmailArg,
+      );
+      await _loadData();
+      _showApiSnack('Promotion deleted.');
+    } catch (e) {
+      _showApiSnack('Failed to delete promotion: $e', isError: true);
+    }
+  }
+
   Widget _buildMobilePromosList(List<ShowroomPromotionItem> items) {
     return ListView.separated(
       shrinkWrap: true,
@@ -3730,11 +3919,10 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       OutlinedButton(
-                        onPressed: () {
-                          setState(() {
-                            p.status = isActive ? 'Paused' : 'Approved / Active';
-                          });
-                        },
+                        onPressed: () => _updatePromotionStatus(
+                          p,
+                          isActive ? 'Paused' : 'Approved / Active',
+                        ),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           minimumSize: Size.zero,
@@ -3750,7 +3938,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                       const SizedBox(width: 6),
                       IconButton(
                         icon: const Icon(LucideIcons.trash2, size: 15, color: Color(0xFF94A3B8)),
-                        onPressed: () => setState(() => _promotions.remove(p)),
+                        onPressed: () => _deletePromotion(p),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),
@@ -3963,16 +4151,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                   children: [
                     if (p.status == 'Pending Approval') ...[
                       InkWell(
-                        onTap: () {
-                          setState(() => p.status = 'Approved / Active');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text("Promotion '${p.title}' approved for ${p.showroomName}!"),
-                              backgroundColor: const Color(0xFF0E4D34),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
+                        onTap: () => _updatePromotionStatus(p, 'Approved / Active'),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
@@ -3985,16 +4164,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                       ),
                       const SizedBox(width: 6),
                       InkWell(
-                        onTap: () {
-                          setState(() => p.status = 'Rejected');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text("Promotion '${p.title}' rejected."),
-                              backgroundColor: const Color(0xFFDC2626),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
+                        onTap: () => _updatePromotionStatus(p, 'Rejected'),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
@@ -4007,9 +4177,10 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                       ),
                     ] else ...[
                       InkWell(
-                        onTap: () {
-                          setState(() => p.status = p.status == 'Approved / Active' ? 'Rejected' : 'Approved / Active');
-                        },
+                        onTap: () => _updatePromotionStatus(
+                          p,
+                          p.status == 'Approved / Active' ? 'Paused' : 'Approved / Active',
+                        ),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
@@ -4018,7 +4189,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                             border: Border.all(color: const Color(0xFFCBD5E1)),
                           ),
                           child: Text(
-                            p.status == 'Approved / Active' ? 'Deactivate' : 'Reactivate',
+                            p.status == 'Approved / Active' ? 'Pause' : 'Activate',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
                           ),
                         ),
@@ -4027,16 +4198,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                     const SizedBox(width: 6),
                     IconButton(
                       icon: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFF94A3B8)),
-                      onPressed: () {
-                        setState(() => _promotions.remove(p));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Promotion deleted.'),
-                            backgroundColor: Color(0xFF0F172A),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
+                      onPressed: () => _deletePromotion(p),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                     ),
@@ -4094,30 +4256,69 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
           const SizedBox(height: 16),
 
           // Live Summary Strip from /branches/customers/cross-branch
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              _buildSingleMetricCard(
-                title: 'TOTAL CUSTOMERS',
-                value: '$_crossBranchTotalCustomers',
-                subtext: 'Cross-branch registry',
-                subtextColor: const Color(0xFF0E4D34),
+          if (isMobile)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 175,
+                    child: _buildSingleMetricCard(
+                      title: 'TOTAL CUSTOMERS',
+                      value: '$_crossBranchTotalCustomers',
+                      subtext: 'Cross-branch registry',
+                      subtextColor: const Color(0xFF0E4D34),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 175,
+                    child: _buildSingleMetricCard(
+                      title: 'TOTAL LOYALTY POINTS',
+                      value: _crossBranchTotalLoyaltyPoints.toStringAsFixed(0),
+                      subtext: 'Redeemable across outlets',
+                      subtextColor: const Color(0xFF2563EB),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 175,
+                    child: _buildSingleMetricCard(
+                      title: 'TOTAL STORE CREDIT',
+                      value: formatInr(_crossBranchTotalStoreCredit),
+                      subtext: 'Shared credit notes',
+                      subtextColor: const Color(0xFF16A34A),
+                    ),
+                  ),
+                ],
               ),
-              _buildSingleMetricCard(
-                title: 'TOTAL LOYALTY POINTS',
-                value: _crossBranchTotalLoyaltyPoints.toStringAsFixed(0),
-                subtext: 'Redeemable across outlets',
-                subtextColor: const Color(0xFF2563EB),
-              ),
-              _buildSingleMetricCard(
-                title: 'TOTAL STORE CREDIT',
-                value: formatInr(_crossBranchTotalStoreCredit),
-                subtext: 'Shared credit notes',
-                subtextColor: const Color(0xFF16A34A),
-              ),
-            ],
-          ),
+            )
+          else
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                _buildSingleMetricCard(
+                  title: 'TOTAL CUSTOMERS',
+                  value: '$_crossBranchTotalCustomers',
+                  subtext: 'Cross-branch registry',
+                  subtextColor: const Color(0xFF0E4D34),
+                ),
+                _buildSingleMetricCard(
+                  title: 'TOTAL LOYALTY POINTS',
+                  value: _crossBranchTotalLoyaltyPoints.toStringAsFixed(0),
+                  subtext: 'Redeemable across outlets',
+                  subtextColor: const Color(0xFF2563EB),
+                ),
+                _buildSingleMetricCard(
+                  title: 'TOTAL STORE CREDIT',
+                  value: formatInr(_crossBranchTotalStoreCredit),
+                  subtext: 'Shared credit notes',
+                  subtextColor: const Color(0xFF16A34A),
+                ),
+              ],
+            ),
           const SizedBox(height: 18),
 
           if (filteredCustomers.isEmpty)
@@ -4618,6 +4819,9 @@ class _TransferGoodsAcrossShowroomsDialogState
                       fromBranch: fromName,
                       toBranch: toName,
                       product: prodName,
+                      fromBranchId: _sourceShowroomId ?? '',
+                      toBranchId: _destinationShowroomId ?? '',
+                      productId: _selectedProductId ?? '',
                       quantity: qty,
                       reason: _notesController.text.trim().isEmpty
                           ? 'Stock balancing for retail sale'
@@ -4942,11 +5146,11 @@ class _ReturnGoodsToMainWarehouseDialogState
                             .firstOrNull
                             ?.name ??
                         'Origin';
-                    final mainHub = widget.showrooms
+                    final mainHubObj = widget.showrooms
                             .where((s) => s.isHQ)
-                            .firstOrNull
-                            ?.name ??
-                        'Main Central Hub';
+                            .firstOrNull ??
+                        (widget.showrooms.isNotEmpty ? widget.showrooms.first : null);
+                    final mainHub = mainHubObj?.name ?? 'Main Central Hub';
                     final prodName = widget.products
                             .where((p) => p.id == _selectedProductId)
                             .firstOrNull
@@ -4959,6 +5163,9 @@ class _ReturnGoodsToMainWarehouseDialogState
                       fromBranch: originName,
                       toBranch: mainHub,
                       product: prodName,
+                      fromBranchId: _originShowroomId ?? '',
+                      toBranchId: mainHubObj?.id ?? '',
+                      productId: _selectedProductId ?? '',
                       quantity: qty,
                       reason: _notesController.text.trim().isEmpty ? _returnReason : _notesController.text.trim(),
                       isReturn: true,
