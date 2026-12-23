@@ -141,7 +141,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path.endsWith('/ca/team/members')) {
+        if (request.url.path.endsWith('/ca/invitations/outgoing')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -161,7 +161,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path.endsWith('/ca/team/requests')) {
+        if (request.url.path.endsWith('/ca/invitations/incoming')) {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -203,7 +203,7 @@ void main() {
       String? postedTeamBody;
       String? postedScanBody;
       final client = MockClient((request) async {
-        if (request.url.path.endsWith('/ca/team/invite') &&
+        if (request.url.path.endsWith('/ca/invitations') &&
             request.method == 'POST') {
           postedTeamBody = request.body;
           return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
@@ -335,7 +335,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path.endsWith('/ca/finpro/activate')) {
+        if (request.url.path.endsWith('/ca/activate-finpro')) {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           activatedPlan = body['planName'] as String?;
           return http.Response(
@@ -616,7 +616,7 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/ca/finpro/activate')) {
+        if (path.endsWith('/ca/activate-finpro')) {
           subscribed = true;
           return http.Response(jsonEncode({'success': true}), 200);
         }
@@ -636,7 +636,7 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/ca/team/invite') && request.method == 'POST') {
+        if (path.endsWith('/ca/invitations') && request.method == 'POST') {
           invitedTeam = true;
           return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
         }
@@ -675,7 +675,7 @@ void main() {
 
       bool invitedTeam = false;
       final client = MockClient((request) async {
-        if (request.url.path.endsWith('/ca/team/invite') &&
+        if (request.url.path.endsWith('/ca/invitations') &&
             request.method == 'POST') {
           invitedTeam = true;
           return http.Response(jsonEncode({'success': true, 'data': {}}), 200);

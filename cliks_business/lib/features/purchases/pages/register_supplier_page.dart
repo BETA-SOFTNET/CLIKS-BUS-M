@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../suppliers/utils/supplier_form_validators.dart';
 
 class RegisterSupplierPage extends ConsumerStatefulWidget {
   const RegisterSupplierPage({super.key});
@@ -41,6 +43,22 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
   String _paymentTerms = 'Net 30';
 
   final String _vendorCode = 'SUP-${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}';
+  bool _submittedOnce = false;
+  final Set<String> _touchedFields = <String>{};
+
+  void _onFieldChanged(String fieldKey) {
+    if (!mounted) return;
+    setState(() {
+      _touchedFields.add(fieldKey);
+    });
+  }
+
+  String? _fieldError(String fieldKey, String? Function() validator) {
+    if (!_submittedOnce && !_touchedFields.contains(fieldKey)) {
+      return null;
+    }
+    return validator();
+  }
 
   @override
   void dispose() {
@@ -228,9 +246,31 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
                         ),
                         ElevatedButton.icon(
                           onPressed: () {
-                            if (_businessNameCtrl.text.trim().isEmpty) {
+                            setState(() => _submittedOnce = true);
+                            final errors = <String?>[
+                              SupplierFormValidators.validateBusinessName(_businessNameCtrl.text),
+                              SupplierFormValidators.validateContactPerson(_contactPersonCtrl.text),
+                              SupplierFormValidators.validatePhone(_mobileCtrl.text),
+                              SupplierFormValidators.validatePhone(_altPhoneCtrl.text),
+                              SupplierFormValidators.validateEmail(_emailCtrl.text),
+                              SupplierFormValidators.validateWebsite(_websiteCtrl.text),
+                              SupplierFormValidators.validateGstin(
+                                _gstinCtrl.text,
+                                taxRegistration: _taxRegistration,
+                              ),
+                              SupplierFormValidators.validatePan(_panCtrl.text),
+                              SupplierFormValidators.validateCity(_cityCtrl.text),
+                              SupplierFormValidators.validatePincode(_pincodeCtrl.text),
+                              SupplierFormValidators.validateBankAccount(_bankAccountCtrl.text),
+                              SupplierFormValidators.validateIfsc(_ifscCtrl.text),
+                              SupplierFormValidators.validateUpi(_upiCtrl.text),
+                              SupplierFormValidators.validateOpeningBalance(_openingBalanceCtrl.text),
+                              SupplierFormValidators.validateCreditLimit(_creditLimitCtrl.text),
+                            ].whereType<String>().toList();
+
+                            if (errors.isNotEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Please enter Supplier / Business Name')),
+                                SnackBar(content: Text(errors.first)),
                               );
                               return;
                             }
@@ -282,8 +322,24 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
 
-          final f1 = _buildInputField(label: 'Supplier / Business Name *', controller: _businessNameCtrl, hint: 'e.g. TechCorp India Pvt Ltd', icon: LucideIcons.building2);
-          final f2 = _buildInputField(label: 'Contact Person', controller: _contactPersonCtrl, hint: 'e.g. Harish Menon', icon: LucideIcons.user);
+          final f1 = _buildInputField(
+            label: 'Supplier / Business Name *',
+            controller: _businessNameCtrl,
+            hint: 'e.g. TechCorp India Pvt Ltd',
+            icon: LucideIcons.building2,
+            inputFormatters: SupplierFormValidators.businessNameFormatters,
+            errorText: _fieldError('businessName', () => SupplierFormValidators.validateBusinessName(_businessNameCtrl.text)),
+            onChanged: (_) => _onFieldChanged('businessName'),
+          );
+          final f2 = _buildInputField(
+            label: 'Contact Person',
+            controller: _contactPersonCtrl,
+            hint: 'e.g. Harish Menon',
+            icon: LucideIcons.user,
+            inputFormatters: SupplierFormValidators.contactPersonFormatters,
+            errorText: _fieldError('contactPerson', () => SupplierFormValidators.validateContactPerson(_contactPersonCtrl.text)),
+            onChanged: (_) => _onFieldChanged('contactPerson'),
+          );
           final f3 = _buildDropdownField(
             label: 'Supplier Type',
             value: _supplierType,
@@ -292,11 +348,47 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
             onChanged: (v) => setState(() => _supplierType = v!),
           );
 
-          final f4 = _buildInputField(label: 'Mobile Number *', controller: _mobileCtrl, hint: 'e.g. 9876543210', icon: LucideIcons.phone, keyboardType: TextInputType.phone);
-          final f5 = _buildInputField(label: 'Alternate Phone', controller: _altPhoneCtrl, hint: 'e.g. 9123456780', icon: LucideIcons.phoneCall, keyboardType: TextInputType.phone);
+          final f4 = _buildInputField(
+            label: 'Mobile Number',
+            controller: _mobileCtrl,
+            hint: 'e.g. 9876543210',
+            icon: LucideIcons.phone,
+            keyboardType: TextInputType.phone,
+            inputFormatters: SupplierFormValidators.phoneFormatters,
+            errorText: _fieldError('mobile', () => SupplierFormValidators.validatePhone(_mobileCtrl.text)),
+            onChanged: (_) => _onFieldChanged('mobile'),
+          );
+          final f5 = _buildInputField(
+            label: 'Alternate Phone',
+            controller: _altPhoneCtrl,
+            hint: 'e.g. 9123456780',
+            icon: LucideIcons.phoneCall,
+            keyboardType: TextInputType.phone,
+            inputFormatters: SupplierFormValidators.phoneFormatters,
+            errorText: _fieldError('altPhone', () => SupplierFormValidators.validatePhone(_altPhoneCtrl.text)),
+            onChanged: (_) => _onFieldChanged('altPhone'),
+          );
 
-          final f6 = _buildInputField(label: 'Email Address *', controller: _emailCtrl, hint: 'e.g. supplier@company.com', icon: LucideIcons.mail, keyboardType: TextInputType.emailAddress);
-          final f7 = _buildInputField(label: 'Website Link', controller: _websiteCtrl, hint: 'e.g. www.company.com', icon: LucideIcons.link2);
+          final f6 = _buildInputField(
+            label: 'Email Address',
+            controller: _emailCtrl,
+            hint: 'e.g. supplier@company.com',
+            icon: LucideIcons.mail,
+            keyboardType: TextInputType.emailAddress,
+            inputFormatters: SupplierFormValidators.emailFormatters,
+            errorText: _fieldError('email', () => SupplierFormValidators.validateEmail(_emailCtrl.text)),
+            onChanged: (_) => _onFieldChanged('email'),
+          );
+          final f7 = _buildInputField(
+            label: 'Website Link',
+            controller: _websiteCtrl,
+            hint: 'e.g. www.company.com',
+            icon: LucideIcons.link2,
+            keyboardType: TextInputType.url,
+            inputFormatters: SupplierFormValidators.websiteFormatters,
+            errorText: _fieldError('website', () => SupplierFormValidators.validateWebsite(_websiteCtrl.text)),
+            onChanged: (_) => _onFieldChanged('website'),
+          );
 
           if (isNarrow) {
             return Column(
@@ -359,14 +451,41 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
 
-          final f1 = _buildInputField(label: 'GSTIN ID', controller: _gstinCtrl, hint: 'e.g. 27AABCU9603R1ZN', icon: LucideIcons.creditCard);
-          final f2 = _buildInputField(label: 'PAN Number', controller: _panCtrl, hint: 'e.g. ABCDE1234F', icon: LucideIcons.fileText);
+          final f1 = _buildInputField(
+            label: 'GSTIN ID',
+            controller: _gstinCtrl,
+            hint: 'e.g. 27AABCU9603R1ZN',
+            icon: LucideIcons.creditCard,
+            inputFormatters: SupplierFormValidators.gstinFormatters,
+            errorText: _fieldError(
+              'gstin',
+              () => SupplierFormValidators.validateGstin(
+                _gstinCtrl.text,
+                taxRegistration: _taxRegistration,
+              ),
+            ),
+            onChanged: (_) => _onFieldChanged('gstin'),
+          );
+          final f2 = _buildInputField(
+            label: 'PAN Number',
+            controller: _panCtrl,
+            hint: 'e.g. ABCDE1234F',
+            icon: LucideIcons.fileText,
+            inputFormatters: SupplierFormValidators.panFormatters,
+            errorText: _fieldError('pan', () => SupplierFormValidators.validatePan(_panCtrl.text)),
+            onChanged: (_) => _onFieldChanged('pan'),
+          );
           final f3 = _buildDropdownField(
             label: 'Tax Registration',
             value: _taxRegistration,
             icon: LucideIcons.shieldCheck,
             items: const ['Registered Business', 'Composition Dealer', 'Unregistered'],
-            onChanged: (v) => setState(() => _taxRegistration = v!),
+            onChanged: (v) => setState(() {
+              _taxRegistration = v!;
+              if (_gstinCtrl.text.trim().isNotEmpty) {
+                _touchedFields.add('gstin');
+              }
+            }),
           );
           final f4 = _buildDropdownField(
             label: 'State of Supply',
@@ -416,10 +535,41 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 620;
 
-          final f1 = _buildInputField(label: 'Billing Headquarters Address', controller: _billingAddressCtrl, hint: 'e.g. No: 3663, TNHB Color', icon: LucideIcons.building);
-          final f2 = _buildInputField(label: 'Shipping Warehouse Address', controller: _shippingAddressCtrl, hint: 'e.g. TNHB Industrial Area', icon: LucideIcons.warehouse);
-          final f3 = _buildInputField(label: 'City', controller: _cityCtrl, hint: 'e.g. Chennai', icon: LucideIcons.building);
-          final f4 = _buildInputField(label: 'Postal Code (Pincode)', controller: _pincodeCtrl, hint: 'e.g. 602001', icon: LucideIcons.mail, keyboardType: TextInputType.number);
+          final f1 = _buildInputField(
+            label: 'Billing Headquarters Address',
+            controller: _billingAddressCtrl,
+            hint: 'e.g. No: 3663, TNHB Color',
+            icon: LucideIcons.building,
+            inputFormatters: SupplierFormValidators.addressFormatters,
+            onChanged: (_) => _onFieldChanged('billingAddress'),
+          );
+          final f2 = _buildInputField(
+            label: 'Shipping Warehouse Address',
+            controller: _shippingAddressCtrl,
+            hint: 'e.g. TNHB Industrial Area',
+            icon: LucideIcons.warehouse,
+            inputFormatters: SupplierFormValidators.addressFormatters,
+            onChanged: (_) => _onFieldChanged('shippingAddress'),
+          );
+          final f3 = _buildInputField(
+            label: 'City',
+            controller: _cityCtrl,
+            hint: 'e.g. Chennai',
+            icon: LucideIcons.building,
+            inputFormatters: SupplierFormValidators.cityFormatters,
+            errorText: _fieldError('city', () => SupplierFormValidators.validateCity(_cityCtrl.text)),
+            onChanged: (_) => _onFieldChanged('city'),
+          );
+          final f4 = _buildInputField(
+            label: 'Postal Code (Pincode)',
+            controller: _pincodeCtrl,
+            hint: 'e.g. 602001',
+            icon: LucideIcons.mail,
+            keyboardType: TextInputType.number,
+            inputFormatters: SupplierFormValidators.pincodeFormatters,
+            errorText: _fieldError('pincode', () => SupplierFormValidators.validatePincode(_pincodeCtrl.text)),
+            onChanged: (_) => _onFieldChanged('pincode'),
+          );
 
           if (isNarrow) {
             return Column(
@@ -464,9 +614,34 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
             builder: (context, constraints) {
               final isNarrow = constraints.maxWidth < 620;
 
-              final f1 = _buildInputField(label: 'Bank Account Number', controller: _bankAccountCtrl, hint: 'e.g. 912345678901', icon: LucideIcons.creditCard, keyboardType: TextInputType.number);
-              final f2 = _buildInputField(label: 'IFSC Code', controller: _ifscCtrl, hint: 'e.g. SBIN0001234', icon: LucideIcons.landmark);
-              final f3 = _buildInputField(label: 'UPI ID', controller: _upiCtrl, hint: 'e.g. vendor@upi', icon: LucideIcons.smartphone);
+              final f1 = _buildInputField(
+                label: 'Bank Account Number',
+                controller: _bankAccountCtrl,
+                hint: 'e.g. 912345678901',
+                icon: LucideIcons.creditCard,
+                keyboardType: TextInputType.number,
+                inputFormatters: SupplierFormValidators.bankAccountFormatters,
+                errorText: _fieldError('bankAccount', () => SupplierFormValidators.validateBankAccount(_bankAccountCtrl.text)),
+                onChanged: (_) => _onFieldChanged('bankAccount'),
+              );
+              final f2 = _buildInputField(
+                label: 'IFSC Code',
+                controller: _ifscCtrl,
+                hint: 'e.g. SBIN0001234',
+                icon: LucideIcons.landmark,
+                inputFormatters: SupplierFormValidators.ifscFormatters,
+                errorText: _fieldError('ifsc', () => SupplierFormValidators.validateIfsc(_ifscCtrl.text)),
+                onChanged: (_) => _onFieldChanged('ifsc'),
+              );
+              final f3 = _buildInputField(
+                label: 'UPI ID',
+                controller: _upiCtrl,
+                hint: 'e.g. vendor@upi',
+                icon: LucideIcons.smartphone,
+                inputFormatters: SupplierFormValidators.upiFormatters,
+                errorText: _fieldError('upi', () => SupplierFormValidators.validateUpi(_upiCtrl.text)),
+                onChanged: (_) => _onFieldChanged('upi'),
+              );
 
               if (isNarrow) {
                 return Column(
@@ -528,7 +703,10 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
                           controller: _openingBalanceCtrl,
                           hint: '0',
                           prefixText: '₹ ',
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                          inputFormatters: SupplierFormValidators.openingBalanceFormatters,
+                          errorText: _fieldError('openingBalance', () => SupplierFormValidators.validateOpeningBalance(_openingBalanceCtrl.text)),
+                          onChanged: (_) => _onFieldChanged('openingBalance'),
                         ),
                         const SizedBox(height: 4),
                         const Text(
@@ -543,7 +721,10 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
                       controller: _creditLimitCtrl,
                       hint: '200000',
                       prefixText: '₹ ',
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: SupplierFormValidators.creditLimitFormatters,
+                      errorText: _fieldError('creditLimit', () => SupplierFormValidators.validateCreditLimit(_creditLimitCtrl.text)),
+                      onChanged: (_) => _onFieldChanged('creditLimit'),
                     );
 
                     final f3 = _buildDropdownField(
@@ -668,7 +849,14 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
     IconData? icon,
     String? prefixText,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
+    String? errorText,
+    ValueChanged<String>? onChanged,
   }) {
+    final hasError = errorText != null && errorText.isNotEmpty;
+    final borderColor = hasError ? const Color(0xFFDC2626) : const Color(0xFFE2E8F0);
+    final focusedBorderColor = hasError ? const Color(0xFFDC2626) : const Color(0xFF16A34A);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -676,7 +864,11 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: hasError ? const Color(0xFFDC2626) : const Color(0xFF475569),
+          ),
         ),
         const SizedBox(height: 5),
         SizedBox(
@@ -684,12 +876,14 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
           child: TextField(
             controller: controller,
             keyboardType: keyboardType,
+            inputFormatters: inputFormatters,
+            onChanged: onChanged,
             style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
               prefixIcon: icon != null
-                  ? Icon(icon, size: 14, color: const Color(0xFF94A3B8))
+                  ? Icon(icon, size: 14, color: hasError ? const Color(0xFFDC2626) : const Color(0xFF94A3B8))
                   : (prefixText != null
                       ? Padding(
                           padding: const EdgeInsets.only(left: 10, top: 9),
@@ -698,13 +892,36 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
                       : null),
               contentPadding: const EdgeInsets.symmetric(horizontal: 10),
               filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.2)),
+              fillColor: hasError ? const Color(0xFFFEF2F2) : Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: borderColor)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: borderColor)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: focusedBorderColor, width: 1.2)),
             ),
           ),
         ),
+        if (hasError) ...[
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(LucideIcons.circleAlert, size: 11, color: Color(0xFFDC2626)),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  errorText,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

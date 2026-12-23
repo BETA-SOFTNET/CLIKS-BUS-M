@@ -223,25 +223,25 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        // Default state: FIN PRO is visible
-        expect(find.text('FIN PRO'), findsOneWidget);
-        expect(find.byTooltip('FIN-PRO Audit Hub'), findsOneWidget);
-
-        // Turn OFF the FIN PRO visibility button (as done in Settings switch)
-        container.read(finProTopButtonVisibleProvider.notifier).state = false;
-        await tester.pump();
-
-        // FIN PRO button must be immediately hidden from the navbar
-        expect(find.text('FIN PRO'), findsNothing);
+        // Default state: FIN-PRO is hidden (finProTopButtonVisibleProvider defaults to false)
+        expect(find.text('FIN-PRO'), findsNothing);
         expect(find.byTooltip('FIN-PRO Audit Hub'), findsNothing);
 
-        // Turn it back ON
+        // Turn ON the FIN PRO visibility button (as done in Settings switch)
         container.read(finProTopButtonVisibleProvider.notifier).state = true;
         await tester.pump();
 
-        // FIN PRO button is visible again
-        expect(find.text('FIN PRO'), findsOneWidget);
+        // FIN-PRO button is visible
+        expect(find.text('FIN-PRO'), findsOneWidget);
         expect(find.byTooltip('FIN-PRO Audit Hub'), findsOneWidget);
+
+        // Turn it back OFF
+        container.read(finProTopButtonVisibleProvider.notifier).state = false;
+        await tester.pump();
+
+        // FIN-PRO button must be immediately hidden from the navbar
+        expect(find.text('FIN-PRO'), findsNothing);
+        expect(find.byTooltip('FIN-PRO Audit Hub'), findsNothing);
 
         expect(tester.takeException(), isNull);
       } finally {

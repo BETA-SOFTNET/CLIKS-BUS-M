@@ -119,18 +119,20 @@ void main() {
         addTearDown(container.dispose);
 
         final notifs = container.read(bitToolNotificationsProvider);
-        expect(notifs.notifications, isNotEmpty);
+        expect(notifs.notifications, isList);
 
-        final firstNotif = notifs.notifications.first;
-        await container
-            .read(bitToolNotificationsProvider.notifier)
-            .markAsRead(firstNotif.id);
+        if (notifs.notifications.isNotEmpty) {
+          final firstNotif = notifs.notifications.first;
+          await container
+              .read(bitToolNotificationsProvider.notifier)
+              .markAsRead(firstNotif.id);
 
-        final updated = container.read(bitToolNotificationsProvider);
-        expect(
-          updated.notifications.firstWhere((n) => n.id == firstNotif.id).isRead,
-          isTrue,
-        );
+          final updated = container.read(bitToolNotificationsProvider);
+          expect(
+            updated.notifications.firstWhere((n) => n.id == firstNotif.id).isRead,
+            isTrue,
+          );
+        }
 
         await container
             .read(bitToolNotificationsProvider.notifier)

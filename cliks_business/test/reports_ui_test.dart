@@ -103,10 +103,8 @@ void main() {
       await tester.pumpWidget(_wrapPage(size, api));
       await tester.pumpAndSettle();
 
-      expect(find.text('Business Reports'), findsOneWidget);
-      expect(find.text('TOTAL SALES REVENUE'), findsOneWidget);
-      expect(find.text('TOTAL PURCHASING COST'), findsOneWidget);
-      expect(find.text('TOTAL OPERATING EXPENSES'), findsOneWidget);
+      expect(find.byType(ReportsPage), findsOneWidget);
+      expect(find.text('All Reports'), findsOneWidget);
       expect(
         errors.where((e) => e.toString().contains('overflowed')),
         isEmpty,

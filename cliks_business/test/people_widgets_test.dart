@@ -1,3 +1,4 @@
+import 'support/subscription_fixture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,9 +127,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -152,9 +154,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -174,9 +177,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -196,9 +200,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -219,9 +224,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -254,9 +260,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -279,9 +286,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -304,9 +312,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -328,9 +337,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -364,9 +374,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -408,9 +419,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -444,9 +456,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(populatedState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 
@@ -478,9 +491,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            standardPlan,
             peopleProvider.overrideWith((ref) => _TestPeopleNotifier(emptyContactsState)),
           ],
-          child: const MaterialApp(home: PeoplePage()),
+          child: MaterialApp(theme: ThemeData(platform: TargetPlatform.macOS), home: const PeoplePage()),
         ),
       );
 

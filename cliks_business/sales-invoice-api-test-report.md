@@ -9,7 +9,7 @@
 ## A. Overall Summary
 
 | Metric | Actual Result |
-|---|---|
+| --- | --- |
 | Documented endpoints | 10 (`GET /billing/invoices`, `GET /billing/next-number`, `POST /billing/invoices`, `PUT /billing/invoices/:id`, `DELETE /billing/invoices/:id`, `GET /billing/invoices/:id/payments`, `POST /billing/invoices/:id/payments`, `GET /returns?type=sales`, `POST /returns`, `POST /compliance/einvoice/generate`, `POST /compliance/eway-bill/generate`, `POST /compliance/delivery-challans` -> 12 Sales Invoice + compliance endpoints total) |
 | Endpoints tested (mocked HTTP contract & UI E2E) | 12 |
 | Passed | 12 |
@@ -26,7 +26,7 @@
 ## B. Endpoint-Wise Verification
 
 | Method | Endpoint | Purpose | Mocked Test Status | Request & Response Validation | UI Integration Status | Notes |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/billing/invoices` | List paginated invoices (`branch_id`, `page`, `limit`, `search`) | HTTP 200 | Multi-page loop (`fetchAllInvoices`) + `meta.total` + `Authorization` & `x-branch-id` verified | Integrated (`Orders List` & KPI cards) | Differentiates POS vs normal invoices |
 | `GET` | `/billing/next-number` | Fetch next sequential invoice number (`type=invoice&prefix=INV`) | HTTP 200 | Parses `data.next_number`; handles error without overwriting manual input | Integrated (`NewInvoicePage`) | Replaced hardcoded `'INV-918366'` |
 | `POST` | `/billing/invoices` | Create new invoice + optional initial `amount_paid` | HTTP 201 | Validates items/qty/GST/dates; duplicate-submit guard | Integrated (`NewInvoicePage`) | Does not double-post `/payments` for initial amount |
@@ -89,6 +89,7 @@
 ## F. Modified & Created Files
 
 ### Created
+
 - `lib/features/billing/sales_invoice/models/sales_invoice_models.dart`
 - `lib/features/billing/sales_invoice/services/sales_invoice_api_service.dart`
 - `lib/features/billing/sales_invoice/repositories/sales_invoice_repository.dart`
@@ -101,6 +102,7 @@
 - `sales-invoice-api-test-report.md`
 
 ### Modified
+
 - `lib/features/billing/pages/billing_page.dart` — Wired completely to `salesInvoiceStateProvider`, removed all hardcoded invoices/returns/warranty/deliveries/drivers/KPIs/fake IRN & EWB generators.
 - `lib/features/billing/pages/new_invoice_page.dart` — Removed hardcoded invoice number/customer defaults, wired `GET /billing/next-number`, live customers/products/barcode lookup, tax-inclusive/inter-state math, and `POST`/`PUT` `/billing/invoices`.
 - `test/dashboard_accounting_pages_test.dart` — Updated the `BillingPage` test block to provide mocked `salesInvoiceRepositoryProvider` and match API-driven compliance modals.

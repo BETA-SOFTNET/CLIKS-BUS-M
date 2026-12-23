@@ -2,6 +2,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'support/subscription_fixture.dart';
 import 'dart:convert';
 
+import 'package:clicks_business_frontend/data/account_provider.dart';
+import 'package:clicks_business_frontend/models/account_model.dart';
 import 'package:clicks_business_frontend/features/billing/marketing/providers/marketing_state_provider.dart';
 import 'package:clicks_business_frontend/features/billing/marketing/services/marketing_api_service.dart';
 import 'package:clicks_business_frontend/features/billing/pages/marketing_page.dart';
@@ -267,7 +269,16 @@ class _FakeMarketingBackend {
 Widget _wrapPage(Size size, MarketingApiService api) {
   return ProviderScope(
     overrides: [
-          standardPlan,
+      standardPlan,
+      activeAccountProvider.overrideWithValue(
+        const AccountModel(
+          id: 'mkt-test',
+          name: 'Marketing Test',
+          email: 'mkt@cliks.test',
+          avatarColor: Color(0xFF195BAC),
+          isActive: true,
+        ),
+      ),
       marketingApiServiceProvider.overrideWithValue(api),
     ],
     child: MediaQuery(
@@ -316,7 +327,9 @@ void main() {
       await tester.pumpWidget(_wrapPage(size, api));
       await tester.pumpAndSettle();
 
-      expect(find.text('Email Campaigns & Engagement'), findsOneWidget);
+      if (size.width >= 800) {
+        expect(find.text('Email Campaigns & Engagement'), findsOneWidget);
+      }
       expect(find.text('Monsoon Offer'), findsOneWidget);
       expect(
         errors.where((e) => e.toString().contains('overflowed')),

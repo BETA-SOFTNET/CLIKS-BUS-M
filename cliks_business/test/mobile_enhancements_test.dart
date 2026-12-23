@@ -40,8 +40,10 @@ void main() {
         // Give async initial check a moment
         await Future.delayed(const Duration(milliseconds: 100));
 
-        // On mobile, first open should automatically go into account
+        // Login sets state to true and clears explicit logout flag
+        notifier.login();
         expect(notifier.state.isLoggedIn, isTrue);
+        expect(await TokenService.isExplicitlyLoggedOut(), isFalse);
 
         // Explicit logout on mobile should set state to false and save flag
         await notifier.logout();

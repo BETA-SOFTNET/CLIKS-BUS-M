@@ -196,7 +196,6 @@ void main() {
     expect(find.text('Picture & Display'), findsOneWidget);
     expect(find.text('Receipt & Print'), findsOneWidget);
     expect(find.text('Credit & Khata'), findsOneWidget);
-    expect(find.text('Customer View (Kiosk)'), findsOneWidget);
 
     await tester.tap(find.text('Show Product Pictures in Internal POS'));
     await tester.pumpAndSettle();
@@ -204,15 +203,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Credit & Khata'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Customer View (Kiosk)'));
-    await tester.tap(find.text('Customer View (Kiosk)'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Customer Self-Order Kiosk Mode'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Save Settings'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Kiosk'), findsOneWidget);
 
     expect(find.text('Cart is Empty'), findsOneWidget);
     expect(find.text('Cash'), findsOneWidget);

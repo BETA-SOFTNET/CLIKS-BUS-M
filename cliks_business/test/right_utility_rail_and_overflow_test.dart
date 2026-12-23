@@ -146,7 +146,7 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
       expect(find.text('Estimated Net Profit'), findsOneWidget);
     });
@@ -165,17 +165,17 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
 
       // Test at intermediate width (1000x800)
       await tester.binding.setSurfaceSize(const Size(1000, 800));
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
 
       // Test at narrow width (720x800)
       await tester.binding.setSurfaceSize(const Size(720, 800));
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
     });
   });
