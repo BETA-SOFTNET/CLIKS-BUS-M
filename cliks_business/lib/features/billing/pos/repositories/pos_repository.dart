@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../../widgets/pos_settings_dialog.dart';
 import '../models/pos_models.dart';
 import '../services/pos_api_service.dart';
@@ -216,42 +217,43 @@ class PosRepository {
             ? 'decrease'
             : lowerType;
 
+    final signedDelta = normalizedType == 'decrease' ? -quantity : quantity;
+
     final body = {
+      'delta': signedDelta,
       'product_id': normalizedPid,
       'adjustment_type': normalizedType,
       'quantity': quantity,
-      'reason': reason,
+      if (reason.trim().isNotEmpty) 'reason': reason.trim(),
     };
+
+    final targetId = stockId.trim().isNotEmpty
+        ? stockId.trim()
+        : normalizedPid.toString();
 
     dynamic data;
     try {
-      data = await _api.post(
-        '/stock/$stockId/adjust',
+      data = await _api.patch(
+        '/stock/$targetId/adjust-quantity',
         branchId: branchId,
         accountEmail: accountEmail,
         body: body,
       );
     } on PosApiException catch (e) {
-      if (!e.isNotFound) rethrow;
-      try {
-        data = await _api.post(
-          '/stock/adjust',
-          branchId: branchId,
-          accountEmail: accountEmail,
-          body: body,
-        );
-      } on PosApiException catch (e2) {
-        if (!e2.isNotFound) rethrow;
-        data = await _api.post(
-          '/stocks/$stockId/adjust',
-          branchId: branchId,
-          accountEmail: accountEmail,
-          body: body,
-        );
-      }
+      if (!e.isNotFound || targetId == normalizedPid.toString()) rethrow;
+      data = await _api.patch(
+        '/stock/$normalizedPid/adjust-quantity',
+        branchId: branchId,
+        accountEmail: accountEmail,
+        body: body,
+      );
     }
-    if (data is Map && data['new_quantity'] is num) {
-      return (data['new_quantity'] as num).toInt();
+    if (data is Map &&
+        (data['new_quantity'] ?? data['quantity']) is num) {
+      return ((data['new_quantity'] ?? data['quantity']) as num).toInt();
+    }
+    if (data is Map && data['quantity'] != null) {
+      return int.tryParse(data['quantity'].toString()) ?? 0;
     }
     return 0;
   }
@@ -263,7 +265,7 @@ class PosRepository {
     String? branchId,
     String? accountEmail,
   }) async {
-    try {
+    Future<List<PosCustomerModel>> fetchFromCustomers() async {
       final data = await _api.get(
         '/customers',
         branchId: branchId,
@@ -280,41 +282,99 @@ class PosRepository {
         data,
         const ['customers', 'items', 'rows', 'records'],
       ).map(PosCustomerModel.fromJson).toList();
-    } on PosApiException {
-      final loyaltyData = await _api.get(
-        '/loyalty/customers',
-        branchId: branchId,
-        accountEmail: accountEmail,
-        unwrapData: false,
-        queryParameters: _branchQuery(
+    }
+
+    Future<List<PosCustomerModel>> fetchFromLoyalty() async {
+      try {
+        final loyaltyData = await _api.get(
+          '/loyalty/customers',
           branchId: branchId,
-          extra: {
-            'page': '1',
-            'limit': '100',
-            if (search.trim().isNotEmpty) 'search': search.trim(),
-          },
-        ),
-      );
-      return _extractList(
-        loyaltyData,
-        const ['customers', 'items', 'rows'],
-      ).map(PosCustomerModel.fromJson).toList();
+          accountEmail: accountEmail,
+          unwrapData: false,
+          queryParameters: _branchQuery(
+            branchId: branchId,
+            extra: {
+              'page': '1',
+              'limit': '100',
+              if (search.trim().isNotEmpty) 'search': search.trim(),
+            },
+          ),
+        );
+        return _extractList(
+          loyaltyData,
+          const ['customers', 'items', 'rows'],
+        ).map(PosCustomerModel.fromJson).toList();
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    try {
+      final results = await Future.wait([
+        fetchFromCustomers(),
+        fetchFromLoyalty(),
+      ]);
+      final baseList = results[0];
+      final loyaltyList = results[1];
+      if (loyaltyList.isEmpty) return baseList;
+
+      final byId = <String, int>{};
+      final byPhone = <String, int>{};
+      final byEmail = <String, int>{};
+      for (final lc in loyaltyList) {
+        if (lc.id.isNotEmpty) byId[lc.id] = lc.pointsBalance;
+        if (lc.phone.trim().isNotEmpty) byPhone[lc.phone.trim()] = lc.pointsBalance;
+        if (lc.email.trim().isNotEmpty) {
+          byEmail[lc.email.trim().toLowerCase()] = lc.pointsBalance;
+        }
+      }
+
+      return baseList.map((c) {
+        if (c.pointsBalance > 0) return c;
+        final pts = byId[c.id] ??
+            byPhone[c.phone.trim()] ??
+            byEmail[c.email.trim().toLowerCase()];
+        if (pts == null || pts == 0) return c;
+        return PosCustomerModel(
+          id: c.id,
+          custCode: c.custCode,
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+          bnxmail: c.bnxmail,
+          gstin: c.gstin,
+          address: c.address,
+          pointsBalance: pts,
+          creditLimit: c.creditLimit,
+          outstandingBalance: c.outstandingBalance,
+        );
+      }).toList();
+    } on PosApiException {
+      return fetchFromLoyalty();
     }
   }
 
   Future<PosCustomerModel?> lookupCustomerByBnxMail({
     required String email,
+    String? query,
     String? branchId,
     String? accountEmail,
   }) async {
     try {
+      final q = (query ?? email).trim();
+      final params = <String, String>{
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+        if (q.isNotEmpty) 'query': q,
+      };
+      if (params.isEmpty) return null;
       final data = await _api.get(
         '/customers/lookup',
         branchId: branchId,
         accountEmail: accountEmail,
-        queryParameters: {'email': email.trim()},
+        queryParameters: params,
       );
       if (data is Map<String, dynamic>) {
+        if (data['exists'] == false) return null;
         return PosCustomerModel.fromJson(data);
       }
       return null;
@@ -354,6 +414,24 @@ class PosRepository {
       return PosCustomerModel.fromJson(data);
     }
     return PosCustomerModel(id: '', custCode: '', name: name.trim());
+  }
+
+  Future<void> syncCustomerLoyaltyPoints({
+    required String customerId,
+    required int loyaltyPoints,
+    String? branchId,
+    String? accountEmail,
+  }) async {
+    final cleanId = customerId.trim();
+    if (cleanId.isEmpty) return;
+    try {
+      await _api.patch(
+        '/customers/$cleanId',
+        branchId: branchId,
+        accountEmail: accountEmail,
+        body: {'loyalty_points': loyaltyPoints},
+      );
+    } catch (_) {}
   }
 
   Future<PosLoyaltySettingsModel> fetchLoyaltySettings({
@@ -586,9 +664,10 @@ class PosRepository {
         extra: {'page': '$page', 'limit': '$limit'},
       ),
     );
-    return _extractList(data, const ['orders'])
-        .map(PosOrderModel.fromJson)
-        .toList();
+    return _extractList(
+      data,
+      const ['orders', 'invoices', 'items', 'records', 'rows'],
+    ).map(PosOrderModel.fromJson).toList();
   }
 
   Future<PosTodaySummaryModel> fetchTodaySummary({
@@ -625,39 +704,118 @@ class PosRepository {
     return const PosProductAnalyticsModel();
   }
 
-  // ==================== 5. POS SETTINGS (404-GUARDED) ====================
+  // ==================== 5. POS SETTINGS (PROGRAM SETTINGS + NORMAL SETTINGS) ====================
+
+  static Color _parseHexColor(dynamic raw, Color fallback) {
+    final s = raw?.toString().trim() ?? '';
+    if (s.isEmpty) return fallback;
+    final clean = s.replaceFirst('#', '');
+    final hex = clean.length == 6 ? 'FF$clean' : clean;
+    final val = int.tryParse(hex, radix: 16);
+    return val != null ? Color(val) : fallback;
+  }
+
+  static String _toHexColor(Color c) {
+    final rgb = c.toARGB32() & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  static String _mapPrinterSizeToLabel(String? size) {
+    switch (size?.toLowerCase().trim()) {
+      case '3inch':
+      case '3" (80mm)':
+        return '3" (80mm)';
+      case '4inch':
+      case '4" (100mm)':
+        return '4" (100mm)';
+      default:
+        return '2" (58mm)';
+    }
+  }
+
+  static String _mapPrinterLabelToSize(String label) {
+    if (label.startsWith('3')) return '3inch';
+    if (label.startsWith('4')) return '4inch';
+    return '2inch';
+  }
 
   Future<PosSystemSettings?> fetchSettings({
     String? branchId,
     String? accountEmail,
   }) async {
+    Map<String, dynamic>? programData;
     try {
-      final data = await _api.get(
-        '/pos/settings',
+      final res = await _api.get(
+        '/loyalty/program-settings',
         branchId: branchId,
         accountEmail: accountEmail,
         queryParameters: _branchQuery(branchId: branchId),
       );
-      if (data is Map<String, dynamic>) {
-        return PosSystemSettings(
-          showInternalPosPictures: data['show_internal_pos_pictures'] == true,
-          showKioskPictures: data['show_kiosk_pictures'] != false,
-          printerWidth: data['printer_width']?.toString() ?? '2" (58mm)',
-          showItemizedGst: data['show_itemized_gst'] != false,
-          showLoyaltyPoints: data['show_loyalty_points'] != false,
-          showCreditDueBalance: data['show_credit_due_balance'] == true,
-          allowCreditSales: data['allow_credit_sales'] != false,
-          kioskModeEnabled: data['kiosk_mode_enabled'] == true,
-          kioskStoreTitle: data['kiosk_store_title']?.toString() ?? '',
-          kioskSubtitle: data['kiosk_subtitle']?.toString() ??
-              'Browse our collection, add items to cart, and place your order directly',
-        );
+      if (res is Map<String, dynamic>) {
+        programData = res;
       }
-      return null;
     } on PosApiException catch (e) {
-      if (e.isNotFound) return null;
-      rethrow;
+      if (!e.isNotFound) rethrow;
     }
+
+    Map<String, dynamic>? normalData;
+    try {
+      final res = await _api.get(
+        '/settings',
+        branchId: branchId,
+        accountEmail: accountEmail,
+        queryParameters: _branchQuery(branchId: branchId),
+      );
+      if (res is Map<String, dynamic>) {
+        normalData = res;
+      }
+    } on PosApiException catch (e) {
+      if (!e.isNotFound) rethrow;
+    }
+
+    final merged = <String, dynamic>{
+      ...?normalData,
+      ...?programData,
+    };
+    if (merged.isEmpty) return null;
+
+    final rawKioskCfg =
+        merged['posKioskConfig'] ?? merged['pos_kiosk_config'];
+    final kioskCfg = rawKioskCfg is Map
+        ? Map<String, dynamic>.from(rawKioskCfg)
+        : const <String, dynamic>{};
+
+    return PosSystemSettings(
+      showInternalPosPictures:
+          (merged['posShowImages'] ?? merged['pos_show_images']) == true,
+      showKioskPictures: kioskCfg['showImages'] != false,
+      printerWidth: _mapPrinterSizeToLabel(
+        (merged['receiptPrinterSize'] ?? merged['receipt_printer_size'])
+            ?.toString(),
+      ),
+      showItemizedGst:
+          (merged['printShowGst'] ?? merged['print_show_gst']) != false,
+      showLoyaltyPoints:
+          (merged['printShowLoyalty'] ?? merged['print_show_loyalty']) == true,
+      showCreditDueBalance:
+          (merged['printShowCredit'] ?? merged['print_show_credit']) == true,
+      allowCreditSales:
+          (merged['posAllowCredit'] ?? merged['pos_allow_credit']) != false,
+      kioskModeEnabled:
+          (merged['posKioskEnabled'] ?? merged['pos_kiosk_enabled']) == true,
+      kioskStoreTitle: kioskCfg['welcomeTitle']?.toString() ?? '',
+      kioskSubtitle: kioskCfg['welcomeSubtitle']?.toString() ??
+          'Browse our collection, add items to cart, and place your order directly',
+      kioskEmoji: kioskCfg['bannerEmoji']?.toString() ?? '🛍️',
+      kioskHeaderColor: _parseHexColor(
+        kioskCfg['headerBgColor'],
+        const Color(0xFF0F172A),
+      ),
+      kioskAccentColor: _parseHexColor(
+        kioskCfg['accentColor'],
+        const Color(0xFF2563EB),
+      ),
+    );
   }
 
   Future<bool> saveSettings({
@@ -665,22 +823,37 @@ class PosRepository {
     String? branchId,
     String? accountEmail,
   }) async {
+    final printerSize = _mapPrinterLabelToSize(settings.printerWidth);
+    final kioskConfig = <String, dynamic>{
+      'welcomeTitle': settings.kioskStoreTitle,
+      'welcomeSubtitle': settings.kioskSubtitle,
+      'bannerEmoji': settings.kioskEmoji,
+      'headerBgColor': _toHexColor(settings.kioskHeaderColor),
+      'accentColor': _toHexColor(settings.kioskAccentColor),
+      'showImages': settings.showKioskPictures,
+    };
     try {
-      await _api.put(
-        '/pos/settings',
+      await _api.patch(
+        '/loyalty/program-settings',
         branchId: branchId,
         accountEmail: accountEmail,
         body: {
-          'show_internal_pos_pictures': settings.showInternalPosPictures,
-          'show_kiosk_pictures': settings.showKioskPictures,
-          'printer_width': settings.printerWidth,
-          'show_itemized_gst': settings.showItemizedGst,
-          'show_loyalty_points': settings.showLoyaltyPoints,
-          'show_credit_due_balance': settings.showCreditDueBalance,
-          'allow_credit_sales': settings.allowCreditSales,
-          'kiosk_mode_enabled': settings.kioskModeEnabled,
-          'kiosk_store_title': settings.kioskStoreTitle,
-          'kiosk_subtitle': settings.kioskSubtitle,
+          'posShowImages': settings.showInternalPosPictures,
+          'pos_show_images': settings.showInternalPosPictures,
+          'posAllowCredit': settings.allowCreditSales,
+          'pos_allow_credit': settings.allowCreditSales,
+          'posKioskEnabled': settings.kioskModeEnabled,
+          'pos_kiosk_enabled': settings.kioskModeEnabled,
+          'receiptPrinterSize': printerSize,
+          'receipt_printer_size': printerSize,
+          'printShowGst': settings.showItemizedGst,
+          'print_show_gst': settings.showItemizedGst,
+          'printShowLoyalty': settings.showLoyaltyPoints,
+          'print_show_loyalty': settings.showLoyaltyPoints,
+          'printShowCredit': settings.showCreditDueBalance,
+          'print_show_credit': settings.showCreditDueBalance,
+          'posKioskConfig': kioskConfig,
+          'pos_kiosk_config': kioskConfig,
         },
       );
       return true;

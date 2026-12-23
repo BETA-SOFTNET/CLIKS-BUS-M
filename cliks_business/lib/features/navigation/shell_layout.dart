@@ -175,9 +175,7 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     final reserveNavigationSpace =
         showMobileNavigation &&
         switch (navigation.currentRoute) {
-          AppRoute.settings ||
-          AppRoute.dashboard ||
-          AppRoute.simpleBilling => true,
+          AppRoute.settings || AppRoute.simpleBilling => true,
           _ => false,
         };
 

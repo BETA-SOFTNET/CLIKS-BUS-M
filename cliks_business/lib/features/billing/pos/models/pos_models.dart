@@ -443,6 +443,9 @@ class PosOrderModel {
   final String paymentMode;
   final String status;
   final DateTime createdAt;
+  final int loyaltyPointsEarned;
+  final int loyaltyPointsRedeemed;
+  final int? finalLoyaltyPoints;
   final List<PosOrderItemModel> items;
 
   const PosOrderModel({
@@ -456,6 +459,9 @@ class PosOrderModel {
     required this.paymentMode,
     required this.status,
     required this.createdAt,
+    this.loyaltyPointsEarned = 0,
+    this.loyaltyPointsRedeemed = 0,
+    this.finalLoyaltyPoints,
     this.items = const [],
   });
 
@@ -540,6 +546,22 @@ class PosOrderModel {
             _str(json['created_at'] ?? json['createdAt'] ?? json['date']),
           ) ??
           DateTime.now(),
+      loyaltyPointsEarned: _int(
+        json['loyalty_points_earned'] ?? json['loyaltyPointsEarned'],
+      ),
+      loyaltyPointsRedeemed: _int(
+        json['loyalty_points_redeemed'] ?? json['loyaltyPointsRedeemed'],
+      ),
+      finalLoyaltyPoints: (json['updated_customer_loyalty_points'] ??
+                  json['final_loyalty_points'] ??
+                  json['remaining_loyalty_points']) !=
+              null
+          ? _int(
+              json['updated_customer_loyalty_points'] ??
+                  json['final_loyalty_points'] ??
+                  json['remaining_loyalty_points'],
+            )
+          : null,
       items: items,
     );
   }

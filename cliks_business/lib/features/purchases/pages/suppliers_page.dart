@@ -4129,31 +4129,67 @@ class _RegisterVendorMasterProfileModalState
     }
 
     final businessName = _businessNameCtrl.text.trim();
+    final contactPerson = _contactPersonCtrl.text.trim();
     final phone = _mobileCtrl.text.trim();
+    final altPhone = _altPhoneCtrl.text.trim();
     final email = _emailCtrl.text.trim();
+    final website = _websiteCtrl.text.trim();
     final gstin = _gstinCtrl.text.trim().toUpperCase();
     final pan = _panCtrl.text.trim().toUpperCase();
+    final billingAddress = _billingAddressCtrl.text.trim();
+    final shippingAddress = _shippingAddressCtrl.text.trim();
+    final city = _cityCtrl.text.trim();
+    final pincode = _pincodeCtrl.text.trim();
+    final bankAccount = _bankAccountCtrl.text.trim();
+    final ifsc = _ifscCtrl.text.trim().toUpperCase();
+    final upi = _upiCtrl.text.trim();
     final creditLimit = double.parse(_creditLimitCtrl.text.trim());
     final openingBalance = double.parse(_openingBalanceCtrl.text.trim());
+
+    final supplierTypeValue = switch (_supplierType) {
+      'Local Supplier' => 'local',
+      'Wholesale Vendor' => 'wholesale',
+      'Manufacturer' => 'manufacturer',
+      'Distributor' => 'distributor',
+      _ => _supplierType.toLowerCase(),
+    };
+    final taxTypeValue = _taxRegistration == 'Unregistered'
+        ? 'unregistered'
+        : 'registered';
 
     setState(() => _isSubmitting = true);
     final payload = <String, dynamic>{
       'name': businessName,
+      'supplier_name': businessName,
       'company': businessName,
-      if (_contactPersonCtrl.text.trim().isNotEmpty)
-        'contact_person': _contactPersonCtrl.text.trim(),
-      'supplier_type': _supplierType,
+      if (contactPerson.isNotEmpty) 'contact_person': contactPerson,
+      'supplier_type': supplierTypeValue,
       if (phone.isNotEmpty) 'phone': phone,
+      if (altPhone.isNotEmpty) 'alternate_phone': altPhone,
       if (email.isNotEmpty) 'email': email,
+      if (website.isNotEmpty) 'website': website,
       if (gstin.isNotEmpty) 'gstin': gstin,
-      if (pan.isNotEmpty) 'pan': pan,
-      if (_billingAddressCtrl.text.trim().isNotEmpty)
-        'address': _billingAddressCtrl.text.trim(),
-      'tax_registration': _taxRegistration,
-      'state_of_supply': _stateOfSupply,
+      if (pan.isNotEmpty) 'pan_number': pan,
+      if (billingAddress.isNotEmpty) ...{
+        'address': billingAddress,
+        'billing_address': billingAddress,
+      },
+      if (shippingAddress.isNotEmpty) 'shipping_address': shippingAddress,
+      if (city.isNotEmpty) 'city': city,
+      if (pincode.isNotEmpty) 'pincode': pincode,
+      if (bankAccount.isNotEmpty) 'bank_account_number': bankAccount,
+      if (ifsc.isNotEmpty) 'ifsc_code': ifsc,
+      if (upi.isNotEmpty) 'upi_id': upi,
+      'tax_type': taxTypeValue,
+      'place_of_supply': _stateOfSupply,
+      'state': _stateOfSupply,
+      'country': 'India',
       'credit_limit': creditLimit,
       'payment_terms': _paymentTerms,
       'opening_balance': openingBalance,
+      'outstanding_balance': 0,
+      'total_purchased': 0,
+      'status': 'active',
     };
 
     try {

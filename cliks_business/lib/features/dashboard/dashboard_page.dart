@@ -379,7 +379,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               screenWidth: screenWidth,
             ),
 
-          SliverToBoxAdapter(child: SizedBox(height: isMobile ? 24 : 36)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: isMobile ? MediaQuery.of(context).padding.bottom + 96 : 36,
+            ),
+          ),
         ],
       ),
     );

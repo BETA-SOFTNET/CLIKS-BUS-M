@@ -13,6 +13,9 @@ class MobileCartSheet extends StatefulWidget {
   final double gstRate;
   final double ptsRedeemed;
   final double ptsEarned;
+  final bool loyaltyEnabled;
+  final double pointValue;
+  final int maxRedeemablePoints;
   final ValueChanged<int> onIncrement;
   final ValueChanged<int> onDecrement;
   final ValueChanged<int> onRemove;
@@ -20,6 +23,7 @@ class MobileCartSheet extends StatefulWidget {
   final VoidCallback onHoldCart;
   final Function(DiscountMode mode, double value) onUpdateDiscount;
   final ValueChanged<double> onUpdateGstRate;
+  final ValueChanged<int>? onUpdateRedeemedPoints;
   final VoidCallback onProceedToPayment;
 
   const MobileCartSheet({
@@ -32,6 +36,9 @@ class MobileCartSheet extends StatefulWidget {
     required this.gstRate,
     required this.ptsRedeemed,
     required this.ptsEarned,
+    this.loyaltyEnabled = true,
+    this.pointValue = 1.0,
+    this.maxRedeemablePoints = 0,
     required this.onIncrement,
     required this.onDecrement,
     required this.onRemove,
@@ -39,6 +46,7 @@ class MobileCartSheet extends StatefulWidget {
     required this.onHoldCart,
     required this.onUpdateDiscount,
     required this.onUpdateGstRate,
+    this.onUpdateRedeemedPoints,
     required this.onProceedToPayment,
   });
 
@@ -49,9 +57,11 @@ class MobileCartSheet extends StatefulWidget {
 class _MobileCartSheetState extends State<MobileCartSheet> {
   late DiscountMode _discountMode;
   late TextEditingController _discountCtrl;
+  late TextEditingController _redeemCtrl;
   late double _discountPercent;
   late double _discountFlat;
   late double _gstRate;
+  late int _redeemedPts;
 
   @override
   void initState() {
@@ -60,6 +70,7 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
     _discountPercent = widget.discountPercent;
     _discountFlat = widget.discountFlat;
     _gstRate = widget.gstRate;
+    _redeemedPts = widget.ptsRedeemed.toInt();
     final val = _discountMode == DiscountMode.percentage
         ? _discountPercent
         : _discountFlat;
@@ -68,6 +79,16 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
           ? val.toStringAsFixed(val.truncateToDouble() == val ? 0 : 2)
           : '',
     );
+    _redeemCtrl = TextEditingController(
+      text: _redeemedPts > 0 ? '$_redeemedPts' : '',
+    );
+  }
+
+  void _onRedeemChanged(String val) {
+    final parsed = int.tryParse(val.trim()) ?? 0;
+    final clamped = parsed.clamp(0, widget.maxRedeemablePoints);
+    setState(() => _redeemedPts = clamped);
+    widget.onUpdateRedeemedPoints?.call(clamped);
   }
 
   @override
@@ -90,6 +111,7 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
   @override
   void dispose() {
     _discountCtrl.dispose();
+    _redeemCtrl.dispose();
     super.dispose();
   }
 
@@ -106,8 +128,10 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
   double get _taxableAmount =>
       (_subtotal - _discountAmount).clamp(0.0, double.infinity);
   double get _gstAmount => _taxableAmount * _gstRate;
-  double get _rawTotal => (_taxableAmount + _gstAmount - widget.ptsRedeemed)
-      .clamp(0.0, double.infinity);
+  double get _loyaltyDiscountAmount => _redeemedPts * widget.pointValue;
+  double get _rawTotal =>
+      (_taxableAmount + _gstAmount - _loyaltyDiscountAmount)
+          .clamp(0.0, double.infinity);
   double get _roundOff => (_rawTotal.roundToDouble() - _rawTotal);
   double get _payableAmount => _rawTotal.roundToDouble();
 
@@ -794,6 +818,286 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
                               ],
                             ),
                             const SizedBox(height: 12),
+
+                            // Loyalty Points Allocation Card
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF0FDF4),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFFBBF7D0),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            LucideIcons.award,
+                                            size: 13,
+                                            color: MobilePosColors.primaryGreen,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            'POINTS ALLOCATION',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color:
+                                                  MobilePosColors.primaryGreen,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: widget.customer.isWalkIn
+                                                ? const Color(0xFFFEF3C7)
+                                                : Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                            border: Border.all(
+                                              color: widget.customer.isWalkIn
+                                                  ? const Color(0xFFFDE68A)
+                                                  : const Color(0xFFBBF7D0),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            widget.customer.isWalkIn
+                                                ? 'Walk-in (Not Allocated)'
+                                                : widget.customer.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: widget.customer.isWalkIn
+                                                  ? const Color(0xFFB45309)
+                                                  : MobilePosColors.primaryGreen,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                            horizontal: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(7),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                'AVAILABLE',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      MobilePosColors.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${widget.customer.loyaltyPoints} pts',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: MobilePosColors
+                                                      .textPrimary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                            horizontal: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(7),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                'REDEEMED',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      MobilePosColors.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '$_redeemedPts pts',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: MobilePosColors
+                                                      .textPrimary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                            horizontal: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(7),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                'ALLOCATED',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      MobilePosColors.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                widget.customer.isWalkIn
+                                                    ? '+0 pts'
+                                                    : '+${widget.ptsEarned.toInt()} pts',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: MobilePosColors
+                                                      .primaryGreen,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (widget.loyaltyEnabled &&
+                                      !widget.customer.isWalkIn &&
+                                      widget.maxRedeemablePoints > 0) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            height: 34,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: const Color(0xFFBBF7D0),
+                                              ),
+                                            ),
+                                            child: TextField(
+                                              controller: _redeemCtrl,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              onChanged: _onRedeemChanged,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                              decoration: InputDecoration(
+                                                hintText:
+                                                    'Redeem (Max ${widget.maxRedeemablePoints} pts)',
+                                                hintStyle: GoogleFonts.inter(
+                                                  fontSize: 11,
+                                                  color:
+                                                      MobilePosColors.textMuted,
+                                                ),
+                                                border: InputBorder.none,
+                                                isDense: true,
+                                                contentPadding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 7,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        SizedBox(
+                                          height: 34,
+                                          child: ElevatedButton(
+                                            onPressed: () {
+                                              _redeemCtrl.text =
+                                                  '${widget.maxRedeemablePoints}';
+                                              _onRedeemChanged(
+                                                '${widget.maxRedeemablePoints}',
+                                              );
+                                            },
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  MobilePosColors.primaryGreen,
+                                              foregroundColor: Colors.white,
+                                              elevation: 0,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Max',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
                             const Divider(
                               height: 1,
                               color: MobilePosColors.borderLight,
@@ -866,6 +1170,30 @@ class _MobileCartSheetState extends State<MobileCartSheet> {
                                 ),
                               ],
                             ),
+                            if (_loyaltyDiscountAmount > 0) ...[
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Loyalty Discount (-$_redeemedPts pts)',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      color: MobilePosColors.primaryGreen,
+                                    ),
+                                  ),
+                                  Text(
+                                    '-₹${formatIndianCurrency(_loyaltyDiscountAmount)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: MobilePosColors.primaryGreen,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             if (_roundOff != 0) ...[
                               const SizedBox(height: 4),
                               Row(

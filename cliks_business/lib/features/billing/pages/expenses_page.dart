@@ -767,11 +767,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
 
   Future<void> _handleToggleRecurringStatus(SubscriptionRecordItem sub) async {
     final isCurrentlyActive = sub.status.toUpperCase() == 'ACTIVE';
-    final nextStatus = isCurrentlyActive ? 'paused' : 'active';
+    final nextStatus = isCurrentlyActive ? 'Paused' : 'Active';
     try {
       await ref
           .read(expensesStateProvider.notifier)
-          .updateRecurring(sub.id, {'status': nextStatus});
+          .updateRecurring(sub.id, {
+            'recurring_status': nextStatus,
+            'status': nextStatus,
+          });
       _showFeedbackSnackBar(
         isCurrentlyActive
             ? 'Subscription "${sub.name}" paused.'
@@ -5993,14 +5996,17 @@ class _AddRecurringSubscriptionDialogState
     }
 
     final payload = <String, dynamic>{
-      'title': name,
-      if (vendor.isNotEmpty) 'vendor': vendor,
-      'category': _category,
+      'subscription_name': name,
+      if (vendor.isNotEmpty) 'payee_name': vendor,
+      'category_name': _category,
+      'expense_amount': amt,
       'amount': amt,
-      'frequency': _frequency.toLowerCase(),
+      'recurring_type': _frequency,
       'next_due_date': _dateCtrl.text.trim(),
-      'status': _status.toLowerCase(),
-      'auto_post': _autoPost.toLowerCase().contains('active'),
+      'auto_create': _autoPost.toLowerCase().contains('active')
+          ? 'Active'
+          : 'Manual',
+      'recurring_status': _status,
     };
 
     setState(() {

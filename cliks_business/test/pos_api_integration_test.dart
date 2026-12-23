@@ -149,7 +149,7 @@ void main() {
             201,
           );
         }
-        if (req.method == 'POST' && path.endsWith('/stock/1/adjust')) {
+        if (req.method == 'PATCH' && path.endsWith('/stock/1/adjust-quantity')) {
           return http.Response(
             jsonEncode({'success': true, 'data': {'new_quantity': 17}}),
             200,
@@ -259,8 +259,11 @@ void main() {
             200,
           );
         }
-        if (path.endsWith('/pos/settings')) {
-          return http.Response(jsonEncode({'message': 'Route not found'}), 404);
+        if (req.method == 'GET' && path.endsWith('/settings') && !path.endsWith('/program-settings')) {
+          return http.Response(
+            jsonEncode({'success': true, 'data': {'receiptPrinterSize': '3inch'}}),
+            200,
+          );
         }
         return http.Response(jsonEncode({'success': true}), 200);
       });
@@ -321,12 +324,15 @@ void main() {
       expect((await repo.fetchTodaySummary()).orderCount, 1);
       expect((await repo.fetchProductAnalytics(productId: '1')).unitsSold, 14);
 
-      // 404-guarded settings fallback must not throw
+      // Program settings + normal settings (never /pos/settings)
       final settings = await repo.fetchSettings();
-      expect(settings, isNull);
+      expect(settings, isNotNull);
       final saved = await repo.saveSettings(settings: const PosSystemSettings());
-      expect(saved, isFalse);
-      expect(hitPaths, contains('GET /api/v1/pos/settings'));
+      expect(saved, isTrue);
+      expect(hitPaths, contains('GET /api/v1/loyalty/program-settings'));
+      expect(hitPaths, contains('GET /api/v1/settings'));
+      expect(hitPaths, contains('PATCH /api/v1/loyalty/program-settings'));
+      expect(hitPaths, isNot(contains('GET /api/v1/pos/settings')));
     });
   });
 

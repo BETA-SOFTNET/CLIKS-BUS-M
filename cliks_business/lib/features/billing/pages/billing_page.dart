@@ -915,11 +915,21 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     );
   }
 
+  List<_BillingTab> _visibleTabs() {
+    final limits = ref.watch(currentSubscriptionLimitsProvider).valueOrNull;
+    return _BillingTab.values.where((tab) {
+      if (tab == _BillingTab.eInvoice || tab == _BillingTab.eWayBill) {
+        return limits != null && limits.tier.includes(tab.minimum);
+      }
+      return true;
+    }).toList();
+  }
+
   // ═══════════════════════════════════════════════════════════════
   // TAB NAVIGATION
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTabNav(bool isMobile) {
-    const tabs = _BillingTab.values;
+    final tabs = _visibleTabs();
 
     return Container(
       color: const Color(0xFFF8F9FB),
@@ -994,7 +1004,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   }
 
   Widget _buildMainTabs(bool isMobile) {
-    const tabs = _BillingTab.values;
+    final tabs = _visibleTabs();
 
     return Wrap(
       spacing: 8,
@@ -1270,32 +1280,39 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _invoiceStatusBadge(inv),
-                              const SizedBox(height: 4),
-                              InkWell(
-                                onTap: (inv.hasEInvoice || isIrnBusy)
-                                    ? null
-                                    : () => _openComplianceDialog(
-                                      BusinessQuota.eInvoices,
-                                      () => GenerateEInvoiceDialog.show(
-                                          context,
-                                          initialInvoice: inv,
-                                        ),
+                              if (ref
+                                      .watch(currentSubscriptionLimitsProvider)
+                                      .valueOrNull
+                                      ?.tier
+                                      .includes(BusinessTier.standard) ??
+                                  false) ...[
+                                const SizedBox(height: 4),
+                                InkWell(
+                                  onTap: (inv.hasEInvoice || isIrnBusy)
+                                      ? null
+                                      : () => _openComplianceDialog(
+                                        BusinessQuota.eInvoices,
+                                        () => GenerateEInvoiceDialog.show(
+                                            context,
+                                            initialInvoice: inv,
+                                          ),
+                                      ),
+                                  child: Text(
+                                    inv.hasEInvoice
+                                        ? 'IRN Verified'
+                                        : (isIrnBusy
+                                            ? 'Generating...'
+                                            : '+ Generate E-Invoice'),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: inv.hasEInvoice
+                                          ? const Color(0xFF15803D)
+                                          : const Color(0xFF059669),
                                     ),
-                                child: Text(
-                                  inv.hasEInvoice
-                                      ? 'IRN Verified'
-                                      : (isIrnBusy
-                                          ? 'Generating...'
-                                          : '+ Generate E-Invoice'),
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: inv.hasEInvoice
-                                        ? const Color(0xFF15803D)
-                                        : const Color(0xFF059669),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

@@ -370,7 +370,7 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
               isMobile ? 14 : 24,
               0,
               isMobile ? 14 : 24,
-              isMobile ? 80 : 40,
+              isMobile ? (MediaQuery.of(context).padding.bottom + 110) : 40,
             ),
             sliver: SliverToBoxAdapter(
               child: isDesktop

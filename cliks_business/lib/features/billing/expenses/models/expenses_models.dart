@@ -259,21 +259,47 @@ class RecurringExpenseModel {
       status.toLowerCase() == 'active' && frequency.toLowerCase() == 'monthly';
 
   factory RecurringExpenseModel.fromJson(Map<String, dynamic> json) {
-    final autoRaw = json['auto_post'] ?? json['autoPost'];
+    final autoRaw =
+        json['auto_create'] ?? json['auto_post'] ?? json['autoPost'];
     final autoStr = autoRaw is bool
         ? (autoRaw ? 'ACTIVE' : 'MANUAL')
-        : _toStr(autoRaw, 'ACTIVE');
+        : _firstNonEmpty([autoRaw], 'ACTIVE');
+
+    final parsedExpenseAmt = _parseNumericOrNull(json['expense_amount']);
+    final parsedAmt = _parseNumericOrNull(
+      json['amount'] ?? json['cost'] ?? json['recurring_cost'],
+    );
+    final resolvedAmount = (parsedExpenseAmt != null && parsedExpenseAmt > 0)
+        ? parsedExpenseAmt
+        : (parsedAmt ?? parsedExpenseAmt ?? 0.0);
 
     return RecurringExpenseModel(
       id: _toStr(json['id'] ?? json['_id']),
-      title: _toStr(json['title'] ?? json['name'], 'Subscription'),
-      vendor: _toStr(json['vendor'] ?? json['merchant'] ?? json['payee'], '—'),
-      category: _toStr(json['category'] ?? json['category_name'], 'General'),
-      frequency: _toStr(json['frequency'], 'monthly'),
-      nextDueDate: _toStr(json['next_due_date'] ?? json['nextDueDate']),
-      status: _toStr(json['status'], 'ACTIVE').toUpperCase(),
+      title: _firstNonEmpty(
+        [json['subscription_name'], json['title'], json['name']],
+        'Subscription',
+      ),
+      vendor: _firstNonEmpty(
+        [json['payee_name'], json['vendor'], json['merchant'], json['payee']],
+        '—',
+      ),
+      category: _firstNonEmpty(
+        [json['category_name'], json['category']],
+        'General',
+      ),
+      frequency: _firstNonEmpty(
+        [json['recurring_type'], json['frequency']],
+        'monthly',
+      ),
+      nextDueDate: _firstNonEmpty(
+        [json['next_due_date'], json['nextDueDate']],
+      ),
+      status: _firstNonEmpty(
+        [json['recurring_status'], json['status']],
+        'ACTIVE',
+      ).toUpperCase(),
       autoPost: autoStr.toUpperCase(),
-      amount: _toDouble(json['amount'] ?? json['cost'] ?? json['recurring_cost']),
+      amount: resolvedAmount,
     );
   }
 }

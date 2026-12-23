@@ -94,19 +94,19 @@ class MobileCustomerBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (!isWalkIn && currentCustomer.loyaltyPoints > 0) ...[
+                    if (!isWalkIn) ...[
                       const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
+                          horizontal: 6,
+                          vertical: 2,
                         ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFEF3C7),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
-                          '${currentCustomer.loyaltyPoints} pts',
+                          '★ ${currentCustomer.loyaltyPoints} pts',
                           style: GoogleFonts.inter(
                             fontSize: 9.5,
                             fontWeight: FontWeight.bold,

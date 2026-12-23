@@ -355,7 +355,7 @@ class _MobileCustomerSheetState extends State<MobileCustomerSheet> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                if (c.loyaltyPoints > 0)
+                                if (!c.isWalkIn)
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,
@@ -366,7 +366,7 @@ class _MobileCustomerSheetState extends State<MobileCustomerSheet> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      '${c.loyaltyPoints} pts',
+                                      '★ ${c.loyaltyPoints} pts',
                                       style: GoogleFonts.inter(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,

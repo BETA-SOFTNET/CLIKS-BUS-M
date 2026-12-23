@@ -62,9 +62,10 @@ void main() {
       expect(SupplierFormValidators.validateBusinessName('TechCorp India'), isNull);
     });
 
-    test('validates phone numbers (7-15 digits)', () {
+    test('validates phone numbers (exactly 10 digits)', () {
       expect(SupplierFormValidators.validatePhone(''), isNull);
-      expect(SupplierFormValidators.validatePhone('12345'), isNotNull);
+      expect(SupplierFormValidators.validatePhone('12345'), contains('10 digits (5/10)'));
+      expect(SupplierFormValidators.validatePhone('12345678901'), contains('10 digits (11/10)'));
       expect(SupplierFormValidators.validatePhone('9876543210'), isNull);
     });
 

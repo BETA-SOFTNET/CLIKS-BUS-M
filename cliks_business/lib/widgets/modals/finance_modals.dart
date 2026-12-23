@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/navigation/navigation_provider.dart';
 import '../../features/billing/providers/accounting_provider.dart';
 import '../../features/billing/providers/expenses_provider.dart';
+import '../../features/billing/expenses/providers/expenses_state_provider.dart';
 import '../app_ui_kit.dart';
 
 class RecordExpenseModal extends ConsumerStatefulWidget {
@@ -2431,12 +2432,18 @@ class _AddRecurringSubscriptionModalState extends ConsumerState<AddRecurringSubs
   final TextEditingController subNameController = TextEditingController();
   final TextEditingController vendorController = TextEditingController();
   final TextEditingController amountController = TextEditingController();
-  final TextEditingController nextDueDateController = TextEditingController(text: '08-08-2026');
+  final TextEditingController nextDueDateController = TextEditingController(
+    text: () {
+      final now = DateTime.now();
+      return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    }(),
+  );
 
   String category = 'Rent';
   String frequency = 'Monthly';
   String autoPost = 'Active (Auto-Create)';
   String status = 'Active';
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -2456,7 +2463,8 @@ class _AddRecurringSubscriptionModalState extends ConsumerState<AddRecurringSubs
     );
     if (picked != null) {
       setState(() {
-        nextDueDateController.text = "${picked.day.toString().padLeft(2, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.year}";
+        nextDueDateController.text =
+            '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
       });
     }
   }
@@ -2591,33 +2599,79 @@ class _AddRecurringSubscriptionModalState extends ConsumerState<AddRecurringSubs
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: () {
-                            final name = subNameController.text.trim();
-                            final vendor = vendorController.text.trim();
-                            final amt = amountController.text.trim();
+                          onPressed: _isSubmitting
+                              ? null
+                              : () async {
+                                  final name = subNameController.text.trim();
+                                  final vendor = vendorController.text.trim();
+                                  final amt =
+                                      double.tryParse(
+                                        amountController.text.trim(),
+                                      ) ??
+                                      0.0;
+                                  if (name.isEmpty) {
+                                    AppSnackbar.show(
+                                      context,
+                                      'Please enter a subscription name.',
+                                      type: SnackType.error,
+                                    );
+                                    return;
+                                  }
+                                  if (amt <= 0) {
+                                    AppSnackbar.show(
+                                      context,
+                                      'Please enter a valid amount (> 0).',
+                                      type: SnackType.error,
+                                    );
+                                    return;
+                                  }
 
-                            ref.read(expensesSubscriptionsProvider.notifier).addSubscription({
-                              'id': 'SUB-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-                              'name': name.isNotEmpty ? name : 'Software Subscription',
-                              'vendor': vendor.isNotEmpty ? vendor : 'Vendor',
-                              'category': category,
-                              'freq': frequency,
-                              'nextDue': nextDueDateController.text,
-                              'status': status,
-                              'autoPost': autoPost.contains('Auto') ? 'Auto-Create' : 'Manual Review',
-                              'cost': '₹${amt.isNotEmpty ? amt : '5,000'}',
-                            });
-
-                            AppSnackbar.show(context, "Recurring subscription created successfully!", type: SnackType.success);
-                            Navigator.of(context).pop();
-                          },
+                                  setState(() => _isSubmitting = true);
+                                  final payload = <String, dynamic>{
+                                    'subscription_name': name,
+                                    if (vendor.isNotEmpty) 'payee_name': vendor,
+                                    'category_name': category,
+                                    'expense_amount': amt,
+                                    'amount': amt,
+                                    'recurring_type': frequency,
+                                    'next_due_date':
+                                        nextDueDateController.text.trim(),
+                                    'auto_create': autoPost.contains('Auto')
+                                        ? 'Active'
+                                        : 'Manual',
+                                    'recurring_status': status,
+                                  };
+                                  try {
+                                    await ref
+                                        .read(expensesStateProvider.notifier)
+                                        .createRecurring(payload);
+                                    if (!context.mounted) return;
+                                    AppSnackbar.show(
+                                      context,
+                                      'Recurring subscription automation successfully created!',
+                                      type: SnackType.success,
+                                    );
+                                    Navigator.of(context).pop();
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    setState(() => _isSubmitting = false);
+                                    AppSnackbar.show(
+                                      context,
+                                      e.toString(),
+                                      type: SnackType.error,
+                                    );
+                                  }
+                                },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             elevation: 0,
                           ),
-                          child: const Text('Create Subscription', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          child: Text(
+                            _isSubmitting ? 'Creating...' : 'Create Subscription',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
                         ),
                       ),
                     ],

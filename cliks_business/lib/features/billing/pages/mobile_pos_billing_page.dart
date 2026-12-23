@@ -51,8 +51,8 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   double _discountFlat = 0.0;
   DiscountMode _discountMode = DiscountMode.percentage;
   double _gstRate = 0.18; // 18% default
-  final double _ptsRedeemed = 0.0;
-  final double _ptsEarned = 0.0;
+  double _ptsRedeemed = 0.0;
+  double _pointValue = 1.0;
 
   // Hold Carts
   final List<MobileHeldCart> _heldCarts = [];
@@ -151,10 +151,9 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
       ...posState.customers.map(_toMobileCustomer),
     ];
     if (posState.selectedCustomer != null) {
-      _selectedCustomer = _customers.firstWhere(
-        (c) => c.id == posState.selectedCustomer!.id,
-        orElse: () => MobileCustomer.walkIn,
-      );
+      _selectedCustomer = _toMobileCustomer(posState.selectedCustomer!);
+    } else {
+      _selectedCustomer = MobileCustomer.walkIn;
     }
 
     // Held carts
@@ -233,6 +232,8 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
           )
           .toList();
     }
+    _ptsRedeemed = posState.loyaltyPointsRedeemed.toDouble();
+    _pointValue = posState.loyaltySettings.pointValue;
   }
 
   void _syncCartToProvider() {
@@ -503,10 +504,26 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
     final label = _selectedCustomer.isWalkIn
         ? 'Counter Hold'
         : _selectedCustomer.name;
-    await ref.read(posStateProvider.notifier).holdCurrentCart(label: label);
+    try {
+      await ref.read(posStateProvider.notifier).holdCurrentCart(label: label);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to hold cart: $e', style: GoogleFonts.inter()),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: MobilePosColors.danger,
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _cart.clear();
+      _discountPercent = 0.0;
+      _discountFlat = 0.0;
+      _selectedCustomer = MobileCustomer.walkIn;
+      _syncFromPosState(ref.read(posStateProvider));
     });
     _syncHeaderProvider();
 
@@ -560,7 +577,45 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
       (_subtotal - _discountAmount).clamp(0.0, double.infinity);
   double get _gstAmount => _taxableAmount * _gstRate;
   double get _rawTotal =>
-      (_taxableAmount + _gstAmount - _ptsRedeemed).clamp(0.0, double.infinity);
+      (_taxableAmount + _gstAmount - (_ptsRedeemed * _pointValue))
+          .clamp(0.0, double.infinity);
+
+  int _computeAllocatedPoints(PosState posState) {
+    final ls = posState.loyaltySettings;
+    if (!ls.enabled || _cart.isEmpty || _selectedCustomer.isWalkIn) return 0;
+    final eligibleBase =
+        ls.excludeTaxFromPoints ? _taxableAmount : (_taxableAmount + _gstAmount);
+    if (eligibleBase < ls.minOrderSpend || eligibleBase <= 0) return 0;
+    final divisor = ls.rsPer1Point > 0 ? ls.rsPer1Point : 100.0;
+    final raw = eligibleBase / divisor;
+    final pts = ls.roundDownPoints ? raw.floor() : raw.round();
+    if (ls.maxPointsPerOrder > 0 && pts > ls.maxPointsPerOrder) {
+      return ls.maxPointsPerOrder;
+    }
+    return pts < 0 ? 0 : pts;
+  }
+
+  int _computeMaxRedeemablePoints(PosState posState) {
+    final ls = posState.loyaltySettings;
+    if (!ls.enabled || _selectedCustomer.isWalkIn || _cart.isEmpty) return 0;
+    final avail = _selectedCustomer.loyaltyPoints;
+    if (avail <= 0) return 0;
+    var cap = avail;
+    if (ls.maxClaimPercent > 0 && ls.maxClaimPercent < 100) {
+      final byPct = (avail * (ls.maxClaimPercent / 100.0)).floor();
+      if (byPct < cap) cap = byPct;
+    }
+    final billBeforeRedeem = (_taxableAmount + _gstAmount).roundToDouble();
+    if (billBeforeRedeem > 0 && ls.pointValue > 0) {
+      final maxDisc = billBeforeRedeem * (ls.maxClaimPercent / 100.0);
+      final byBill = (maxDisc / ls.pointValue).floor();
+      if (byBill < cap) cap = byBill;
+    }
+    if (ls.maxPointsPerOrder > 0 && ls.maxPointsPerOrder < cap) {
+      cap = ls.maxPointsPerOrder;
+    }
+    return cap < 0 ? 0 : cap;
+  }
   double get _payableAmount => _rawTotal.roundToDouble();
 
   int get _cartItemCount => _cart.fold(0, (sum, item) => sum + item.quantity);
@@ -585,6 +640,9 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   // MODAL SHEETS TRIGGERS
   // ═════════════════════════════════════════════════════════════════
   void _openCartSheet() {
+    final posState = ref.read(posStateProvider);
+    final earnedPts = _computeAllocatedPoints(posState);
+    final maxRedeemPts = _computeMaxRedeemablePoints(posState);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -597,7 +655,10 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
         discountMode: _discountMode,
         gstRate: _gstRate,
         ptsRedeemed: _ptsRedeemed,
-        ptsEarned: _ptsEarned,
+        ptsEarned: earnedPts.toDouble(),
+        loyaltyEnabled: posState.loyaltySettings.enabled,
+        pointValue: posState.loyaltySettings.pointValue,
+        maxRedeemablePoints: maxRedeemPts,
         onIncrement: _incrementCartItem,
         onDecrement: _decrementCartItem,
         onRemove: _removeCartItem,
@@ -614,6 +675,10 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
           });
         },
         onUpdateGstRate: (rate) => setState(() => _gstRate = rate),
+        onUpdateRedeemedPoints: (pts) {
+          setState(() => _ptsRedeemed = pts.toDouble());
+          ref.read(posStateProvider.notifier).setLoyaltyPointsRedeemed(pts);
+        },
         onProceedToPayment: _openPaymentSheet,
       ),
     );
@@ -651,6 +716,7 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                 ? _discountPercent
                 : _discountFlat,
           );
+          notifier.setLoyaltyPointsRedeemed(_ptsRedeemed.toInt());
           try {
             await notifier.checkout(
               paymentMode: sale.paymentMode.split(' ').first.toUpperCase(),
@@ -664,13 +730,20 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
             _cart.clear();
             _discountPercent = 0.0;
             _discountFlat = 0.0;
+            _ptsRedeemed = 0.0;
+            _syncFromPosState(ref.read(posStateProvider));
           });
         },
       ),
     );
   }
 
-  void _openSalesHistory() {
+  Future<void> _openSalesHistory() async {
+    await ref.read(posStateProvider.notifier).loadOrders();
+    if (!mounted) return;
+    setState(() {
+      _syncFromPosState(ref.read(posStateProvider));
+    });
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

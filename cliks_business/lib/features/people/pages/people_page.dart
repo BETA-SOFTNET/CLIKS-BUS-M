@@ -113,6 +113,18 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // ══════════════════════════════════════════════════════════════════════════
   // MAIN BUILD
   // ══════════════════════════════════════════════════════════════════════════
+  List<FinancialGroup> _activeGroups(PeopleState state) {
+    final invitedIds = state.incomingGroupRequests.map((r) => r.groupId).toSet();
+    return state.groups
+        .where(
+          (g) =>
+              !g.isPendingInvitation &&
+              !g.isRejectedOrDeclined &&
+              !invitedIds.contains(g.id),
+        )
+        .toList();
+  }
+
   List<FinancialGroup> _resolveGroupInvitations(PeopleState state) {
     final list = <FinancialGroup>[];
     final seenGroupIds = <int>{};
@@ -236,9 +248,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // MOBILE OS REDESIGN: HERO SUMMARY & COMPACT ACTION ROW (Expenses-style)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildMobileHeroSummary(PeopleState peopleState, int pendingCount) {
-    final activeGroupsCount = peopleState.groups
-        .where((g) => !g.isPendingInvitation && !g.isRejectedOrDeclined)
-        .length;
+    final activeGroupsCount = _activeGroups(peopleState).length;
 
     return Container(
       width: double.infinity,
@@ -1492,8 +1502,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   Widget _buildTabsRow(bool isMobile, PeopleState state) {
     final groupInvitations = _resolveGroupInvitations(state);
     final totalPendingCount = groupInvitations.length + state.incomingRequests.length;
-    final activeGroupsCount =
-        state.groups.where((g) => !g.isPendingInvitation && !g.isRejectedOrDeclined).length;
+    final activeGroupsCount = _activeGroups(state).length;
 
     final tabs = [
       const _TabDef(
@@ -2504,7 +2513,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // TAB 1: FINANCIAL GROUPS & SYNDICATES (Matching Images 3 & 4)
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildFinancialGroupsView(double availableWidth, bool isMobile, PeopleState state) {
-    final list = _getFilteredGroups(state.groups);
+    final list = _getFilteredGroups(_activeGroups(state));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -4420,7 +4429,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -4437,7 +4448,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
@@ -6355,23 +6365,31 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                       border: Border.all(color: const Color(0xFFE2E8F0)),
                                     ),
                                     child: Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
-                                          '${p['name']}',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF0F172A),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '(${p['email']})',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w400,
-                                            color: Color(0xFF64748B),
+                                        Expanded(
+                                          child: Text.rich(
+                                            TextSpan(
+                                              children: [
+                                                TextSpan(
+                                                  text: '${p['name']}',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text: ' (${p['email']})',
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w400,
+                                                    color: Color(0xFF64748B),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                         const SizedBox(width: 8),

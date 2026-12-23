@@ -65,7 +65,7 @@ class SupplierFormValidators {
 
   static final List<TextInputFormatter> phoneFormatters = [
     FilteringTextInputFormatter.digitsOnly,
-    LengthLimitingTextInputFormatter(15),
+    LengthLimitingTextInputFormatter(10),
   ];
 
   static final List<TextInputFormatter> emailFormatters = [
@@ -166,8 +166,8 @@ class SupplierFormValidators {
   static String? validatePhone(String raw) {
     final val = raw.trim();
     if (val.isEmpty) return null;
-    if (!RegExp(r'^[0-9]{7,15}$').hasMatch(val)) {
-      return 'Enter a valid 7–15 digit phone number (${val.length} digits).';
+    if (!RegExp(r'^[0-9]{10}$').hasMatch(val)) {
+      return 'Phone number must contain exactly 10 digits (${val.length}/10).';
     }
     return null;
   }

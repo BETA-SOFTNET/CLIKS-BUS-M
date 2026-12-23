@@ -356,6 +356,7 @@ class PosStateNotifier extends StateNotifier<PosState> {
       loadCustomers(),
       loadLoyaltySettings(),
       loadTodaySummary(),
+      loadOrders(),
       loadSession(),
       loadSettings(),
     ]);
@@ -477,26 +478,60 @@ class PosStateNotifier extends StateNotifier<PosState> {
     );
     _scheduleSessionSync();
     if (customer == null) return;
-    final livePts = await _repo.fetchCustomerLoyaltyBalance(
-      search: customer.phone.isNotEmpty ? customer.phone : customer.name,
-      branchId: _activeBranchId,
-      accountEmail: _activeAccountEmail,
-    );
-    if (livePts != null && state.selectedCustomer?.id == customer.id) {
+
+    final lookupEmail = customer.email.trim().isNotEmpty
+        ? customer.email.trim()
+        : customer.bnxmail.trim();
+    final lookupQuery = lookupEmail.isNotEmpty
+        ? lookupEmail
+        : (customer.phone.trim().isNotEmpty
+            ? customer.phone.trim()
+            : customer.name.trim());
+
+    PosCustomerModel? lookedUp;
+    try {
+      lookedUp = await _repo.lookupCustomerByBnxMail(
+        email: lookupEmail,
+        query: lookupQuery,
+        branchId: _activeBranchId,
+        accountEmail: _activeAccountEmail,
+      );
+    } catch (_) {}
+
+    int? livePts = lookedUp?.pointsBalance;
+    if (livePts == null || livePts == 0) {
+      final fallbackPts = await _repo.fetchCustomerLoyaltyBalance(
+        search: customer.phone.isNotEmpty ? customer.phone : customer.name,
+        branchId: _activeBranchId,
+        accountEmail: _activeAccountEmail,
+      );
+      if (fallbackPts != null && fallbackPts > (livePts ?? 0)) {
+        livePts = fallbackPts;
+      }
+    }
+
+    if (state.selectedCustomer?.id == customer.id) {
+      final updatedCustomer = PosCustomerModel(
+        id: customer.id,
+        custCode: customer.custCode,
+        name: customer.name,
+        phone: customer.phone.isNotEmpty ? customer.phone : (lookedUp?.phone ?? ''),
+        email: customer.email.isNotEmpty ? customer.email : (lookedUp?.email ?? ''),
+        bnxmail: customer.bnxmail,
+        gstin: customer.gstin,
+        address: customer.address,
+        pointsBalance: livePts ?? customer.pointsBalance,
+        creditLimit: (lookedUp != null && lookedUp.creditLimit > 0)
+            ? lookedUp.creditLimit
+            : customer.creditLimit,
+        outstandingBalance: lookedUp?.outstandingBalance ?? customer.outstandingBalance,
+      );
+      final updatedList = state.customers
+          .map((c) => c.id == customer.id ? updatedCustomer : c)
+          .toList();
       state = state.copyWith(
-        selectedCustomer: PosCustomerModel(
-          id: customer.id,
-          custCode: customer.custCode,
-          name: customer.name,
-          phone: customer.phone,
-          email: customer.email,
-          bnxmail: customer.bnxmail,
-          gstin: customer.gstin,
-          address: customer.address,
-          pointsBalance: livePts,
-          creditLimit: customer.creditLimit,
-          outstandingBalance: customer.outstandingBalance,
-        ),
+        selectedCustomer: updatedCustomer,
+        customers: updatedList,
       );
     }
   }
@@ -803,9 +838,14 @@ class PosStateNotifier extends StateNotifier<PosState> {
 
     state = state.copyWith(
       heldCarts: optimisticHeld,
-      activeHeldCartId: newId,
-      activeHeldCartLabel: cleanLabel,
+      cart: const [],
+      discountValue: 0,
+      loyaltyPointsRedeemed: 0,
+      clearCustomGstRate: true,
+      clearSelectedCustomer: true,
+      clearActiveHeldCart: true,
     );
+    _scheduleSessionSync();
 
     final gen = state.generation;
     try {
@@ -1009,17 +1049,50 @@ class PosStateNotifier extends StateNotifier<PosState> {
         branchId: _activeBranchId,
         accountEmail: _activeAccountEmail,
       );
+      final checkedOutCustomer = state.selectedCustomer;
       final sales = ref?.read(salesInvoiceStateProvider.notifier);
       final order = sales == null
           ? await submit()
           : await sales.createWithinSalesQuota(submit);
       if (!mounted || generation != state.generation) return order;
 
+      // Immediately reflect updated loyalty points returned by POST /pos/checkout
+      if (checkedOutCustomer != null && order.finalLoyaltyPoints != null) {
+        final updatedCustomer = PosCustomerModel(
+          id: checkedOutCustomer.id,
+          custCode: checkedOutCustomer.custCode,
+          name: checkedOutCustomer.name,
+          phone: checkedOutCustomer.phone,
+          email: checkedOutCustomer.email,
+          bnxmail: checkedOutCustomer.bnxmail,
+          gstin: checkedOutCustomer.gstin,
+          address: checkedOutCustomer.address,
+          pointsBalance: order.finalLoyaltyPoints!,
+          creditLimit: checkedOutCustomer.creditLimit,
+          outstandingBalance: checkedOutCustomer.outstandingBalance,
+        );
+        state = state.copyWith(
+          selectedCustomer: updatedCustomer,
+          customers: state.customers
+              .map((c) => c.id == updatedCustomer.id ? updatedCustomer : c)
+              .toList(),
+        );
+        await _repo.syncCustomerLoyaltyPoints(
+          customerId: checkedOutCustomer.id,
+          loyaltyPoints: order.finalLoyaltyPoints!,
+          branchId: _activeBranchId,
+          accountEmail: _activeAccountEmail,
+        );
+      }
+
       clearCart();
       await Future.wait([
         loadTodaySummary(),
         loadOrders(),
         loadCatalog(),
+        loadCustomers(),
+        loadLoyaltySettings(),
+        if (checkedOutCustomer != null) selectCustomer(checkedOutCustomer),
         if (state.selectedWarehouseId.isNotEmpty)
           selectWarehouse(state.selectedWarehouseId),
       ]);
