@@ -321,11 +321,15 @@ class PosRepository {
       final byId = <String, int>{};
       final byPhone = <String, int>{};
       final byEmail = <String, int>{};
+      final byName = <String, int>{};
       for (final lc in loyaltyList) {
         if (lc.id.isNotEmpty) byId[lc.id] = lc.pointsBalance;
         if (lc.phone.trim().isNotEmpty) byPhone[lc.phone.trim()] = lc.pointsBalance;
         if (lc.email.trim().isNotEmpty) {
           byEmail[lc.email.trim().toLowerCase()] = lc.pointsBalance;
+        }
+        if (lc.name.trim().isNotEmpty) {
+          byName[lc.name.trim().toLowerCase()] = lc.pointsBalance;
         }
       }
 
@@ -333,7 +337,8 @@ class PosRepository {
         if (c.pointsBalance > 0) return c;
         final pts = byId[c.id] ??
             byPhone[c.phone.trim()] ??
-            byEmail[c.email.trim().toLowerCase()];
+            byEmail[c.email.trim().toLowerCase()] ??
+            byName[c.name.trim().toLowerCase()];
         if (pts == null || pts == 0) return c;
         return PosCustomerModel(
           id: c.id,

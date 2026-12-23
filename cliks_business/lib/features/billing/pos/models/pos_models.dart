@@ -146,6 +146,8 @@ class PosCustomerModel {
   final int pointsBalance;
   final double creditLimit;
   final double outstandingBalance;
+  final double lifetimeSpend;
+  final String tierName;
 
   const PosCustomerModel({
     required this.id,
@@ -159,6 +161,8 @@ class PosCustomerModel {
     this.pointsBalance = 0,
     this.creditLimit = 0,
     this.outstandingBalance = 0,
+    this.lifetimeSpend = 0,
+    this.tierName = '',
   });
 
   factory PosCustomerModel.fromJson(Map<String, dynamic> json) {
@@ -176,7 +180,18 @@ class PosCustomerModel {
       gstin: _str(json['gstin']),
       address: _str(json['address']),
       pointsBalance: _int(
-        json['points_balance'] ?? json['loyalty_points'] ?? json['points'],
+        json['points_balance'] ??
+            json['pointsBalance'] ??
+            json['loyalty_points'] ??
+            json['loyaltyPoints'] ??
+            json['current_points'] ??
+            json['currentPoints'] ??
+            json['available_points'] ??
+            json['availablePoints'] ??
+            json['balance'] ??
+            json['points'] ??
+            json['reward_points'] ??
+            json['rewardPoints'],
       ),
       creditLimit: _num(json['credit_limit'] ?? json['creditLimit']),
       outstandingBalance: _num(
@@ -185,6 +200,36 @@ class PosCustomerModel {
             json['balance'] ??
             json['opening_balance'],
       ),
+      lifetimeSpend: _num(
+        json['lifetime_spend'] ??
+            json['lifetimeSpend'] ??
+            json['total_spent'] ??
+            json['total_purchased'],
+      ),
+      tierName: _str(json['tier'] ?? json['vip_tier'] ?? json['membership_tier']),
+    );
+  }
+}
+
+class PosLoyaltyTier {
+  final String id;
+  final String name;
+  final double minSpend;
+  final double multiplier;
+
+  const PosLoyaltyTier({
+    required this.id,
+    required this.name,
+    this.minSpend = 0,
+    this.multiplier = 1.0,
+  });
+
+  factory PosLoyaltyTier.fromJson(Map<String, dynamic> json) {
+    return PosLoyaltyTier(
+      id: _str(json['id']),
+      name: _str(json['name']),
+      minSpend: _num(json['min_spend'] ?? json['minSpend']),
+      multiplier: _num(json['multiplier'], fallback: 1.0),
     );
   }
 }
@@ -200,6 +245,8 @@ class PosLoyaltySettingsModel {
   final double minOrderSpend;
   final bool excludeTaxFromPoints;
   final bool roundDownPoints;
+  final bool enableTiers;
+  final List<PosLoyaltyTier> tierConfig;
 
   const PosLoyaltySettingsModel({
     this.enabled = false,
@@ -212,7 +259,33 @@ class PosLoyaltySettingsModel {
     this.minOrderSpend = 0.0,
     this.excludeTaxFromPoints = true,
     this.roundDownPoints = true,
+    this.enableTiers = false,
+    this.tierConfig = const [],
   });
+
+  double multiplierForCustomer(PosCustomerModel? customer) {
+    if (!enableTiers || customer == null || tierConfig.isEmpty) return 1.0;
+    final tName = customer.tierName.trim().toLowerCase();
+    if (tName.isNotEmpty) {
+      for (final t in tierConfig) {
+        if (t.id.toLowerCase() == tName || t.name.toLowerCase() == tName) {
+          return t.multiplier > 0 ? t.multiplier : 1.0;
+        }
+      }
+    }
+    final estSpend = customer.lifetimeSpend > 0
+        ? customer.lifetimeSpend
+        : (customer.pointsBalance * rsPer1Point);
+    var best = 1.0;
+    var bestMin = -1.0;
+    for (final t in tierConfig) {
+      if (estSpend >= t.minSpend && t.minSpend >= bestMin) {
+        bestMin = t.minSpend;
+        best = t.multiplier > 0 ? t.multiplier : 1.0;
+      }
+    }
+    return best;
+  }
 
   factory PosLoyaltySettingsModel.fromJson(Map<String, dynamic> json) {
     final rsPerPt = _num(
@@ -260,6 +333,13 @@ class PosLoyaltySettingsModel {
           json['excludeTaxFromPoints'] ?? json['exclude_tax_from_points'] ?? true,
       roundDownPoints:
           json['roundDownPoints'] ?? json['round_down_points'] ?? true,
+      enableTiers: json['enableTiers'] == true || json['enable_tiers'] == true,
+      tierConfig: (json['tierConfig'] ?? json['tier_config']) is List
+          ? ((json['tierConfig'] ?? json['tier_config']) as List)
+              .whereType<Map>()
+              .map((e) => PosLoyaltyTier.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
     );
   }
 }

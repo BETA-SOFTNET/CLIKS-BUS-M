@@ -585,15 +585,16 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   int _computeAllocatedPoints(PosState posState) {
     final ls = posState.loyaltySettings;
     if (!ls.enabled || _cart.isEmpty || _selectedCustomer.isWalkIn) return 0;
-    final eligibleBase =
-        ls.excludeTaxFromPoints ? _taxableAmount : (_taxableAmount + _gstAmount);
+    final eligibleBase = (_taxableAmount + _gstAmount).roundToDouble();
     if (eligibleBase < ls.minOrderSpend || eligibleBase <= 0) return 0;
     final divisor = ls.rsPer1Point > 0 ? ls.rsPer1Point : 100.0;
-    final raw = eligibleBase / divisor;
-    final pts = ls.roundDownPoints ? raw.floor() : raw.round();
-    if (ls.maxPointsPerOrder > 0 && pts > ls.maxPointsPerOrder) {
-      return ls.maxPointsPerOrder;
-    }
+    final basePts = ls.roundDownPoints
+        ? (eligibleBase / divisor).floor()
+        : (eligibleBase / divisor).round();
+    final mult = ls.multiplierForCustomer(posState.selectedCustomer);
+    final pts = ls.roundDownPoints
+        ? (basePts * mult).floor()
+        : (basePts * mult).round();
     return pts < 0 ? 0 : pts;
   }
 
@@ -612,9 +613,6 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
       final maxDisc = billBeforeRedeem * (ls.maxClaimPercent / 100.0);
       final byBill = (maxDisc / ls.pointValue).floor();
       if (byBill < cap) cap = byBill;
-    }
-    if (ls.maxPointsPerOrder > 0 && ls.maxPointsPerOrder < cap) {
-      cap = ls.maxPointsPerOrder;
     }
     return cap < 0 ? 0 : cap;
   }

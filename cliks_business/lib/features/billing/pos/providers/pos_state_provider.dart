@@ -213,22 +213,23 @@ class PosState {
   double get payableAmount => rawTotal.roundToDouble();
 
   int get allocatedPointsPreview {
-    if (!loyaltySettings.enabled || cart.isEmpty) return 0;
-    final eligibleBase = loyaltySettings.excludeTaxFromPoints
-        ? taxableAmount
-        : (taxableAmount + taxTotal);
+    if (!loyaltySettings.enabled || cart.isEmpty || selectedCustomer == null) {
+      return 0;
+    }
+    final eligibleBase = (taxableAmount + taxTotal).roundToDouble();
     if (eligibleBase < loyaltySettings.minOrderSpend || eligibleBase <= 0) {
       return 0;
     }
     final divisor = loyaltySettings.rsPer1Point > 0
         ? loyaltySettings.rsPer1Point
         : 100.0;
-    final raw = eligibleBase / divisor;
-    final pts = loyaltySettings.roundDownPoints ? raw.floor() : raw.round();
-    if (loyaltySettings.maxPointsPerOrder > 0 &&
-        pts > loyaltySettings.maxPointsPerOrder) {
-      return loyaltySettings.maxPointsPerOrder;
-    }
+    final basePts = loyaltySettings.roundDownPoints
+        ? (eligibleBase / divisor).floor()
+        : (eligibleBase / divisor).round();
+    final mult = loyaltySettings.multiplierForCustomer(selectedCustomer);
+    final pts = loyaltySettings.roundDownPoints
+        ? (basePts * mult).floor()
+        : (basePts * mult).round();
     return pts < 0 ? 0 : pts;
   }
 
@@ -251,10 +252,6 @@ class PosState {
           billBeforeRedeem * (loyaltySettings.maxClaimPercent / 100.0);
       final byBill = (maxDiscountCurrency / loyaltySettings.pointValue).floor();
       if (byBill < cap) cap = byBill;
-    }
-    if (loyaltySettings.maxPointsPerOrder > 0 &&
-        loyaltySettings.maxPointsPerOrder < cap) {
-      cap = loyaltySettings.maxPointsPerOrder;
     }
     return cap < 0 ? 0 : cap;
   }
@@ -1092,10 +1089,39 @@ class PosStateNotifier extends StateNotifier<PosState> {
         loadCatalog(),
         loadCustomers(),
         loadLoyaltySettings(),
-        if (checkedOutCustomer != null) selectCustomer(checkedOutCustomer),
         if (state.selectedWarehouseId.isNotEmpty)
           selectWarehouse(state.selectedWarehouseId),
       ]);
+      if (checkedOutCustomer != null && mounted && generation == state.generation) {
+        await selectCustomer(checkedOutCustomer);
+        if (order.finalLoyaltyPoints != null &&
+            mounted &&
+            generation == state.generation &&
+            state.selectedCustomer?.id == checkedOutCustomer.id) {
+          final currentSel = state.selectedCustomer!;
+          if (currentSel.pointsBalance == 0 && order.finalLoyaltyPoints! > 0) {
+            final synced = PosCustomerModel(
+              id: currentSel.id,
+              custCode: currentSel.custCode,
+              name: currentSel.name,
+              phone: currentSel.phone,
+              email: currentSel.email,
+              bnxmail: currentSel.bnxmail,
+              gstin: currentSel.gstin,
+              address: currentSel.address,
+              pointsBalance: order.finalLoyaltyPoints!,
+              creditLimit: currentSel.creditLimit,
+              outstandingBalance: currentSel.outstandingBalance,
+            );
+            state = state.copyWith(
+              selectedCustomer: synced,
+              customers: state.customers
+                  .map((c) => c.id == synced.id ? synced : c)
+                  .toList(),
+            );
+          }
+        }
+      }
       return order;
     } finally {
       if (mounted && generation == state.generation) {
