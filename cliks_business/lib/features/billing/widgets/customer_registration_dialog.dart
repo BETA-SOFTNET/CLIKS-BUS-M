@@ -42,24 +42,36 @@ class CustomerFormData {
   });
 
   Map<String, dynamic> toApiPayload() {
+    final normalizedGstin = gstin.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    final normalizedTaxType = switch (taxType.trim().toLowerCase()) {
+      'registered business' || 'registered' => 'registered',
+      'composition' => 'composition',
+      'unregistered / consumer' || 'unregistered' => 'unregistered',
+      _ => taxType.trim().toLowerCase(),
+    };
     return {
       'name': name,
+      'contact_person': name,
       if (shopName.isNotEmpty) 'business_name': shopName,
+      if (shopName.isNotEmpty) 'company': shopName,
       if (shopName.isNotEmpty) 'shop_name': shopName,
-      'customer_type': customerType,
+      'customer_type': customerType.trim().toLowerCase(),
       if (phone.isNotEmpty) 'phone': phone,
+      if (phone.isNotEmpty) 'phone_number': phone,
       if (alternatePhone.isNotEmpty) 'alternate_phone': alternatePhone,
       if (email.isNotEmpty) 'email': email,
       if (website.isNotEmpty) 'website': website,
-      if (gstin.isNotEmpty) 'gstin': gstin.toUpperCase(),
+      if (normalizedGstin.isNotEmpty) 'gstin': normalizedGstin,
       if (panNumber.isNotEmpty) 'pan_number': panNumber.toUpperCase(),
-      'tax_type': taxType,
+      'tax_type': normalizedTaxType,
       if (placeOfSupply.isNotEmpty) 'place_of_supply': placeOfSupply,
+      if (placeOfSupply.isNotEmpty) 'state': placeOfSupply,
       if (shippingAddress.isNotEmpty) 'shipping_address': shippingAddress,
       'opening_balance': openingBalance,
       'credit_limit': creditLimit,
       'due_days': dueDays,
       'preferred_reminder': preferredReminder,
+      'preferred_contact': preferredReminder,
       'status': accountStatus.toLowerCase(),
     };
   }
@@ -246,6 +258,12 @@ class _CustomerRegistrationDialogState
       return;
     }
 
+    final cleanedGstin = _gstinCtrl.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    if (cleanedGstin.isNotEmpty && !RegExp(r'^[A-Z0-9]{15}$').hasMatch(cleanedGstin)) {
+      setState(() => _submitError = 'GSTIN must contain exactly 15 alphanumeric characters.');
+      return;
+    }
+
     final data = CustomerFormData(
       name: _nameCtrl.text.trim(),
       shopName: _shopCtrl.text.trim(),
@@ -254,7 +272,7 @@ class _CustomerRegistrationDialogState
       alternatePhone: _altPhoneCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       website: _websiteCtrl.text.trim(),
-      gstin: _gstinCtrl.text.trim().toUpperCase(),
+      gstin: cleanedGstin,
       panNumber: _panCtrl.text.trim().toUpperCase(),
       taxType: _taxType,
       placeOfSupply: _placeCtrl.text.trim(),

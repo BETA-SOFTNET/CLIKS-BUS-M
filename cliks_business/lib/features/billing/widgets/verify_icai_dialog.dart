@@ -27,7 +27,7 @@ class _VerifyIcaiDialogState extends State<VerifyIcaiDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _firmController;
   late final TextEditingController _regNoController;
-  final _emailController = TextEditingController(text: 'ravinew2004@bnxmail.com');
+  final _emailController = TextEditingController();
   final _addressController = TextEditingController();
 
   String _selectedCop = 'Active';
@@ -387,7 +387,7 @@ class _VerifyIcaiDialogState extends State<VerifyIcaiDialog> {
                                   color: Color(0xFF056B43),
                                   fontWeight: FontWeight.w600,
                                 ),
-                                decoration: _buildInputDecoration(hintText: 'ravinew2004@bnxmail.com'),
+                                decoration: _buildInputDecoration(hintText: 'name@firm.com'),
                               ),
                             ],
                           ),

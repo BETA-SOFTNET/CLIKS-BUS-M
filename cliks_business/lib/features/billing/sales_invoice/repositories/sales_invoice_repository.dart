@@ -177,7 +177,8 @@ class SalesInvoiceRepository {
       final next = (data['next_number'] ??
               data['nextNumber'] ??
               data['number'] ??
-              data['invoice_number'])
+              data['invoice_number'] ??
+              data['invoiceNumber'])
           ?.toString()
           .trim();
       if (next != null && next.isNotEmpty) return next;
@@ -716,6 +717,36 @@ class SalesInvoiceRepository {
       accountEmail: accountEmail,
       branchId: branchId,
       body: {'invoice_template': templateId},
+    );
+  }
+
+  /// Fetch user/branch invoice settings via `GET /settings`
+  Future<Map<String, dynamic>?> fetchInvoiceSettings({
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final data = await _api.get(
+      '/settings',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return null;
+  }
+
+  /// Persist user/branch invoice settings via `PATCH /settings`
+  Future<void> saveInvoiceSettings({
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.patch(
+      '/settings',
+      accountEmail: accountEmail,
+      branchId: branchId,
+      body: payload,
     );
   }
 }

@@ -46,12 +46,23 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    return _api.post(
-      '/ca/finpro/activate',
-      body: {'planName': planName},
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    final body = {'plan': planName, 'planName': planName};
+    try {
+      return await _api.post(
+        '/ca/activate-finpro',
+        body: body,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      return _api.post(
+        '/ca/finpro/activate',
+        body: body,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   // C. Team Permissions
@@ -59,13 +70,17 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/team/permissions',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    if (data is Map<String, dynamic>) {
-      return CaTeamPermissionsModel.fromJson(data);
+    try {
+      final data = await _api.get(
+        '/ca/team/permissions',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      if (data is Map<String, dynamic>) {
+        return CaTeamPermissionsModel.fromJson(data);
+      }
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
     }
     return const CaTeamPermissionsModel();
   }
@@ -74,31 +89,41 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/team/permissions',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractCaJsonList(
-      data,
-      const ['permissions', 'items', 'records', 'rows'],
-    ).map(CaPermissionModel.fromJson).toList();
+    try {
+      final data = await _api.get(
+        '/ca/team/permissions',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(
+        data,
+        const ['permissions', 'items', 'records', 'rows'],
+      ).map(CaPermissionModel.fromJson).toList();
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+    }
+    return const [];
   }
 
-  // D. Team Members
+  // D. Team Members (backed by outgoing invitations when /team/members is absent)
   Future<List<CaTeamMemberModel>> getTeamMembers({
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/team/members',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractCaJsonList(
-      data,
-      const ['members', 'items', 'records', 'rows'],
-    ).map(CaTeamMemberModel.fromJson).toList();
+    try {
+      final data = await _api.get(
+        '/ca/invitations/outgoing',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(
+        data,
+        const ['invitations', 'members', 'items', 'records', 'rows'],
+      ).map(CaTeamMemberModel.fromJson).toList();
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+    }
+    return const [];
   }
 
   // E. Team Requests
@@ -110,11 +135,9 @@ class CaRepository {
   }) async {
     final payload = {'email': email, 'ca_email': email, 'role': role};
     const endpoints = [
-      '/ca/team/invite',
-      '/ca/team/members',
-      '/ca/team/requests',
-      '/ca/invitations/outgoing',
       '/ca/invitations',
+      '/ca/invitations/outgoing',
+      '/ca/team/invite',
     ];
     for (var i = 0; i < endpoints.length; i++) {
       try {
@@ -137,15 +160,20 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/team/requests',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractCaJsonList(
-      data,
-      const ['requests', 'items', 'records', 'rows'],
-    ).map(CaTeamRequestModel.fromJson).toList();
+    try {
+      final data = await _api.get(
+        '/ca/invitations/incoming',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(
+        data,
+        const ['invitations', 'requests', 'items', 'records', 'rows'],
+      ).map(CaTeamRequestModel.fromJson).toList();
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+    }
+    return const [];
   }
 
   Future<dynamic> inviteTeamMember({
@@ -283,6 +311,63 @@ class CaRepository {
     ).map(CaClientModel.fromJson).toList();
   }
 
+  Future<CaClientModel> addClient({
+    required String name,
+    required String email,
+    String gstin = '',
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    final payload = {
+      'name': name,
+      'email': email,
+      if (gstin.trim().isNotEmpty) 'gstin': gstin.trim(),
+    };
+    final data = await _api.post(
+      '/ca/clients',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+    if (data is Map<String, dynamic>) {
+      return CaClientModel.fromJson(data);
+    }
+    return CaClientModel.fromJson(payload);
+  }
+
+  Future<dynamic> createDocumentRequest({
+    required dynamic clientId,
+    required String documentName,
+    required String dueDate,
+    String priority = 'medium',
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/requests',
+      body: {
+        'client_id': clientId,
+        'document_name': documentName,
+        'due_date': dueDate,
+        'priority': priority,
+      },
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<void> revokeInvitation({
+    required String invitationId,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    await _api.delete(
+      '/ca/invitations/$invitationId',
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
   Future<List<CaTeamRequestModel>> getClientRequests({
     String? accountEmail,
     String? branchId,
@@ -342,6 +427,39 @@ class CaRepository {
       data,
       const ['tasks', 'items', 'records', 'rows'],
     ).map(CaTaskModel.fromJson).toList();
+  }
+
+  Future<dynamic> createTask({
+    required String title,
+    required dynamic clientId,
+    required String dueDate,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.post(
+      '/ca/tasks',
+      body: {
+        'title': title,
+        'client_id': clientId,
+        'due_date': dueDate,
+      },
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
+  }
+
+  Future<dynamic> updateTask({
+    required String taskId,
+    required Map<String, dynamic> payload,
+    String? accountEmail,
+    String? branchId,
+  }) async {
+    return _api.put(
+      '/ca/tasks/$taskId',
+      body: payload,
+      accountEmail: accountEmail,
+      branchId: branchId,
+    );
   }
 
   // J. Audit Sessions
@@ -528,17 +646,27 @@ class CaRepository {
     return extractCaJsonList(data, const ['documents', 'files', 'items']);
   }
 
-  // P. TDS History
+  // P. TDS History (`/ca/tds` with `/ca/tds-history` fallback)
   Future<List<Map<String, dynamic>>> getTdsHistory({
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/tds-history',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractCaJsonList(data, const ['history', 'records', 'items']);
+    try {
+      final data = await _api.get(
+        '/ca/tds',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(data, const ['history', 'records', 'items']);
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      final data = await _api.get(
+        '/ca/tds-history',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(data, const ['history', 'records', 'items']);
+    }
   }
 
   Future<dynamic> createTdsRecord({
@@ -546,12 +674,22 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    return _api.post(
-      '/ca/tds-history',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    try {
+      return await _api.post(
+        '/ca/tds',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      return _api.post(
+        '/ca/tds-history',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   Future<dynamic> updateTdsRecord({
@@ -560,12 +698,22 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    return _api.put(
-      '/ca/tds-history/$id',
-      body: payload,
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    try {
+      return await _api.put(
+        '/ca/tds/$id',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      return _api.put(
+        '/ca/tds-history/$id',
+        body: payload,
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   Future<void> deleteTdsRecord({
@@ -573,11 +721,20 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    await _api.delete(
-      '/ca/tds-history/$id',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
+    try {
+      await _api.delete(
+        '/ca/tds/$id',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      await _api.delete(
+        '/ca/tds-history/$id',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+    }
   }
 
   // Q. Compliance Scan (Smart Vouching)
@@ -603,12 +760,17 @@ class CaRepository {
     String? accountEmail,
     String? branchId,
   }) async {
-    final data = await _api.get(
-      '/ca/rule11-logs',
-      accountEmail: accountEmail,
-      branchId: branchId,
-    );
-    return extractCaJsonList(data, const ['logs', 'items', 'records']);
+    try {
+      final data = await _api.get(
+        '/ca/rule11-logs',
+        accountEmail: accountEmail,
+        branchId: branchId,
+      );
+      return extractCaJsonList(data, const ['logs', 'items', 'records']);
+    } on CaApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+    }
+    return const [];
   }
 
   // R. Chat

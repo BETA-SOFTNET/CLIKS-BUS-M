@@ -66,11 +66,11 @@ class FalcPage extends ConsumerWidget {
 
   Widget _buildHeader() {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          width: 50,
-          height: 50,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: primary,
             borderRadius: BorderRadius.circular(12),
@@ -78,31 +78,19 @@ class FalcPage extends ConsumerWidget {
           child: const Icon(
             LucideIcons.calculator,
             color: Colors.white,
-            size: 25,
+            size: 22,
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Falc',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: darkGreen,
-                ),
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Calculate, compare and plan your personal finances.',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: textGray,
-                ),
-              ),
-            ],
+          child: Text(
+            'Calculate, compare and plan your personal finances.',
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: textGray,
+              height: 1.35,
+            ),
           ),
         ),
       ],

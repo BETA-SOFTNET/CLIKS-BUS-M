@@ -123,10 +123,7 @@ class Sidebar extends ConsumerWidget {
                 if (navigation.currentModule == AppModule.books) ...[
                   // Dashboard Button
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                     child: InkWell(
                       onTap: () {
                         ref
@@ -191,12 +188,9 @@ class Sidebar extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                     child: ElevatedButton.icon(
                       onPressed: () {
                         final scaffold = Scaffold.maybeOf(context);
@@ -299,7 +293,7 @@ class Sidebar extends ConsumerWidget {
                       ),
                       _SidebarSubItem(
                         icon: LucideIcons.cpu,
-                        label: 'Fintech',
+                        label: 'Audit Center',
                         isSelected: navigation.currentRoute == AppRoute.fintech,
                         onTap: () {
                           final scaffold = Scaffold.maybeOf(context);
@@ -863,7 +857,7 @@ class Sidebar extends ConsumerWidget {
                       ),
                       _buildMacOSSubItem(
                         icon: LucideIcons.cpu,
-                        label: 'Fintech',
+                        label: 'Audit Center',
                         isSelected: navigation.currentRoute == AppRoute.fintech,
                         onTap: () => ref
                             .read(navigationProvider.notifier)

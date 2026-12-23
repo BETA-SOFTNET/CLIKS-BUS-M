@@ -2150,6 +2150,7 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
           children: [
@@ -2197,87 +2198,124 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
               children: [
                 // Quick Summary Box
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Column(
-                        children: [
-                          const Text(
-                            'TOTAL EXPENSES',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF64748B),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'TOTAL EXPENSES',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '₹${_formatAmount(totalSpent)}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '₹${_formatAmount(totalSpent)}',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       Container(
                         height: 28,
                         width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
                         color: const Color(0xFFCBD5E1),
                       ),
-                      Column(
-                        children: [
-                          const Text(
-                            'SESSIONS',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF64748B),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'SESSIONS',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${expenses.length}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${expenses.length}',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       Container(
                         height: 28,
                         width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
                         color: const Color(0xFFCBD5E1),
                       ),
-                      Column(
-                        children: [
-                          const Text(
-                            'SETTLEMENTS',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF64748B),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'SETTLEMENTS',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${settlements.length}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF059669),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${settlements.length}',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF059669),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -2301,46 +2339,59 @@ class _SplitCollectPageState extends ConsumerState<SplitCollectPage> {
                   final b = entry.value['balance']!;
 
                   return Container(
-                    margin: const EdgeInsets.only(bottom: 6),
+                    margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                      horizontal: 12,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              b.abs() <= 0.005
+                                  ? 'Settled'
+                                  : '${b > 0 ? '+' : '-'}₹${_formatAmount(b.abs())}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: b > 0.005
+                                    ? const Color(0xFF059669)
+                                    : (b < -0.005
+                                          ? const Color(0xFFEF4444)
+                                          : const Color(0xFF64748B)),
+                              ),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 3),
                         Text(
-                          'Paid: ₹${_formatAmount(p)} | Charged: ₹${_formatAmount(c)}',
+                          'Paid: ₹${_formatAmount(p)}  •  Charged: ₹${_formatAmount(c)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          b.abs() <= 0.005
-                              ? 'Settled'
-                              : '${b > 0 ? '+' : '-'}₹${_formatAmount(b.abs())}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: b > 0.005
-                                ? const Color(0xFF059669)
-                                : (b < -0.005
-                                      ? const Color(0xFFEF4444)
-                                      : const Color(0xFF64748B)),
                           ),
                         ),
                       ],

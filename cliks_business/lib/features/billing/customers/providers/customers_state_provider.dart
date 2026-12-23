@@ -1,7 +1,10 @@
 import '../../../subscription/models/subscription_limits.dart';
 import '../../../subscription/providers/subscription_provider.dart';
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import '../../../../data/account_provider.dart';
 import '../../../../models/account_model.dart';
 import '../../../navigation/widgets/macos_showroom_menu_card.dart';
@@ -464,6 +467,7 @@ class CustomersStateNotifier extends StateNotifier<CustomersState> {
         accountEmail: email,
         branchId: branch,
       );
+      await _syncCustomerToBitTool(created, ownerEmail: email);
       if (mounted) {
         state = state.copyWith(isSubmitting: false);
         await loadCustomers();
@@ -474,6 +478,38 @@ class CustomersStateNotifier extends StateNotifier<CustomersState> {
         state = state.copyWith(isSubmitting: false);
       }
       rethrow;
+    }
+  }
+
+  Future<void> _syncCustomerToBitTool(
+    CustomerModel customer, {
+    String? ownerEmail,
+  }) async {
+    try {
+      final rawPhone = (customer.phone ?? '').trim();
+      final formattedPhone = rawPhone.isEmpty
+          ? ''
+          : (rawPhone.startsWith('+') ? rawPhone : '+91 $rawPhone');
+      await http
+          .post(
+            Uri.parse('https://api.bit-tool.com/api/contacts/add'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: json.encode({
+              'externalId': customer.id,
+              'name': customer.name,
+              'phonenumber': formattedPhone,
+              'email': customer.email,
+              'role': 'customer',
+              'userEmail': ownerEmail ?? '',
+              'applicationName': 'Cliks Business',
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Non-blocking: primary customer record already persisted in Cliks API
     }
   }
 

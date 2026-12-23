@@ -212,6 +212,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           AppRoute.marketing,
                           AppRoute.barcodeGen,
                           AppRoute.auditHub,
+                          AppRoute.fintech,
+                          AppRoute.falc,
                           AppRoute.payroll,
                           AppRoute.allocateEmployeeLoan,
                           AppRoute.processMonthlyPayroll,
@@ -376,7 +378,9 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   case AppRoute.auditHub:
                                     return 'Audit Hub';
                                   case AppRoute.fintech:
-                                    return 'Fintech';
+                                    return 'Audit Center';
+                                  case AppRoute.falc:
+                                    return 'Falc';
                                   case AppRoute.payroll:
                                   case AppRoute.allocateEmployeeLoan:
                                   case AppRoute.processMonthlyPayroll:

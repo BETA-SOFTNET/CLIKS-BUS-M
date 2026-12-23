@@ -2115,71 +2115,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       onAction: () => setState(() => _homeSubPage = 3),
     );
 
-    // Card 4: Account storage -> Navigates to "Account storage" tab (Storage page)
-    final activeEmail = ref.watch(activeAccountProvider).email;
-    final effectiveQuota = (_storageQuota != null &&
-            (_storageQuota!.email.isEmpty ||
-                _storageQuota!.email.trim().toLowerCase() ==
-                    activeEmail.trim().toLowerCase()))
-        ? _storageQuota
-        : StorageRepository.getCachedQuota(activeEmail);
-    final String storageUsedText = effectiveQuota != null
-        ? '${effectiveQuota.usedFormatted} of ${effectiveQuota.limitFormatted} used'
-        : (_isLoadingStorageQuota ? 'Loading storage...' : '0 B of 1 GB used');
-    final double storageFraction = effectiveQuota != null
-        ? effectiveQuota.fraction
-        : 0.0;
-
-    final card4 = _buildHomeCard(
-      isDark: isDark,
-      icon: LucideIcons.package,
-      title: 'Account storage',
-      subtitle:
-          'Your account storage is shared across BNX services, like BNX Mail and Drive',
-      middleWidget: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: storageFraction,
-              minHeight: 4,
-              backgroundColor: isDark
-                  ? const Color(0xFF3C4043)
-                  : const Color(0xFFE8EAED),
-              valueColor: AlwaysStoppedAnimation<Color>(
-                effectiveQuota?.statusColor ?? const Color(0xFF1A73E8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            storageUsedText,
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-            ),
-          ),
-        ],
-      ),
-      actionLabel: 'Manage storage',
-      onAction: _navigateToStoragePage,
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _buildHomeHeader(account, isDark, showBackButton: false),
 
-        // 2x2 Grid of Cards (or 1-column on mobile)
+        // Cards Grid (or 1-column on mobile)
         if (isMobile) ...[
           card1,
           const SizedBox(height: 20),
           card2,
           const SizedBox(height: 20),
           card3,
-          const SizedBox(height: 20),
-          card4,
         ] else ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2190,11 +2137,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 ),
               ),
               const SizedBox(width: 24),
-              Expanded(
-                child: Column(
-                  children: [card2, const SizedBox(height: 24), card4],
-                ),
-              ),
+              Expanded(child: card2),
             ],
           ),
         ],

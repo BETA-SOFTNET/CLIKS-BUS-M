@@ -72,10 +72,16 @@ class _CustomerLedgerDialogState extends ConsumerState<CustomerLedgerDialog> {
     final error = state.ledgerErrors[c.id];
     final isSmall = MediaQuery.of(context).size.width < 600;
 
-    final openingBal = ledger?.openingBalance ?? c.openingBalance;
+    final openingBal = (ledger != null && ledger.openingBalance != 0)
+        ? ledger.openingBalance
+        : c.openingBalance;
     final totalDebit = ledger?.totalDebit ?? c.totalInvoiced;
-    final netOutstanding = ledger?.netOutstanding ?? c.outstanding;
     final entries = ledger?.entries ?? const <CustomerLedgerEntryModel>[];
+    final netOutstanding = ledger != null
+        ? (ledger.netOutstanding != 0 || entries.isNotEmpty
+            ? ledger.netOutstanding
+            : (openingBal + totalDebit - ledger.totalCredit))
+        : c.outstanding;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -99,7 +105,6 @@ class _CustomerLedgerDialogState extends ConsumerState<CustomerLedgerDialog> {
                 runSpacing: 10,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       CircleAvatar(
                         radius: 18,
@@ -114,7 +119,7 @@ class _CustomerLedgerDialogState extends ConsumerState<CustomerLedgerDialog> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Flexible(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -129,7 +134,7 @@ class _CustomerLedgerDialogState extends ConsumerState<CustomerLedgerDialog> {
                               ),
                             ),
                             Text(
-                              'Ledger Statement — Statement of Account (${c.businessName})',
+                              'Statement of Account — ${c.businessName}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

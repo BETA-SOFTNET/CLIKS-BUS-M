@@ -20,6 +20,7 @@ class _InvoiceSettingsModalState extends ConsumerState<InvoiceSettingsModal> {
   late List<String> unitsList;
   late List<String> gstRates;
   late List<String> discountTypes;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -130,7 +131,8 @@ class _InvoiceSettingsModalState extends ConsumerState<InvoiceSettingsModal> {
     }
   }
 
-  void _saveSettings() {
+  Future<void> _saveSettings() async {
+    if (_isSaving) return;
     final newState = InvoiceSettingsState(
       invoiceTypes: invoiceTypes,
       invoiceStatuses: invoiceStatuses,
@@ -141,9 +143,28 @@ class _InvoiceSettingsModalState extends ConsumerState<InvoiceSettingsModal> {
       discountTypes: discountTypes,
     );
 
-    ref.read(invoiceSettingsProvider.notifier).updateSettings(newState);
-    AppSnackbar.show(context, "Invoice settings updated successfully!", type: SnackType.success);
-    Navigator.of(context).pop();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(invoiceSettingsProvider.notifier).saveToApi(newState);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text('Invoice settings saved successfully!'),
+          backgroundColor: Color(0xFF15803D),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      AppSnackbar.show(
+        context,
+        'Failed to save invoice settings: $e',
+        type: SnackType.error,
+      );
+    }
   }
 
   @override
@@ -177,12 +198,16 @@ class _InvoiceSettingsModalState extends ConsumerState<InvoiceSettingsModal> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Invoice Settings',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkText,
+                    const Expanded(
+                      child: Text(
+                        'Invoice Settings',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkText,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -263,31 +288,58 @@ class _InvoiceSettingsModalState extends ConsumerState<InvoiceSettingsModal> {
 
               // Bottom Bar matching screenshot (Cancel & Save Changes)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 16 : 24,
+                  vertical: 16,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.darkText,
-                        side: const BorderSide(color: Color(0xFFD1D5DB)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    Flexible(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.darkText,
+                          side: const BorderSide(color: Color(0xFFD1D5DB)),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 16 : 20,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       ),
-                      child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: _saveSettings,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF9E125D), // Magenta / Maroon matching screenshot
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        elevation: 0,
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: ElevatedButton(
+                        onPressed: _isSaving ? null : _saveSettings,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF9E125D), // Magenta / Maroon matching screenshot
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 16 : 20,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                        ),
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Save Changes',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
                       ),
-                      child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     ),
                   ],
                 ),

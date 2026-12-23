@@ -136,6 +136,21 @@ class SalesInvoiceApiService {
     );
   }
 
+  Future<dynamic> patch(
+    String path, {
+    String? accountEmail,
+    String? branchId,
+    Map<String, dynamic>? body,
+  }) {
+    return _request(
+      'PATCH',
+      path,
+      accountEmail: accountEmail,
+      branchId: branchId,
+      body: body,
+    );
+  }
+
   Future<dynamic> delete(
     String path, {
     String? accountEmail,
@@ -196,6 +211,10 @@ class SalesInvoiceApiService {
         case 'PUT':
           return _client
               .put(uri, headers: h, body: encodedBody)
+              .timeout(timeout);
+        case 'PATCH':
+          return _client
+              .patch(uri, headers: h, body: encodedBody)
               .timeout(timeout);
         case 'DELETE':
           return _client.delete(uri, headers: h).timeout(timeout);

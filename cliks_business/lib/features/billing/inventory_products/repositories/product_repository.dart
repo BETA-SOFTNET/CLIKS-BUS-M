@@ -69,7 +69,9 @@ class ProductRepository {
 
       final metaMap = rawMeta is Map
           ? Map<String, dynamic>.from(rawMeta)
-          : <String, dynamic>{};
+          : (rawData is Map
+              ? Map<String, dynamic>.from(rawData)
+              : <String, dynamic>{});
       final total = _parseInt(
         metaMap['total'] ?? metaMap['totalCount'],
         list.length,

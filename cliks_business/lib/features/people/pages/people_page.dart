@@ -965,9 +965,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 20,
+        vertical: isMobile ? 14 : 16,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F7FF), // Soft pleasant light blue tint from Image 2
+        color: const Color(0xFFF0F7FF),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFBFDBFE), width: 1.2),
       ),
@@ -976,6 +979,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         children: [
           // Top Header Row
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
                 width: 36,
@@ -992,29 +996,18 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Pending Invitations ($totalCount)',
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Pending Invitations ($totalCount)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1026,7 +1019,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 },
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: const Color(0xFFDBEAFE),
                     borderRadius: BorderRadius.circular(20),
@@ -1034,7 +1027,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   child: Text(
                     'Review All ($totalCount)',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF1E40AF),
                     ),
@@ -1042,6 +1035,18 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 46),
+            child: Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF64748B),
+                height: 1.35,
+              ),
+            ),
           ),
           const SizedBox(height: 14),
 
@@ -1313,7 +1318,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                               ),
                               child: Center(
                                 child: Text(
-                                  req.fromName.isNotEmpty ? req.fromName[0].toUpperCase() : 'U',
+                                  req.avatarInitial,
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
@@ -1328,17 +1333,46 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    req.fromName,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF0F172A),
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          req.displayTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'Pending',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFFD97706),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
-                                    req.fromEmail,
+                                    req.displaySubtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Color(0xFF64748B),
@@ -1370,7 +1404,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                           ),
                           child: Center(
                             child: Text(
-                              req.fromName.isNotEmpty ? req.fromName[0].toUpperCase() : 'U',
+                              req.avatarInitial,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
@@ -1386,7 +1420,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                req.fromName,
+                                req.displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
@@ -1395,7 +1431,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                req.fromEmail,
+                                req.displaySubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF64748B),
@@ -4554,7 +4592,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                             ),
                             child: Center(
                               child: Text(
-                                req.fromName.isNotEmpty ? req.fromName[0].toUpperCase() : 'U',
+                                req.avatarInitial,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -4569,7 +4607,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  req.fromName,
+                                  req.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
@@ -4581,11 +4621,15 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                   children: [
                                     const Icon(LucideIcons.mail, size: 12, color: Color(0xFF94A3B8)),
                                     const SizedBox(width: 5),
-                                    Text(
-                                      req.fromEmail,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: Color(0xFF64748B),
+                                    Expanded(
+                                      child: Text(
+                                        req.displaySubtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: Color(0xFF64748B),
+                                        ),
                                       ),
                                     ),
                                   ],

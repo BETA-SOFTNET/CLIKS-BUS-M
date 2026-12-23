@@ -46,9 +46,11 @@ void main() {
       expect(find.text('Total Purchases'), findsOneWidget);
       expect(find.text('Total Expenses'), findsOneWidget);
 
-      // Verify Left & Right Shortcut Buttons are present
-      expect(find.byIcon(LucideIcons.arrowUpRight), findsWidgets);
-      expect(find.text('+ Manage'), findsOneWidget);
+      // Verify Quick Action Center mobile grid & header (no 1-CLICK ACCESS badge)
+      expect(find.text('Quick Action Center'), findsOneWidget);
+      expect(find.text('1-CLICK ACCESS'), findsNothing);
+      expect(find.text('Manage'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.arrowUpRight), findsNothing);
 
       // Scroll progressively until chart is visible
       await tester.scrollUntilVisible(
@@ -105,7 +107,8 @@ void main() {
       // Verify elements render cleanly on narrow viewport
       expect(find.text('BUSINESS OVERVIEW'), findsOneWidget);
       expect(find.text('Quick Action Center'), findsOneWidget);
-      expect(find.text('+ Manage'), findsOneWidget);
+      expect(find.text('1-CLICK ACCESS'), findsNothing);
+      expect(find.text('Manage'), findsOneWidget);
 
       // Scroll through full page to verify zero overflow across whole sliver view
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
@@ -145,7 +148,8 @@ void main() {
 
       // iOS renders the same compact Bento Hero Banner & shortcut layout as Android
       expect(find.byType(BentoHeroBanner), findsOneWidget);
-      expect(find.text('+ Manage'), findsOneWidget);
+      expect(find.text('1-CLICK ACCESS'), findsNothing);
+      expect(find.text('Manage'), findsOneWidget);
       expect(find.text('Total Sales Revenue'), findsOneWidget);
       expect(find.text('Total Purchases'), findsOneWidget);
       expect(find.text('Total Expenses'), findsOneWidget);
@@ -182,6 +186,7 @@ void main() {
       expect(find.text('Monitor your enterprise performance and operations.'), findsOneWidget);
 
       // Verify macOS desktop uses the original '+ Manage Shortcuts' dashed button
+      expect(find.text('1-CLICK ACCESS'), findsNothing);
       expect(find.text('+ Manage Shortcuts'), findsOneWidget);
       expect(find.text('+ Manage'), findsNothing);
 

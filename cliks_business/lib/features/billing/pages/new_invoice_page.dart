@@ -86,6 +86,8 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
   ];
 
   bool _livePreview = false;
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _previewSectionKey = GlobalKey();
   bool _isTaxInclusive = false;
   bool _isInterState = false;
   bool _loadingNextNo = false;
@@ -172,11 +174,23 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
       _rows.add(_EditableInvoiceRow());
     }
 
+    for (final c in [
+      _invoiceNoController,
+      _clientNameController,
+      _clientEmailController,
+      _clientGstinController,
+      _placeOfSupplyController,
+      _shippingAddressController,
+    ]) {
+      c.addListener(_onLivePreviewFieldChanged);
+    }
+
     Future.microtask(() async {
       if (!mounted) return;
       final notifier = ref.read(salesInvoiceStateProvider.notifier);
       await Future.wait([
         notifier.ensureCatalogsLoaded(force: true),
+        ref.read(invoiceSettingsProvider.notifier).loadFromApi(),
         ref.read(accountingStateProvider.notifier).loadTabIfNeeded(4),
         ref.read(loyaltyStateProvider.notifier).loadSettings(),
       ]);
@@ -228,8 +242,43 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
     }
   }
 
+  void _onLivePreviewFieldChanged() {
+    if (_livePreview && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _toggleLivePreview() {
+    final next = !_livePreview;
+    setState(() => _livePreview = next);
+    if (next && MediaQuery.sizeOf(context).width < 1060) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _previewSectionKey.currentContext;
+        if (ctx != null && mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeOutCubic,
+            alignment: 0.05,
+          );
+        }
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _scrollController.dispose();
+    for (final c in [
+      _invoiceNoController,
+      _clientNameController,
+      _clientEmailController,
+      _clientGstinController,
+      _placeOfSupplyController,
+      _shippingAddressController,
+    ]) {
+      c.removeListener(_onLivePreviewFieldChanged);
+    }
     _invoiceNoController.dispose();
     _clientNameController.dispose();
     _clientEmailController.dispose();
@@ -541,6 +590,9 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
             ref
                 .read(salesInvoiceStateProvider.notifier)
                 .ensureCatalogsLoaded(force: true),
+            ref
+                .read(invoiceSettingsProvider.notifier)
+                .loadFromApi(force: true),
             ref.read(accountingStateProvider.notifier).loadTabIfNeeded(4),
           ]);
           if (_editingTarget == null && mounted) {
@@ -558,6 +610,9 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
             ref
                 .read(salesInvoiceStateProvider.notifier)
                 .ensureCatalogsLoaded(force: true),
+            ref
+                .read(invoiceSettingsProvider.notifier)
+                .loadFromApi(force: true),
             ref.read(accountingStateProvider.notifier).loadTabIfNeeded(4),
           ]);
           if (_editingTarget == null && mounted) {
@@ -607,6 +662,9 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final isMobile = width < 720;
+            final formWidth = (_livePreview && width >= 1060)
+                ? ((width - 72) * 12 / 20)
+                : width;
 
             final formColumn = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,21 +689,22 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
                     ),
                   ),
                 ],
-                _buildMetadataRow(width, settings),
+                _buildMetadataRow(formWidth, settings),
                 const SizedBox(height: 16),
-                _buildDatesAndTermsBox(width, settings),
+                _buildDatesAndTermsBox(formWidth, settings),
                 const SizedBox(height: 18),
-                _buildClientSection(width, state),
+                _buildClientSection(formWidth, state),
                 const SizedBox(height: 22),
-                _buildItemsSection(width, state, settings),
+                _buildItemsSection(formWidth, state, settings),
                 const SizedBox(height: 22),
-                _buildBottomPaymentAndSummary(width, settings),
+                _buildBottomPaymentAndSummary(formWidth, settings),
                 const SizedBox(height: 20),
                 _buildFooterButtons(state),
               ],
             );
 
             return SingleChildScrollView(
+              controller: _scrollController,
               padding: EdgeInsets.fromLTRB(
                 isMobile ? 12 : 24,
                 isMobile ? 12 : 20,
@@ -682,7 +741,10 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
                               const SizedBox(width: 24),
                               Expanded(
                                 flex: 8,
-                                child: _buildPreviewCard(state.businessProfile),
+                                child: _buildPreviewCard(
+                                  state.businessProfile,
+                                  isSideBySide: true,
+                                ),
                               ),
                             ],
                           )
@@ -690,7 +752,13 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
                           formColumn,
                           if (_livePreview) ...[
                             const SizedBox(height: 24),
-                            _buildPreviewCard(state.businessProfile),
+                            KeyedSubtree(
+                              key: _previewSectionKey,
+                              child: _buildPreviewCard(
+                                state.businessProfile,
+                                isSideBySide: false,
+                              ),
+                            ),
                           ],
                         ],
                       ],
@@ -789,9 +857,9 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
         ),
         _headerActionButton(
           icon: LucideIcons.eye,
-          label: _livePreview ? 'Hide Preview' : 'Live Preview Mode',
+          label: _livePreview ? 'Hide Real-time Preview' : 'Live Preview Mode',
           active: _livePreview,
-          onTap: () => setState(() => _livePreview = !_livePreview),
+          onTap: _toggleLivePreview,
         ),
         InkWell(
           onTap: () {
@@ -1508,14 +1576,18 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Invoice Items',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                  const Flexible(
+                    child: Text(
+                      'Invoice Items',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   addItemButton,
                 ],
               ),
@@ -1900,16 +1972,18 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
                 ],
               ),
               const SizedBox(height: 6),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 2,
                 children: [
                   const Icon(
                     LucideIcons.star,
                     size: 13,
                     color: Color(0xFFF59E0B),
                   ),
-                  const SizedBox(width: 5),
                   Text(
-                    'Available Points: $_availableCustomerPoints ',
+                    'Available Points: $_availableCustomerPoints',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -2146,90 +2220,520 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
     );
   }
 
-  Widget _buildPreviewCard(BusinessProfileSummary? profile) {
+  Widget _buildPreviewCard(
+    BusinessProfileSummary? profile, {
+    bool isSideBySide = false,
+  }) {
+    final bizName = (profile?.businessName ?? '').trim();
+    final displayBizName = bizName.isNotEmpty ? bizName : 'TAX INVOICE PREVIEW';
+    final monogram = displayBizName.substring(0, 1).toUpperCase();
+    final bizAddress = (profile?.address ?? '').trim();
+    final bizState = (profile?.state ?? '').trim();
+    final bizGstin = (profile?.gstin ?? '').trim();
+    final bizEmail = (profile?.email ?? '').trim();
+    final invoiceNo = _invoiceNoController.text.trim().isEmpty
+        ? 'Pending'
+        : _invoiceNoController.text.trim();
+    final clientName = _clientNameController.text.trim().isEmpty
+        ? 'Select Customer'
+        : _clientNameController.text.trim();
+    final clientEmail = _clientEmailController.text.trim();
+    final clientGstin = _clientGstinController.text.trim();
+    final placeOfSupply = _placeOfSupplyController.text.trim();
+    final shippingAddress = _shippingAddressController.text.trim();
+    final items = _computedItems.where((i) => i.name.trim().isNotEmpty).toList();
+    final totalDiscount = _discount + _loyaltyDiscountValue;
+
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            (profile?.businessName ?? '').isNotEmpty
-                ? profile!.businessName
-                : 'TAX INVOICE PREVIEW',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Invoice #${_invoiceNoController.text.isEmpty ? 'Pending' : _invoiceNoController.text}',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-          ),
-          const Divider(height: 20),
-          Text(
-            'Bill To: ${_clientNameController.text.trim().isEmpty ? 'Select Customer' : _clientNameController.text.trim()}',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-          ),
-          if (_clientGstinController.text.trim().isNotEmpty)
-            Text(
-              'GSTIN: ${_clientGstinController.text.trim()}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-            ),
-          if (_placeOfSupplyController.text.trim().isNotEmpty)
-            Text(
-              'Place of Supply: ${_placeOfSupplyController.text.trim()}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-            ),
-          const SizedBox(height: 12),
-          ..._computedItems
-              .where((i) => i.name.isNotEmpty)
-              .map(
-                (item) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Top Real-Time Display bar
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'REAL-TIME GENERATION DISPLAY',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: () {
+                  if (isSideBySide) {
+                    setState(() => _livePreview = false);
+                  } else if (_scrollController.hasClients) {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeOutCubic,
+                    );
+                  }
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Text(
-                          '${item.name} × ${_fmtCompact(item.qty)} ${item.unit}',
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Icon(
+                        LucideIcons.arrowLeft,
+                        size: 12,
+                        color: Color(0xFF475569),
                       ),
+                      SizedBox(width: 5),
                       Text(
-                        formatIndianCurrency(item.total),
-                        style: const TextStyle(
-                          fontSize: 12,
+                        'Back to Form',
+                        style: TextStyle(
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
+                          color: Color(0xFF334155),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-          const Divider(height: 20),
-          _summaryLine('Subtotal:', formatIndianCurrency(_subtotal)),
-          _summaryLine('GST Amount:', formatIndianCurrency(_gstAmount)),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Grand Total:',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-              ),
-              Text(
-                formatIndianCurrency(_grandTotal),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: _navyColor,
-                ),
-              ),
             ],
+          ),
+          const SizedBox(height: 12),
+
+          // White Invoice Sheet
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x060F172A),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Business header with monogram
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E3A8A),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        monogram,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayBizName,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          if (bizAddress.isNotEmpty || bizState.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (bizAddress.isNotEmpty) bizAddress,
+                                if (bizState.isNotEmpty) bizState,
+                              ].join(', '),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (bizGstin.isNotEmpty || bizEmail.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  if (bizGstin.isNotEmpty)
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(
+                            text: 'GSTIN: ',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                          TextSpan(
+                            text: bizGstin,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (bizEmail.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'EMAIL: $bizEmail',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ],
+                ],
+
+                const SizedBox(height: 16),
+                const Text(
+                  'INVOICE',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.2,
+                    color: Color(0xFFCBD5E1),
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // Invoice No + Status
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'INVOICE NO.  $invoiceNo',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDE9FE),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _invoiceStatus.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: _primaryPurple,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'DATE ISSUED: ${_fmtSlashDate(_invoiceDate)}   •   DUE: ${_fmtSlashDate(_dueDate)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+
+                const Divider(height: 22),
+
+                // Bill Recipient
+                const Text(
+                  'BILL RECIPIENT',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  clientName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                if (clientEmail.isNotEmpty)
+                  Text(
+                    clientEmail,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                if (clientGstin.isNotEmpty)
+                  Text(
+                    'GSTIN: $clientGstin',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                if (placeOfSupply.isNotEmpty)
+                  Text(
+                    'Place of Supply: $placeOfSupply',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                if (shippingAddress.isNotEmpty)
+                  Text(
+                    'Ship To: $shippingAddress',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                // Payment Mode & Terms mini-card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'PAYMENT MODE',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _paymentMode,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        'Terms: $_terms',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // Items Table Header
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Text(
+                          'ITEM',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          'QTY',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          'AMOUNT',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    child: Text(
+                      'Add line items in the form to see live calculations.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF94A3B8),
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  )
+                else
+                  ...items.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0F172A),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              '${_fmtCompact(item.qty)} ${item.unit}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              formatIndianCurrency(item.total),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                const Divider(height: 20),
+                _summaryLine('Subtotal:', formatIndianCurrency(_subtotal)),
+                if (totalDiscount > 0)
+                  _summaryLine(
+                    'Discount:',
+                    '- ${formatIndianCurrency(totalDiscount)}',
+                  ),
+                _summaryLine('GST Amount:', formatIndianCurrency(_gstAmount)),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Grand Total:',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      formatIndianCurrency(_grandTotal),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: _navyColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -2,6 +2,7 @@
 
 > **Base URL**: `https://api.cliksbusiness.com/api/v1`  
 > **Required Headers**:
+>
 > ```json
 > {
 >   "Authorization": "Bearer <access_token>",
@@ -15,8 +16,10 @@
 ## 1. Subscription (`/subscription` — `BusinessSubscription.jsx`)
 
 ### 1.1 Get Trial Config
+
 - **Endpoint**: `GET /public/trial-config`
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -28,9 +31,11 @@
 ```
 
 ### 1.2 Activate Trial Period
+
 - **Endpoint**: `POST /profile/start-trial`
 - **Request Body**: `{}`
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -48,6 +53,7 @@ The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The si
 
 - **Endpoint**: `POST /payments/create-order`
 - **Request Body**:
+
 ```json
 {
   "amount": 10788,
@@ -58,7 +64,9 @@ The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The si
   "customerPhone": "9876543210"
 }
 ```
+
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -75,13 +83,16 @@ The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The si
 
 - **Endpoint**: `POST /payments/verify`
 - **Request Body**:
+
 ```json
 {
   "order_id": "order_123456",
   "planName": "Standard Plan"
 }
 ```
+
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -92,7 +103,6 @@ The Flutter app uses the Cliks API at `https://cliksbusiness.com/api/v1`. The si
   }
 }
 ```
-
 
 Flutter passes the backend's order ID and payment session ID to Cashfree. The SDK callback prompts verification of that order. Access is updated only after Cliks returns `PAID` with a tier and expiry. Pending orders and unresolved verification errors retain their references for retry or support.
 
@@ -114,6 +124,7 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
 ## 2. Fin-Pro (`/ca` — `BusinessCA.jsx`)
 
 ### 2.1 ICAI Verification & Fin-Pro Subscription
+
 - **Get Verification Status**: `GET /ca/icai-verification` → `{ "success": true, "data": { "status": "VERIFIED", "membershipNo": "123456", "fullName": "CA Name" } }`
 - **Submit ICAI Verification**: `POST /ca/icai-verification`
   - Request Body: `{ "membershipNo": "123456", "fullName": "CA Name", "firmName": "ABC & Co", "copNumber": "COP9988" }`
@@ -123,6 +134,7 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
   - Response: `{ "success": true, "data": { "active": true, "plan": "Fin-Pro Solo" } }`
 
 ### 2.2 Clients, Invitations & Audit Sessions
+
 - **List Clients**: `GET /ca/clients` → `{ "success": true, "data": [{ "id": 1, "name": "Rama Traders", "email": "rama@bnxmail.com", "gstin": "33AABCU9603R1ZM" }] }`
 - **Add Client**: `POST /ca/clients`
   - Request Body: `{ "name": "Rama Traders", "email": "rama@bnxmail.com", "gstin": "33AABCU9603R1ZM" }`
@@ -142,11 +154,71 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
 
 ---
 
+## Endpoints Used
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/ca/icai-verification` | Get ICAI / FinPro verification status |
+| `POST` | `/ca/icai-verification` | Submit ICAI verification |
+| `POST` | `/ca/finpro/activate` | Activate FinPro subscription (`{ "planName": "..." }`) |
+| `GET` | `/ca/team/permissions` | Get team permissions |
+| `GET` | `/ca/team/members` | List team members |
+| `GET` | `/ca/team/requests` | List team join requests |
+| `POST` | `/ca/team/requests` | Invite team member (`{ "email": "...", "role": "..." }`) |
+| `POST` | `/ca/team/requests/:id/accept` | Accept team request |
+| `POST` | `/ca/team/requests/:id/reject` | Reject team request |
+| `DELETE` | `/ca/team/members/:id` | Remove team member |
+| `GET` | `/ca/clients` | List connected CA/fintech clients |
+| `GET` | `/ca/requests` | List client requests |
+| `GET` | `/ca/invitations/outgoing` | Outgoing invitations |
+| `GET` | `/ca/invitations/incoming` | Incoming invitations |
+| `GET` | `/ca/tasks` | List audit/compliance tasks |
+| `GET` | `/ca/audit-sessions` | List audit sessions |
+| `POST` | `/ca/audit-sessions` | Create audit session |
+| `GET` | `/ca/invoices` | List professional invoices |
+| `POST` | `/ca/invoices` | Generate professional invoice |
+| `POST` | `/ca/invoices/:id/pay` | Pay professional invoice (`{ "paymentMethod": "UPI" }`) |
+| `GET` | `/ca/earnings` | Earnings dashboard |
+| `GET` | `/ca/payments/history` | Payment history |
+| `GET` | `/ca/timesheets` | Timesheets |
+| `GET` | `/ca/folders` & `/ca/files` | Document vault folders & files |
+| `GET` | `/ca/clients/:clientId/documents` | Client workpaper documents |
+| `GET` | `/ca/tds-history` | TDS calculation history |
+| `POST` | `/ca/tds-history` | Save TDS calculation |
+| `PUT` | `/ca/tds-history/:id` | Update TDS calculation |
+| `DELETE` | `/ca/tds-history/:id` | Delete TDS calculation |
+| `GET` | `/ca/rule11-logs` | Rule 11 audit logs |
+| `GET` | `/ca/chat/unread-count` | Unread chat count |
+| `GET` | `/ca/chat/:partnerId` | Get chat messages |
+| `POST` | `/ca/chat` | Send chat message (`{ "receiverId": 12, "message": "..." }`) |
+
+### Key Request Bodies & Responses
+
+**`POST /ca/tds-history` Body:**
+
+```json
+{ "section": "194J", "amount": 50000, "tds_rate": 10, "tds_amount": 5000, "net_payable": 45000 }
+```
+
+**`POST /ca/invoices` Body:**
+
+```json
+{ "client_id": 5, "title": "GST Audit Fee", "amount": 15000, "due_date": "2026-12-20" }
+```
+
+**`GET /ca/earnings` Response:**
+
+```json
+{ "success": true, "data": { "totalEarnings": 120000, "pendingInvoices": 25000, "completedAudits": 14 } }
+```
+
 ## 3. Settings & Customization (`/settings` & `/customization`)
 
 ### 3.1 Get User / Business Settings
+
 - **Endpoint**: `GET /settings`
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -162,8 +234,10 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
 ```
 
 ### 3.2 Update Settings
+
 - **Endpoint**: `PUT /settings` (or `PATCH /settings`)
 - **Request Body**:
+
 ```json
 {
   "invoicePrefix": "INV",
@@ -172,7 +246,9 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
   "showProductPictures": true
 }
 ```
+
 - **Response**:
+
 ```json
 {
   "success": true,
@@ -186,6 +262,7 @@ With neither recurring path set, the app uses fixed-term checkout. Build environ
 ```
 
 ### 3.3 Get & Update Business Profile
+
 - **Get Profile**: `GET /profile` → `{ "success": true, "data": { "business_name": "Rama Traders", "gstin": "33AABCU9603R1ZM", "phone": "9876543210", "address": "123 Anna Salai" } }`
 - **Update Profile**: `PUT /profile`
   - Request Body: `{ "business_name": "Rama Traders", "gstin": "33AABCU9603R1ZM", "phone": "9876543210", "address": "123 Anna Salai" }`

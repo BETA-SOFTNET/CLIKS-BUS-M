@@ -24,6 +24,7 @@ import '../billing/reports/services/reports_api_service.dart';
 import '../navigation/widgets/macos_showroom_menu_card.dart';
 import '../../widgets/bento/bento.dart';
 import 'widgets/configure_quick_actions_dialog.dart';
+import 'widgets/customize_dashboard_layout_dialog.dart';
 
 class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({super.key});
@@ -46,6 +47,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   String? _selectedExpenseCategory;
   ReportsDashboardSummary? _dashboardSummary;
   bool _isLoadingData = false;
+  bool _isQuickActionsExpanded = false;
   int _loadVersion = 0;
 
   String _apiPeriodFor(String tf) {
@@ -328,6 +330,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     }).toList();
     final accountingEntries = ref.watch(accountingEntriesProvider);
     final metrics = _computeMetrics(_selectedTimeframe, accountingEntries);
+    final dashboardModules = ref.watch(dashboardLayoutProvider);
+    final visibleModules = dashboardModules.where((m) => m.isVisible).toList();
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground, // #F8FAFC
@@ -351,228 +355,311 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             child: SizedBox(height: isMobile ? 10 : 18),
           ),
 
-          // ─── 2. 4 TOP KPI METRIC CARDS ROW (Reference 1) ───
-          SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
-            ),
-            sliver: SliverToBoxAdapter(
-              child: _buildMetricCards(
-                context,
-                ref,
-                isMobile,
-                isTablet,
-                isDesktop,
-                isCompactMobile,
-                metrics,
+          if (visibleModules.isEmpty)
+            SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
               ),
-            ),
-          ),
-
-          // ─── SALES TIMEFRAME INFORMATION BAR (Images 2 & 3) ───
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                isCompactMobile ? 12 : (isMobile ? 14 : 24),
-                isMobile ? 10 : 16,
-                isCompactMobile ? 12 : (isMobile ? 14 : 24),
-                0,
+              sliver: SliverToBoxAdapter(
+                child: _buildNoModulesVisibleCard(context, isMobile),
               ),
-              child: _buildSalesTimeframeInfoBar(isMobile, accountingEntries),
+            )
+          else
+            ..._buildOrderedDashboardSlivers(
+              context: context,
+              ref: ref,
+              visibleModules: visibleModules,
+              activeShortcuts: activeShortcuts,
+              accountingEntries: accountingEntries,
+              metrics: metrics,
+              isMobile: isMobile,
+              isTablet: isTablet,
+              isDesktop: isDesktop,
+              isCompactMobile: isCompactMobile,
+              screenWidth: screenWidth,
             ),
-          ),
-
-          SliverToBoxAdapter(
-            child: SizedBox(height: isMobile ? 10 : 20),
-          ),
-
-          // ─── 3. QUICK ACTION CENTER (BENTO MODULE) ───
-          SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
-            ),
-            sliver: SliverToBoxAdapter(
-              child:
-                  BentoCard(
-                        title: 'Quick Action Center',
-                        subtitle: isMobile
-                            ? null
-                            : 'Rapid navigation to essential business tasks & workflows',
-                        icon: LucideIcons.zap,
-                        iconColor: const Color(0xFF166534),
-                        iconBackgroundColor: const Color(0xFFDCF2E4),
-                        padding: EdgeInsets.all(isMobile ? 12 : 20),
-                        badge: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isCompactMobile ? 6 : 7,
-                            vertical: isCompactMobile ? 2 : 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDCF2E4),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '1-CLICK ACCESS',
-                            style: GoogleFonts.inter(
-                              fontSize: isCompactMobile ? 8.5 : 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF166534),
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                        ),
-                        trailing: InkWell(
-                          onTap: () {
-                            showDialog(
-                              context: context,
-                              builder: (context) =>
-                                  const ConfigureQuickActionsDialog(),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isCompactMobile ? 8 : 12,
-                              vertical: isCompactMobile ? 4 : 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFA7F3D0),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.plus,
-                                  size: isCompactMobile ? 11 : 13,
-                                  color: const Color(0xFF166534),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isCompactMobile
-                                      ? 'Manage'
-                                      : 'Manage Shortcuts',
-                                  style: GoogleFonts.inter(
-                                    fontSize: isCompactMobile ? 10.5 : 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFF166534),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        child: isMobile
-                            ? _buildCompactMobileShortcutsGrid(
-                                context,
-                                ref,
-                                activeShortcuts,
-                              )
-                            : Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: [
-                                  ...activeShortcuts.map(
-                                    (shortcut) => BentoActionCard(
-                                      label: shortcut.label,
-                                      icon: shortcut.icon,
-                                      color: shortcut.color,
-                                      onTap: () {
-                                        ref
-                                            .read(navigationProvider.notifier)
-                                            .setRoute(shortcut.route);
-                                      },
-                                    ),
-                                  ),
-                                  _ManageShortcutsDashedButton(
-                                    onTap: () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (context) =>
-                                            const ConfigureQuickActionsDialog(),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                      )
-                      .animate()
-                      .fadeIn(
-                        duration: 400.ms,
-                        delay: 150.ms,
-                        curve: Curves.easeOut,
-                      )
-                      .slideY(begin: 0.03, end: 0, curve: Curves.easeOut),
-            ),
-          ),
-
-          SliverToBoxAdapter(
-            child: SizedBox(height: isMobile ? 10 : 24),
-          ),
-
-          // ─── 4. ANALYTICS & CHARTS SECTION ───
-          SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
-            ),
-            sliver: SliverToBoxAdapter(
-              child: isDesktop
-                  ? Column(
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: _buildSalesPerformanceCard(
-                                context,
-                                metrics.sales,
-                              ),
-                            ),
-                            const SizedBox(width: 20),
-                            Expanded(
-                              flex: 2,
-                              child: _buildExpenseDistributionCard(
-                                context,
-                                ref,
-                                isCompactMobile,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        _buildTopPerformingProductsCard(
-                          context,
-                          ref,
-                          isCompactMobile,
-                        ),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        _buildSalesPerformanceCard(context, metrics.sales),
-                        SizedBox(height: isCompactMobile ? 10 : 18),
-                        _buildExpenseDistributionCard(
-                          context,
-                          ref,
-                          isCompactMobile,
-                        ),
-                        SizedBox(height: isCompactMobile ? 10 : 18),
-                        _buildTopPerformingProductsCard(
-                          context,
-                          ref,
-                          isCompactMobile,
-                        ),
-                      ],
-                    ),
-            ),
-          ),
 
           SliverToBoxAdapter(child: SizedBox(height: isMobile ? 24 : 36)),
         ],
+      ),
+    );
+  }
+
+  List<Widget> _buildOrderedDashboardSlivers({
+    required BuildContext context,
+    required WidgetRef ref,
+    required List<DashboardModuleConfig> visibleModules,
+    required List<QuickActionItem> activeShortcuts,
+    required List<AccountingEntry> accountingEntries,
+    required ({
+      double sales,
+      double purchases,
+      double expenses,
+      double netProfit,
+    }) metrics,
+    required bool isMobile,
+    required bool isTablet,
+    required bool isDesktop,
+    required bool isCompactMobile,
+    required double screenWidth,
+  }) {
+    final slivers = <Widget>[];
+    final horizontalPad = isCompactMobile ? 12.0 : (isMobile ? 14.0 : 24.0);
+    final gap = isMobile ? 10.0 : 22.0;
+
+    for (int i = 0; i < visibleModules.length; i++) {
+      final mod = visibleModules[i];
+
+      // On desktop, pair Sales Performance Analytics & Expense Distribution side-by-side
+      // when both are visible and adjacent (or separated only by Top Products? Keep exact order).
+      if (isDesktop &&
+          i + 1 < visibleModules.length &&
+          ((mod.id == DashboardModuleId.salesPerformanceAnalytics &&
+                  visibleModules[i + 1].id ==
+                      DashboardModuleId.expenseDistributionBreakdown) ||
+              (mod.id == DashboardModuleId.expenseDistributionBreakdown &&
+                  visibleModules[i + 1].id ==
+                      DashboardModuleId.salesPerformanceAnalytics))) {
+        final salesFirst =
+            mod.id == DashboardModuleId.salesPerformanceAnalytics;
+        slivers.add(
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: salesFirst
+                    ? [
+                        Expanded(
+                          flex: 3,
+                          child: _buildSalesPerformanceCard(
+                            context,
+                            metrics.sales,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          flex: 2,
+                          child: _buildExpenseDistributionCard(
+                            context,
+                            ref,
+                            isCompactMobile,
+                          ),
+                        ),
+                      ]
+                    : [
+                        Expanded(
+                          flex: 2,
+                          child: _buildExpenseDistributionCard(
+                            context,
+                            ref,
+                            isCompactMobile,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          flex: 3,
+                          child: _buildSalesPerformanceCard(
+                            context,
+                            metrics.sales,
+                          ),
+                        ),
+                      ],
+              ),
+            ),
+          ),
+        );
+        i++; // consumed next module
+      } else {
+        switch (mod.id) {
+          case DashboardModuleId.financialKpiOverview:
+            slivers.add(
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                sliver: SliverToBoxAdapter(
+                  child: _buildMetricCards(
+                    context,
+                    ref,
+                    isMobile,
+                    isTablet,
+                    isDesktop,
+                    isCompactMobile,
+                    metrics,
+                  ),
+                ),
+              ),
+            );
+            slivers.add(
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    isMobile ? 10 : 16,
+                    horizontalPad,
+                    0,
+                  ),
+                  child: _buildSalesTimeframeInfoBar(
+                    isMobile,
+                    accountingEntries,
+                  ),
+                ),
+              ),
+            );
+            break;
+          case DashboardModuleId.quickActionCenter:
+            slivers.add(
+              _buildQuickActionCenterSliver(
+                context: context,
+                ref: ref,
+                activeShortcuts: activeShortcuts,
+                isMobile: isMobile,
+                isCompactMobile: isCompactMobile,
+                screenWidth: screenWidth,
+              ),
+            );
+            break;
+          case DashboardModuleId.salesPerformanceAnalytics:
+            slivers.add(
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                sliver: SliverToBoxAdapter(
+                  child: _buildSalesPerformanceCard(context, metrics.sales),
+                ),
+              ),
+            );
+            break;
+          case DashboardModuleId.topPerformingProducts:
+            slivers.add(
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                sliver: SliverToBoxAdapter(
+                  child: _buildTopPerformingProductsCard(
+                    context,
+                    ref,
+                    isCompactMobile,
+                  ),
+                ),
+              ),
+            );
+            break;
+          case DashboardModuleId.expenseDistributionBreakdown:
+            slivers.add(
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                sliver: SliverToBoxAdapter(
+                  child: _buildExpenseDistributionCard(
+                    context,
+                    ref,
+                    isCompactMobile,
+                  ),
+                ),
+              ),
+            );
+            break;
+        }
+      }
+
+      if (i < visibleModules.length - 1) {
+        slivers.add(SliverToBoxAdapter(child: SizedBox(height: gap)));
+      }
+    }
+
+    return slivers;
+  }
+
+  Widget _buildNoModulesVisibleCard(BuildContext context, bool isMobile) {
+    return CustomPaint(
+      painter: _DashedBorderPainter(
+        color: const Color(0xFFCBD5E1),
+        borderRadius: 18,
+        dashLength: 6.0,
+        spaceLength: 5.0,
+        strokeWidth: 1.2,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 20 : 32,
+          vertical: isMobile ? 36 : 56,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCF2E4),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                LucideIcons.slidersHorizontal,
+                size: 22,
+                color: Color(0xFF166534),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No Modules Visible',
+              style: GoogleFonts.inter(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Text(
+                'All dashboard modules are currently hidden. Customize your layout to enable KPIs, analytics, and shortcuts.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: const Color(0xFF64748B),
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (context) => const CustomizeDashboardLayoutDialog(),
+                );
+              },
+              icon: const Icon(
+                LucideIcons.slidersHorizontal,
+                size: 14,
+                color: Colors.white,
+              ),
+              label: Text(
+                'Customize Dashboard',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0F5B2E),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -971,7 +1058,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           onPressed: () {
             showDialog(
               context: context,
-              builder: (context) => const ConfigureQuickActionsDialog(),
+              builder: (context) => const CustomizeDashboardLayoutDialog(),
             );
           },
           icon: const Icon(
@@ -1600,56 +1687,331 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     );
   }
 
-  Widget _buildCompactMobileShortcutsGrid(
+  Widget _buildQuickActionCenterSliver({
+    required BuildContext context,
+    required WidgetRef ref,
+    required List<QuickActionItem> activeShortcuts,
+    required bool isMobile,
+    required bool isCompactMobile,
+    required double screenWidth,
+  }) {
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompactMobile ? 12 : (isMobile ? 14 : 24),
+      ),
+      sliver: SliverToBoxAdapter(
+        child: (isMobile
+                ? _buildMobileQuickActionCenter(
+                    context,
+                    ref,
+                    activeShortcuts,
+                    isCompactMobile,
+                    screenWidth,
+                  )
+                : BentoCard(
+                    title: 'Quick Action Center',
+                    subtitle:
+                        'Rapid navigation to essential business tasks & workflows',
+                    icon: LucideIcons.zap,
+                    iconColor: const Color(0xFF166534),
+                    iconBackgroundColor: const Color(0xFFDCF2E4),
+                    padding: const EdgeInsets.all(20),
+                    trailing: InkWell(
+                      onTap: () {
+                        showDialog(
+                          context: context,
+                          builder: (context) =>
+                              const ConfigureQuickActionsDialog(),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: const Color(0xFFA7F3D0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              LucideIcons.plus,
+                              size: 13,
+                              color: Color(0xFF166534),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Manage Shortcuts',
+                              style: GoogleFonts.inter(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF166534),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        ...activeShortcuts.map(
+                          (shortcut) => BentoActionCard(
+                            label: shortcut.label,
+                            icon: shortcut.icon,
+                            color: shortcut.color,
+                            onTap: () {
+                              ref
+                                  .read(navigationProvider.notifier)
+                                  .setRoute(shortcut.route);
+                            },
+                          ),
+                        ),
+                        _ManageShortcutsDashedButton(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (context) =>
+                                  const ConfigureQuickActionsDialog(),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ))
+            .animate()
+            .fadeIn(
+              duration: 400.ms,
+              delay: 150.ms,
+              curve: Curves.easeOut,
+            )
+            .slideY(begin: 0.03, end: 0, curve: Curves.easeOut),
+      ),
+    );
+  }
+
+  Widget _buildMobileQuickActionCenter(
     BuildContext context,
     WidgetRef ref,
     List<QuickActionItem> activeShortcuts,
+    bool isCompactMobile,
+    double screenWidth,
   ) {
-    final items = <Widget>[];
-    for (final shortcut in activeShortcuts) {
-      items.add(
-        _CompactMobileShortcutButton(
-          label: shortcut.label,
-          icon: shortcut.icon,
-          color: shortcut.color,
-          onTap: () {
-            ref.read(navigationProvider.notifier).setRoute(shortcut.route);
-          },
-        ),
-      );
-    }
-
-    items.add(
-      _CompactMobileManageShortcutsButton(
-        onTap: () {
-          showDialog(
-            context: context,
-            builder: (context) => const ConfigureQuickActionsDialog(),
-          );
-        },
-      ),
-    );
+    final crossAxisCount = screenWidth < 330 ? 3 : 4;
+    final collapsedCount = crossAxisCount * 2;
+    final hasOverflow = activeShortcuts.length > collapsedCount;
+    final visibleShortcuts = (!hasOverflow || _isQuickActionsExpanded)
+        ? activeShortcuts
+        : activeShortcuts.take(collapsedCount).toList();
 
     final rows = <Widget>[];
-    for (int i = 0; i < items.length; i += 2) {
-      final left = items[i];
-      final right = (i + 1 < items.length) ? items[i + 1] : null;
-
+    for (int i = 0; i < visibleShortcuts.length; i += crossAxisCount) {
+      final rowChildren = <Widget>[];
+      for (int col = 0; col < crossAxisCount; col++) {
+        final idx = i + col;
+        if (idx < visibleShortcuts.length) {
+          final shortcut = visibleShortcuts[idx];
+          rowChildren.add(
+            Expanded(
+              child: _MobileQuickActionTile(
+                label: shortcut.label,
+                icon: shortcut.icon,
+                color: shortcut.color,
+                isCompact: isCompactMobile,
+                onTap: () {
+                  ref.read(navigationProvider.notifier).setRoute(shortcut.route);
+                },
+              ),
+            ),
+          );
+        } else {
+          rowChildren.add(const Expanded(child: SizedBox.shrink()));
+        }
+        if (col < crossAxisCount - 1) {
+          rowChildren.add(SizedBox(width: isCompactMobile ? 4 : 6));
+        }
+      }
       rows.add(
         Row(
-          children: [
-            Expanded(child: left),
-            const SizedBox(width: 8),
-            Expanded(child: right ?? const SizedBox.shrink()),
-          ],
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: rowChildren,
         ),
       );
-      if (i + 2 < items.length) {
-        rows.add(const SizedBox(height: 8));
+      if (i + crossAxisCount < visibleShortcuts.length) {
+        rows.add(SizedBox(height: isCompactMobile ? 10 : 12));
       }
     }
 
-    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border, width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.all(isCompactMobile ? 12 : 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Single-line compact mobile header
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCF2E4),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  LucideIcons.zap,
+                  size: 16,
+                  color: Color(0xFF166534),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Quick Action Center',
+                  style: GoogleFonts.inter(
+                    fontSize: isCompactMobile ? 14 : 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkText,
+                    letterSpacing: -0.2,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    showDialog(
+                      context: context,
+                      builder: (context) => const ConfigureQuickActionsDialog(),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isCompactMobile ? 9 : 11,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 12,
+                          color: Color(0xFF166534),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Manage',
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF166534),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: isCompactMobile ? 12 : 14),
+          if (visibleShortcuts.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'No shortcuts selected. Tap Manage to add actions.',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ),
+            )
+          else
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+            ),
+          if (hasOverflow) ...[
+            const SizedBox(height: 12),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  setState(() {
+                    _isQuickActionsExpanded = !_isQuickActionsExpanded;
+                  });
+                },
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _isQuickActionsExpanded
+                            ? 'Show less'
+                            : 'Show all ${activeShortcuts.length} actions',
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF166534),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _isQuickActionsExpanded
+                            ? LucideIcons.chevronUp
+                            : LucideIcons.chevronDown,
+                        size: 14,
+                        color: const Color(0xFF166534),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildSalesPerformanceCard(
@@ -2337,138 +2699,67 @@ class _ExpenseDonutChartPainter extends CustomPainter {
       oldDelegate.slices.length != slices.length;
 }
 
-class _CompactMobileShortcutButton extends StatelessWidget {
+class _MobileQuickActionTile extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
+  final bool isCompact;
   final VoidCallback onTap;
 
-  const _CompactMobileShortcutButton({
+  const _MobileQuickActionTile({
     required this.label,
     required this.icon,
     required this.color,
+    required this.isCompact,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          splashColor: color.withValues(alpha: 0.08),
-          highlightColor: Colors.transparent,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            child: Row(
-              children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Icon(icon, color: color, size: 13),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: GoogleFonts.inter(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1F2937),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                const Icon(
-                  LucideIcons.arrowUpRight,
-                  size: 11,
-                  color: Color(0xFF9CA3AF),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactMobileManageShortcutsButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _CompactMobileManageShortcutsButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
+    final iconBoxSize = isCompact ? 42.0 : 46.0;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: CustomPaint(
-          painter: _DashedBorderPainter(
-            color: const Color(0xFF86EFAC),
-            borderRadius: 10,
-            dashLength: 3.5,
-            spaceLength: 3.0,
-            strokeWidth: 1.0,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCF2E4),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Icon(
-                    LucideIcons.plus,
-                    color: Color(0xFF166534),
-                    size: 12,
+        borderRadius: BorderRadius.circular(12),
+        splashColor: color.withValues(alpha: 0.12),
+        highlightColor: color.withValues(alpha: 0.05),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: iconBoxSize,
+                height: iconBoxSize,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: color.withValues(alpha: 0.18),
+                    width: 1.0,
                   ),
                 ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    '+ Manage',
-                    style: GoogleFonts.inter(
-                      color: const Color(0xFF166534),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                child: Icon(
+                  icon,
+                  color: color,
+                  size: isCompact ? 19 : 21,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: isCompact ? 10.5 : 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  color: const Color(0xFF1F2937),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/navigation/navigation_provider.dart';
+import '../../../data/account_provider.dart';
 import '../../billing/audit_center/models/ca_models.dart';
 import '../../billing/audit_center/providers/ca_state_provider.dart';
 import '../../billing/widgets/verify_icai_dialog.dart';
+import '../../navigation/widgets/macos_showroom_menu_card.dart';
+import '../data/business_settings_repository.dart';
 
 /// Settings -> Customization -> FIN-PRO tab connected to `/ca/icai-verification`
 /// and `/ca/finpro/activate`.
@@ -27,7 +30,69 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(caStateProvider.notifier).fetchIcaiVerification();
+      _loadFinProSettings();
     });
+  }
+
+  BusinessSettingsRepository _settingsRepo() {
+    final email = ref.read(activeAccountProvider).email.trim();
+    final scope = ref.read(selectedShowroomScopeProvider).trim();
+    final branchId = (scope.isEmpty || scope == 'All Showrooms') ? null : scope;
+    return BusinessSettingsRepository(accountEmail: email, branchId: branchId);
+  }
+
+  Future<void> _loadFinProSettings() async {
+    try {
+      final data = await _settingsRepo().load();
+      if (!mounted) return;
+      bool parseBool(dynamic v, bool fallback) {
+        if (v is bool) return v;
+        if (v is num) return v != 0;
+        if (v is String) {
+          final s = v.trim().toLowerCase();
+          if (s == 'true' || s == '1') return true;
+          if (s == 'false' || s == '0') return false;
+        }
+        return fallback;
+      }
+
+      setState(() {
+        _multiCurrencyLedgers = parseBool(
+          data['multiCurrencyLedgers'] ?? data['multi_currency_ledgers'],
+          _multiCurrencyLedgers,
+        );
+        _aiPredictiveCashflow = parseBool(
+          data['aiPredictiveCashflow'] ?? data['ai_predictive_cashflow'],
+          _aiPredictiveCashflow,
+        );
+        _smartAuditTrailGstSync = parseBool(
+          data['smartAuditTrailGstSync'] ?? data['smart_audit_trail_gst_sync'],
+          _smartAuditTrailGstSync,
+        );
+      });
+    } catch (_) {
+      // Non-blocking: retain defaults if settings endpoint unavailable
+    }
+  }
+
+  Future<void> _updateFinProToggle(String key, bool value) async {
+    setState(() {
+      if (key == 'multiCurrencyLedgers') _multiCurrencyLedgers = value;
+      if (key == 'aiPredictiveCashflow') _aiPredictiveCashflow = value;
+      if (key == 'smartAuditTrailGstSync') _smartAuditTrailGstSync = value;
+    });
+    try {
+      await _settingsRepo().save({key: value});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save setting: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _handleSubscribe(String planName) async {
@@ -297,11 +362,15 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
               _buildSubscriptionStatusCard(v),
               const SizedBox(height: 16),
               _buildPlansGrid(isMobile, caState.isSubmitting),
+              const SizedBox(height: 16),
+              _buildUnlockedAdvisoryCard(v),
+              const SizedBox(height: 16),
+              _buildSubscribedWorkspaceSection(v, isMobile),
             ],
-          ] else if (v.isPending) ...[
-            _buildPendingBanner(v),
           ] else ...[
-            _buildUnverifiedBanner(v),
+            _buildUnlockedAdvisoryCard(v),
+            const SizedBox(height: 16),
+            _buildSubscribedWorkspaceSection(v, isMobile),
           ],
         ],
       ),
@@ -479,10 +548,12 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
   }
 
   Widget _buildUnlockedAdvisoryCard(CaVerificationModel v) {
-    final planName = _resolvePlanName(v);
-    final planLabel = planName.toLowerCase().contains('plan')
-        ? planName
-        : '$planName Plan';
+    final planName = v.isSubscribed ? _resolvePlanName(v) : 'Open Access';
+    final planLabel = v.isSubscribed
+        ? (planName.toLowerCase().contains('plan')
+            ? planName
+            : '$planName Plan')
+        : 'Open Access';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -537,7 +608,7 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'ICAI credentials authenticated and subscription confirmed. You have full access to the FIN-PRO Command Centre.',
+                'FIN-PRO Command Centre is unlocked for everyone. Launch the dashboard to manage audits, ledgers, and compliance workflows.',
                 style: TextStyle(
                   fontSize: 13,
                   color: Color(0xFF64748B),
@@ -626,7 +697,7 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
             subtitle:
                 'Enable cross-border entries with real-time currency conversions and daily forex adjustments.',
             value: _multiCurrencyLedgers,
-            onChanged: (val) => setState(() => _multiCurrencyLedgers = val),
+            onChanged: (val) => _updateFinProToggle('multiCurrencyLedgers', val),
           ),
           const SizedBox(height: 12),
           _FinProFeatureToggleRow(
@@ -634,7 +705,7 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
             subtitle:
                 'Activate self-learning neural engines to forecast cash runways, collections, and burn rates.',
             value: _aiPredictiveCashflow,
-            onChanged: (val) => setState(() => _aiPredictiveCashflow = val),
+            onChanged: (val) => _updateFinProToggle('aiPredictiveCashflow', val),
           ),
           const SizedBox(height: 12),
           _FinProFeatureToggleRow(
@@ -642,7 +713,7 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
             subtitle:
                 'Maintain a cryptographically hashed log of every invoice action with instant tax node parity.',
             value: _smartAuditTrailGstSync,
-            onChanged: (val) => setState(() => _smartAuditTrailGstSync = val),
+            onChanged: (val) => _updateFinProToggle('smartAuditTrailGstSync', val),
           ),
         ],
       ),
@@ -757,13 +828,15 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
                 const SizedBox(height: 14),
                 _PlatinumInfoRow(
                   label: 'ICAI Reg Number',
-                  value: '#${v.membershipNumber}',
+                  value: v.membershipNumber.isNotEmpty
+                      ? '#${v.membershipNumber}'
+                      : 'Open Access',
                   valueColor: const Color(0xFF10B981),
                 ),
                 const SizedBox(height: 10),
                 _PlatinumInfoRow(
                   label: 'Active Tier',
-                  value: planName,
+                  value: v.isSubscribed ? planName : 'Open Access',
                   valueColor: Colors.white,
                 ),
                 const SizedBox(height: 10),

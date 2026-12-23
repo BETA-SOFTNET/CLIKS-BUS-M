@@ -351,18 +351,38 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
         final fromCode = (t['from_branch_code'] ?? '').toString().trim();
         final toName = (t['to_branch_name'] ?? t['destination_branch'] ?? t['to_branch'] ?? '').toString().trim();
         final toCode = (t['to_branch_code'] ?? '').toString().trim();
-        final trfId = (t['transfer_number'] ?? t['reference_number'] ?? t['id'] ?? '').toString();
+        final transferType = (t['transfer_type'] ?? t['type'] ?? '').toString().toUpperCase();
+        final isRet = t['is_return'] == true ||
+            transferType.contains('RETURN') ||
+            transferType.contains('REVERSE');
+        final rawTrfId = (t['transfer_code'] ?? t['transfer_number'] ?? t['reference_number'] ?? t['id'] ?? '').toString();
+        final displayTrfId = (rawTrfId.startsWith('TRF-') || rawTrfId.startsWith('RET-'))
+            ? rawTrfId
+            : '${isRet ? 'RET' : 'TRF'}-$rawTrfId';
+
+        String prodName = (t['product_name'] ?? t['product'] ?? '').toString();
+        int qty = (t['quantity'] as num?)?.toInt() ?? 0;
+        if (t['items'] is List && (t['items'] as List).isNotEmpty) {
+          final firstItem = (t['items'] as List).first;
+          if (firstItem is Map) {
+            prodName = (firstItem['product_name'] ?? firstItem['name'] ?? prodName).toString();
+            qty = (firstItem['quantity'] as num?)?.toInt() ??
+                int.tryParse((firstItem['quantity'] ?? '0').toString()) ??
+                qty;
+          }
+        }
+
         parsedTransfers.add(
           BranchTransferItem(
-            id: trfId.startsWith('TRF-') || trfId.startsWith('RET-') ? trfId : 'TRF-$trfId',
+            id: displayTrfId,
             date: formattedDate,
             fromBranch: fromCode.isNotEmpty ? '$fromName ($fromCode)' : fromName,
             toBranch: toCode.isNotEmpty ? '$toName ($toCode)' : toName,
-            product: (t['product_name'] ?? t['product'] ?? '').toString(),
-            quantity: (t['quantity'] as num?)?.toInt() ?? 0,
-            reason: (t['reason'] ?? t['notes'] ?? '').toString(),
+            product: prodName,
+            quantity: qty,
+            reason: (t['return_reason'] ?? t['reason'] ?? t['notes'] ?? '').toString(),
             status: (t['status'] ?? 'COMPLETED').toString().toUpperCase(),
-            isReturn: t['is_return'] == true || (t['type']?.toString().toLowerCase().contains('return') == true),
+            isReturn: isRet,
           ),
         );
       }
@@ -475,6 +495,15 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
     return e.isEmpty ? null : e;
   }
 
+  String _extractApiError(Object e) {
+    final raw = e.toString();
+    final msgMatch = RegExp(r'message:\s*([^,}]+)').firstMatch(raw);
+    if (msgMatch != null) {
+      return msgMatch.group(1)!.trim();
+    }
+    return raw.replaceFirst(RegExp(r'^SalesInvoiceApiException\(\d+,\s*'), '').replaceFirst(RegExp(r'\):\s*Request failed.*$'), '');
+  }
+
   void _showApiSnack(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -516,7 +545,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
             await _loadData();
             _showApiSnack('Dispatched transfer of ${item.quantity} units to ${item.toBranch}.');
           } catch (e) {
-            _showApiSnack('Failed to dispatch transfer: $e', isError: true);
+            _showApiSnack(_extractApiError(e), isError: true);
           }
         },
       ),
@@ -552,7 +581,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
             await _loadData();
             _showApiSnack('Dispatched return of ${item.quantity} units to Central Warehouse.');
           } catch (e) {
-            _showApiSnack('Failed to dispatch return: $e', isError: true);
+            _showApiSnack(_extractApiError(e), isError: true);
           }
         },
       ),
@@ -2581,37 +2610,46 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
               const SizedBox(height: 14),
 
               // Blue Notice Banner matching Image 3 & 4
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(LucideIcons.info, size: 15, color: Color(0xFF2563EB)),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: 'Note: Main Showroom ',
-                              style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E40AF), fontSize: 12),
-                            ),
-                            TextSpan(
-                              text: 'is designated as the Main Central Warehouse. It fulfills stock requests sent by retail showrooms. Switch to a retail branch above to view its low-stock alerts and draft replenishment requisitions.',
-                              style: TextStyle(color: Color(0xFF1E40AF), fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
+              Builder(
+                builder: (context) {
+                  final mainHubName = _showrooms
+                          .where((s) => s.isHQ)
+                          .firstOrNull
+                          ?.name ??
+                      (_showrooms.isNotEmpty ? _showrooms.first.name : 'Main Showroom');
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(LucideIcons.info, size: 15, color: Color(0xFF2563EB)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: 'Note: $mainHubName ',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E40AF), fontSize: 12),
+                                ),
+                                const TextSpan(
+                                  text: 'is designated as the Main Central Warehouse. It fulfills stock requests sent by retail showrooms. Switch to a retail branch above to view its low-stock alerts and draft replenishment requisitions.',
+                                  style: TextStyle(color: Color(0xFF1E40AF), fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -2622,9 +2660,13 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
         // 3 KPI Cards Row matching Image 4
         LayoutBuilder(
           builder: (context, constraints) {
+            final totalShortages = shortages.length;
+            final outOfStockCount = shortages.where((p) => p.stock <= 0).length;
+            final mainReadyCount = shortages.where((p) => p.mainWarehouseStock > 0).length;
+
             final card1 = _buildReplenishKpiCard(
               title: 'TOTAL SHORTAGES',
-              value: '8',
+              value: '$totalShortages',
               valueColor: const Color(0xFFD97706),
               subtext: 'Products at or below threshold',
               subtextColor: const Color(0xFF64748B),
@@ -2635,7 +2677,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
 
             final card2 = _buildReplenishKpiCard(
               title: 'CRITICAL OUT-OF-STOCK',
-              value: '8',
+              value: '$outOfStockCount',
               valueColor: const Color(0xFFDC2626),
               subtext: 'Zero items remaining on shelf',
               subtextColor: const Color(0xFFDC2626),
@@ -2646,7 +2688,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
 
             final card3 = _buildReplenishKpiCard(
               title: 'MAIN SHOWROOM READY',
-              value: '0 / 8',
+              value: '$mainReadyCount / $totalShortages',
               valueColor: const Color(0xFF059669),
               subtext: 'Available for immediate dispatch',
               subtextColor: const Color(0xFF16A34A),
@@ -2895,33 +2937,19 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                           ),
                         ),
 
-                        // Replenish Action: Indent Now
+                        // Replenish Action: Indent Now (UI-only)
                         DataCell(
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: () async {
-                                final branchId = _effectiveBranchId;
-                                if (branchId.isEmpty) return;
-                                try {
-                                  final api = ref.read(salesInvoiceApiServiceProvider);
-                                  await api.post(
-                                    '/branches/$branchId/auto-requisition',
-                                    accountEmail: _activeEmailArg,
-                                    body: {
-                                      'items': [
-                                        {
-                                          'product_id': int.tryParse(p.id) ?? p.id,
-                                          'quantity': p.suggestedReorder,
-                                        }
-                                      ],
-                                    },
-                                  );
-                                  await _loadData();
-                                  _showApiSnack('Indent requisition created for "${p.name}".');
-                                } catch (e) {
-                                  _showApiSnack('Indent failed: $e', isError: true);
-                                }
+                              onTap: () {
+                                setState(() {
+                                  p.stock += p.suggestedReorder;
+                                  _recalculateShowroomStats();
+                                });
+                                _showApiSnack(
+                                  'Indent requisition created for "${p.name}". Stock increased by +${p.suggestedReorder} PCS.',
+                                );
                               },
                               borderRadius: BorderRadius.circular(6),
                               child: Container(
@@ -3209,7 +3237,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          t.isReturn ? 'RETURN TO MAIN' : 'FORWARD TRANSFER',
+                          t.isReturn ? 'REVERSE RETURN' : 'FORWARD TRANSFER',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w800,
@@ -3217,6 +3245,13 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                           ),
                         ),
                       ),
+                      if (t.isReturn && t.reason.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          t.reason,
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 6,
@@ -3225,7 +3260,14 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                         children: [
                           Text(t.fromBranch, style: const TextStyle(fontSize: 12, color: Color(0xFF334155), fontWeight: FontWeight.w600)),
                           const Icon(LucideIcons.arrowRight, size: 12, color: Color(0xFF64748B)),
-                          Text(t.toBranch, style: const TextStyle(fontSize: 12, color: Color(0xFF059669), fontWeight: FontWeight.w700)),
+                          Text(
+                            t.toBranch,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: t.isReturn ? const Color(0xFFDC2626) : const Color(0xFF059669),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -3256,8 +3298,8 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                 headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                 horizontalMargin: 18,
                 columnSpacing: 32,
-                dataRowMinHeight: 64,
-                dataRowMaxHeight: 68,
+                dataRowMinHeight: 70,
+                dataRowMaxHeight: 78,
                 columns: const [
                   DataColumn(label: Text('TRANSFER # & TYPE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
                   DataColumn(label: Text('SOURCE BRANCH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)))),
@@ -3283,7 +3325,7 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                t.isReturn ? 'RETURN TO MAIN' : 'FORWARD TRANSFER',
+                                t.isReturn ? 'REVERSE RETURN' : 'FORWARD TRANSFER',
                                 style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
@@ -3291,11 +3333,29 @@ class _ShowroomsPageState extends ConsumerState<ShowroomsPage> {
                                 ),
                               ),
                             ),
+                            if (t.isReturn && t.reason.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                t.reason,
+                                style: const TextStyle(fontSize: 10.5, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ],
                         ),
                       ),
                       DataCell(Text(t.fromBranch, style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)))),
-                      DataCell(Text(t.toBranch, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                      DataCell(
+                        Text(
+                          t.toBranch,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: t.isReturn ? const Color(0xFFDC2626) : const Color(0xFF059669),
+                          ),
+                        ),
+                      ),
                       DataCell(
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -4881,7 +4941,14 @@ class _ReturnGoodsToMainWarehouseDialogState
   @override
   void initState() {
     super.initState();
-    if (widget.showrooms.isNotEmpty) {
+    final mainHub = widget.showrooms.where((s) => s.isHQ).firstOrNull ??
+        (widget.showrooms.isNotEmpty ? widget.showrooms.first : null);
+    final retailBranches = widget.showrooms
+        .where((s) => s.id != mainHub?.id)
+        .toList();
+    if (retailBranches.isNotEmpty) {
+      _originShowroomId = retailBranches.first.id;
+    } else if (widget.showrooms.isNotEmpty) {
       _originShowroomId = widget.showrooms.first.id;
     }
   }
@@ -4983,11 +5050,16 @@ class _ReturnGoodsToMainWarehouseDialogState
               LayoutBuilder(
                 builder: (context, constraints) {
                   final isTight = constraints.maxWidth < 420;
-                  final mainHubName = widget.showrooms
+                  final mainHubObj = widget.showrooms
                           .where((s) => s.isHQ)
-                          .firstOrNull
-                          ?.name ??
-                      (widget.showrooms.isNotEmpty ? widget.showrooms.first.name : 'Main Hub');
+                          .firstOrNull ??
+                      (widget.showrooms.isNotEmpty ? widget.showrooms.first : null);
+                  final mainHubName = mainHubObj?.name ?? 'Main Hub';
+                  final originOptions = widget.showrooms
+                      .where((s) => s.id != mainHubObj?.id)
+                      .toList();
+                  final effectiveOriginOptions =
+                      originOptions.isNotEmpty ? originOptions : widget.showrooms;
 
                   final originCol = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4995,13 +5067,13 @@ class _ReturnGoodsToMainWarehouseDialogState
                       _buildFieldLabel('Origin Showroom (Returning From) *'),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        value: widget.showrooms.any((s) => s.id == _originShowroomId)
+                        value: effectiveOriginOptions.any((s) => s.id == _originShowroomId)
                             ? _originShowroomId
                             : null,
                         isExpanded: true,
                         hint: const Text('Select Origin', style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
                         decoration: _buildInputDecoration(),
-                        items: widget.showrooms
+                        items: effectiveOriginOptions
                             .map((s) => DropdownMenuItem(
                                   value: s.id,
                                   child: Text(

@@ -525,6 +525,12 @@ class CustomerLedgerModel {
 
     if (rawData is Map) {
       final map = Map<String, dynamic>.from(rawData);
+      final summary = map['summary'] is Map
+          ? Map<String, dynamic>.from(map['summary'] as Map)
+          : <String, dynamic>{};
+      final cust = map['customer'] is Map
+          ? Map<String, dynamic>.from(map['customer'] as Map)
+          : <String, dynamic>{};
       final rawList = (map['entries'] ??
               map['ledger'] ??
               map['transactions'] ??
@@ -537,30 +543,51 @@ class CustomerLedgerModel {
               .toList()
           : <CustomerLedgerEntryModel>[];
 
-      final opening = _toDouble(map['opening_balance'] ?? map['openingBalance']);
+      final opening = _toDouble(
+        map['opening_balance'] ??
+            map['openingBalance'] ??
+            summary['opening_balance'] ??
+            summary['openingBalance'] ??
+            cust['opening_balance'] ??
+            cust['openingBalance'],
+      );
       final totalDebit = map.containsKey('total_debit') ||
               map.containsKey('total_credit_given') ||
-              map.containsKey('totalDebit')
+              map.containsKey('totalDebit') ||
+              summary.containsKey('total_debit') ||
+              summary.containsKey('total_credit_given')
           ? _toDouble(
               map['total_debit'] ??
                   map['total_credit_given'] ??
-                  map['totalDebit'],
+                  map['totalDebit'] ??
+                  summary['total_debit'] ??
+                  summary['total_credit_given'],
             )
           : entries.fold<double>(0.0, (s, e) => s + e.debit);
       final totalCredit = map.containsKey('total_credit') ||
               map.containsKey('total_paid') ||
-              map.containsKey('totalCredit')
+              map.containsKey('totalCredit') ||
+              summary.containsKey('total_credit') ||
+              summary.containsKey('total_paid')
           ? _toDouble(
-              map['total_credit'] ?? map['total_paid'] ?? map['totalCredit'],
+              map['total_credit'] ??
+                  map['total_paid'] ??
+                  map['totalCredit'] ??
+                  summary['total_credit'] ??
+                  summary['total_paid'],
             )
           : entries.fold<double>(0.0, (s, e) => s + e.credit);
       final net = map.containsKey('net_outstanding') ||
               map.containsKey('closing_balance') ||
-              map.containsKey('netOutstanding')
+              map.containsKey('netOutstanding') ||
+              summary.containsKey('net_outstanding') ||
+              summary.containsKey('closing_balance')
           ? _toDouble(
               map['net_outstanding'] ??
                   map['closing_balance'] ??
-                  map['netOutstanding'],
+                  map['netOutstanding'] ??
+                  summary['net_outstanding'] ??
+                  summary['closing_balance'],
             )
           : (opening + totalDebit - totalCredit);
 

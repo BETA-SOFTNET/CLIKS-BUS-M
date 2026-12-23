@@ -49,7 +49,6 @@ BusinessTier? minimumTierForRoute(AppRoute route) {
     AppRoute.marketing ||
     AppRoute.barcodeGen => BusinessTier.micro,
     AppRoute.gst ||
-    AppRoute.auditHub ||
     AppRoute.warehouse ||
     AppRoute.warehouseTransfer ||
     AppRoute.goodsInwardReceipt ||

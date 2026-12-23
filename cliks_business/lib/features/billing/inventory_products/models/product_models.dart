@@ -203,12 +203,16 @@ class ProductModel {
       subcategory: _toStr(json['subcategory'] ?? json['subcategory_name']),
       brand: _toStr(json['brand']),
       unit: _toStr(json['unit'], 'PCS'),
-      productType: _toStr(
-        json['product_type'] ??
-            json['type'] ??
-            (json['is_service'] == true ? 'service' : 'physical'),
-        'physical',
-      ),
+      productType: () {
+        final raw = _toStr(
+          json['product_type'] ??
+              json['type'] ??
+              (json['is_service'] == true ? 'service' : 'physical'),
+          'physical',
+        ).toLowerCase();
+        if (raw == 'product') return 'physical';
+        return raw;
+      }(),
       purchasePrice: _toDouble(json['purchase_price'] ?? json['buy_price']),
       sellingPrice: _toDouble(
         json['selling_price'] ?? json['sell_price'] ?? json['price'],
@@ -216,13 +220,26 @@ class ProductModel {
       wholesalePrice: _toDouble(json['wholesale_price']),
       dealerPrice: _toDouble(json['dealer_price']),
       mrp: _toDouble(json['mrp']),
-      discountPercent: _toDouble(json['discount_percent'] ?? json['discount']),
-      gstRate: _toInt(json['gst_rate'] ?? json['tax_rate']),
+      discountPercent: _toDouble(
+        json['discount_percent'] ??
+            json['discount_percentage'] ??
+            json['discount'],
+      ),
+      gstRate: _toInt(
+        json['gst_rate'] ??
+            json['tax_rate'] ??
+            json['tax_percentage'] ??
+            json['gst_percentage'],
+      ),
       taxType: _toStr(json['tax_type'], 'Tax Inclusive'),
       stockQuantity: _toInt(
         json['stock_quantity'] ?? json['stock'] ?? json['quantity'],
       ),
-      minStockLevel: _toInt(json['min_stock_level'] ?? json['min_stock']),
+      minStockLevel: _toInt(
+        json['min_stock_level'] ??
+            json['min_stock'] ??
+            json['low_stock_threshold'],
+      ),
       reorderLevel: _toInt(json['reorder_level'] ?? json['reorder_stock']),
       damagedQuantity: _toInt(
         json['damaged_quantity'] ?? json['damaged_stock'],

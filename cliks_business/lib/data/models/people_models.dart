@@ -474,12 +474,73 @@ class ConnectionRequest {
     this.createdAt,
   });
 
+  String get displayTitle {
+    if (fromName.isNotEmpty) return fromName;
+    if (fromEmail.isNotEmpty) return fromEmail;
+    final refId = fromUserId > 0 ? fromUserId : id;
+    return refId > 0 ? 'Contact Request #$refId' : 'Contact Request';
+  }
+
+  String get displaySubtitle =>
+      fromEmail.isNotEmpty ? fromEmail : 'Wants to connect on Cliks';
+
+  String get avatarInitial {
+    final source = fromName.isNotEmpty
+        ? fromName
+        : (fromEmail.isNotEmpty ? fromEmail : 'C');
+    return source[0].toUpperCase();
+  }
+
   factory ConnectionRequest.fromJson(Map<String, dynamic> json) {
+    final nested = <String, dynamic>{};
+    for (final key in ['from_user', 'fromUser', 'sender', 'requester', 'user']) {
+      if (json[key] is Map) {
+        nested.addAll(Map<String, dynamic>.from(json[key] as Map));
+        break;
+      }
+    }
+
+    String pickStr(List<String> keys) {
+      for (final k in keys) {
+        final v = json[k] ?? nested[k];
+        if (v != null) {
+          final s = v.toString().trim();
+          if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+        }
+      }
+      return '';
+    }
+
     return ConnectionRequest(
-      id: parseInt(json['id']),
-      fromUserId: parseInt(json['from_user_id'] ?? json['fromUserId']),
-      fromName: (json['from_name'] ?? json['fromName'] ?? '').toString().trim(),
-      fromEmail: (json['from_email'] ?? json['fromEmail'] ?? '').toString().trim(),
+      id: parseInt(json['id'] ?? json['request_id'] ?? json['requestId']),
+      fromUserId: parseInt(
+        json['from_user_id'] ??
+            json['fromUserId'] ??
+            json['sender_id'] ??
+            json['senderId'] ??
+            nested['id'],
+      ),
+      fromName: pickStr([
+        'from_name',
+        'fromName',
+        'sender_name',
+        'senderName',
+        'requester_name',
+        'requesterName',
+        'full_name',
+        'fullName',
+        'name',
+        'username',
+      ]),
+      fromEmail: pickStr([
+        'from_email',
+        'fromEmail',
+        'sender_email',
+        'senderEmail',
+        'requester_email',
+        'requesterEmail',
+        'email',
+      ]),
       createdAt: parseDateTime(json['created_at'] ?? json['createdAt']),
     );
   }

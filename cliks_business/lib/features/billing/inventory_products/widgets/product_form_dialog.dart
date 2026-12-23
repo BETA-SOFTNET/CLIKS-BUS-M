@@ -309,34 +309,59 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
         ? _selectedCategoryName.trim()
         : _categoryTextCtrl.text.trim();
 
+    final effectiveQty = (_isUnlimited || !_isPhysicalProduct) ? 0 : stock;
+    final effectiveUnit = _mapDisplayUnitToApi(_unit);
+    final effectiveCategory = catName.isNotEmpty ? catName : 'General';
+    final effectiveStockStatus = (_isUnlimited || !_isPhysicalProduct)
+        ? 'In Stock'
+        : (effectiveQty <= 0
+            ? 'Out of Stock'
+            : (effectiveQty <= minStock ? 'Low Stock' : 'In Stock'));
+
+    String warehouseValue = 'GENERAL';
+    if (_selectedWarehouseId != null) {
+      final matched = ref
+          .read(productsStateProvider)
+          .warehouses
+          .where((w) => w.id == _selectedWarehouseId)
+          .toList();
+      final whName = matched.isNotEmpty ? matched.first.name.trim() : '';
+      if (whName.isNotEmpty) {
+        warehouseValue = whName;
+      }
+    }
+
     final payload = <String, dynamic>{
       'name': name,
+      'display_name': name,
+      'short_name': name,
       if (_skuCtrl.text.trim().isNotEmpty) 'sku': _skuCtrl.text.trim(),
       if (_barcodeCtrl.text.trim().isNotEmpty)
         'barcode': _barcodeCtrl.text.trim(),
       if (_hsnCtrl.text.trim().isNotEmpty) 'hsn_code': _hsnCtrl.text.trim(),
-      if (catName.isNotEmpty) 'category': catName,
+      'category': effectiveCategory,
       if (_selectedCategoryId != null) 'category_id': _selectedCategoryId,
-      'unit': _mapDisplayUnitToApi(_unit),
+      'product_type': _isPhysicalProduct ? 'product' : 'service',
+      'unit': effectiveUnit,
+      'primary_unit': effectiveUnit,
       'purchase_price': purchase,
       'selling_price': selling,
+      'price': selling,
       'mrp': mrp > 0 ? mrp : selling,
       'gst_rate': _gstRate,
-      'stock_quantity': (_isUnlimited || !_isPhysicalProduct) ? 0 : stock,
+      'gst_percentage': _gstRate,
+      'tax_percentage': _gstRate,
+      'tax_type': 'inclusive',
+      'quantity': effectiveQty,
+      'stock_quantity': effectiveQty,
       'min_stock_level': minStock,
+      'min_stock': minStock,
+      'low_stock_threshold': minStock,
+      'status': 'active',
+      'stock_status': effectiveStockStatus,
       'is_unlimited': _isUnlimited || !_isPhysicalProduct,
-      if (_selectedWarehouseId != null) ...() {
-        final matched = ref
-            .read(productsStateProvider)
-            .warehouses
-            .where((w) => w.id == _selectedWarehouseId)
-            .toList();
-        final whName = matched.isNotEmpty ? matched.first.name.trim() : '';
-        return {
-          'warehouse_id': whName.isNotEmpty ? whName : _selectedWarehouseId,
-          if (whName.isNotEmpty) 'warehouse': whName,
-        };
-      }(),
+      'warehouse_id': warehouseValue,
+      'warehouse': warehouseValue,
       if (_imageUrlCtrl.text.trim().isNotEmpty)
         'image_url': _imageUrlCtrl.text.trim(),
     };
