@@ -506,10 +506,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   navigation.currentModule == AppModule.books,
                               onTap: () => ref
                                   .read(navigationProvider.notifier)
-                                  .setModuleAndRoute(
-                                    AppModule.books,
-                                    AppRoute.dashboard,
-                                  ),
+                                  .setModule(AppModule.books),
                             ),
                             _ModulePill(
                               label: 'Payments',
@@ -518,10 +515,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   AppModule.payments,
                               onTap: () => ref
                                   .read(navigationProvider.notifier)
-                                  .setModuleAndRoute(
-                                    AppModule.payments,
-                                    AppRoute.people,
-                                  ),
+                                  .setModule(AppModule.payments),
                             ),
                             _ModulePill(
                               label: 'Social',
@@ -529,10 +523,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   navigation.currentModule == AppModule.social,
                               onTap: () => ref
                                   .read(navigationProvider.notifier)
-                                  .setModuleAndRoute(
-                                    AppModule.social,
-                                    AppRoute.betaClub,
-                                  ),
+                                  .setModule(AppModule.social),
                             ),
                           ],
                         ),
@@ -1089,10 +1080,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     navigation.currentModule == AppModule.books,
                                 onTap: () => ref
                                     .read(navigationProvider.notifier)
-                                    .setModuleAndRoute(
-                                      AppModule.books,
-                                      AppRoute.dashboard,
-                                    ),
+                                    .setModule(AppModule.books),
                               ),
                               _buildMacOSModulePill(
                                 label: 'Payments',
@@ -1101,10 +1089,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     AppModule.payments,
                                 onTap: () => ref
                                     .read(navigationProvider.notifier)
-                                    .setModuleAndRoute(
-                                      AppModule.payments,
-                                      AppRoute.people,
-                                    ),
+                                    .setModule(AppModule.payments),
                               ),
                               _buildMacOSModulePill(
                                 label: 'Social',
@@ -1113,10 +1098,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     AppModule.social,
                                 onTap: () => ref
                                     .read(navigationProvider.notifier)
-                                    .setModuleAndRoute(
-                                      AppModule.social,
-                                      AppRoute.betaClub,
-                                    ),
+                                    .setModule(AppModule.social),
                               ),
                             ],
                           ),

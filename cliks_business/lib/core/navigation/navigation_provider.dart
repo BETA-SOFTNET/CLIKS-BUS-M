@@ -84,19 +84,32 @@ enum AppRoute {
 class NavigationState {
   final AppModule currentModule;
   final AppRoute currentRoute;
+  final Map<AppModule, AppRoute> lastRoutesByModule;
+
+  static const Map<AppModule, AppRoute> defaultRoutesByModule = {
+    AppModule.books: AppRoute.dashboard,
+    AppModule.payments: AppRoute.people,
+    AppModule.social: AppRoute.betaClub,
+    AppModule.profile: AppRoute.profile,
+  };
 
   NavigationState({
     this.currentModule = AppModule.books,
     this.currentRoute = AppRoute.dashboard,
-  });
+    Map<AppModule, AppRoute>? lastRoutesByModule,
+  }) : lastRoutesByModule = Map.unmodifiable(
+         lastRoutesByModule ?? defaultRoutesByModule,
+       );
 
   NavigationState copyWith({
     AppModule? currentModule,
     AppRoute? currentRoute,
+    Map<AppModule, AppRoute>? lastRoutesByModule,
   }) {
     return NavigationState(
       currentModule: currentModule ?? this.currentModule,
       currentRoute: currentRoute ?? this.currentRoute,
+      lastRoutesByModule: lastRoutesByModule ?? this.lastRoutesByModule,
     );
   }
 }
@@ -105,7 +118,18 @@ class NavigationNotifier extends StateNotifier<NavigationState> {
   NavigationNotifier() : super(NavigationState());
 
   void setModule(AppModule module) {
-    state = state.copyWith(currentModule: module);
+    if (state.currentModule == module) return;
+    final updated = Map<AppModule, AppRoute>.from(state.lastRoutesByModule);
+    updated[state.currentModule] = state.currentRoute;
+    final restoredRoute =
+        updated[module] ??
+        NavigationState.defaultRoutesByModule[module] ??
+        AppRoute.dashboard;
+    state = state.copyWith(
+      currentModule: module,
+      currentRoute: restoredRoute,
+      lastRoutesByModule: updated,
+    );
   }
 
   void setRoute(AppRoute route) {
@@ -134,11 +158,23 @@ class NavigationNotifier extends StateNotifier<NavigationState> {
         module = AppModule.books;
         break;
     }
-    state = state.copyWith(currentRoute: route, currentModule: module);
+    final updated = Map<AppModule, AppRoute>.from(state.lastRoutesByModule);
+    updated[module] = route;
+    state = state.copyWith(
+      currentRoute: route,
+      currentModule: module,
+      lastRoutesByModule: updated,
+    );
   }
 
   void setModuleAndRoute(AppModule module, AppRoute route) {
-    state = state.copyWith(currentModule: module, currentRoute: route);
+    final updated = Map<AppModule, AppRoute>.from(state.lastRoutesByModule);
+    updated[module] = route;
+    state = state.copyWith(
+      currentModule: module,
+      currentRoute: route,
+      lastRoutesByModule: updated,
+    );
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../widgets/pos_product_pagination_bar.dart';
 import '../widgets/quick_register_item_dialog.dart';
 import '../../../widgets/app_ui_kit.dart';
 import 'macos_pos_page.dart';
@@ -70,6 +71,7 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
   int _activeTab =
       0; // 0: Billing Terminal, 1: Product Catalog, 2: Sales History, 3: Cash Drawer
   String _searchQuery = '';
+  int _productPage = 0;
   final TextEditingController _searchController = TextEditingController();
 
   final List<_TabItem> _tabs = [
@@ -758,7 +760,10 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  onChanged: (val) => setState(() => _searchQuery = val),
+                  onChanged: (val) => setState(() {
+                    _searchQuery = val;
+                    _productPage = 0;
+                  }),
                   style: const TextStyle(fontSize: 12),
                   decoration: const InputDecoration(
                     hintText: 'Search products by name, SKU or barcode...',
@@ -783,18 +788,28 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
         const SizedBox(height: 16),
 
         // Product Cards Grid
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: isMobile ? 2 : 3,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: isMobile ? 1.05 : 1.2,
-          ),
-          itemCount: _filteredCatalog.length,
-          itemBuilder: (context, index) {
-            final p = _filteredCatalog[index];
+        Builder(
+          builder: (context) {
+            final filtered = _filteredCatalog;
+            final pagedCatalog = PosProductPaginationBar.paginate(
+              filtered,
+              _productPage,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isMobile ? 2 : 3,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: isMobile ? 1.05 : 1.2,
+                  ),
+                  itemCount: pagedCatalog.length,
+                  itemBuilder: (context, index) {
+                    final p = pagedCatalog[index];
             return InkWell(
               onTap: () => _addToCart(p),
               borderRadius: BorderRadius.circular(12),
@@ -896,6 +911,18 @@ class _PosPageState extends State<PosPage> with SingleTickerProviderStateMixin {
                   ],
                 ),
               ),
+            );
+          },
+                ),
+                const SizedBox(height: 12),
+                PosProductPaginationBar(
+                  totalItems: filtered.length,
+                  currentPage: _productPage,
+                  compact: isMobile,
+                  onPageChanged: (page) =>
+                      setState(() => _productPage = page),
+                ),
+              ],
             );
           },
         ),

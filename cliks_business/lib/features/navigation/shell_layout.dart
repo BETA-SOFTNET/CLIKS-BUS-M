@@ -1381,22 +1381,6 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
   }
 
   void _switchToModule(WidgetRef ref, AppModule module) {
-    if (module == AppModule.books) {
-      ref
-          .read(navigationProvider.notifier)
-          .setModuleAndRoute(AppModule.books, AppRoute.dashboard);
-    } else if (module == AppModule.payments) {
-      ref
-          .read(navigationProvider.notifier)
-          .setModuleAndRoute(AppModule.payments, AppRoute.people);
-    } else if (module == AppModule.social) {
-      ref
-          .read(navigationProvider.notifier)
-          .setModuleAndRoute(AppModule.social, AppRoute.betaClub);
-    } else if (module == AppModule.profile) {
-      ref
-          .read(navigationProvider.notifier)
-          .setModuleAndRoute(AppModule.profile, AppRoute.profile);
-    }
+    ref.read(navigationProvider.notifier).setModule(module);
   }
 }

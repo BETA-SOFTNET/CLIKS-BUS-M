@@ -7,6 +7,7 @@ import '../pos/models/pos_models.dart'
 import '../pos/providers/pos_state_provider.dart';
 import '../widgets/pos_barcode_scanner_dialog.dart';
 import '../widgets/pos_modals.dart';
+import '../widgets/pos_product_pagination_bar.dart';
 import '../widgets/pos_settings_dialog.dart';
 import '../../customer_view/pages/customer_home_page.dart';
 
@@ -72,6 +73,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
   String _selectedWarehouse = 'Warehouse';
+  int _productPage = 0;
 
   // Filter & Sort state matching screenshot features
   String _sortMode = 'none'; // 'none', 'alphabetAZ', 'alphabetZA', 'codeAsc', 'codeDesc'
@@ -2185,6 +2187,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                         onChanged: (val) {
                           setState(() {
                             _searchQuery = val;
+                            _productPage = 0;
                           });
                         },
                       ),
@@ -2193,7 +2196,10 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
                       InkWell(
                         onTap: () {
                           _searchController.clear();
-                          setState(() => _searchQuery = '');
+                          setState(() {
+                            _searchQuery = '';
+                            _productPage = 0;
+                          });
                         },
                         child: const Icon(LucideIcons.x, size: 14, color: Color(0xFF9CA3AF)),
                       ),
@@ -2274,6 +2280,7 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
         final nextCat = val == 'All Categories' ? 'All' : val;
         setState(() {
           _selectedCategory = nextCat;
+          _productPage = 0;
         });
         ref.read(posStateProvider.notifier).loadCatalog(
               search: _searchQuery,
@@ -3021,18 +3028,23 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
       crossAxisCount = 3;
     }
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: filtered.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: _posSettings.showInternalPosPictures ? 0.72 : 1.22,
-      ),
-      itemBuilder: (context, index) {
-        final product = filtered[index];
+    final pagedProducts = PosProductPaginationBar.paginate(filtered, _productPage);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: pagedProducts.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: _posSettings.showInternalPosPictures ? 0.72 : 1.22,
+          ),
+          itemBuilder: (context, index) {
+            final product = pagedProducts[index];
         final cartQty = _getCartQuantity(product.id);
         final isInCart = cartQty > 0;
 
@@ -3345,6 +3357,14 @@ class _MacOsPosPageState extends ConsumerState<MacOsPosPage> {
           ),
         );
       },
+        ),
+        const SizedBox(height: 14),
+        PosProductPaginationBar(
+          totalItems: filtered.length,
+          currentPage: _productPage,
+          onPageChanged: (page) => setState(() => _productPage = page),
+        ),
+      ],
     );
   }
 

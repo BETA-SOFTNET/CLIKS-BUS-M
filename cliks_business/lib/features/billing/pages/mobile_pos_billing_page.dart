@@ -15,6 +15,7 @@ import '../widgets/mobile_pos/mobile_history_sheet.dart';
 import '../widgets/mobile_pos/mobile_held_carts_sheet.dart';
 import '../widgets/mobile_pos/mobile_stock_adjustment_sheet.dart';
 import '../widgets/mobile_pos/mobile_edit_product_sheet.dart';
+import '../widgets/pos_product_pagination_bar.dart';
 import '../widgets/pos_settings_dialog.dart';
 import '../widgets/quick_register_item_dialog.dart';
 
@@ -31,6 +32,7 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
   String _selectedWarehouse = 'All Warehouses';
+  int _productPage = 0;
 
   final List<String> _warehouses = ['All Warehouses'];
 
@@ -639,6 +641,20 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
   // ═════════════════════════════════════════════════════════════════
   // MODAL SHEETS TRIGGERS
   // ═════════════════════════════════════════════════════════════════
+  Future<void> _refreshPosSection() async {
+    final notifier = ref.read(posStateProvider.notifier);
+    await notifier.refreshAll();
+    final whId = ref.read(posStateProvider).selectedWarehouseId;
+    if (whId.isNotEmpty) {
+      await notifier.selectWarehouse(whId);
+    }
+    if (!mounted) return;
+    setState(() {
+      _syncFromPosState(ref.read(posStateProvider));
+    });
+    _syncHeaderProvider();
+  }
+
   void _openCartSheet() {
     final posState = ref.read(posStateProvider);
     final earnedPts = _computeAllocatedPoints(posState);
@@ -1172,8 +1188,10 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                               Expanded(
                                 child: TextField(
                                   controller: _searchCtrl,
-                                  onChanged: (val) =>
-                                      setState(() => _searchQuery = val),
+                                  onChanged: (val) => setState(() {
+                                    _searchQuery = val;
+                                    _productPage = 0;
+                                  }),
                                   style: GoogleFonts.inter(fontSize: 12),
                                   decoration: InputDecoration(
                                     hintText: 'Search product or SKU...',
@@ -1198,6 +1216,7 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                                   onTap: () => setState(() {
                                     _searchCtrl.clear();
                                     _searchQuery = '';
+                                    _productPage = 0;
                                   }),
                                   child: const Icon(
                                     LucideIcons.xCircle,
@@ -1221,8 +1240,10 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                         ),
                         color: Colors.white,
                         elevation: 6,
-                        onSelected: (cat) =>
-                            setState(() => _selectedCategory = cat),
+                        onSelected: (cat) => setState(() {
+                          _selectedCategory = cat;
+                          _productPage = 0;
+                        }),
                         child: Container(
                           height: 38,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1334,84 +1355,145 @@ class _MobilePosBillingPageState extends ConsumerState<MobilePosBillingPage> {
                           : (width < 420 ? 0.71 : 0.75);
 
                       if (_filteredProducts.isEmpty) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                LucideIcons.packageX,
-                                size: 44,
-                                color: MobilePosColors.textMuted,
+                        return NotificationListener<ScrollNotification>(
+                          onNotification: (_) => true,
+                          child: RefreshIndicator(
+                          color: MobilePosColors.primaryGreen,
+                          backgroundColor: Colors.white,
+                          onRefresh: _refreshPosSection,
+                          child: LayoutBuilder(
+                            builder: (ctx, emptyConstraints) =>
+                                SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'No products found',
-                                style: GoogleFonts.inter(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: MobilePosColors.textPrimary,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: emptyConstraints.maxHeight,
+                                ),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        LucideIcons.packageX,
+                                        size: 44,
+                                        color: MobilePosColors.textMuted,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        'No products found',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: MobilePosColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Try a different search query or category filter',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 12,
+                                          color: MobilePosColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Try a different search query or category filter',
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  color: MobilePosColors.textSecondary,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
+                        ),
                         );
                       }
 
                       final bottomBarOffset = bottomInset > 0
                           ? (bottomInset * 0.35).clamp(2.0, 6.0)
                           : 4.0;
-
-                      return GridView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          10,
-                          8,
-                          10,
-                          _cart.isNotEmpty
-                              ? (154 + bottomBarOffset)
-                              : (80 + bottomBarOffset),
-                        ),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                          childAspectRatio: childAspectRatio,
-                        ),
-                        itemCount: _filteredProducts.length,
-                        itemBuilder: (context, index) {
-                          final product = _filteredProducts[index];
-                          final inCartQty = _getCartQuantity(product.id);
-                          final cartIndex = _cart.indexWhere(
-                            (l) => l.product.id == product.id,
-                          );
-
-                          return MobileProductCard(
-                            product: product,
-                            cartQuantity: inCartQty,
-                            onAddToCart: () => _addToCart(product),
-                            onIncrement: cartIndex >= 0
-                                ? () => _incrementCartItem(cartIndex)
-                                : null,
-                            onDecrement: cartIndex >= 0
-                                ? () => _decrementCartItem(cartIndex)
-                                : null,
-                            onIncreaseStock: () =>
-                                _openIncreaseStockSheet(product),
-                            onDecreaseStock: () =>
-                                _openDecreaseStockSheet(product),
-                            onEditItem: () => _openEditProductSheet(product),
-                            onDeleteItem: () => _confirmDeleteProduct(product),
-                          );
-                        },
+                      final filtered = _filteredProducts;
+                      final pagedProducts = PosProductPaginationBar.paginate(
+                        filtered,
+                        _productPage,
                       );
+
+                      return NotificationListener<ScrollNotification>(
+                        onNotification: (_) => true,
+                        child: RefreshIndicator(
+                          color: MobilePosColors.primaryGreen,
+                          backgroundColor: Colors.white,
+                          onRefresh: _refreshPosSection,
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: crossAxisCount,
+                                    crossAxisSpacing: 8,
+                                    mainAxisSpacing: 8,
+                                    childAspectRatio: childAspectRatio,
+                                  ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  final product = pagedProducts[index];
+                                  final inCartQty = _getCartQuantity(
+                                    product.id,
+                                  );
+                                  final cartIndex = _cart.indexWhere(
+                                    (l) => l.product.id == product.id,
+                                  );
+
+                                  return MobileProductCard(
+                                    product: product,
+                                    cartQuantity: inCartQty,
+                                    onAddToCart: () => _addToCart(product),
+                                    onIncrement: cartIndex >= 0
+                                        ? () => _incrementCartItem(cartIndex)
+                                        : null,
+                                    onDecrement: cartIndex >= 0
+                                        ? () => _decrementCartItem(cartIndex)
+                                        : null,
+                                    onIncreaseStock: () =>
+                                        _openIncreaseStockSheet(product),
+                                    onDecreaseStock: () =>
+                                        _openDecreaseStockSheet(product),
+                                    onEditItem: () =>
+                                        _openEditProductSheet(product),
+                                    onDeleteItem: () =>
+                                        _confirmDeleteProduct(product),
+                                  );
+                                },
+                                childCount: pagedProducts.length,
+                              ),
+                            ),
+                          ),
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              10,
+                              0,
+                              10,
+                              _cart.isNotEmpty
+                                  ? (154 + bottomBarOffset)
+                                  : (80 + bottomBarOffset),
+                            ),
+                            sliver: SliverToBoxAdapter(
+                              child: PosProductPaginationBar(
+                                totalItems: filtered.length,
+                                currentPage: _productPage,
+                                compact: true,
+                                onPageChanged: (page) =>
+                                    setState(() => _productPage = page),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    );
                     },
                   ),
                 ),
