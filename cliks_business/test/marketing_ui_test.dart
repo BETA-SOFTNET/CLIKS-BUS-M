@@ -167,12 +167,17 @@ class _FakeMarketingBackend {
       if (method == 'POST' && path.endsWith('/marketing/automations')) {
         final created = {
           'id': 'aut-${++_seq}',
-          'name': body['name'] ?? 'Trigger',
-          'trigger_event': body['trigger_event'] ?? 'INVOICE_CREATED',
-          'channel': body['channel'] ?? 'EMAIL',
-          'template_id': body['template_id'],
-          'is_active': true,
+          'event_name': body['event_name'] ?? body['name'] ?? 'Trigger',
+          'trigger_event': body['trigger_event'] ?? 'customer_birthday',
+          'channel': body['channel'] ?? 'Email',
+          'timing_delay': body['timing_delay'] ?? 'Instant (09:00 AM)',
+          'scheduled_time': body['scheduled_time'] ?? '09:00 AM',
+          'subject': body['subject'] ?? '',
+          'message_body': body['message_body'] ?? '',
+          'status': body['status'] ?? 'active',
+          'is_active': (body['status'] ?? 'active') == 'active',
           'sent_count': 0,
+          'conversion_count': 0,
         };
         automations.insert(0, created);
         return http.Response(
@@ -470,6 +475,10 @@ void main() {
     await tester.enterText(
       find.byType(TextFormField).first,
       'VIP Welcome Bonus',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      'Hi {name}, enjoy your VIP bonus!',
     );
     await tester.tap(find.text('Save & Activate Trigger'));
     await tester.pumpAndSettle();

@@ -264,6 +264,8 @@ class MarketingAutomationModel {
   final String? templateName;
   final String channel;
   final String? timing;
+  final String? subject;
+  final String? messageBody;
   final bool isActive;
   final int? sentCount;
   final int? conversionCount;
@@ -277,6 +279,8 @@ class MarketingAutomationModel {
     this.templateName,
     this.channel = 'email',
     this.timing,
+    this.subject,
+    this.messageBody,
     this.isActive = true,
     this.sentCount,
     this.conversionCount,
@@ -292,19 +296,26 @@ class MarketingAutomationModel {
             : rawStatus == 'active' || rawStatus == 'enabled';
     return MarketingAutomationModel(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
-      name: (json['name'] ?? json['title'] ?? '').toString(),
+      name: (json['event_name'] ?? json['name'] ?? json['title'] ?? '').toString(),
       triggerEvent:
           (json['trigger_event'] ?? json['triggerEvent'] ?? '').toString(),
       templateId: _nullableStr(json['template_id'] ?? json['templateId']),
       templateName:
           _nullableStr(json['template_name'] ?? json['templateName']),
       channel: (json['channel'] ?? 'email').toString().toLowerCase(),
-      timing: _nullableStr(json['timing'] ?? json['delay']),
+      timing: _nullableStr(
+        json['timing_delay'] ?? json['timing'] ?? json['delay'],
+      ),
+      subject: _nullableStr(json['subject']),
+      messageBody: _nullableStr(json['message_body'] ?? json['messageBody']),
       isActive: active,
       sentCount: _toInt(json['sent_count'] ?? json['sent']),
       conversionCount: _toInt(json['conversion_count'] ?? json['conversions']),
-      lastTriggeredAt:
-          _nullableStr(json['last_triggered_at'] ?? json['lastTriggeredAt']),
+      lastTriggeredAt: _nullableStr(
+        json['last_run_at'] ??
+            json['last_triggered_at'] ??
+            json['lastTriggeredAt'],
+      ),
     );
   }
 }

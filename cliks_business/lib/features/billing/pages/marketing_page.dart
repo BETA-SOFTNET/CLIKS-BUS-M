@@ -355,12 +355,13 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
     if (payload == null || !mounted) return;
     final notifier = ref.read(marketingStateProvider.notifier);
     try {
+      final eventLabel = payload['event_name'] ?? payload['name'];
       if (existing != null) {
         await notifier.updateAutomation(existing.id, payload);
         if (!mounted) return;
         AppSnackbar.show(
           context,
-          'Automation "${payload['name']}" updated.',
+          'Automation "$eventLabel" updated.',
           type: SnackType.success,
         );
       } else {
@@ -368,7 +369,7 @@ class _MarketingPageState extends ConsumerState<MarketingPage> {
         if (!mounted) return;
         AppSnackbar.show(
           context,
-          'Automation "${payload['name']}" created.',
+          'Automation "$eventLabel" created.',
           type: SnackType.success,
         );
       }

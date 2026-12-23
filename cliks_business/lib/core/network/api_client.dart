@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'api_exception.dart';
@@ -96,9 +97,13 @@ class ApiClient {
     );
   }
 
-  /// Resolves the base URL, checking local backend port 8080 first if active,
-  /// otherwise using the production BNX API.
+  /// Resolves the base URL, checking local backend port 8080 first in debug
+  /// builds if active, otherwise using the production BNX API.
   static Future<String> _resolveBaseUrl() async {
+    if (!kDebugMode) {
+      _activeBaseUrl = _defaultRemoteBase;
+      return _activeBaseUrl;
+    }
     if (_activeBaseUrl != _defaultRemoteBase &&
         _activeBaseUrl != 'http://localhost:8080') {
       return _activeBaseUrl;
@@ -150,7 +155,9 @@ class ApiClient {
     }
     final bnxToken = await TokenService.getBnxToken(activeEmail);
     if (bnxToken == null || !TokenService.isValidJwt(bnxToken)) {
-      print('[CLIKS PAYMENTS SSO] No valid BNX JWT for $activeEmail - skipping SSO');
+      if (kDebugMode) {
+        debugPrint('[CLIKS PAYMENTS SSO] No valid BNX JWT - skipping SSO');
+      }
       return null;
     }
 
@@ -245,11 +252,8 @@ class ApiClient {
       final token = (email != null && email.isNotEmpty)
           ? await TokenService.getBnxToken(email)
           : await TokenService.getBnxToken();
-      final effectiveToken = (token != null && token.isNotEmpty)
-          ? token
-          : await TokenService.getAccessToken();
-      if (effectiveToken != null && effectiveToken.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $effectiveToken';
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
       }
     }
     return headers;

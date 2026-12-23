@@ -20,51 +20,96 @@ class TriggerAutomationDialog extends StatefulWidget {
 class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
+  late final TextEditingController _subjectController;
+  late final TextEditingController _bodyController;
 
   String _triggerEvent = 'customer_birthday';
-  String? _selectedTemplateId;
+  String _channel = 'Email';
+  String _timingDelay = 'Instant (09:00 AM)';
+  String _status = 'active';
 
   static const Map<String, String> _lifecycleOptions = {
-    'customer_birthday': 'Customer Birthday (customer_birthday)',
-    'customer_anniversary': 'Customer Anniversary (customer_anniversary)',
-    'invoice_due': 'Invoice Due Reminder (invoice_due)',
-    'cart_abandoned': 'Abandoned Cart (cart_abandoned)',
-    'customer_signup': 'New Customer Welcome (customer_signup)',
-    'loyalty_milestone': 'Loyalty Milestone (loyalty_milestone)',
+    'customer_birthday': '🎂 Customer Birthday',
+    'customer_anniversary': '🎉 Customer Anniversary',
+    'invoice_due': '📄 Invoice Due Reminder',
+    'cart_abandoned': '🛒 Abandoned Cart',
+    'customer_signup': '👋 New Customer Welcome',
+    'loyalty_milestone': '⭐ Loyalty Milestone',
   };
+
+  static const List<String> _channelOptions = ['Email', 'WhatsApp', 'SMS'];
+
+  static const List<String> _timingOptions = [
+    'Instant (09:00 AM)',
+    'Instant (10:00 AM)',
+    'Immediate',
+    '4 Hours after abandonment',
+    '1 Day before due date',
+    '2 Days after due date',
+  ];
 
   @override
   void initState() {
     super.initState();
     final t = widget.initialTrigger;
     _nameController = TextEditingController(text: t?.name ?? '');
+    _subjectController = TextEditingController(text: t?.subject ?? '');
+    _bodyController = TextEditingController(text: t?.messageBody ?? '');
     if (t != null) {
       if (_lifecycleOptions.containsKey(t.triggerEvent)) {
         _triggerEvent = t.triggerEvent;
       }
-      if (t.templateId != null &&
-          widget.templates.any((tpl) => tpl.id == t.templateId)) {
-        _selectedTemplateId = t.templateId;
+      final ch = t.channel.toLowerCase();
+      if (ch == 'whatsapp') {
+        _channel = 'WhatsApp';
+      } else if (ch == 'sms') {
+        _channel = 'SMS';
+      } else {
+        _channel = 'Email';
       }
+      if (t.timing != null && _timingOptions.contains(t.timing)) {
+        _timingDelay = t.timing!;
+      }
+      _status = t.isActive ? 'active' : 'paused';
     }
-    _selectedTemplateId ??=
-        widget.templates.isNotEmpty ? widget.templates.first.id : null;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _subjectController.dispose();
+    _bodyController.dispose();
     super.dispose();
+  }
+
+  void _insertTag(String tag) {
+    final text = _bodyController.text;
+    final sel = _bodyController.selection;
+    final idx = sel.isValid && sel.start >= 0 ? sel.start : text.length;
+    final end = sel.isValid && sel.end >= 0 ? sel.end : text.length;
+    final updated = text.replaceRange(idx, end, tag);
+    _bodyController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: idx + tag.length),
+    );
+  }
+
+  String _extractScheduledTime(String timing) {
+    final m = RegExp(r'\(([^)]+)\)').firstMatch(timing);
+    return m?.group(1) ?? '09:00 AM';
   }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedTemplateId == null || _selectedTemplateId!.isEmpty) return;
-    final parsedId = int.tryParse(_selectedTemplateId!);
     Navigator.pop(context, <String, dynamic>{
-      'name': _nameController.text.trim(),
+      'event_name': _nameController.text.trim(),
       'trigger_event': _triggerEvent,
-      'template_id': parsedId ?? _selectedTemplateId,
+      'channel': _channel,
+      'timing_delay': _timingDelay,
+      'scheduled_time': _extractScheduledTime(_timingDelay),
+      'status': _status,
+      'subject': _subjectController.text.trim(),
+      'message_body': _bodyController.text.trim(),
     });
   }
 
@@ -74,6 +119,59 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
     final isMobile = screenWidth < 620;
     final isEdit = widget.initialTrigger != null;
 
+    Widget buildPair(Widget left, Widget right) {
+      if (isMobile) {
+        return Column(
+          children: [
+            left,
+            const SizedBox(height: 14),
+            right,
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 14),
+          Expanded(child: right),
+        ],
+      );
+    }
+
+    Widget buildLabel(String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+            ),
+          ),
+        );
+
+    Widget buildTagChip(String tag) => InkWell(
+          onTap: () => _insertTag(tag),
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFFBBF7D0)),
+            ),
+            child: Text(
+              '+$tag',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF166534),
+              ),
+            ),
+          ),
+        );
+
     return Dialog(
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -82,7 +180,7 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
         vertical: 20,
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540),
+        constraints: const BoxConstraints(maxWidth: 560),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -130,101 +228,181 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Automation Name *',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
+                      buildLabel('Automation Event Name *'),
                       TextFormField(
                         controller: _nameController,
                         validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Automation name is required'
+                            ? 'Automation event name is required'
                             : null,
                         style: const TextStyle(fontSize: 13),
                         decoration: _inputDecoration(
-                          'e.g. Birthday Wish or Payment Follow-up',
+                          'e.g. Birthday Special Discount or Payment Follow-up',
                         ),
                       ),
                       const SizedBox(height: 14),
-                      const Text(
-                        'Trigger Lifecycle Event *',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        initialValue: _triggerEvent,
-                        isExpanded: true,
-                        onChanged: (val) => setState(
-                          () => _triggerEvent = val ?? 'customer_birthday',
-                        ),
-                        decoration: _inputDecoration(''),
-                        items: _lifecycleOptions.entries.map((e) {
-                          return DropdownMenuItem<String>(
-                            value: e.key,
-                            child: Text(
-                              e.value,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5),
+                      buildPair(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildLabel('Trigger Lifecycle Event'),
+                            DropdownButtonFormField<String>(
+                              initialValue: _triggerEvent,
+                              isExpanded: true,
+                              onChanged: (val) => setState(
+                                () => _triggerEvent = val ?? 'customer_birthday',
+                              ),
+                              decoration: _inputDecoration(''),
+                              items: _lifecycleOptions.entries.map((e) {
+                                return DropdownMenuItem<String>(
+                                  value: e.key,
+                                  child: Text(
+                                    e.value,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                );
+                              }).toList(),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Associated Message Template *',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildLabel('Dispatch Channel'),
+                            DropdownButtonFormField<String>(
+                              initialValue: _channel,
+                              isExpanded: true,
+                              onChanged: (val) =>
+                                  setState(() => _channel = val ?? 'Email'),
+                              decoration: _inputDecoration(''),
+                              items: _channelOptions.map((c) {
+                                return DropdownMenuItem<String>(
+                                  value: c,
+                                  child: Text(
+                                    c,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      if (widget.templates.isEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFECACA)),
-                          ),
-                          child: const Text(
-                            'No templates available. Create a template in Message Templates first.',
+                      const SizedBox(height: 14),
+                      buildPair(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildLabel('Timing & Trigger Delay'),
+                            DropdownButtonFormField<String>(
+                              initialValue: _timingDelay,
+                              isExpanded: true,
+                              onChanged: (val) => setState(
+                                () => _timingDelay = val ?? 'Instant (09:00 AM)',
+                              ),
+                              decoration: _inputDecoration(''),
+                              items: _timingOptions.map((t) {
+                                return DropdownMenuItem<String>(
+                                  value: t,
+                                  child: Text(
+                                    t,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildLabel('Status'),
+                            DropdownButtonFormField<String>(
+                              initialValue: _status,
+                              isExpanded: true,
+                              onChanged: (val) =>
+                                  setState(() => _status = val ?? 'active'),
+                              decoration: _inputDecoration(''),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'active',
+                                  child: Text(
+                                    'Active (Auto-Running)',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'paused',
+                                  child: Text(
+                                    'Paused (Manual Only)',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      buildLabel('Subject Line (for Email)'),
+                      TextFormField(
+                        controller: _subjectController,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _inputDecoration(
+                          'e.g. A Special Gift on Your Birthday!',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          const Text(
+                            'Message Template Body *',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFFDC2626),
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF334155),
                             ),
                           ),
-                        )
-                      else
-                        DropdownButtonFormField<String>(
-                          initialValue: _selectedTemplateId,
-                          isExpanded: true,
-                          onChanged: (val) =>
-                              setState(() => _selectedTemplateId = val),
-                          validator: (v) => v == null || v.isEmpty
-                              ? 'Select a template'
-                              : null,
-                          decoration: _inputDecoration(''),
-                          items: widget.templates.map((tpl) {
-                            return DropdownMenuItem<String>(
-                              value: tpl.id,
-                              child: Text(
-                                '${tpl.name} (#${tpl.id})',
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text(
+                                'Insert tag:',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
-                            );
-                          }).toList(),
+                              buildTagChip('{name}'),
+                              buildTagChip('{coupon}'),
+                              buildTagChip('{company}'),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _bodyController,
+                        maxLines: 4,
+                        minLines: 3,
+                        validator: (v) => v == null || v.trim().isEmpty
+                            ? 'Message template body is required'
+                            : null,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _inputDecoration(
+                          'Write your automated message content here...',
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -256,7 +434,7 @@ class _TriggerAutomationDialogState extends State<TriggerAutomationDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: widget.templates.isEmpty ? null : _submit,
+                      onPressed: _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF166534),
                         foregroundColor: Colors.white,

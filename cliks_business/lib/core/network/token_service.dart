@@ -48,11 +48,11 @@ class TokenService {
     encryptedSharedPreferences: true,
   );
   static const IOSOptions _iosOptions = IOSOptions(
-    accessibility: KeychainAccessibility.first_unlock,
+    accessibility: KeychainAccessibility.first_unlock_this_device,
   );
   static const MacOsOptions _macOsOptions = MacOsOptions(
-    useDataProtectionKeyChain: false,
-    accessibility: KeychainAccessibility.first_unlock,
+    useDataProtectionKeyChain: true,
+    accessibility: KeychainAccessibility.first_unlock_this_device,
   );
 
   static FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
