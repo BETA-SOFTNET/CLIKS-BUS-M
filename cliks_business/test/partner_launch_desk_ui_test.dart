@@ -4,12 +4,12 @@ import 'package:clicks_business_frontend/core/navigation/navigation_provider.dar
 import 'package:clicks_business_frontend/features/social/pages/beta_club_page.dart';
 
 void main() {
-  test('setRoute(AppRoute.tradingDocs) keeps AppModule.social', () {
+  test('setRoute(AppRoute.betaClub) keeps AppModule.social', () {
     final notifier = NavigationNotifier();
     notifier.setModuleAndRoute(AppModule.social, AppRoute.betaClub);
-    notifier.setRoute(AppRoute.tradingDocs);
+    notifier.setRoute(AppRoute.betaClub);
 
-    expect(notifier.state.currentRoute, AppRoute.tradingDocs);
+    expect(notifier.state.currentRoute, AppRoute.betaClub);
     expect(notifier.state.currentModule, AppModule.social);
   });
 

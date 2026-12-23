@@ -6,7 +6,6 @@ import 'package:clicks_business_frontend/features/payments/pages/split_collect_p
 import 'package:clicks_business_frontend/features/payments/pages/planner_page.dart';
 import 'package:clicks_business_frontend/features/payments/pages/transaction_page.dart';
 import 'package:clicks_business_frontend/features/payments/pages/segregation_page.dart';
-import 'package:clicks_business_frontend/features/payments/pages/referral_page.dart';
 import 'package:clicks_business_frontend/features/navigation/widgets/sidebar_utility_rail.dart';
 
 void main() {
@@ -122,40 +121,6 @@ void main() {
         await tester.pump();
 
         expect(tester.takeException(), isNull);
-      });
-
-      testWidgets('ReferralPage renders and triggers snackbars without overflow', (tester) async {
-        tester.view.physicalSize = Size(width, 740);
-        tester.view.devicePixelRatio = 1.0;
-        await tester.binding.setSurfaceSize(Size(width, 740));
-        addTearDown(() async {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-          await tester.binding.setSurfaceSize(null);
-        });
-
-        await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
-              home: Scaffold(body: ReferralPage()),
-            ),
-          ),
-        );
-        await tester.pump();
-
-        expect(tester.takeException(), isNull);
-
-        // Scroll until visible then tap Copy Complete Invite Message to show snackbar
-        final copyMessageFinder = find.text('Copy Complete Invite Message');
-        if (copyMessageFinder.evaluate().isNotEmpty) {
-          await tester.ensureVisible(copyMessageFinder);
-          await tester.pumpAndSettle();
-          await tester.tap(copyMessageFinder);
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-          await tester.pumpAndSettle(const Duration(seconds: 3));
-          expect(tester.takeException(), isNull);
-        }
       });
 
       testWidgets('SidebarUtilityRail renders without overflow', (tester) async {

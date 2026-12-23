@@ -3872,13 +3872,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             ? 0
             : (timeRemaining.inSeconds / Duration.secondsPerDay).ceil();
     final isActive = daysRemaining != null && daysRemaining > 0;
-    final dateFormat = MaterialLocalizations.of(context);
+    String formatFullDate(DateTime dt) {
+      final local = dt.toLocal();
+      final day = local.day.toString().padLeft(2, '0');
+      final month = local.month.toString().padLeft(2, '0');
+      return '$day/$month/${local.year}';
+    }
+
     final subscribedDate = subscription?.startedAt == null
         ? 'Not available'
-        : dateFormat.formatMediumDate(subscription!.startedAt!.toLocal());
-    final nextDueDate = expiry == null
-        ? 'Not available'
-        : dateFormat.formatMediumDate(expiry.toLocal());
+        : formatFullDate(subscription!.startedAt!);
+    final nextDueDate =
+        expiry == null ? 'Not available' : formatFullDate(expiry);
     final daysRemainingText = isActive
         ? '$daysRemaining days remaining'
         : (daysRemaining == 0 ? 'Cycle expired' : 'No active cycle');
