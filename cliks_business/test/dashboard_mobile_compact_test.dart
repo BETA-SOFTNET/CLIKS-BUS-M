@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:clicks_business_frontend/features/dashboard/dashboard_page.dart';
-import 'package:clicks_business_frontend/widgets/bento/bento_hero_banner.dart';
-import 'package:clicks_business_frontend/widgets/bento/macos_bento_hero.dart';
-import 'package:clicks_business_frontend/widgets/bento/bento_card.dart';
 import 'package:clicks_business_frontend/core/navigation/navigation_provider.dart';
 import 'package:clicks_business_frontend/features/dashboard/widgets/configure_quick_actions_dialog.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 void _ignoreOverflowErrors(WidgetTester tester) {
   final originalOnError = FlutterError.onError;

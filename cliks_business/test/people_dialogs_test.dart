@@ -81,7 +81,16 @@ void main() {
           home: Scaffold(
             body: RecordTransactionDialog(
               contacts: sampleContacts,
-              onSubmit: (personId, type, amount, date, description) async {
+              onSubmit: (
+                personId,
+                type,
+                amount,
+                date,
+                description, {
+                proofBytes,
+                proofFileName,
+                proofFilePath,
+              }) async {
                 submittedPersonId = personId;
                 submittedType = type;
                 submittedAmount = amount;
