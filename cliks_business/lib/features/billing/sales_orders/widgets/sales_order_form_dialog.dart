@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../purchases/suppliers/utils/supplier_form_validators.dart';
 import '../models/sales_order_models.dart';
 import '../providers/sales_orders_state_provider.dart';
 
@@ -270,6 +272,22 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
       setState(() => _validationError = 'Please select or enter a customer name.');
       return;
     }
+    if (custName.length < 2) {
+      setState(() => _validationError = 'Customer name must be at least 2 characters.');
+      return;
+    }
+
+    final phone = _phoneCtrl.text.trim();
+    if (phone.isNotEmpty && !RegExp(r'^[0-9]{10}$').hasMatch(phone)) {
+      setState(() => _validationError = 'Phone number must be exactly 10 digits.');
+      return;
+    }
+
+    final gstin = _gstinCtrl.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    if (gstin.isNotEmpty && !RegExp(r'^[A-Z0-9]{15}$').hasMatch(gstin)) {
+      setState(() => _validationError = 'GSTIN must be exactly 15 alphanumeric characters.');
+      return;
+    }
 
     final models = _rows.map((r) => r.toModel()).toList();
     if (models.isEmpty || models.any((m) => m.name.isEmpty)) {
@@ -282,6 +300,19 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
     }
     if (models.any((m) => m.rate < 0)) {
       setState(() => _validationError = 'Item rate cannot be negative.');
+      return;
+    }
+    if (_shippingCharge < 0) {
+      setState(() => _validationError = 'Shipping charge cannot be negative.');
+      return;
+    }
+    final advance = double.tryParse(_advanceCtrl.text.trim()) ?? 0.0;
+    if (advance < 0) {
+      setState(() => _validationError = 'Advance amount cannot be negative.');
+      return;
+    }
+    if (advance > _grandTotal) {
+      setState(() => _validationError = 'Advance amount cannot exceed grand total.');
       return;
     }
     if (_deliveryDate != null && _deliveryDate!.isBefore(_orderDate)) {
@@ -298,8 +329,8 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
       orderNumber: widget.existingOrder?.orderNumber ?? '',
       customerId: _selectedCustomerId,
       customerName: custName,
-      customerPhone: _phoneCtrl.text.trim(),
-      customerGstin: _gstinCtrl.text.trim(),
+      customerPhone: phone,
+      customerGstin: gstin,
       billingAddress: _billingCtrl.text.trim(),
       shippingAddress: _shippingCtrl.text.trim(),
       orderDate: _orderDate,
@@ -310,7 +341,7 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
       subtotal: _subtotal,
       taxTotal: _totalTax,
       grandTotal: _grandTotal,
-      advanceAmount: double.tryParse(_advanceCtrl.text.trim()) ?? 0.0,
+      advanceAmount: advance,
       shippingCharge: _shippingCharge,
       notes: _notesCtrl.text.trim(),
       items: models,
@@ -481,18 +512,22 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                 ],
                 TextField(
                   controller: _customerNameCtrl,
+                  inputFormatters: [LengthLimitingTextInputFormatter(100)],
                   decoration: _inputDeco('Customer / Party Name *'),
                 ),
                 const SizedBox(height: 8),
                 if (isMobile) ...[
                   TextField(
                     controller: _phoneCtrl,
-                    decoration: _inputDeco('Phone Number'),
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: SupplierFormValidators.phoneFormatters,
+                    decoration: _inputDeco('Phone Number (10 digits)'),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _gstinCtrl,
-                    decoration: _inputDeco('GSTIN (Optional)'),
+                    inputFormatters: SupplierFormValidators.gstinFormatters,
+                    decoration: _inputDeco('GSTIN (Optional, 15 chars)'),
                   ),
                 ] else ...[
                   Row(
@@ -500,14 +535,17 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                       Expanded(
                         child: TextField(
                           controller: _phoneCtrl,
-                          decoration: _inputDeco('Phone Number'),
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: SupplierFormValidators.phoneFormatters,
+                          decoration: _inputDeco('Phone Number (10 digits)'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
                           controller: _gstinCtrl,
-                          decoration: _inputDeco('GSTIN (Optional)'),
+                          inputFormatters: SupplierFormValidators.gstinFormatters,
+                          decoration: _inputDeco('GSTIN (Optional, 15 chars)'),
                         ),
                       ),
                     ],
@@ -672,6 +710,9 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                                     )
                                   : TextField(
                                       controller: row.nameCtrl,
+                                      inputFormatters: [
+                                        LengthLimitingTextInputFormatter(120),
+                                      ],
                                       onChanged: (_) => setState(() {}),
                                       decoration: _inputDeco('Item Name *'),
                                     ),
@@ -699,6 +740,9 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                           const SizedBox(height: 8),
                           TextField(
                             controller: row.nameCtrl,
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(120),
+                            ],
                             onChanged: (_) => setState(() {}),
                             decoration: _inputDeco('Item Description / Name *'),
                           ),
@@ -712,6 +756,12 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                                 keyboardType: const TextInputType.numberWithOptions(
                                   decimal: true,
                                 ),
+                                inputFormatters: const [
+                                  DecimalTextInputFormatter(
+                                    allowNegative: false,
+                                    decimalDigits: 2,
+                                  ),
+                                ],
                                 onChanged: (_) => setState(() {}),
                                 decoration: _inputDeco('Qty'),
                               ),
@@ -723,6 +773,12 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                                 keyboardType: const TextInputType.numberWithOptions(
                                   decimal: true,
                                 ),
+                                inputFormatters: const [
+                                  DecimalTextInputFormatter(
+                                    allowNegative: false,
+                                    decimalDigits: 2,
+                                  ),
+                                ],
                                 onChanged: (_) => setState(() {}),
                                 decoration: _inputDeco('Rate (₹)'),
                               ),
@@ -774,6 +830,7 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                 TextField(
                   controller: _notesCtrl,
                   maxLines: 2,
+                  inputFormatters: [LengthLimitingTextInputFormatter(300)],
                   decoration: _inputDeco('Notes / Delivery Instructions (Optional)'),
                 ),
                 const SizedBox(height: 12),

@@ -1246,15 +1246,56 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          product.name,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                product.name,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (product.isService) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: const Color(0xFFBFDBFE),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.zap,
+                                      size: 10,
+                                      color: Color(0xFF1D4ED8),
+                                    ),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'Service Offering',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1D4ED8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -1314,9 +1355,9 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const Text(
-                            'GST & HSN',
-                            style: TextStyle(
+                          Text(
+                            product.isService ? 'GST & SAC' : 'GST & HSN',
+                            style: const TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF64748B),
@@ -1347,18 +1388,41 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            product.isUnlimited
-                                ? '∞'
-                                : '${product.stockQuantity} ${product.unit}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: isLow
-                                  ? const Color(0xFFDC2626)
-                                  : const Color(0xFF0F172A),
+                          if (product.isService)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: const Color(0xFFBFDBFE),
+                                ),
+                              ),
+                              child: const Text(
+                                'No Stock',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1D4ED8),
+                                ),
+                              ),
+                            )
+                          else
+                            Text(
+                              product.isUnlimited
+                                  ? '∞'
+                                  : '${product.stockQuantity} ${product.unit}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isLow
+                                    ? const Color(0xFFDC2626)
+                                    : const Color(0xFF0F172A),
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -1371,60 +1435,62 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _showInductStockDialog(product),
-                    icon: const Icon(
-                      LucideIcons.plus,
-                      size: 13,
-                      color: Color(0xFF166534),
-                    ),
-                    label: const Text(
-                      'Stock In',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                  if (!product.isService) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _showInductStockDialog(product),
+                      icon: const Icon(
+                        LucideIcons.plus,
+                        size: 13,
                         color: Color(0xFF166534),
                       ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFECFDF5),
-                      side: const BorderSide(color: Color(0xFFA7F3D0)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
+                      label: const Text(
+                        'Stock In',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF166534),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFFECFDF5),
+                        side: const BorderSide(color: Color(0xFFA7F3D0)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _showDepleteStockDialog(product),
-                    icon: const Icon(
-                      LucideIcons.minus,
-                      size: 13,
-                      color: Color(0xFFDC2626),
-                    ),
-                    label: const Text(
-                      'Stock Out',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                    OutlinedButton.icon(
+                      onPressed: () => _showDepleteStockDialog(product),
+                      icon: const Icon(
+                        LucideIcons.minus,
+                        size: 13,
                         color: Color(0xFFDC2626),
                       ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFEF2F2),
-                      side: const BorderSide(color: Color(0xFFFECACA)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
+                      label: const Text(
+                        'Stock Out',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFDC2626),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFEF2F2),
+                        side: const BorderSide(color: Color(0xFFFECACA)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   IconButton(
                     icon: const Icon(
                       LucideIcons.pencil,
@@ -1451,26 +1517,35 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   }
 
   Widget _buildProductThumb(ProductModel product, {double size = 40}) {
+    final fallbackIcon = Icon(
+      product.isService ? LucideIcons.zap : LucideIcons.package,
+      size: 18,
+      color: product.isService
+          ? const Color(0xFF2563EB)
+          : const Color(0xFF94A3B8),
+    );
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: product.isService
+            ? const Color(0xFFEFF6FF)
+            : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: product.isService
+              ? const Color(0xFFBFDBFE)
+              : const Color(0xFFE2E8F0),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: product.imageUrl.isNotEmpty
           ? Image.network(
               product.imageUrl,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const Icon(
-                LucideIcons.package,
-                size: 18,
-                color: Color(0xFF94A3B8),
-              ),
+              errorBuilder: (context, error, stackTrace) => fallbackIcon,
             )
-          : const Icon(LucideIcons.package, size: 18, color: Color(0xFF94A3B8)),
+          : fallbackIcon,
     );
   }
 
@@ -1662,29 +1737,76 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           ),
           Expanded(
             flex: 14,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.isUnlimited
-                      ? '∞ Unlimited'
-                      : '${product.stockQuantity} ${product.unit}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+            child: product.isService
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.zap,
+                              size: 11,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Service (No Stock)',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1D4ED8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Unit: ${product.unit}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.isUnlimited
+                            ? '∞ Unlimited'
+                            : '${product.stockQuantity} ${product.unit}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Min: ${product.minStockLevel}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Min: ${product.minStockLevel}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
           ),
           Expanded(
             flex: 14,
@@ -1725,7 +1847,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'HSN: ${product.hsnCode.isNotEmpty ? product.hsnCode : '—'}',
+                  '${product.isService ? 'SAC' : 'HSN'}: ${product.hsnCode.isNotEmpty ? product.hsnCode : '—'}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Color(0xFF64748B),
@@ -1756,46 +1878,48 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      Tooltip(
-                        message: 'Induct Stock (Stock In)',
-                        child: InkWell(
-                          onTap: () => _showInductStockDialog(product),
-                          borderRadius: BorderRadius.circular(7),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF16A34A),
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: const Icon(
-                              LucideIcons.arrowUpRight,
-                              size: 15,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Tooltip(
-                        message: 'Deplete Stock (Stock Out)',
-                        child: InkWell(
-                          onTap: () => _showDepleteStockDialog(product),
-                          borderRadius: BorderRadius.circular(7),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444),
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: const Icon(
-                              LucideIcons.arrowDownRight,
-                              size: 15,
-                              color: Colors.white,
+                      if (!product.isService) ...[
+                        Tooltip(
+                          message: 'Induct Stock (Stock In)',
+                          child: InkWell(
+                            onTap: () => _showInductStockDialog(product),
+                            borderRadius: BorderRadius.circular(7),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16A34A),
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: const Icon(
+                                LucideIcons.arrowUpRight,
+                                size: 15,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                        Tooltip(
+                          message: 'Deplete Stock (Stock Out)',
+                          child: InkWell(
+                            onTap: () => _showDepleteStockDialog(product),
+                            borderRadius: BorderRadius.circular(7),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444),
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: const Icon(
+                                LucideIcons.arrowDownRight,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       Tooltip(
                         message: 'Edit Product',
                         child: InkWell(
@@ -1851,6 +1975,25 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   }
 
   Widget _buildStatusBadge(ProductModel product) {
+    if (product.isService) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEFF6FF),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFBFDBFE)),
+        ),
+        child: const Text(
+          'SERVICE',
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF1D4ED8),
+          ),
+        ),
+      );
+    }
+
     final status = product.stockStatus;
     Color bg;
     Color fg;

@@ -3,6 +3,8 @@ import '../../subscription/widgets/subscription_access_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/network/cliks_auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../data/models/people_models.dart';
@@ -4861,6 +4863,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 label: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: const [
+                    Text('PROOF / BILL'),
+                    SizedBox(width: 4),
+                    Icon(LucideIcons.filter, size: 12, color: Color(0xFF94A3B8)),
+                  ],
+                ),
+              ),
+              DataColumn(
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
                     Text('LEDGER FLOW'),
                     SizedBox(width: 4),
                     Icon(LucideIcons.filter, size: 12, color: Color(0xFF94A3B8)),
@@ -4936,7 +4948,21 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     ),
                   ),
 
-                  // 5. LEDGER FLOW (+₹20,000 in green)
+                  // 5. PROOF / BILL
+                  DataCell(
+                    tx.hasProof
+                        ? _buildViewProofPill(tx.proofUrl!)
+                        : const Text(
+                            'No proof',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                  ),
+
+                  // 6. LEDGER FLOW (+₹20,000 in green)
                   DataCell(
                     Text(
                       '$flowSign₹${_fmt(amt)}',
@@ -5065,6 +5091,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     color: Color(0xFF64748B),
                   ),
                 ),
+              ],
+              if (tx.hasProof) ...[
+                const SizedBox(height: 8),
+                _buildViewProofPill(tx.proofUrl!),
               ],
             ],
           ),
@@ -5680,14 +5710,21 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(t.notes ?? 'Peer transfer', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text('Date: ${t.date} • ${t.type.toUpperCase()}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                            ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(t.notes ?? 'Peer transfer', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 2),
+                                Text('Date: ${t.date} • ${t.type.toUpperCase()}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                if (t.hasProof) ...[
+                                  const SizedBox(height: 6),
+                                  _buildViewProofPill(t.proofUrl!),
+                                ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${isLent ? '+' : '-'}₹${_fmt(t.amount)}',
                             style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: color),
@@ -5709,9 +5746,17 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // ══════════════════════════════════════════════════════════════════════════
 
   void _openAddContactDialog() {
+    final existingPhones = ref
+        .read(peopleProvider)
+        .contacts
+        .map((c) => c.phone)
+        .where((p) => p.trim().isNotEmpty)
+        .toList();
+
     showDialog(
       context: context,
       builder: (context) => EnrollContactDialog(
+        existingPhones: existingPhones,
         onSubmit: (req) async {
           final created = await ref.read(peopleProvider.notifier).createContact(req);
           if (created != null && mounted) {
@@ -5727,70 +5772,33 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   }
 
   void _openEditContactDialog(PersonContact contact) {
-    final phoneCtrl = TextEditingController(text: contact.phone);
-    final relationCtrl = TextEditingController(text: contact.relationship ?? contact.roleType);
-    final companyCtrl = TextEditingController(text: contact.company ?? '');
-    final notesCtrl = TextEditingController(text: contact.notes ?? '');
+    final otherPhones = ref
+        .read(peopleProvider)
+        .contacts
+        .where((c) => c.id != contact.id)
+        .map((c) => c.phone)
+        .where((p) => p.trim().isNotEmpty)
+        .toList();
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Edit ${contact.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: phoneCtrl,
-              decoration: const InputDecoration(labelText: 'Mobile Number'),
-              keyboardType: TextInputType.phone,
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: relationCtrl,
-              decoration: const InputDecoration(labelText: 'Relationship / Role'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: companyCtrl,
-              decoration: const InputDecoration(labelText: 'Company'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: notesCtrl,
-              decoration: const InputDecoration(labelText: 'Notes'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              final req = UpdatePersonRequest(
-                phone: phoneCtrl.text.trim(),
-                relationship: relationCtrl.text.trim(),
-                company: companyCtrl.text.trim(),
-                notes: notesCtrl.text.trim(),
-              );
-              try {
-                final updated = await ref.read(peopleProvider.notifier).updateContact(contact.id, req);
-                if (mounted) {
-                  Navigator.pop(ctx);
-                  if (_selectedContactForDetail?.id == contact.id) {
-                    setState(() => _selectedContactForDetail = updated);
-                  }
-                  AppSnackbar.show(context, 'Contact updated successfully!', type: SnackType.success);
-                }
-              } catch (e) {
-                if (mounted) {
-                  AppSnackbar.show(context, e.toString(), type: SnackType.error);
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF166534), foregroundColor: Colors.white),
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (ctx) => EnrollContactDialog(
+        initialContact: contact,
+        existingPhones: otherPhones,
+        onUpdate: (req) async {
+          final updated =
+              await ref.read(peopleProvider.notifier).updateContact(contact.id, req);
+          if (mounted) {
+            if (_selectedContactForDetail?.id == contact.id) {
+              setState(() => _selectedContactForDetail = updated);
+            }
+            AppSnackbar.show(
+              context,
+              'Contact updated successfully!',
+              type: SnackType.success,
+            );
+          }
+        },
       ),
     );
   }
@@ -5837,7 +5845,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       context: context,
       builder: (ctx) => RecordTransactionDialog(
         contacts: contacts,
-        onSubmit: (personId, type, amount, date, description) async {
+        onSubmit: (
+          personId,
+          type,
+          amount,
+          date,
+          description, {
+          proofBytes,
+          proofFileName,
+          proofFilePath,
+        }) async {
           final tx = await ref
               .read(peopleProvider.notifier)
               .recordPeerTransaction(
@@ -5846,6 +5863,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 amount: amount,
                 date: date,
                 description: description,
+                proofBytes: proofBytes,
+                proofFileName: proofFileName,
+                proofFilePath: proofFilePath,
               );
           if (tx != null && mounted) {
             AppSnackbar.show(
@@ -5855,6 +5875,232 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             );
           }
         },
+      ),
+    );
+  }
+
+  Widget _buildViewProofPill(String proofUrl) {
+    return InkWell(
+      onTap: () => _openProofPreviewDialog(proofUrl),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFFECFDF5),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFA7F3D0)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.paperclip,
+              size: 13,
+              color: Color(0xFF15803D),
+            ),
+            SizedBox(width: 5),
+            Text(
+              'View Proof',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF15803D),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _resolveProofUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('data:')) {
+      return trimmed;
+    }
+    final base = CliksAuthService.instance.baseUrl;
+    final origin = base.endsWith('/api/v1')
+        ? base.substring(0, base.length - '/api/v1'.length)
+        : base;
+    return trimmed.startsWith('/') ? '$origin$trimmed' : '$origin/$trimmed';
+  }
+
+  void _openProofPreviewDialog(String rawUrl) {
+    final url = _resolveProofUrl(rawUrl);
+    final lower = url.toLowerCase();
+    final isImage = lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif') ||
+        lower.startsWith('data:image/');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 640,
+            maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.paperclip,
+                      size: 18,
+                      color: Color(0xFF0F4A2A),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Transaction Proof / Receipt',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(LucideIcons.x, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: isImage
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: InteractiveViewer(
+                            child: Image.network(
+                              url,
+                              fit: BoxFit.contain,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return const SizedBox(
+                                  height: 220,
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                );
+                              },
+                              errorBuilder: (_, _, _) => Container(
+                                padding: const EdgeInsets.all(24),
+                                alignment: Alignment.center,
+                                child: const Text(
+                                  'Unable to render image preview. Use "Open / Download" below.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Color(0xFF64748B)),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 32,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                LucideIcons.fileText,
+                                size: 40,
+                                color: Color(0xFF0F4A2A),
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Document Proof Attached',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                url,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        final uri = Uri.tryParse(url);
+                        if (uri != null) {
+                          await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                      icon: const Icon(
+                        LucideIcons.externalLink,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      label: const Text(
+                        'Open / Download',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F4A2A),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

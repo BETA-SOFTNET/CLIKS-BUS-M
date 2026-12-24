@@ -15,6 +15,13 @@ final stocksRepositoryProvider = Provider<StockRepository>((ref) {
   return StockRepository(api: ref.watch(stockApiServiceProvider));
 });
 
+/// Optional target stock record set before navigating to [AppRoute.stock]
+/// (e.g. from Dashboard "Stock Log" button) so [StockPage] opens its
+/// [StockDetailView] immediately.
+final pendingStockDetailTargetProvider = StateProvider<StockRecordModel?>(
+  (ref) => null,
+);
+
 @immutable
 class StocksState {
   final String accountKey;

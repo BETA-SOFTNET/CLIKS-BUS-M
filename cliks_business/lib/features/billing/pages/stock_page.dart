@@ -124,6 +124,18 @@ class _StockPageState extends ConsumerState<StockPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pendingTarget = ref.watch(pendingStockDetailTargetProvider);
+    if (pendingTarget != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = ref.read(pendingStockDetailTargetProvider);
+        if (current != null) {
+          ref.read(pendingStockDetailTargetProvider.notifier).state = null;
+          setState(() => _selectedStock = current);
+        }
+      });
+    }
+
     if (_selectedStock != null) {
       return StockDetailView(
         initialStock: _selectedStock!,

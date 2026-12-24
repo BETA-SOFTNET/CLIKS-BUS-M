@@ -465,21 +465,6 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  state.isLoadingInvoices ? 'SYNCING' : 'LIVE SYNC',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.greenAccent.shade100,
-                  ),
-                ),
-              ),
               IconButton(
                 tooltip: 'Templates',
                 visualDensity: VisualDensity.compact,

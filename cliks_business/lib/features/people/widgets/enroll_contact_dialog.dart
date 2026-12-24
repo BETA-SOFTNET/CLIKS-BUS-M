@@ -3,15 +3,22 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/people_models.dart';
+import '../../purchases/suppliers/utils/supplier_form_validators.dart';
 
 class EnrollContactDialog extends StatefulWidget {
+  final PersonContact? initialContact;
   final Future<void> Function(CreatePersonRequest)? onSubmit;
+  final Future<void> Function(UpdatePersonRequest)? onUpdate;
   final Function(Map<String, dynamic>)? onContactCreated;
+  final List<String> existingPhones;
 
   const EnrollContactDialog({
     super.key,
+    this.initialContact,
     this.onSubmit,
+    this.onUpdate,
     this.onContactCreated,
+    this.existingPhones = const [],
   });
 
   @override
@@ -21,22 +28,85 @@ class EnrollContactDialog extends StatefulWidget {
 class _EnrollContactDialogState extends State<EnrollContactDialog> {
   final _nameController = TextEditingController();
   final _companyController = TextEditingController();
+  final _customRoleController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  final _openingExposureController = TextEditingController();
 
   String _networkRole = 'Friend';
+  String _exposureType = 'Receivable (To Receive)';
   String? _nameError;
   String? _phoneError;
   String? _emailError;
   String? _generalError;
   bool _isSubmitting = false;
 
+  bool get _isEditing => widget.initialContact != null;
+
+  static const _presetRoles = [
+    'Friend',
+    'Partner',
+    'Investor',
+    'Colleague',
+    'Business',
+    'Others (Custom)',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.initialContact;
+    if (c != null) {
+      _nameController.text = c.name;
+      _companyController.text = c.company ?? '';
+      _phoneController.text = _normalizePhone(c.phone);
+      _emailController.text = c.email;
+      if (c.netBalance != 0) {
+        _openingExposureController.text = c.netBalance.abs().toStringAsFixed(0);
+      }
+      _exposureType = c.netBalance < 0
+          ? 'Payable (To Pay)'
+          : 'Receivable (To Receive)';
+
+      final rawRole = (c.relationship ?? c.roleType).trim();
+      final matchedPreset = _presetRoles.where(
+        (r) => r != 'Others (Custom)' && r.toLowerCase() == rawRole.toLowerCase(),
+      );
+      if (matchedPreset.isNotEmpty) {
+        _networkRole = matchedPreset.first;
+      } else if (rawRole.isNotEmpty) {
+        _networkRole = 'Others (Custom)';
+        _customRoleController.text = rawRole;
+      }
+    }
+  }
+
+  late final Set<String> _normalizedExistingPhones = widget.existingPhones
+      .map(_normalizePhone)
+      .where((p) => p.isNotEmpty)
+      .toSet();
+
+  static String _normalizePhone(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 10) {
+      return digits.substring(digits.length - 10);
+    }
+    return digits;
+  }
+
+  bool _isDuplicatePhone(String raw) {
+    final norm = _normalizePhone(raw);
+    return norm.length == 10 && _normalizedExistingPhones.contains(norm);
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
     _companyController.dispose();
+    _customRoleController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    _openingExposureController.dispose();
     super.dispose();
   }
 
@@ -64,6 +134,9 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
     } else if (rawPhone.length != 10) {
       phoneErr = 'Enter a valid 10-digit phone number';
       isValid = false;
+    } else if (_isDuplicatePhone(rawPhone)) {
+      phoneErr = 'A contact with this mobile number already exists.';
+      isValid = false;
     }
 
     final rawEmail = _emailController.text.trim().toLowerCase();
@@ -71,7 +144,7 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
       emailErr = 'E-mail address is required';
       isValid = false;
     } else if (!rawEmail.endsWith('@bnxmail.com')) {
-      emailErr = 'Only @bnxmail.com accepted';
+      emailErr = 'Only official @bnxmail.com domain emails are permitted.';
       isValid = false;
     } else {
       final emailRegex = RegExp(r'^[\w\.-]+@bnxmail\.com$');
@@ -90,15 +163,66 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
 
     if (!isValid) return;
 
+    final effectiveRole = _networkRole == 'Others (Custom)'
+        ? (_customRoleController.text.trim().isNotEmpty
+            ? _customRoleController.text.trim()
+            : 'Other')
+        : _networkRole;
+
+    final openingExposure =
+        double.tryParse(_openingExposureController.text.trim());
+    final exposureTypeValue = _exposureType.startsWith('Payable')
+        ? 'payable'
+        : 'receivable';
+
+    if (_isEditing && widget.onUpdate != null) {
+      final updateReq = UpdatePersonRequest(
+        name: rawName,
+        roleType: effectiveRole.toLowerCase(),
+        relationship: effectiveRole,
+        phone: rawPhone,
+        email: rawEmail,
+        company: _companyController.text.trim().isNotEmpty
+            ? _companyController.text.trim()
+            : null,
+        openingNetExposure: openingExposure,
+        exposureType: exposureTypeValue,
+      );
+      setState(() => _isSubmitting = true);
+      try {
+        await widget.onUpdate!(updateReq);
+        if (mounted) {
+          Navigator.pop(context, true);
+        }
+      } catch (e) {
+        if (mounted) {
+          final clean = e
+              .toString()
+              .replaceFirst(RegExp(r'^ApiException(?:\([^)]*\))?:\s*'), '')
+              .replaceFirst(RegExp(r'^Exception:\s*'), '')
+              .trim();
+          setState(() {
+            _isSubmitting = false;
+            _generalError = clean.isEmpty
+                ? 'Action not allowed. Please check your details.'
+                : clean;
+          });
+        }
+      }
+      return;
+    }
+
     final req = CreatePersonRequest(
       name: rawName,
-      roleType: _networkRole.toLowerCase(),
-      relationship: _networkRole,
+      roleType: effectiveRole.toLowerCase(),
+      relationship: effectiveRole,
       phone: rawPhone,
       email: rawEmail,
       company: _companyController.text.trim().isNotEmpty
           ? _companyController.text.trim()
           : null,
+      openingNetExposure: openingExposure,
+      exposureType: exposureTypeValue,
     );
 
     if (widget.onSubmit != null) {
@@ -181,10 +305,10 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Enroll New Contact',
-                        style: TextStyle(
+                        _isEditing ? 'Edit Contact Profile' : 'Enroll New Contact',
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF0F4A2A),
@@ -274,6 +398,17 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                         children: [
                           _buildLabel('Network Role'),
                           _buildRoleDropdown(),
+                          if (_networkRole == 'Others (Custom)') ...[
+                            const SizedBox(height: 8),
+                            _buildTextField(
+                              key: const Key('input_enroll_custom_role'),
+                              controller: _customRoleController,
+                              hint: 'e.g., family, investor',
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(30),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -319,7 +454,12 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                             ],
                             errorText: _phoneError,
                             onChanged: (v) {
-                              if (_phoneError != null) {
+                              if (_isDuplicatePhone(v)) {
+                                setState(() {
+                                  _phoneError =
+                                      'A contact with this mobile number already exists.';
+                                });
+                              } else if (_phoneError != null) {
                                 setState(() => _phoneError = null);
                               }
                             },
@@ -339,11 +479,19 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                             hint: 'username@bnxmail.com',
                             keyboardType: TextInputType.emailAddress,
                             inputFormatters: [
+                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
                               LengthLimitingTextInputFormatter(60),
                             ],
                             errorText: _emailError,
                             onChanged: (v) {
-                              if (_emailError != null) {
+                              final trimmed = v.trim().toLowerCase();
+                              if (trimmed.isNotEmpty &&
+                                  !trimmed.endsWith('@bnxmail.com')) {
+                                setState(() {
+                                  _emailError =
+                                      'Only official @bnxmail.com domain emails are permitted.';
+                                });
+                              } else if (_emailError != null) {
                                 setState(() => _emailError = null);
                               }
                             },
@@ -379,6 +527,56 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+
+                // 3b. Opening Net Exposure / Cost (₹) & Exposure Type
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildLabel('Opening Net Exposure / Cost (₹)'),
+                          _buildTextField(
+                            key: const Key('input_enroll_opening_exposure'),
+                            controller: _openingExposureController,
+                            hint: '0.00',
+                            prefixText: '₹ ',
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              const DecimalTextInputFormatter(
+                                allowNegative: false,
+                                decimalDigits: 2,
+                              ),
+                              LengthLimitingTextInputFormatter(15),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Initial ledger balance or pending exposure',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildLabel('Exposure Type'),
+                          _buildExposureTypeDropdown(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 24),
 
                 // 4. Create Contact Node Button
@@ -406,9 +604,11 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
                                   AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
-                        : const Text(
-                            'Create Contact Node',
-                            style: TextStyle(
+                        : Text(
+                            _isEditing
+                                ? 'Save Profile Changes'
+                                : 'Create Contact Node',
+                            style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                               letterSpacing: -0.2,
@@ -439,14 +639,7 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
   }
 
   Widget _buildRoleDropdown() {
-    final roles = [
-      'Friend',
-      'Partner',
-      'Investor',
-      'Colleague',
-      'Business',
-      'Other',
-    ];
+    final roles = _presetRoles;
 
     return Container(
       height: 46,
@@ -489,10 +682,60 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
     );
   }
 
+  Widget _buildExposureTypeDropdown() {
+    final types = [
+      'Receivable (To Receive)',
+      'Payable (To Pay)',
+    ];
+
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          key: const Key('dropdown_exposure_type'),
+          value: _exposureType,
+          isExpanded: true,
+          icon: const Icon(
+            LucideIcons.chevronDown,
+            size: 16,
+            color: Color(0xFF64748B),
+          ),
+          items: types.map((t) {
+            return DropdownMenuItem<String>(
+              value: t,
+              child: Text(
+                t,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.darkText,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            );
+          }).toList(),
+          onChanged: (val) {
+            if (val != null) {
+              setState(() => _exposureType = val);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildTextField({
     Key? key,
     required TextEditingController controller,
     required String hint,
+    String? prefixText,
     TextInputType keyboardType = TextInputType.text,
     List<TextInputFormatter>? inputFormatters,
     TextCapitalization textCapitalization = TextCapitalization.none,
@@ -521,6 +764,12 @@ class _EnrollContactDialogState extends State<EnrollContactDialog> {
             hintStyle: const TextStyle(
               color: Color(0xFF94A3B8),
               fontSize: 13,
+            ),
+            prefixText: prefixText,
+            prefixStyle: const TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
             filled: true,
             fillColor: Colors.white,

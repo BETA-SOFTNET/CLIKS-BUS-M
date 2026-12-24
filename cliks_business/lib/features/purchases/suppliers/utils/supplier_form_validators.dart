@@ -176,7 +176,7 @@ class SupplierFormValidators {
     final val = raw.trim();
     if (val.isEmpty) return null;
     if (!_emailRegex.hasMatch(val)) {
-      return 'Enter a valid email address (e.g. supplier@company.com).';
+      return 'Enter a valid email address (e.g. supplier@bnxmail.com).';
     }
     return null;
   }

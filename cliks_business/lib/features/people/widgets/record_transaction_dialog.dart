@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,8 +13,11 @@ class RecordTransactionDialog extends StatefulWidget {
     String type,
     double amount,
     String date,
-    String? description,
-  )? onSubmit;
+    String? description, {
+    Uint8List? proofBytes,
+    String? proofFileName,
+    String? proofFilePath,
+  })? onSubmit;
   final Function(Map<String, dynamic>)? onTransactionCreated;
 
   const RecordTransactionDialog({
@@ -36,6 +40,49 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
   DateTime _selectedDate = DateTime.now();
   String? _errorMessage;
   bool _isSubmitting = false;
+
+  PlatformFile? _attachedProof;
+  static const int _maxProofBytes = 10 * 1024 * 1024; // 10 MB
+
+  Future<void> _pickProofDocument() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      if (file.size > _maxProofBytes) {
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Attached file exceeds the 10 MB limit.';
+          });
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _attachedProof = file;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Unable to pick file: $e';
+        });
+      }
+    }
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
 
   @override
   void initState() {
@@ -121,6 +168,9 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
           amt,
           formattedDate,
           memo.isNotEmpty ? memo : null,
+          proofBytes: _attachedProof?.bytes,
+          proofFileName: _attachedProof?.name,
+          proofFilePath: _attachedProof?.path,
         );
       } else if (widget.onTransactionCreated != null) {
         widget.onTransactionCreated!({
@@ -129,6 +179,9 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
           'amount': amt,
           'date': formattedDate,
           'description': memo,
+          if (_attachedProof != null) 'proofName': _attachedProof!.name,
+          if (_attachedProof != null) 'proofPath': _attachedProof!.path,
+          if (_attachedProof != null) 'proofBytes': _attachedProof!.bytes,
         });
       }
       if (mounted) {
@@ -301,6 +354,11 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
                   hint: 'e.g., Advance for marketing services',
                   maxLines: 1,
                 ),
+                const SizedBox(height: 16),
+
+                // 4b. Attach Bill / Payment Proof (Optional)
+                _buildLabel('Attach Bill / Payment Proof (Optional)'),
+                _buildProofUploadBox(),
                 const SizedBox(height: 24),
 
                 // 5. Authorize Entry Log Button
@@ -340,6 +398,114 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProofUploadBox() {
+    if (_attachedProof != null) {
+      final file = _attachedProof!;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFECFDF5),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFA7F3D0)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              LucideIcons.fileCheck,
+              size: 18,
+              color: Color(0xFF0F4A2A),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    file.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F4A2A),
+                    ),
+                  ),
+                  Text(
+                    _formatFileSize(file.size),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: () => setState(() => _attachedProof = null),
+              icon: const Icon(
+                LucideIcons.x,
+                size: 16,
+                color: Color(0xFF0F4A2A),
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              tooltip: 'Remove attachment',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return InkWell(
+      key: const Key('btn_upload_peer_tx_proof'),
+      onTap: _pickProofDocument,
+      borderRadius: BorderRadius.circular(12),
+      child: CustomPaint(
+        painter: _DashedProofBorderPainter(
+          color: const Color(0xFFCBD5E1),
+          borderRadius: 12,
+        ),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                LucideIcons.paperclip,
+                size: 20,
+                color: Color(0xFF64748B),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Click to upload bill / receipt proof',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+              SizedBox(height: 3),
+              Text(
+                'Supported formats: JPG, PNG, WEBP, PDF (Max 10 MB)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -544,4 +710,47 @@ class _RecordTransactionDialogState extends State<RecordTransactionDialog> {
       ),
     );
   }
+}
+
+class _DashedProofBorderPainter extends CustomPainter {
+  final Color color;
+  final double borderRadius;
+
+  const _DashedProofBorderPainter({
+    required this.color,
+    this.borderRadius = 12,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.6, 0.6, size.width - 1.2, size.height - 1.2),
+      Radius.circular(borderRadius),
+    );
+
+    final path = Path()..addRRect(rrect);
+    for (final metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final end = distance + 5.0;
+        canvas.drawPath(
+          metric.extractPath(
+            distance,
+            end > metric.length ? metric.length : end,
+          ),
+          paint,
+        );
+        distance += 8.5;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedProofBorderPainter oldDelegate) =>
+      color != oldDelegate.color || borderRadius != oldDelegate.borderRadius;
 }

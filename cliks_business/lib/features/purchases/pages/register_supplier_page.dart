@@ -247,12 +247,18 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
                         ElevatedButton.icon(
                           onPressed: () {
                             setState(() => _submittedOnce = true);
+                            final mobileErr = _mobileCtrl.text.trim().isEmpty
+                                ? 'Mobile Number is required (10 digits).'
+                                : SupplierFormValidators.validatePhone(_mobileCtrl.text);
+                            final emailErr = _emailCtrl.text.trim().isEmpty
+                                ? 'Email Address is required.'
+                                : SupplierFormValidators.validateEmail(_emailCtrl.text);
                             final errors = <String?>[
                               SupplierFormValidators.validateBusinessName(_businessNameCtrl.text),
                               SupplierFormValidators.validateContactPerson(_contactPersonCtrl.text),
-                              SupplierFormValidators.validatePhone(_mobileCtrl.text),
+                              mobileErr,
                               SupplierFormValidators.validatePhone(_altPhoneCtrl.text),
-                              SupplierFormValidators.validateEmail(_emailCtrl.text),
+                              emailErr,
                               SupplierFormValidators.validateWebsite(_websiteCtrl.text),
                               SupplierFormValidators.validateGstin(
                                 _gstinCtrl.text,
@@ -372,7 +378,7 @@ class _RegisterSupplierPageState extends ConsumerState<RegisterSupplierPage> {
           final f6 = _buildInputField(
             label: 'Email Address',
             controller: _emailCtrl,
-            hint: 'e.g. supplier@company.com',
+            hint: 'e.g. supplier@bnxmail.com',
             icon: LucideIcons.mail,
             keyboardType: TextInputType.emailAddress,
             inputFormatters: SupplierFormValidators.emailFormatters,

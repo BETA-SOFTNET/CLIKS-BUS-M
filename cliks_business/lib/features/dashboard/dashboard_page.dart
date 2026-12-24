@@ -18,6 +18,8 @@ import '../../data/repositories/payments_repository.dart';
 import '../../models/account_model.dart';
 import '../billing/expenses/models/expenses_models.dart';
 import '../billing/expenses/repositories/expenses_repository.dart';
+import '../billing/inventory_stock/models/stock_models.dart';
+import '../billing/inventory_stock/providers/stocks_state_provider.dart';
 import '../billing/providers/accounting_provider.dart';
 import '../billing/reports/models/reports_models.dart';
 import '../billing/reports/services/reports_api_service.dart';
@@ -409,7 +411,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   }) {
     final slivers = <Widget>[];
     final horizontalPad = isCompactMobile ? 12.0 : (isMobile ? 14.0 : 24.0);
-    final gap = isMobile ? 10.0 : 22.0;
+    final gap = isMobile ? 8.0 : 22.0;
 
     for (int i = 0; i < visibleModules.length; i++) {
       final mod = visibleModules[i];
@@ -493,22 +495,24 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 ),
               ),
             );
-            slivers.add(
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPad,
-                    isMobile ? 10 : 16,
-                    horizontalPad,
-                    0,
-                  ),
-                  child: _buildSalesTimeframeInfoBar(
-                    isMobile,
-                    accountingEntries,
+            if (!isMobile) {
+              slivers.add(
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad,
+                      16,
+                      horizontalPad,
+                      0,
+                    ),
+                    child: _buildSalesTimeframeInfoBar(
+                      isMobile,
+                      accountingEntries,
+                    ),
                   ),
                 ),
-              ),
-            );
+              );
+            }
             break;
           case DashboardModuleId.quickActionCenter:
             slivers.add(
@@ -672,14 +676,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 16 : 22,
-        vertical: isMobile ? 14 : 18,
+        horizontal: isMobile ? 14 : 22,
+        vertical: isMobile ? 10 : 18,
       ),
       decoration: BoxDecoration(
         color: const Color(
           0xFFF0FDF4,
         ), // Mint/light green background (Reference 1)
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(isMobile ? 14 : 16),
         border: Border.all(color: const Color(0xFFDCF2E4), width: 1.2),
         boxShadow: const [
           BoxShadow(
@@ -696,7 +700,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeaderTitleSection(isMobile: isMobile),
-                const SizedBox(height: 10),
+                SizedBox(height: isMobile ? 8 : 10),
                 _buildHeaderControlsSection(context, isMobile: isMobile),
               ],
             );
@@ -731,12 +735,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           spacing: 8,
           runSpacing: 4,
           children: [
-            const Text(
+            Text(
               'Business Overview',
               style: TextStyle(
-                fontSize: 22,
+                fontSize: isMobile ? 17.5 : 22,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F5B2E),
+                color: const Color(0xFF0F5B2E),
                 letterSpacing: -0.4,
               ),
             ),
@@ -798,10 +802,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 )
                 .toList(),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF111827) : Colors.white,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: isDark
                       ? const Color(0xFF334155)
@@ -1433,25 +1437,25 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         // Hero Sales Revenue card with gradient & Net Profit pill
         Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: () =>
                 ref.read(navigationProvider.notifier).setRoute(AppRoute.sales),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             child: Ink(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [Color(0xFF14532D), Color(0xFF0F3D21)],
                 ),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF14532D).withValues(alpha: 0.22),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: const Color(0xFF14532D).withValues(alpha: 0.2),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
@@ -1466,25 +1470,25 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 34,
-                              height: 34,
+                              width: 28,
+                              height: 28,
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Icon(
                                 LucideIcons.trendingUp,
                                 color: Colors.white,
-                                size: 18,
+                                size: 15,
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Flexible(
                               child: Text(
                                 'Sales Revenue',
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.inter(
-                                  fontSize: 13.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.white.withValues(alpha: 0.9),
                                 ),
@@ -1496,8 +1500,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
+                          horizontal: 8,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.14),
@@ -1506,7 +1510,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         child: Text(
                           _periodLabel,
                           style: GoogleFonts.inter(
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                           ),
@@ -1514,7 +1518,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -1524,7 +1528,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           formattedText:
                               '₹${_formatIndianCurrency(metrics.sales)}',
                           style: GoogleFonts.inter(
-                            fontSize: 26,
+                            fontSize: 22,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
                             letterSpacing: -0.6,
@@ -1536,12 +1540,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       Flexible(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                            horizontal: 8,
+                            vertical: 4,
                           ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF22C55E).withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: const Color(0xFF4ADE80)
                                   .withValues(alpha: 0.35),
@@ -1551,7 +1555,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                             'Net: ₹${_formatIndianCurrency(metrics.netProfit)}',
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.inter(
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w700,
                               color: const Color(0xFFBBF7D0),
                             ),
@@ -1565,7 +1569,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -1580,7 +1584,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     .setRoute(AppRoute.purchase),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: _buildMobileMetric(
                 label: 'Expenses',
@@ -1621,7 +1625,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(11),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1629,13 +1633,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    width: 30,
-                    height: 30,
+                    width: 26,
+                    height: 26,
                     decoration: BoxDecoration(
                       color: iconBackground,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(icon, color: iconColor, size: 15),
+                    child: Icon(icon, color: iconColor, size: 14),
                   ),
                   const SizedBox(width: 6),
                   if (primary)
@@ -1645,32 +1649,32 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFFDCFCE7),
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   Icon(
                     LucideIcons.arrowUpRight,
-                    size: 15,
+                    size: 14,
                     color: primary
                         ? const Color(0xFFDCFCE7)
                         : AppColors.secondaryText,
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: primary
                       ? const Color(0xFFDCFCE7)
                       : AppColors.secondaryText,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -1678,7 +1682,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   '₹${_formatIndianCurrency(value)}',
                   style: GoogleFonts.inter(
                     color: foreground,
-                    fontSize: primary ? 28 : 19,
+                    fontSize: primary ? 24 : 17,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                   ),
@@ -2079,14 +2083,22 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     Color(0xFF10B981),
   ];
 
+  List<ExpenseApiRecord> get _timeframeExpenses {
+    return _expenses.where((e) {
+      final dt = _parseAccountingDate(e.date);
+      return _isInTimeframe(dt, _selectedTimeframe);
+    }).toList();
+  }
+
   Widget _buildExpenseDistributionCard(
     BuildContext context,
     WidgetRef ref, [
     bool isCompactMobile = false,
   ]) {
+    final timeframeExpenses = _timeframeExpenses;
     final grouped = <String, double>{};
     double totalExpense = 0.0;
-    for (final exp in _expenses) {
+    for (final exp in timeframeExpenses) {
       final cat =
           exp.category.trim().isEmpty ? 'Uncategorized' : exp.category.trim();
       final amt = exp.totalPaid < 0 ? 0.0 : exp.totalPaid;
@@ -2127,7 +2139,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       iconBackgroundColor: const Color(0xFFFFF7ED),
       padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
       trailing: InkWell(
-        onTap: () => ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses),
+        onTap: _openExpenseVouchersModal,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: EdgeInsets.symmetric(
@@ -2143,7 +2155,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Inspect Vouchers (${_expenses.length})',
+                'Inspect Vouchers (${timeframeExpenses.length})',
                 style: GoogleFonts.inter(
                   fontSize: isCompactMobile ? 10.5 : 11.5,
                   fontWeight: FontWeight.w700,
@@ -2160,7 +2172,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
         ),
       ),
-      child: _expenses.isEmpty
+      child: timeframeExpenses.isEmpty
           ? Container(
               width: double.infinity,
               padding: EdgeInsets.symmetric(
@@ -2327,12 +2339,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         }
                       }),
                       child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _selectedExpenseCategory =
-                                isSelected ? null : s.category;
-                          });
-                        },
+                        onTap: () => _openExpenseVouchersModal(
+                          initialCategory: s.category,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 140),
@@ -2439,7 +2448,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       iconBackgroundColor: const Color(0xFFEFF6FF),
       padding: EdgeInsets.all(isCompactMobile ? 12 : 24),
       trailing: InkWell(
-        onTap: () => ref.read(navigationProvider.notifier).setRoute(AppRoute.products),
+        onTap: _openProductPerformanceMatrixModal,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: EdgeInsets.symmetric(
@@ -2539,9 +2548,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: InkWell(
-                    onTap: () => ref
-                        .read(navigationProvider.notifier)
-                        .setRoute(AppRoute.products),
+                    onTap: () => _navigateToStockLogForProduct(p),
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -2631,6 +2638,119 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 );
               }).toList(),
             ),
+    );
+  }
+
+  static double _parseNum(dynamic v) {
+    if (v == null) return 0.0;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString().replaceAll(',', '').trim()) ?? 0.0;
+  }
+
+  String _periodBadgeLabel() {
+    switch (_selectedTimeframe) {
+      case 'today':
+        return 'Today';
+      case 'this_month':
+        return 'This Month';
+      case 'all_time':
+        return 'All Time';
+      case 'calendar':
+        return 'Custom Range';
+      case 'fy_2026_27':
+      default:
+        return 'FY 2026-27';
+    }
+  }
+
+  void _navigateToStockLogForProduct(Map<String, dynamic> p) {
+    final stocksState = ref.read(stocksStateProvider);
+    final pid = (p['product_id'] ?? p['id'] ?? '').toString().trim();
+    final sku = (p['sku'] ?? '').toString().trim();
+    final name = (p['name'] ?? p['product_name'] ?? 'Product').toString().trim();
+    final unit = (p['unit'] ?? 'PCS').toString().trim().toUpperCase();
+    final category = (p['category'] ?? p['category_name'] ?? 'General')
+        .toString()
+        .trim();
+
+    StockRecordModel? matched;
+    for (final s in stocksState.stocks) {
+      if (pid.isNotEmpty && s.productId == pid) {
+        matched = s;
+        break;
+      }
+      if (sku.isNotEmpty &&
+          sku.toLowerCase() != 'n/a' &&
+          s.sku.trim().toLowerCase() == sku.toLowerCase()) {
+        matched = s;
+        break;
+      }
+      if (name.isNotEmpty &&
+          s.productName.trim().toLowerCase() == name.toLowerCase()) {
+        matched = s;
+        break;
+      }
+    }
+
+    final qty = _parseNum(p['stock'] ?? p['stock_on_hand'] ?? p['quantity']).round();
+    final soldVal = _parseNum(p['sold'] ?? p['qty_sold']);
+    final revenue = _parseNum(p['total_sales'] ?? p['revenue'] ?? p['amount']);
+    final avgRate = soldVal > 0 ? revenue / soldVal : _parseNum(p['rate'] ?? p['price']);
+
+    final target = matched ??
+        StockRecordModel(
+          id: pid.isNotEmpty ? pid : name,
+          productId: pid,
+          productName: name,
+          sku: sku == 'N/A' ? '' : sku,
+          warehouseId: '',
+          warehouseName: 'Main Godown',
+          quantity: qty,
+          availableStock: qty,
+          unit: unit.isEmpty ? 'PCS' : unit,
+          categoryName: category.isEmpty ? 'General' : category,
+          sellingPrice: avgRate > 0 ? avgRate : null,
+        );
+
+    ref.read(pendingStockDetailTargetProvider.notifier).state = target;
+    ref.read(navigationProvider.notifier).setRoute(AppRoute.stock);
+  }
+
+  void _openProductPerformanceMatrixModal() {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => _ProductPerformanceMatrixDialog(
+        products: _topProducts,
+        periodLabel: _periodBadgeLabel(),
+        formatCurrency: _formatIndianCurrency,
+        toNum: _parseNum,
+        onOpenCatalog: () {
+          Navigator.pop(ctx);
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.products);
+        },
+        onOpenStockLog: (productMap) {
+          Navigator.pop(ctx);
+          _navigateToStockLogForProduct(productMap);
+        },
+      ),
+    );
+  }
+
+  void _openExpenseVouchersModal({String? initialCategory}) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => _ExpenseVouchersDialog(
+        expenses: _timeframeExpenses,
+        initialCategory: initialCategory,
+        periodLabel: _periodBadgeLabel(),
+        formatCurrency: _formatIndianCurrency,
+        onOpenExpensesPage: () {
+          Navigator.pop(ctx);
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.expenses);
+        },
+      ),
     );
   }
 }
@@ -2884,4 +3004,1705 @@ class _DashedBorderPainter extends CustomPainter {
       dashLength != oldDelegate.dashLength ||
       spaceLength != oldDelegate.spaceLength ||
       borderRadius != oldDelegate.borderRadius;
+}
+
+class _ProductPerformanceMatrixDialog extends ConsumerStatefulWidget {
+  final List<Map<String, dynamic>> products;
+  final String periodLabel;
+  final String Function(double) formatCurrency;
+  final double Function(dynamic) toNum;
+  final VoidCallback onOpenCatalog;
+  final ValueChanged<Map<String, dynamic>> onOpenStockLog;
+
+  const _ProductPerformanceMatrixDialog({
+    required this.products,
+    required this.periodLabel,
+    required this.formatCurrency,
+    required this.toNum,
+    required this.onOpenCatalog,
+    required this.onOpenStockLog,
+  });
+
+  @override
+  ConsumerState<_ProductPerformanceMatrixDialog> createState() =>
+      _ProductPerformanceMatrixDialogState();
+}
+
+class _ProductPerformanceMatrixDialogState
+    extends ConsumerState<_ProductPerformanceMatrixDialog> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  bool _sortByRevenue = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final stocksState = ref.read(stocksStateProvider);
+      if (stocksState.stocks.isEmpty && !stocksState.isLoadingStocks) {
+        ref.read(stocksStateProvider.notifier).loadStocks();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  StockRecordModel? _findStockForProduct(
+    Map<String, dynamic> p,
+    StocksState stocksState,
+  ) {
+    final pid = (p['product_id'] ?? p['id'] ?? '').toString().trim();
+    final sku = (p['sku'] ?? '').toString().trim();
+    final name = (p['name'] ?? p['product_name'] ?? '').toString().trim();
+
+    for (final s in stocksState.stocks) {
+      if (pid.isNotEmpty && s.productId == pid) return s;
+      if (sku.isNotEmpty &&
+          sku.toLowerCase() != 'n/a' &&
+          s.sku.trim().toLowerCase() == sku.toLowerCase()) {
+        return s;
+      }
+      if (name.isNotEmpty &&
+          s.productName.trim().toLowerCase() == name.toLowerCase()) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stocksState = ref.watch(stocksStateProvider);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final isMobile = screenWidth < 760;
+
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final enriched = widget.products.map((p) {
+      final stockMatch = _findStockForProduct(p, stocksState);
+      final name =
+          (p['name'] ?? p['product_name'] ?? 'Product').toString().trim();
+      final sku = (p['sku'] ?? stockMatch?.sku ?? 'N/A').toString().trim();
+      final category = (p['category'] ??
+              p['category_name'] ??
+              stockMatch?.categoryName ??
+              'General')
+          .toString()
+          .trim();
+      final unit = (p['unit'] ?? stockMatch?.unit ?? 'PCS')
+          .toString()
+          .trim()
+          .toUpperCase();
+      final sold = widget.toNum(p['sold'] ?? p['qty_sold']);
+      final revenue =
+          widget.toNum(p['total_sales'] ?? p['revenue'] ?? p['amount']);
+      final avgRate = sold > 0
+          ? revenue / sold
+          : widget.toNum(p['rate'] ?? p['price'] ?? stockMatch?.sellingPrice);
+      final bills = widget.toNum(
+        p['bills'] ?? p['bill_count'] ?? p['invoice_count'] ?? p['orders'],
+      ).round();
+      final stockQty = stockMatch != null
+          ? stockMatch.effectiveAvailableStock
+          : widget
+              .toNum(p['stock'] ?? p['stock_on_hand'] ?? p['quantity'])
+              .round();
+
+      return (
+        raw: p,
+        name: name,
+        sku: sku.isEmpty ? 'N/A' : sku,
+        category: category.isEmpty ? 'General' : category,
+        unit: unit.isEmpty ? 'PCS' : unit,
+        sold: sold,
+        revenue: revenue,
+        avgRate: avgRate,
+        bills: bills,
+        stockQty: stockQty,
+      );
+    }).where((item) {
+      if (query.isEmpty) return true;
+      return item.name.toLowerCase().contains(query) ||
+          item.sku.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query);
+    }).toList();
+
+    enriched.sort((a, b) {
+      if (_sortByRevenue) {
+        return b.revenue.compareTo(a.revenue);
+      }
+      return b.sold.compareTo(a.sold);
+    });
+
+    final maxSold = enriched.fold<double>(
+      0.0,
+      (m, e) => e.sold > m ? e.sold : m,
+    );
+    final totalRevenue = enriched.fold<double>(
+      0.0,
+      (sum, e) => sum + e.revenue,
+    );
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 10 : 28,
+        vertical: isMobile ? 16 : 24,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(isMobile ? 18 : 22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 1020,
+          maxHeight: screenHeight * 0.9,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 14 : 24,
+                isMobile ? 14 : 20,
+                isMobile ? 14 : 20,
+                14,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: isMobile ? 38 : 44,
+                    height: isMobile ? 38 : 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: const Icon(
+                      LucideIcons.box,
+                      color: Color(0xFF15803D),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Product Sales Performance Matrix',
+                              style: GoogleFonts.inter(
+                                fontSize: isMobile ? 15.5 : 18.5,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF0F172A),
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE0F2FE),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                widget.periodLabel,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0369A1),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Full ranked analytics of revenue contribution, sold units, and live inventory levels.',
+                          style: GoogleFonts.inter(
+                            fontSize: isMobile ? 11.5 : 12.5,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => Navigator.pop(context),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Icon(
+                        LucideIcons.x,
+                        size: 16,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+
+            // Search & Sort Controls
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 14 : 24,
+                14,
+                isMobile ? 14 : 24,
+                10,
+              ),
+              child: isMobile
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildSearchBox(),
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: _buildSortAndCatalogRow(),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: _buildSearchBox()),
+                        const SizedBox(width: 12),
+                        _buildSortAndCatalogRow(),
+                      ],
+                    ),
+            ),
+
+            // Body
+            Flexible(
+              child: enriched.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 42,
+                        horizontal: 24,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.packageSearch,
+                            size: 36,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'No matching products found',
+                            style: GoogleFonts.inter(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF1E293B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Try clearing the search box or switching the dashboard period.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : isMobile
+                      ? ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                          shrinkWrap: true,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: enriched.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, idx) {
+                            final item = enriched[idx];
+                            final rank = idx + 1;
+                            final soldStr = item.sold == item.sold.roundToDouble()
+                                ? item.sold.round().toString()
+                                : item.sold.toStringAsFixed(1);
+                            final isOut = item.stockQty <= 0;
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      _rankBadge(rank),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              item.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: const Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  'SKU: ${item.sku}',
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 11,
+                                                    color: const Color(
+                                                      0xFF64748B,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (item.bills > 0)
+                                                  _billsBadge(item.bills),
+                                                _categoryPill(item.category),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _mobileMetric(
+                                          'UNITS SOLD',
+                                          '$soldStr ${item.unit}',
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _mobileMetric(
+                                          'TOTAL REVENUE',
+                                          '₹${widget.formatCurrency(item.revenue)}',
+                                          valueColor: const Color(0xFF15803D),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _mobileMetric(
+                                          'AVG RATE',
+                                          '₹${widget.formatCurrency(item.avgRate)}',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      _stockPill(
+                                        item.stockQty,
+                                        item.unit,
+                                        isOut,
+                                      ),
+                                      _stockLogButton(
+                                        () => widget.onOpenStockLog(item.raw),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
+                          physics: const BouncingScrollPhysics(),
+                          child: Column(
+                            children: [
+                              // Table Header
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  children: const [
+                                    SizedBox(
+                                      width: 52,
+                                      child: _MatrixHeaderText('RANK'),
+                                    ),
+                                    Expanded(
+                                      flex: 3,
+                                      child: _MatrixHeaderText(
+                                        'PRODUCT & DETAILS',
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _MatrixHeaderText('CATEGORY'),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _MatrixHeaderText('UNITS SOLD'),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _MatrixHeaderText(
+                                        'TOTAL REVENUE',
+                                        alignRight: true,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _MatrixHeaderText(
+                                        'AVG RATE',
+                                        alignRight: true,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _MatrixHeaderText(
+                                        'STOCK ON HAND',
+                                        alignCenter: true,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 112,
+                                      child: _MatrixHeaderText(
+                                        'ACTION',
+                                        alignRight: true,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              ...enriched.asMap().entries.map((entry) {
+                                final rank = entry.key + 1;
+                                final item = entry.value;
+                                final soldStr =
+                                    item.sold == item.sold.roundToDouble()
+                                        ? item.sold.round().toString()
+                                        : item.sold.toStringAsFixed(1);
+                                final progress = maxSold > 0
+                                    ? (item.sold / maxSold).clamp(0.0, 1.0)
+                                    : 0.0;
+                                final isOut = item.stockQty <= 0;
+
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 52,
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: _rankBadge(rank),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 3,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              item.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: const Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  'SKU:  ${item.sku}',
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 11,
+                                                    color: const Color(
+                                                      0xFF64748B,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (item.bills > 0)
+                                                  _billsBadge(item.bills),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: _categoryPill(item.category),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              '$soldStr ${item.unit}',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: const Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            SizedBox(
+                                              width: 68,
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                child: LinearProgressIndicator(
+                                                  value: progress,
+                                                  minHeight: 4,
+                                                  backgroundColor:
+                                                      const Color(0xFFE2E8F0),
+                                                  valueColor:
+                                                      const AlwaysStoppedAnimation<
+                                                        Color
+                                                      >(Color(0xFF16A34A)),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          '₹${widget.formatCurrency(item.revenue)}',
+                                          textAlign: TextAlign.right,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: const Color(0xFF15803D),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          '₹${widget.formatCurrency(item.avgRate)}',
+                                          textAlign: TextAlign.right,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: const Color(0xFF334155),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Center(
+                                          child: _stockPill(
+                                            item.stockQty,
+                                            item.unit,
+                                            isOut,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: 112,
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: _stockLogButton(
+                                            () =>
+                                                widget.onOpenStockLog(item.raw),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        ),
+            ),
+
+            // Footer
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 14 : 24,
+                vertical: 12,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    'Showing ${enriched.length} of ${widget.products.length} ranked products',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: const Color(0xFF64748B),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    'Total Revenue: ₹${widget.formatCurrency(totalRevenue)}',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: const Color(0xFF15803D),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBox() {
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: TextField(
+        controller: _searchCtrl,
+        onChanged: (_) => setState(() {}),
+        style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF0F172A)),
+        decoration: InputDecoration(
+          hintText: 'Search by product name, SKU code, or category...',
+          hintStyle: GoogleFonts.inter(
+            fontSize: 12.5,
+            color: const Color(0xFF94A3B8),
+          ),
+          prefixIcon: const Icon(
+            LucideIcons.search,
+            size: 16,
+            color: Color(0xFF94A3B8),
+          ),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSortAndCatalogRow() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Sort:',
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _sortChip(
+          label: 'Revenue (High → Low)',
+          active: _sortByRevenue,
+          onTap: () => setState(() => _sortByRevenue = true),
+        ),
+        const SizedBox(width: 6),
+        _sortChip(
+          label: 'Sold Volume (Units)',
+          active: !_sortByRevenue,
+          onTap: () => setState(() => _sortByRevenue = false),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: widget.onOpenCatalog,
+          icon: const Icon(LucideIcons.externalLink, size: 13),
+          label: Text(
+            'Catalog',
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF334155),
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sortChip({
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFECFDF5) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: active ? const Color(0xFF16A34A) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active ? const Color(0xFF15803D) : const Color(0xFF334155),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rankBadge(int rank) {
+    final isTop = rank == 1;
+    return Container(
+      width: 34,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isTop ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '#$rank',
+        style: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: isTop ? const Color(0xFF15803D) : const Color(0xFF475569),
+        ),
+      ),
+    );
+  }
+
+  Widget _billsBadge(int bills) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '$bills ${bills == 1 ? 'bill' : 'bills'}',
+        style: GoogleFonts.inter(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: const Color(0xFF15803D),
+        ),
+      ),
+    );
+  }
+
+  Widget _categoryPill(String category) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3E8FF),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        category,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: GoogleFonts.inter(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: const Color(0xFF7C3AED),
+        ),
+      ),
+    );
+  }
+
+  Widget _stockPill(int qty, String unit, bool isOut) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: isOut ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isOut ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0),
+        ),
+      ),
+      child: Text(
+        '$qty $unit',
+        style: GoogleFonts.inter(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: isOut ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+        ),
+      ),
+    );
+  }
+
+  Widget _stockLogButton(VoidCallback onTap) {
+    return ElevatedButton.icon(
+      onPressed: onTap,
+      icon: const Icon(LucideIcons.externalLink, size: 12, color: Colors.white),
+      label: Text(
+        'Stock Log',
+        style: GoogleFonts.inter(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF1E5631),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
+  Widget _mobileMetric(String label, String value, {Color? valueColor}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.inter(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF94A3B8),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: valueColor ?? const Color(0xFF0F172A),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MatrixHeaderText extends StatelessWidget {
+  final String text;
+  final bool alignRight;
+  final bool alignCenter;
+
+  const _MatrixHeaderText(
+    this.text, {
+    this.alignRight = false,
+    this.alignCenter = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: alignRight
+          ? TextAlign.right
+          : (alignCenter ? TextAlign.center : TextAlign.left),
+      style: GoogleFonts.inter(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w700,
+        color: const Color(0xFF64748B),
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
+class _ExpenseVouchersDialog extends StatefulWidget {
+  final List<ExpenseApiRecord> expenses;
+  final String? initialCategory;
+  final String periodLabel;
+  final String Function(double) formatCurrency;
+  final VoidCallback onOpenExpensesPage;
+
+  const _ExpenseVouchersDialog({
+    required this.expenses,
+    this.initialCategory,
+    required this.periodLabel,
+    required this.formatCurrency,
+    required this.onOpenExpensesPage,
+  });
+
+  @override
+  State<_ExpenseVouchersDialog> createState() => _ExpenseVouchersDialogState();
+}
+
+class _ExpenseVouchersDialogState extends State<_ExpenseVouchersDialog> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String? _selectedCategory;
+
+  static const _palette = [
+    Color(0xFF166534),
+    Color(0xFF16A34A),
+    Color(0xFF22C55E),
+    Color(0xFF4ADE80),
+    Color(0xFF86EFAC),
+    Color(0xFF0D9488),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _categoryOf(ExpenseApiRecord e) =>
+      e.category.trim().isEmpty ? 'Uncategorized' : e.category.trim();
+
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final isMobile = screenWidth < 720;
+    final q = _searchCtrl.text.trim().toLowerCase();
+
+    final categoryTotals = <String, double>{};
+    for (final e in widget.expenses) {
+      final cat = _categoryOf(e);
+      categoryTotals[cat] =
+          (categoryTotals[cat] ?? 0.0) + (e.totalPaid < 0 ? 0.0 : e.totalPaid);
+    }
+    final sortedCategories = categoryTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final filtered = widget.expenses.where((e) {
+      if (_selectedCategory != null && _categoryOf(e) != _selectedCategory) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return _categoryOf(e).toLowerCase().contains(q) ||
+          e.title.toLowerCase().contains(q) ||
+          e.description.toLowerCase().contains(q) ||
+          e.payee.toLowerCase().contains(q) ||
+          e.paymentMode.toLowerCase().contains(q) ||
+          e.voucherNo.toLowerCase().contains(q);
+    }).toList();
+
+    final total = filtered.fold<double>(0.0, (sum, e) => sum + e.totalPaid);
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 10 : 28,
+        vertical: isMobile ? 16 : 24,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(isMobile ? 18 : 22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 960,
+          maxHeight: screenHeight * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 14 : 24,
+                isMobile ? 14 : 20,
+                isMobile ? 14 : 20,
+                14,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: isMobile ? 38 : 44,
+                    height: isMobile ? 38 : 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: const Icon(
+                      LucideIcons.receipt,
+                      color: Color(0xFFD97706),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Expense Distribution & Voucher Ledger',
+                              style: GoogleFonts.inter(
+                                fontSize: isMobile ? 15 : 18,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF0F172A),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                widget.periodLabel,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Inspect individual vouchers, payee details, and categorized expenditure.',
+                          style: GoogleFonts.inter(
+                            fontSize: isMobile ? 11.5 : 12.5,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => Navigator.pop(context),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Icon(
+                        LucideIcons.x,
+                        size: 16,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+
+            // Category Filter Pills
+            if (sortedCategories.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  isMobile ? 14 : 24,
+                  12,
+                  isMobile ? 14 : 24,
+                  0,
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildCategoryPill(
+                        label: 'All Categories (${widget.expenses.length})',
+                        selected: _selectedCategory == null,
+                        onTap: () => setState(() => _selectedCategory = null),
+                      ),
+                      ...sortedCategories.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final cat = entry.value.key;
+                        final amt = entry.value.value;
+                        final isSel = _selectedCategory == cat;
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: _buildCategoryPill(
+                            label: '$cat (₹${widget.formatCurrency(amt)})',
+                            dotColor: _palette[idx % _palette.length],
+                            selected: isSel,
+                            isGreenSelected: true,
+                            onTap: () => setState(
+                              () => _selectedCategory = isSel ? null : cat,
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Search & Full Expense Manager Link
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 14 : 24,
+                12,
+                isMobile ? 14 : 24,
+                10,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          color: const Color(0xFF0F172A),
+                        ),
+                        decoration: InputDecoration(
+                          hintText:
+                              'Search by voucher #, payee name, notes, or payment mode...',
+                          hintStyle: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: const Color(0xFF94A3B8),
+                          ),
+                          prefixIcon: const Icon(
+                            LucideIcons.search,
+                            size: 16,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    onPressed: widget.onOpenExpensesPage,
+                    icon: const Icon(LucideIcons.externalLink, size: 13),
+                    label: Text(
+                      isMobile ? 'Expense Manager' : 'Open Full Expense Manager',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFB45309),
+                      backgroundColor: const Color(0xFFFFFBEB),
+                      side: const BorderSide(color: Color(0xFFFCD34D)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Table / Mobile List
+            Flexible(
+              child: filtered.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 42,
+                        horizontal: 24,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.receiptText,
+                            size: 36,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'No expense vouchers found',
+                            style: GoogleFonts.inter(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF1E293B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Record business expenses or adjust filters to inspect voucher details.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : isMobile
+                      ? ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                          shrinkWrap: true,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, idx) {
+                            final exp = filtered[idx];
+                            final cat = _categoryOf(exp);
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                exp.voucherNo.isNotEmpty
+                                                    ? exp.voucherNo
+                                                    : 'EXP-${exp.id}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color:
+                                                      const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFEF3C7),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                cat,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      const Color(0xFFB45309),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          [
+                                            if (exp.date.isNotEmpty) exp.date,
+                                            if (exp.payee.isNotEmpty) exp.payee,
+                                            if (exp.paymentMode.isNotEmpty)
+                                              exp.paymentMode,
+                                          ].join('  •  '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11.5,
+                                            color: const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    '₹${widget.formatCurrency(exp.totalPaid)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: const Color(0xFFDC2626),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    _colHeader('VOUCHER #', flex: 18),
+                                    _colHeader('DATE', flex: 12),
+                                    _colHeader('CATEGORY', flex: 14),
+                                    _colHeader('PAYEE / VENDOR', flex: 16),
+                                    _colHeader('PAYMENT MODE', flex: 12),
+                                    _colHeader(
+                                      'AMOUNT',
+                                      flex: 14,
+                                      alignRight: true,
+                                    ),
+                                    _colHeader('DESCRIPTION / PURPOSE', flex: 14),
+                                  ],
+                                ),
+                              ),
+                              ...filtered.map((exp) {
+                                final cat = _categoryOf(exp);
+                                final desc = exp.description.trim().isNotEmpty
+                                    ? exp.description.trim()
+                                    : (exp.title.trim().isNotEmpty
+                                        ? exp.title.trim()
+                                        : '-');
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFAFAFA),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFF1F5F9),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 18,
+                                        child: Text(
+                                          exp.voucherNo.isNotEmpty
+                                              ? exp.voucherNo
+                                              : 'EXP-${exp.id}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 12,
+                                        child: Text(
+                                          exp.date.isNotEmpty ? exp.date : '-',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            color: const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 14,
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFEF3C7),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              cat,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: const Color(0xFFB45309),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 16,
+                                        child: Text(
+                                          exp.payee.isNotEmpty
+                                              ? exp.payee
+                                              : '-',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 12,
+                                        child: Text(
+                                          exp.paymentMode.isNotEmpty
+                                              ? exp.paymentMode
+                                              : '-',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            color: const Color(0xFF334155),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 14,
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                            '₹${widget.formatCurrency(exp.totalPaid)}',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: const Color(0xFFDC2626),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        flex: 14,
+                                        child: Text(
+                                          desc,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            color: const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        ),
+            ),
+
+            // Footer
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 14 : 24,
+                vertical: 12,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    'Showing ${filtered.length} of ${widget.expenses.length} expense vouchers',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: const Color(0xFF64748B),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    'Filtered Outflow Total: ₹${widget.formatCurrency(total)}',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: const Color(0xFFDC2626),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _colHeader(String text, {required int flex, bool alignRight = false}) {
+    return Expanded(
+      flex: flex,
+      child: Align(
+        alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+        child: Text(
+          text,
+          style: GoogleFonts.inter(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF64748B),
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryPill({
+    required String label,
+    Color? dotColor,
+    required bool selected,
+    bool isGreenSelected = false,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected
+        ? (isGreenSelected ? const Color(0xFFECFDF5) : const Color(0xFFFEF3C7))
+        : Colors.white;
+    final border = selected
+        ? (isGreenSelected ? const Color(0xFF16A34A) : const Color(0xFFD97706))
+        : const Color(0xFFE2E8F0);
+    final fg = selected
+        ? (isGreenSelected ? const Color(0xFF166534) : const Color(0xFFB45309))
+        : const Color(0xFF334155);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border, width: selected ? 1.3 : 1.0),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dotColor != null) ...[
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -327,6 +327,13 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
                               backgroundColor: Colors.white,
                               strokeWidth: 2.5,
                               displacement: 20,
+                              notificationPredicate: const {
+                                AppRoute.people,
+                                AppRoute.transaction,
+                                AppRoute.splitCollect,
+                              }.contains(navigation.currentRoute)
+                                  ? (_) => false
+                                  : defaultScrollNotificationPredicate,
                               onRefresh: () async {
                                 setState(() {
                                   _refreshKey++;

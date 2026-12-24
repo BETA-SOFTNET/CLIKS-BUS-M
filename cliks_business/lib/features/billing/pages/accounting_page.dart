@@ -2412,18 +2412,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
         break;
     }
 
-    if (!isMobile) {
-      return content;
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        content,
-        const SizedBox(height: 12),
-        _buildMobileSectionFooter(_activeTab),
-      ],
-    );
+    return content;
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -8771,10 +8760,14 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     }
 
     List<String> categoriesForType(String type) {
-      if (type == 'Income / Sales') {
+      if (type == 'Income / Sales' ||
+          type == 'Credit Sale' ||
+          type == 'Customer Payment') {
         return const ['Sales Revenue', 'Other Income'];
       }
-      if (type == 'Expense') {
+      if (type == 'Expense' ||
+          type == 'Credit Purchase' ||
+          type == 'Supplier Payment') {
         return const [
           'Rent & Utilities',
           'Salary & Wages',
@@ -8786,8 +8779,31 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           'Other',
         ];
       }
-      return const ['Contra', 'Adjustment', 'Other'];
+      return const ['Contra', 'Bank Transfer', 'Adjustment', 'Other'];
     }
+
+    const entryTypeItems = [
+      DropdownMenuItem(value: 'Income / Sales', child: Text('Income / Sales')),
+      DropdownMenuItem(value: 'Credit Sale', child: Text('Credit Sale')),
+      DropdownMenuItem(
+        value: 'Customer Payment',
+        child: Text('Customer Payment'),
+      ),
+      DropdownMenuItem(value: 'Expense', child: Text('Expense')),
+      DropdownMenuItem(
+        value: 'Credit Purchase',
+        child: Text('Credit Purchase'),
+      ),
+      DropdownMenuItem(
+        value: 'Supplier Payment',
+        child: Text('Supplier Payment'),
+      ),
+      DropdownMenuItem(value: 'Bank Deposit', child: Text('Bank Deposit')),
+      DropdownMenuItem(
+        value: 'Bank Withdrawal',
+        child: Text('Bank Withdrawal'),
+      ),
+    ];
 
     showDialog(
       context: context,
@@ -8921,24 +8937,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                                 vertical: 12,
                                               ),
                                         ),
-                                        items: const [
-                                          DropdownMenuItem(
-                                            value: 'Income / Sales',
-                                            child: Text('Income / Sales'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Expense',
-                                            child: Text('Expense'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Transfer',
-                                            child: Text('Transfer'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Journal Entry',
-                                            child: Text('Journal Entry'),
-                                          ),
-                                        ],
+                                        items: entryTypeItems,
                                         onChanged: (val) {
                                           if (val != null) {
                                             setModalState(() {
@@ -9032,24 +9031,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                   vertical: 12,
                                 ),
                               ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Income / Sales',
-                                  child: Text('Income / Sales'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Expense',
-                                  child: Text('Expense'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Transfer',
-                                  child: Text('Transfer'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Journal Entry',
-                                  child: Text('Journal Entry'),
-                                ),
-                              ],
+                              items: entryTypeItems,
                               onChanged: (val) {
                                 if (val != null) {
                                   setModalState(() {
@@ -9704,7 +9686,12 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
                                   return;
                                 }
 
-                                final isExpense = entryType == 'Expense';
+                                final isExpense = const {
+                                  'Expense',
+                                  'Credit Purchase',
+                                  'Supplier Payment',
+                                  'Bank Withdrawal',
+                                }.contains(entryType);
                                 final dateFormatted =
                                     '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
                                 final custName = customerNameCtrl.text.trim();

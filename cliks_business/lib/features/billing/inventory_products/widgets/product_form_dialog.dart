@@ -67,7 +67,11 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
 
   String _unit = 'Pcs (Pieces)';
   bool _isExpiryApplicable = false;
+  DateTime? _mfgDate;
+  DateTime? _expiryDate;
   bool _hasWarranty = false;
+  String _warrantyPeriod = '1 Year';
+  final TextEditingController _customWarrantyCtrl = TextEditingController();
 
   // Group Product / Recipe (BOM)
   bool _isBomEnabled = false;
@@ -226,6 +230,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     _shelfCtrl.dispose();
     _binCtrl.dispose();
     _imageUrlCtrl.dispose();
+    _customWarrantyCtrl.dispose();
     _bomQtyCtrl.dispose();
     super.dispose();
   }
@@ -304,6 +309,17 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
       setState(() => _submitError = 'Stock quantity cannot be negative.');
       return;
     }
+    if (_isPhysicalProduct && _isExpiryApplicable && _expiryDate == null) {
+      setState(() => _submitError = 'Please select an expiry date.');
+      return;
+    }
+    if (_isPhysicalProduct &&
+        _hasWarranty &&
+        _warrantyPeriod == 'Custom' &&
+        _customWarrantyCtrl.text.trim().isEmpty) {
+      setState(() => _submitError = 'Please enter a custom warranty period.');
+      return;
+    }
 
     final catName = _selectedCategoryName.trim().isNotEmpty
         ? _selectedCategoryName.trim()
@@ -362,6 +378,16 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
       'is_unlimited': _isUnlimited || !_isPhysicalProduct,
       'warehouse_id': warehouseValue,
       'warehouse': warehouseValue,
+      'has_warranty': _hasWarranty ? 'Yes' : 'No',
+      if (_hasWarranty)
+        'warranty_period': _warrantyPeriod == 'Custom'
+            ? _customWarrantyCtrl.text.trim()
+            : _warrantyPeriod,
+      'is_perishable': _isExpiryApplicable ? 1 : 0,
+      if (_isExpiryApplicable && _mfgDate != null)
+        'mfg_date': _fmtIsoDate(_mfgDate!),
+      if (_isExpiryApplicable && _expiryDate != null)
+        'expiry_date': _fmtIsoDate(_expiryDate!),
       if (_imageUrlCtrl.text.trim().isNotEmpty)
         'image_url': _imageUrlCtrl.text.trim(),
     };
@@ -1282,86 +1308,194 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
           ),
           const SizedBox(height: 12),
 
-          // Expiry Applicable Checkbox
-          InkWell(
-            onTap: () =>
-                setState(() => _isExpiryApplicable = !_isExpiryApplicable),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  Checkbox(
-                    value: _isExpiryApplicable,
-                    onChanged: (v) =>
-                        setState(() => _isExpiryApplicable = v ?? false),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Expiry Applicable / Perishable Product',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        SizedBox(height: 1),
-                        Text(
-                          'Enable only for items with limited shelf-life (food, pharma, cosmetics). Leave unchecked for electronics, hardware, furniture, etc.',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
+          // Expiry Applicable & Warranty Details (2-column on desktop, stacked on mobile)
+          _responsiveRow(
+            isNarrow: isNarrow,
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _isExpiryApplicable
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFFE2E8F0),
                     ),
                   ),
-                ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InkWell(
+                        onTap: () => setState(
+                          () => _isExpiryApplicable = !_isExpiryApplicable,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Checkbox(
+                                value: _isExpiryApplicable,
+                                activeColor: const Color(0xFF166534),
+                                onChanged: (v) => setState(
+                                  () => _isExpiryApplicable = v ?? false,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Expiry Applicable / Perishable Product',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Enable for items with shelf-life (food, pharma, cosmetics).',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_isExpiryApplicable) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _datePickerField(
+                                label: 'MFG DATE',
+                                value: _mfgDate,
+                                onPick: (d) => setState(() => _mfgDate = d),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _datePickerField(
+                                label: 'EXPIRY DATE *',
+                                value: _expiryDate,
+                                onPick: (d) => setState(() => _expiryDate = d),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Warranty Details Yes/No
-          const Text(
-            'Warranty Details',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF15803D),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Warranty Details',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _warrantyBtn('Yes', _hasWarranty, () {
+                                  setState(() => _hasWarranty = true);
+                                }, isYes: true),
+                                _warrantyBtn('No', !_hasWarranty, () {
+                                  setState(() => _hasWarranty = false);
+                                }),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_hasWarranty) ...[
+                        const SizedBox(height: 12),
+                        _responsiveRow(
+                          isNarrow:
+                              isNarrow || _warrantyPeriod != 'Custom',
+                          children: [
+                            Expanded(
+                              child: _labeledDropdown<String>(
+                                label: 'WARRANTY PERIOD *',
+                                value: _warrantyPeriod,
+                                items: const [
+                                  '6 Months',
+                                  '1 Year',
+                                  '2 Years',
+                                  '3 Years',
+                                  '5 Years',
+                                  'Custom',
+                                ]
+                                    .map(
+                                      (w) => DropdownMenuItem(
+                                        value: w,
+                                        child: Text(w),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _warrantyPeriod = v);
+                                  }
+                                },
+                              ),
+                            ),
+                            if (_warrantyPeriod == 'Custom') ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _labeledInput(
+                                  label: 'CUSTOM WARRANTY *',
+                                  labelColor: const Color(0xFF15803D),
+                                  controller: _customWarrantyCtrl,
+                                  hint: 'e.g. 18 Months',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _warrantyBtn('Yes', _hasWarranty, () {
-                    setState(() => _hasWarranty = true);
-                  }),
-                  _warrantyBtn('No', !_hasWarranty, () {
-                    setState(() => _hasWarranty = false);
-                  }),
-                ],
-              ),
-            ),
+            ],
           ),
         ],
       ),
@@ -1680,13 +1814,104 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     );
   }
 
-  Widget _warrantyBtn(String label, bool active, VoidCallback onTap) {
+  String _fmtIsoDate(DateTime d) {
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  String _fmtDisplayDate(DateTime d) {
+    final day = d.day.toString().padLeft(2, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final y = d.year.toString().padLeft(4, '0');
+    return '$day/$m/$y';
+  }
+
+  Widget _datePickerField({
+    required String label,
+    required DateTime? value,
+    required ValueChanged<DateTime> onPick,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF15803D),
+            letterSpacing: 0.4,
+          ),
+        ),
+        const SizedBox(height: 5),
+        InkWell(
+          onTap: () async {
+            final now = DateTime.now();
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: value ?? now,
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100),
+            );
+            if (picked != null) onPick(picked);
+          },
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    value != null ? _fmtDisplayDate(value) : 'dd/mm/yyyy',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: value != null
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  LucideIcons.calendar,
+                  size: 14,
+                  color: Color(0xFF475569),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _warrantyBtn(
+    String label,
+    bool active,
+    VoidCallback onTap, {
+    bool isYes = false,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF64748B) : Colors.transparent,
+          color: active
+              ? (isYes ? const Color(0xFF166534) : const Color(0xFF64748B))
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(7),
         ),
         child: Text(

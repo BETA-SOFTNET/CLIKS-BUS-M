@@ -334,6 +334,7 @@ class PersonTransaction {
   final String status;
   final String? notes;
   final String? category;
+  final String? proofUrl;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -348,11 +349,24 @@ class PersonTransaction {
     this.status = 'active',
     this.notes,
     this.category,
+    this.proofUrl,
     this.createdAt,
     this.updatedAt,
   });
 
   factory PersonTransaction.fromJson(Map<String, dynamic> json) {
+    final rawProof = json['proof_url'] ??
+        json['proofUrl'] ??
+        json['bill_url'] ??
+        json['billUrl'] ??
+        json['receipt_url'] ??
+        json['receiptUrl'] ??
+        json['attachment_url'] ??
+        json['attachmentUrl'] ??
+        json['proof'] ??
+        json['attachment'];
+    final proofStr = rawProof?.toString().trim();
+
     return PersonTransaction(
       id: parseInt(json['id']),
       personId: parseInt(json['person_id'] ?? json['personId']),
@@ -364,6 +378,9 @@ class PersonTransaction {
       status: (json['status'] ?? 'active').toString().trim().toLowerCase(),
       notes: (json['notes'] ?? json['description'] ?? json['memo'])?.toString().trim(),
       category: json['category']?.toString().trim(),
+      proofUrl: (proofStr != null && proofStr.isNotEmpty && proofStr != 'null')
+          ? proofStr
+          : null,
       createdAt: parseDateTime(json['created_at'] ?? json['createdAt']),
       updatedAt: parseDateTime(json['updated_at'] ?? json['updatedAt']),
     );
@@ -381,11 +398,13 @@ class PersonTransaction {
       'status': status,
       if (notes != null) 'notes': notes,
       if (category != null) 'category': category,
+      if (proofUrl != null) 'proof_url': proofUrl,
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
       if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     };
   }
 
+  bool get hasProof => proofUrl != null && proofUrl!.trim().isNotEmpty;
   bool get isLent => type == 'lent';
   bool get isBorrowed => type == 'borrowed';
 }
@@ -1050,6 +1069,8 @@ class CreatePersonRequest {
   final String email;
   final String? company;
   final String? notes;
+  final double? openingNetExposure;
+  final String? exposureType;
 
   const CreatePersonRequest({
     required this.name,
@@ -1059,6 +1080,8 @@ class CreatePersonRequest {
     required this.email,
     this.company,
     this.notes,
+    this.openingNetExposure,
+    this.exposureType,
   });
 
   Map<String, dynamic> toJson() {
@@ -1070,6 +1093,12 @@ class CreatePersonRequest {
       'email': email.trim().toLowerCase(),
       if (company != null && company!.trim().isNotEmpty) 'company': company!.trim(),
       if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+      if (openingNetExposure != null && openingNetExposure! > 0) ...{
+        'opening_net_exposure': openingNetExposure,
+        'opening_balance': openingNetExposure,
+      },
+      if (exposureType != null && exposureType!.trim().isNotEmpty)
+        'exposure_type': exposureType!.trim().toLowerCase(),
     };
   }
 }
@@ -1078,28 +1107,42 @@ class CreatePersonRequest {
 class UpdatePersonRequest {
   final String? name;
   final String? phone;
+  final String? email;
   final String? relationship;
   final String? roleType;
   final String? company;
   final String? notes;
+  final double? openingNetExposure;
+  final String? exposureType;
 
   const UpdatePersonRequest({
     this.name,
     this.phone,
+    this.email,
     this.relationship,
     this.roleType,
     this.company,
     this.notes,
+    this.openingNetExposure,
+    this.exposureType,
   });
 
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     if (name != null && name!.trim().isNotEmpty) map['name'] = name!.trim();
     if (phone != null && phone!.trim().isNotEmpty) map['phone'] = phone!.replaceAll(RegExp(r'\s+'), '').trim();
+    if (email != null && email!.trim().isNotEmpty) map['email'] = email!.trim().toLowerCase();
     if (relationship != null && relationship!.trim().isNotEmpty) map['relationship'] = relationship!.trim();
     if (roleType != null && roleType!.trim().isNotEmpty) map['role_type'] = roleType!.trim();
     if (company != null && company!.trim().isNotEmpty) map['company'] = company!.trim();
     if (notes != null && notes!.trim().isNotEmpty) map['notes'] = notes!.trim();
+    if (openingNetExposure != null) {
+      map['opening_net_exposure'] = openingNetExposure;
+      map['opening_balance'] = openingNetExposure;
+    }
+    if (exposureType != null && exposureType!.trim().isNotEmpty) {
+      map['exposure_type'] = exposureType!.trim().toLowerCase();
+    }
     return map;
   }
 }

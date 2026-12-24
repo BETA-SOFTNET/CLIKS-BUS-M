@@ -142,9 +142,13 @@ class SalesOrderItemModel {
     return {
       if (productId != null && productId!.isNotEmpty) 'product_id': parsedId ?? productId,
       'name': name,
+      'quantity': qty,
       'qty': qty,
-      'rate': rate,
+      'price': double.parse(rate.toStringAsFixed(2)),
+      'rate': double.parse(rate.toStringAsFixed(2)),
+      'gst': gstRate,
       'gst_rate': gstRate,
+      'discount': discountPercent,
       if (discountPercent > 0) 'discount_percent': discountPercent,
       'total': double.parse(calculatedTotal.toStringAsFixed(2)),
     };
@@ -391,27 +395,36 @@ class SalesOrderModel {
     final parsedCustId = customerId != null ? int.tryParse(customerId!) : null;
     final effectiveBranch = branchId ?? activeBranchId;
     final parsedBranch = effectiveBranch != null ? int.tryParse(effectiveBranch) : null;
+    final totalDiscount = items.fold<double>(0.0, (sum, i) => sum + i.discountAmount);
+    final pendingAmount = (grandTotal - advanceAmount).clamp(0.0, double.infinity);
 
     return {
       if (customerId != null && customerId!.isNotEmpty)
         'customer_id': parsedCustId ?? customerId,
+      'customer': customerName,
       'customer_name': customerName,
-      if (orderNumber.isNotEmpty) 'order_number': orderNumber,
+      'order_number': orderNumber,
+      if (rawOrderDate.isNotEmpty) 'date': rawOrderDate,
       if (rawOrderDate.isNotEmpty) 'order_date': rawOrderDate,
       if (rawDeliveryDate.isNotEmpty) 'delivery_date': rawDeliveryDate,
-      'status': normalizedStatus.isEmpty ? 'pending' : normalizedStatus,
+      'status': normalizedStatus.isEmpty ? 'Draft' : status,
       'subtotal': double.parse(subtotal.toStringAsFixed(2)),
+      'total_discount': double.parse(totalDiscount.toStringAsFixed(2)),
+      'total_tax': double.parse(taxTotal.toStringAsFixed(2)),
       'tax_total': double.parse(taxTotal.toStringAsFixed(2)),
       'grand_total': double.parse(grandTotal.toStringAsFixed(2)),
+      'advance_amount': double.parse(advanceAmount.toStringAsFixed(2)),
+      'pending_amount': double.parse(pendingAmount.toStringAsFixed(2)),
+      'shipping_charge': double.parse(shippingCharge.toStringAsFixed(2)),
       if (notes.isNotEmpty) 'notes': notes,
       if (effectiveBranch != null && effectiveBranch.isNotEmpty)
         'branch_id': parsedBranch ?? effectiveBranch,
+      'customer_phone': customerPhone,
       if (customerPhone.isNotEmpty) 'phone': customerPhone,
+      'customer_gstin': customerGstin,
       if (customerGstin.isNotEmpty) 'gstin': customerGstin,
-      if (billingAddress.isNotEmpty) 'billing_address': billingAddress,
-      if (shippingAddress.isNotEmpty) 'shipping_address': shippingAddress,
-      if (advanceAmount > 0) 'advance_amount': double.parse(advanceAmount.toStringAsFixed(2)),
-      if (shippingCharge > 0) 'shipping_charge': double.parse(shippingCharge.toStringAsFixed(2)),
+      'billing_address': billingAddress,
+      'shipping_address': shippingAddress,
       'items': items.map((e) => e.toJson()).toList(),
     };
   }

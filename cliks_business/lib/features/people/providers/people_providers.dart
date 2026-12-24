@@ -266,6 +266,9 @@ class PeopleNotifier extends StateNotifier<PeopleState> {
     required double amount,
     required String date,
     String? description,
+    Uint8List? proofBytes,
+    String? proofFileName,
+    String? proofFilePath,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -275,6 +278,9 @@ class PeopleNotifier extends StateNotifier<PeopleState> {
         amount: amount,
         date: date,
         description: description,
+        proofBytes: proofBytes,
+        proofFileName: proofFileName,
+        proofFilePath: proofFilePath,
       );
       final updated = [tx, ...state.transactions];
       state = state.copyWith(isLoading: false, transactions: updated);

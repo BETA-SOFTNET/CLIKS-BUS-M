@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../purchases/suppliers/utils/supplier_form_validators.dart';
 import '../customers/models/customer_models.dart';
 
 class CustomerFormData {
@@ -19,6 +21,7 @@ class CustomerFormData {
   final double creditLimit;
   final int dueDays;
   final String preferredReminder;
+  final int openingLoyaltyPoints;
   final String accountStatus;
 
   CustomerFormData({
@@ -38,6 +41,7 @@ class CustomerFormData {
     this.creditLimit = 50000.0,
     this.dueDays = 30,
     this.preferredReminder = 'WhatsApp',
+    this.openingLoyaltyPoints = 0,
     this.accountStatus = 'Active',
   });
 
@@ -72,6 +76,8 @@ class CustomerFormData {
       'due_days': dueDays,
       'preferred_reminder': preferredReminder,
       'preferred_contact': preferredReminder,
+      'opening_loyalty_points': openingLoyaltyPoints,
+      'loyalty_points': openingLoyaltyPoints,
       'status': accountStatus.toLowerCase(),
     };
   }
@@ -115,6 +121,7 @@ class _CustomerRegistrationDialogState
   final _openingBalanceCtrl = TextEditingController(text: '0');
   final _creditLimitCtrl = TextEditingController(text: '50000');
   final _dueDaysCtrl = TextEditingController(text: '30');
+  final _openingLoyaltyPointsCtrl = TextEditingController(text: '0');
 
   String _customerType = 'Wholesale';
   String _taxType = 'Registered Business';
@@ -124,6 +131,7 @@ class _CustomerRegistrationDialogState
   int _addressCharCount = 0;
   bool _isSubmitting = false;
   bool _isVerifyingGstin = false;
+  bool _hasAttemptedSubmit = false;
   GstinVerificationModel? _gstinResult;
   String? _gstinError;
   String? _submitError;
@@ -152,6 +160,7 @@ class _CustomerRegistrationDialogState
       _openingBalanceCtrl.text = initial.openingBalance.toStringAsFixed(0);
       _creditLimitCtrl.text = initial.creditLimit.toStringAsFixed(0);
       _dueDaysCtrl.text = initial.dueDays.toString();
+      _openingLoyaltyPointsCtrl.text = initial.loyaltyPoints.toString();
 
       const validTypes = ['Wholesale', 'Retail', 'Distributor', 'VIP'];
       if (validTypes.contains(initial.customerType)) {
@@ -196,6 +205,7 @@ class _CustomerRegistrationDialogState
     _openingBalanceCtrl.dispose();
     _creditLimitCtrl.dispose();
     _dueDaysCtrl.dispose();
+    _openingLoyaltyPointsCtrl.dispose();
     super.dispose();
   }
 
@@ -244,36 +254,117 @@ class _CustomerRegistrationDialogState
     }
   }
 
+  static final RegExp _bnxEmailRegex = RegExp(
+    r'^[a-zA-Z0-9._+-]{3,}@bnxmail\.com$',
+    caseSensitive: false,
+  );
+  static final RegExp _phoneRegex = RegExp(r'^[0-9]{10}$');
+  static final RegExp _panRegex = RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$');
+  static final RegExp _websiteRegex = RegExp(
+    r'^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$',
+  );
+
+  String? _phoneErrorText(String raw, {required bool isRequired}) {
+    final val = raw.trim();
+    if (val.isEmpty) {
+      return isRequired && _hasAttemptedSubmit
+          ? 'Phone number is required.'
+          : null;
+    }
+    if (!_phoneRegex.hasMatch(val)) {
+      return 'Phone number must be 10 digits (${val.length}/10).';
+    }
+    return null;
+  }
+
+  bool _isEmailInvalid() {
+    final val = _emailCtrl.text.trim();
+    if (val.isEmpty) return _hasAttemptedSubmit;
+    return !_bnxEmailRegex.hasMatch(val);
+  }
+
   Future<void> _handleSubmit() async {
-    if (_nameCtrl.text.trim().isEmpty) {
-      setState(() => _submitError = 'Please enter customer name');
+    setState(() => _hasAttemptedSubmit = true);
+
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _submitError = 'Please enter customer name.');
+      return;
+    }
+    if (name.length < 2) {
+      setState(() => _submitError = 'Customer name must be at least 2 characters.');
+      return;
+    }
+
+    final phone = _phoneCtrl.text.trim();
+    if (!_phoneRegex.hasMatch(phone)) {
+      setState(() => _submitError = 'Please enter a valid 10-digit phone number.');
+      return;
+    }
+
+    final altPhone = _altPhoneCtrl.text.trim();
+    if (altPhone.isNotEmpty && !_phoneRegex.hasMatch(altPhone)) {
+      setState(() => _submitError = 'Alternate phone number must be exactly 10 digits.');
+      return;
+    }
+
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || !_bnxEmailRegex.hasMatch(email)) {
+      setState(
+        () => _submitError =
+            'Please enter a valid @bnxmail.com email address (at least 3 characters before @).',
+      );
+      return;
+    }
+
+    final website = _websiteCtrl.text.trim();
+    if (website.isNotEmpty && !_websiteRegex.hasMatch(website)) {
+      setState(() => _submitError = 'Please enter a valid website URL.');
       return;
     }
 
     final openingBal = double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0.0;
     final creditLim = double.tryParse(_creditLimitCtrl.text.trim()) ?? 50000.0;
     final dueDays = int.tryParse(_dueDaysCtrl.text.trim()) ?? 30;
-    if (creditLim < 0 || dueDays < 0) {
-      setState(() => _submitError = 'Credit limit and due days cannot be negative.');
+    final openingLoyaltyPoints =
+        int.tryParse(_openingLoyaltyPointsCtrl.text.trim()) ?? 0;
+    if (creditLim < 0 || dueDays < 0 || openingLoyaltyPoints < 0) {
+      setState(
+        () => _submitError =
+            'Credit limit, due days, and opening loyalty points cannot be negative.',
+      );
       return;
     }
 
-    final cleanedGstin = _gstinCtrl.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
-    if (cleanedGstin.isNotEmpty && !RegExp(r'^[A-Z0-9]{15}$').hasMatch(cleanedGstin)) {
-      setState(() => _submitError = 'GSTIN must contain exactly 15 alphanumeric characters.');
+    final cleanedGstin =
+        _gstinCtrl.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    if (cleanedGstin.isNotEmpty &&
+        !RegExp(r'^[A-Z0-9]{15}$').hasMatch(cleanedGstin)) {
+      setState(
+        () => _submitError =
+            'GSTIN must contain exactly 15 alphanumeric characters.',
+      );
+      return;
+    }
+
+    final cleanedPan = _panCtrl.text.trim().toUpperCase();
+    if (cleanedPan.isNotEmpty && !_panRegex.hasMatch(cleanedPan)) {
+      setState(
+        () => _submitError = 'PAN must be 10 characters (e.g. ABCDE1234F).',
+      );
       return;
     }
 
     final data = CustomerFormData(
-      name: _nameCtrl.text.trim(),
+      name: name,
       shopName: _shopCtrl.text.trim(),
       customerType: _customerType,
-      phone: _phoneCtrl.text.trim(),
-      alternatePhone: _altPhoneCtrl.text.trim(),
-      email: _emailCtrl.text.trim(),
-      website: _websiteCtrl.text.trim(),
+      phone: phone,
+      alternatePhone: altPhone,
+      email: email,
+      website: website,
       gstin: cleanedGstin,
-      panNumber: _panCtrl.text.trim().toUpperCase(),
+      panNumber: cleanedPan,
       taxType: _taxType,
       placeOfSupply: _placeCtrl.text.trim(),
       shippingAddress: _addressCtrl.text.trim(),
@@ -281,6 +372,7 @@ class _CustomerRegistrationDialogState
       creditLimit: creditLim,
       dueDays: dueDays,
       preferredReminder: _preferredReminder,
+      openingLoyaltyPoints: openingLoyaltyPoints,
       accountStatus: _accountStatus,
     );
 
@@ -597,6 +689,11 @@ class _CustomerRegistrationDialogState
       hintText: 'e.g. Rajesh Gupta',
       controller: _nameCtrl,
       prefixIcon: LucideIcons.user,
+      inputFormatters: [LengthLimitingTextInputFormatter(100)],
+      onChanged: (_) => setState(() {}),
+      errorText: _hasAttemptedSubmit && _nameCtrl.text.trim().length < 2
+          ? 'Enter customer name (min 2 characters).'
+          : null,
     );
 
     final shopNameField = _buildInputField(
@@ -604,6 +701,7 @@ class _CustomerRegistrationDialogState
       hintText: 'e.g. Gupta Groceries World',
       controller: _shopCtrl,
       prefixIcon: LucideIcons.store,
+      inputFormatters: [LengthLimitingTextInputFormatter(100)],
     );
 
     final customerTypeField = _buildDropdownField(
@@ -621,22 +719,32 @@ class _CustomerRegistrationDialogState
       isRequired: true,
       hintText: 'e.g. 9876543210',
       controller: _phoneCtrl,
+      onChanged: (_) => setState(() {}),
+      errorText: _phoneErrorText(_phoneCtrl.text, isRequired: true),
     );
 
     final altPhoneField = _buildPhoneInputField(
       label: 'Alternate Phone',
       hintText: 'e.g. 9123456780',
       controller: _altPhoneCtrl,
+      onChanged: (_) => setState(() {}),
+      errorText: _phoneErrorText(_altPhoneCtrl.text, isRequired: false),
     );
 
+    final emailInvalid = _isEmailInvalid();
     final emailField = _buildInputField(
       label: 'Email Address',
+      isRequired: true,
       importantTag: '(important)',
       hintText: 'e.g. customer@bnxmail.com',
       controller: _emailCtrl,
       prefixIcon: LucideIcons.mail,
       helperText: 'Please use a @bnxmail.com email address.',
+      helperColor: emailInvalid ? const Color(0xFFEF4444) : null,
+      hasErrorBorder: emailInvalid,
       keyboardType: TextInputType.emailAddress,
+      inputFormatters: SupplierFormValidators.emailFormatters,
+      onChanged: (_) => setState(() {}),
     );
 
     final websiteField = _buildInputField(
@@ -645,6 +753,7 @@ class _CustomerRegistrationDialogState
       controller: _websiteCtrl,
       prefixIcon: LucideIcons.globe,
       keyboardType: TextInputType.url,
+      inputFormatters: SupplierFormValidators.websiteFormatters,
     );
 
     if (isMobile) {
@@ -724,6 +833,7 @@ class _CustomerRegistrationDialogState
                 hintText: 'e.g. 27AABCU9603R1ZN',
                 controller: _gstinCtrl,
                 prefixIcon: LucideIcons.creditCard,
+                inputFormatters: SupplierFormValidators.gstinFormatters,
               ),
             ),
             if (widget.onVerifyGstin != null) ...[
@@ -802,6 +912,7 @@ class _CustomerRegistrationDialogState
       hintText: 'e.g. ABCDE1234F',
       controller: _panCtrl,
       prefixIcon: LucideIcons.idCard,
+      inputFormatters: SupplierFormValidators.panFormatters,
     );
 
     final taxTypeField = _buildDropdownField(
@@ -823,6 +934,7 @@ class _CustomerRegistrationDialogState
       hintText: 'Delhi',
       controller: _placeCtrl,
       prefixIcon: LucideIcons.mapPin,
+      inputFormatters: SupplierFormValidators.cityFormatters,
     );
 
     final addressField = Column(
@@ -957,7 +1069,11 @@ class _CustomerRegistrationDialogState
       controller: _openingBalanceCtrl,
       prefixText: '₹ ',
       helperText: 'Use negative for advance payment',
-      keyboardType: TextInputType.number,
+      keyboardType: const TextInputType.numberWithOptions(
+        signed: true,
+        decimal: true,
+      ),
+      inputFormatters: SupplierFormValidators.openingBalanceFormatters,
     );
 
     final creditLimitField = _buildInputField(
@@ -965,7 +1081,8 @@ class _CustomerRegistrationDialogState
       hintText: '50000',
       controller: _creditLimitCtrl,
       prefixText: '₹ ',
-      keyboardType: TextInputType.number,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: SupplierFormValidators.creditLimitFormatters,
     );
 
     final dueDaysField = _buildInputField(
@@ -974,6 +1091,10 @@ class _CustomerRegistrationDialogState
       controller: _dueDaysCtrl,
       prefixIcon: LucideIcons.calendar,
       keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(4),
+      ],
     );
 
     final reminderField = _buildDropdownField(
@@ -984,6 +1105,18 @@ class _CustomerRegistrationDialogState
       onChanged: (val) {
         if (val != null) setState(() => _preferredReminder = val);
       },
+    );
+
+    final openingLoyaltyPointsField = _buildInputField(
+      label: 'Opening Loyalty Points',
+      hintText: '0',
+      controller: _openingLoyaltyPointsCtrl,
+      prefixIcon: LucideIcons.star,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(9),
+      ],
     );
 
     final accountStatusField = _buildDropdownField(
@@ -1007,6 +1140,8 @@ class _CustomerRegistrationDialogState
           const SizedBox(height: 12),
           reminderField,
           const SizedBox(height: 12),
+          openingLoyaltyPointsField,
+          const SizedBox(height: 12),
           accountStatusField,
         ],
       );
@@ -1029,10 +1164,14 @@ class _CustomerRegistrationDialogState
           ],
         ),
         const SizedBox(height: 14),
-        // Row 2: Account Status
-        SizedBox(
-          width: 200,
-          child: accountStatusField,
+        // Row 2: Opening Loyalty Points, Account Status
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 200, child: openingLoyaltyPointsField),
+            const SizedBox(width: 12),
+            SizedBox(width: 200, child: accountStatusField),
+          ],
         ),
       ],
     );
@@ -1164,8 +1303,14 @@ class _CustomerRegistrationDialogState
     IconData? prefixIcon,
     String? prefixText,
     String? helperText,
+    Color? helperColor,
+    String? errorText,
+    bool hasErrorBorder = false,
     TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
+    ValueChanged<String>? onChanged,
   }) {
+    final showRedBorder = hasErrorBorder || errorText != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1189,7 +1334,7 @@ class _CustomerRegistrationDialogState
                 ),
               if (importantTag != null)
                 TextSpan(
-                  text: ' $importantTag',
+                  text: isRequired ? importantTag : ' $importantTag',
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -1205,11 +1350,17 @@ class _CustomerRegistrationDialogState
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(
+              color: showRedBorder
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFFE2E8F0),
+            ),
           ),
           child: TextField(
             controller: controller,
             keyboardType: keyboardType,
+            inputFormatters: inputFormatters,
+            onChanged: onChanged,
             style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
             decoration: InputDecoration(
               isDense: true,
@@ -1247,13 +1398,22 @@ class _CustomerRegistrationDialogState
             ),
           ),
         ),
-        if (helperText != null) ...[
+        if (errorText != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            errorText,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: Color(0xFFEF4444),
+            ),
+          ),
+        ] else if (helperText != null) ...[
           const SizedBox(height: 4),
           Text(
             helperText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
-              color: Color(0xFF64748B),
+              color: helperColor ?? const Color(0xFF64748B),
             ),
           ),
         ],
@@ -1266,6 +1426,8 @@ class _CustomerRegistrationDialogState
     bool isRequired = false,
     required String hintText,
     required TextEditingController controller,
+    String? errorText,
+    ValueChanged<String>? onChanged,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1297,7 +1459,11 @@ class _CustomerRegistrationDialogState
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(
+              color: errorText != null
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFFE2E8F0),
+            ),
           ),
           child: Row(
             children: [
@@ -1342,6 +1508,8 @@ class _CustomerRegistrationDialogState
                 child: TextField(
                   controller: controller,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: SupplierFormValidators.phoneFormatters,
+                  onChanged: onChanged,
                   style: const TextStyle(
                     fontSize: 13,
                     color: Color(0xFF0F172A),
@@ -1370,6 +1538,16 @@ class _CustomerRegistrationDialogState
             ],
           ),
         ),
+        if (errorText != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            errorText,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: Color(0xFFEF4444),
+            ),
+          ),
+        ],
       ],
     );
   }

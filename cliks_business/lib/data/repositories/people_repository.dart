@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
 import '../../core/network/api_exception.dart';
 import '../../core/network/cliks_auth_service.dart';
 import '../models/people_models.dart';
@@ -261,19 +263,86 @@ class PeopleRepository {
     required double amount,
     required String date,
     String? description,
+    Uint8List? proofBytes,
+    String? proofFileName,
+    String? proofFilePath,
     String? email,
   }) async {
-    final res = await _send('POST', 
-      '/api/v1/people/$personId/transactions',
-      body: {
-        'type': type,
-        'amount': amount,
-        'date': date,
-        if (description != null && description.isNotEmpty)
-          'description': description,
-      },
-      email: email,
-    );
+    dynamic res;
+    final hasProofFile = (proofBytes != null && proofBytes.isNotEmpty) ||
+        (proofFilePath != null && proofFilePath.isNotEmpty);
+
+    if (hasProofFile) {
+      final token =
+          await CliksAuthService.instance.ensureValidCliksToken(
+        accountEmail: email,
+      );
+      if (token == null || token.isEmpty) {
+        throw const CliksAuthException(
+          statusCode: 401,
+          message: 'Session expired. Please sign in again.',
+          errorCode: 'UNAUTHENTICATED',
+          isSessionExpired: true,
+        );
+      }
+
+      final uri = Uri.parse(
+        '${CliksAuthService.instance.baseUrl}/people/$personId/transactions',
+      );
+      final request = http.MultipartRequest('POST', uri);
+      request.headers['Authorization'] = 'Bearer $token';
+      request.headers['Accept'] = 'application/json';
+      request.fields['type'] = type;
+      request.fields['amount'] = amount.toString();
+      request.fields['date'] = date;
+      if (description != null && description.isNotEmpty) {
+        request.fields['description'] = description;
+      }
+
+      final fileName = (proofFileName != null && proofFileName.isNotEmpty)
+          ? proofFileName
+          : 'proof_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+      if (proofBytes != null && proofBytes.isNotEmpty) {
+        request.files.add(
+          http.MultipartFile.fromBytes('proof', proofBytes, filename: fileName),
+        );
+      } else if (proofFilePath != null && proofFilePath.isNotEmpty) {
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            'proof',
+            proofFilePath,
+            filename: fileName,
+          ),
+        );
+      }
+
+      final streamed = await request.send();
+      final response = await http.Response.fromStream(streamed);
+      res = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String msg = 'Request failed (${response.statusCode})';
+        if (res is Map) {
+          msg = res['error']?['message']?.toString() ??
+              res['message']?.toString() ??
+              msg;
+        }
+        throw ApiException(statusCode: response.statusCode, message: msg);
+      }
+    } else {
+      res = await _send(
+        'POST',
+        '/api/v1/people/$personId/transactions',
+        body: {
+          'type': type,
+          'amount': amount,
+          'date': date,
+          if (description != null && description.isNotEmpty)
+            'description': description,
+        },
+        email: email,
+      );
+    }
     if (res is Map) {
       final map = Map<String, dynamic>.from(res);
       if (map['success'] == false || map['status'] == 'error') {

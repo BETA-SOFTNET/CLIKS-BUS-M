@@ -483,24 +483,6 @@ class _GstPageState extends ConsumerState<GstPage> {
     // ─── MOBILE OS REDESIGN (Android & iOS) ───
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
-      floatingActionButton: _activeTab == 2
-          ? FloatingActionButton.extended(
-              heroTag: 'mobile_gst_summary_fab',
-              onPressed: _downloadGstr3bReport,
-              backgroundColor: const Color(0xFF166534),
-              foregroundColor: Colors.white,
-              elevation: 4,
-              icon: const Icon(LucideIcons.download, size: 16),
-              label: const Text(
-                'Download Summary',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.1,
-                ),
-              ),
-            )
-          : null,
       body: SafeArea(
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),

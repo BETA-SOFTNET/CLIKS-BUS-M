@@ -223,6 +223,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           AppRoute.regularizeMissedPunch,
                           AppRoute.staff,
                           AppRoute.hr,
+                          AppRoute.betaClub,
                         ].contains(navigation.currentRoute)) ...[
                           Container(
                             clipBehavior: Clip.antiAlias,
@@ -339,7 +340,7 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                   case AppRoute.expenses:
                                     return 'Expenses';
                                   case AppRoute.gst:
-                                    return 'GST Compliance';
+                                    return 'GST and Tax Compliance';
                                   case AppRoute.billing:
                                     return 'Sales Invoice';
                                   case AppRoute.simpleBilling:

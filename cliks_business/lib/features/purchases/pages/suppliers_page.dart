@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -263,7 +265,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     // ─── MOBILE OS REDESIGNED VIEW (Matching Reports / Barcode / Marketing) ───
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
-      floatingActionButton: isMobile
+      floatingActionButton: isMobile && _activeTab == 0
           ? Padding(
               padding: const EdgeInsets.only(bottom: 76),
               child: FloatingActionButton(
@@ -465,18 +467,32 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Download Suppliers (CSV)',
+                onPressed: _handleExportSuppliersCsv,
+                icon: const Icon(LucideIcons.download, size: 15, color: Colors.white),
+                style: IconButton.styleFrom(
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
+                  padding: const EdgeInsets.all(6),
+                  minimumSize: const Size(30, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              const SizedBox(width: 6),
               OutlinedButton.icon(
                 onPressed: _showBulkImportDialog,
                 icon: const Icon(LucideIcons.uploadCloud, size: 12, color: Colors.white),
                 label: const Text(
-                  'Bulk Import (CSV)',
+                  'Import CSV',
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
                   backgroundColor: Colors.white.withValues(alpha: 0.1),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -1157,15 +1173,67 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                 );
 
                 if (isNarrow) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  final activeFiltersCount =
+                      (_selectedSort != 'Sort: Newest First' ? 1 : 0) +
+                      (_selectedStatus != 'Status: All' ? 1 : 0) +
+                      (_selectedType != 'Type: All' ? 1 : 0) +
+                      (_selectedBalanceFilter != 'Balance: All' ? 1 : 0);
+
+                  return Row(
                     children: [
-                      searchBox,
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [sortDropdown, statusDropdown, typeDropdown, balanceDropdown],
+                      Expanded(child: searchBox),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => _openMobileFiltersSheet(context),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: activeFiltersCount > 0
+                                ? const Color(0xFFECFDF5)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: activeFiltersCount > 0
+                                  ? const Color(0xFF16A34A)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.slidersHorizontal,
+                                size: 16,
+                                color: activeFiltersCount > 0
+                                    ? const Color(0xFF166534)
+                                    : const Color(0xFF475569),
+                              ),
+                              if (activeFiltersCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF166534),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '$activeFiltersCount',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   );
@@ -1284,13 +1352,158 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     );
   }
 
+  void _openMobileFiltersSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Filter & Sort Suppliers',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _selectedSort = 'Sort: Newest First';
+                              _selectedStatus = 'Status: All';
+                              _selectedType = 'Type: All';
+                              _selectedBalanceFilter = 'Balance: All';
+                            });
+                            setSheetState(() {});
+                          },
+                          child: const Text(
+                            'Reset',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFilterDropdown(
+                      value: _selectedSort,
+                      isExpanded: true,
+                      items: const [
+                        'Sort: Newest First',
+                        'Sort: Oldest First',
+                        'Sort: Name A-Z',
+                        'Sort: Name Z-A',
+                        'Sort: Highest Payable',
+                        'Sort: Lowest Payable',
+                        'Sort: Highest Credit Limit',
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _selectedSort = val);
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    _buildFilterDropdown(
+                      value: _selectedStatus,
+                      isExpanded: true,
+                      items: const [
+                        'Status: All',
+                        'Status: Connected',
+                        'Status: Active',
+                        'Status: Inactive',
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _selectedStatus = val);
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    _buildFilterDropdown(
+                      value: _selectedType,
+                      isExpanded: true,
+                      items: const [
+                        'Type: All',
+                        'Type: Registered',
+                        'Type: Unregistered',
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _selectedType = val);
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    _buildFilterDropdown(
+                      value: _selectedBalanceFilter,
+                      isExpanded: true,
+                      items: const [
+                        'Balance: All',
+                        'Balance: Outstanding',
+                        'Balance: Advance',
+                        'Balance: Zero',
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _selectedBalanceFilter = val);
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF166534),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Text(
+                        'Apply Filters',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildFilterDropdown({
     required String value,
     required List<String> items,
     required ValueChanged<String?> onChanged,
+    bool isExpanded = false,
   }) {
     return Container(
-      height: 42,
+      height: isExpanded ? 38 : 42,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
@@ -1301,13 +1514,14 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
         child: DropdownButton<String>(
           value: value,
           isDense: true,
+          isExpanded: isExpanded,
           iconSize: 16,
           icon: const Icon(LucideIcons.chevronDown, size: 14, color: Color(0xFF64748B)),
           style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
           selectedItemBuilder: (context) {
             return items.map((it) {
               return ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
+                constraints: BoxConstraints(maxWidth: isExpanded ? 240 : 150),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(it, overflow: TextOverflow.ellipsis, maxLines: 1),
@@ -3174,15 +3388,46 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 
   Future<void> _handleExportSuppliersCsv() async {
     try {
-      final csv = await ref.read(supplierStateProvider.notifier).exportSuppliers();
+      var csv = '';
+      try {
+        csv = await ref.read(supplierStateProvider.notifier).exportSuppliers();
+      } catch (_) {
+        // Fallback to local suppliers list if backend export endpoint fails
+      }
+
+      if (csv.trim().isEmpty && _suppliers.isNotEmpty) {
+        final buf = StringBuffer('name,company,phone,email,gstin,address,credit_limit,outstanding_payable\n');
+        for (final s in _suppliers) {
+          String esc(String v) => '"${v.replaceAll('"', '""')}"';
+          buf.writeln(
+            '${esc(s.name)},${esc(s.company)},${esc(s.phone)},${esc(s.email)},${esc(s.gstin)},${esc(s.address)},${s.creditLimit.toStringAsFixed(2)},${s.runningPayable.toStringAsFixed(2)}',
+          );
+        }
+        csv = buf.toString();
+      }
+
       if (!mounted) return;
+      if (csv.trim().isEmpty) {
+        AppSnackbar.show(
+          context,
+          'No supplier records available to export.',
+          type: SnackType.warning,
+        );
+        return;
+      }
+
       await Clipboard.setData(ClipboardData(text: csv));
+      await FileSaver.instance.saveFile(
+        name: 'suppliers_export_${DateTime.now().millisecondsSinceEpoch}',
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        fileExtension: 'csv',
+        mimeType: MimeType.csv,
+      );
+
       if (!mounted) return;
       AppSnackbar.show(
         context,
-        csv.isEmpty
-            ? 'No supplier records returned from export.'
-            : 'Suppliers CSV exported (${csv.split('\n').length} lines) & copied to clipboard.',
+        'Suppliers CSV exported (${csv.trim().split('\n').length} lines) & copied to clipboard.',
         type: SnackType.success,
       );
     } catch (e) {
@@ -3617,6 +3862,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   void _showBulkImportDialog() {
     final csvCtrl = TextEditingController();
     var importing = false;
+    String? dialogError;
 
     showDialog(
       context: context,
@@ -3636,26 +3882,92 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             ],
           ),
           content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Paste CSV rows with header:\nname,company,phone,email,gstin,address',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: csvCtrl,
-                  maxLines: 5,
-                  style: const TextStyle(fontSize: 12),
-                  decoration: InputDecoration(
-                    hintText: 'Alpha Traders,Alpha Pvt Ltd,9876543210,alpha@bnxmail.com,27AAAAA0000A1Z5,Mumbai',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Upload a .csv file or paste CSV rows with header:\nname,company,phone,email,gstin,address',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: importing
+                            ? null
+                            : () async {
+                                try {
+                                  final res = await FilePicker.pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: const ['csv', 'txt'],
+                                    withData: true,
+                                  );
+                                  if (res == null || res.files.isEmpty) return;
+                                  final file = res.files.first;
+                                  if (file.bytes != null) {
+                                    csvCtrl.text = utf8.decode(
+                                      file.bytes!,
+                                      allowMalformed: true,
+                                    );
+                                    setModalState(() => dialogError = null);
+                                  }
+                                } catch (e) {
+                                  setModalState(
+                                    () => dialogError = 'Unable to read CSV file: $e',
+                                  );
+                                }
+                              },
+                        icon: const Icon(LucideIcons.upload, size: 14),
+                        label: const Text('Upload .CSV', style: TextStyle(fontSize: 12)),
+                      ),
+                      TextButton.icon(
+                        onPressed: importing
+                            ? null
+                            : () {
+                                csvCtrl.text =
+                                    'name,company,phone,email,gstin,address\nAlpha Traders,Alpha Pvt Ltd,9876543210,alpha@bnxmail.com,27AAAAA0000A1Z5,Mumbai';
+                                setModalState(() => dialogError = null);
+                              },
+                        icon: const Icon(LucideIcons.fileText, size: 14),
+                        label: const Text('Insert Sample', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: csvCtrl,
+                    maxLines: 5,
+                    onChanged: (_) {
+                      if (dialogError != null) {
+                        setModalState(() => dialogError = null);
+                      }
+                    },
+                    style: const TextStyle(fontSize: 12),
+                    decoration: InputDecoration(
+                      hintText:
+                          'e.g. Alpha Traders,Alpha Pvt Ltd,9876543210,alpha@bnxmail.com,27AAAAA0000A1Z5,Mumbai',
+                      hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                  if (dialogError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      dialogError!,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFFDC2626),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -3666,7 +3978,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                   : () async {
                       final raw = csvCtrl.text.trim();
                       if (raw.isEmpty) {
-                        AppSnackbar.show(this.context, 'Paste CSV data before importing.', type: SnackType.error);
+                        setModalState(() => dialogError = 'Paste or upload CSV data before importing.');
                         return;
                       }
                       final lines = const LineSplitter()
@@ -3689,10 +4001,13 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                         });
                       }
                       if (rows.isEmpty) {
-                        AppSnackbar.show(this.context, 'No valid supplier rows detected.', type: SnackType.error);
+                        setModalState(() => dialogError = 'No valid supplier rows detected.');
                         return;
                       }
-                      setModalState(() => importing = true);
+                      setModalState(() {
+                        importing = true;
+                        dialogError = null;
+                      });
                       try {
                         final res = await ref
                             .read(supplierStateProvider.notifier)
@@ -3706,9 +4021,10 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                           type: res.failedCount > 0 ? SnackType.warning : SnackType.success,
                         );
                       } catch (e) {
-                        setModalState(() => importing = false);
-                        if (!mounted) return;
-                        AppSnackbar.show(this.context, 'Import failed: $e', type: SnackType.error);
+                        setModalState(() {
+                          importing = false;
+                          dialogError = 'Import failed: $e';
+                        });
                       }
                     },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
@@ -3803,6 +4119,7 @@ class _RegisterVendorMasterProfileModalState
   final TextEditingController _creditLimitCtrl = TextEditingController(text: '0');
   String _paymentTerms = 'Net 30';
 
+  String? _formError;
   bool _isSubmitting = false;
   bool _submittedOnce = false;
   final Set<String> _touchedFields = <String>{};
@@ -4037,6 +4354,41 @@ class _RegisterVendorMasterProfileModalState
 
               const Divider(height: 1, color: Color(0xFFF1F5F9)),
 
+              if (_formError != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.circleAlert,
+                        size: 16,
+                        color: Color(0xFFDC2626),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _formError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF991B1B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
               // 3. BOTTOM ACTIONS (Cancel & Initialize buttons)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -4100,14 +4452,24 @@ class _RegisterVendorMasterProfileModalState
 
   Future<void> _saveVendorProfile() async {
     if (_isSubmitting) return;
-    setState(() => _submittedOnce = true);
+    setState(() {
+      _submittedOnce = true;
+      _formError = null;
+    });
+
+    final mobileErr = _mobileCtrl.text.trim().isEmpty
+        ? 'Mobile Number is required (10 digits).'
+        : SupplierFormValidators.validatePhone(_mobileCtrl.text);
+    final emailErr = _emailCtrl.text.trim().isEmpty
+        ? 'Email Address is required.'
+        : SupplierFormValidators.validateEmail(_emailCtrl.text);
 
     final errors = <String?>[
       SupplierFormValidators.validateBusinessName(_businessNameCtrl.text),
       SupplierFormValidators.validateContactPerson(_contactPersonCtrl.text),
-      SupplierFormValidators.validatePhone(_mobileCtrl.text),
+      mobileErr,
       SupplierFormValidators.validatePhone(_altPhoneCtrl.text),
-      SupplierFormValidators.validateEmail(_emailCtrl.text),
+      emailErr,
       SupplierFormValidators.validateWebsite(_websiteCtrl.text),
       SupplierFormValidators.validateGstin(
         _gstinCtrl.text,
@@ -4124,7 +4486,7 @@ class _RegisterVendorMasterProfileModalState
     ].whereType<String>().toList();
 
     if (errors.isNotEmpty) {
-      AppSnackbar.show(context, errors.first, type: SnackType.error);
+      setState(() => _formError = errors.first);
       return;
     }
 
@@ -4217,8 +4579,10 @@ class _RegisterVendorMasterProfileModalState
       widget.onSaved(mapped);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      AppSnackbar.show(context, 'Failed to register supplier: $e', type: SnackType.error);
+      setState(() {
+        _isSubmitting = false;
+        _formError = e.toString().replaceFirst('Exception: ', '');
+      });
     }
   }
 
@@ -4286,7 +4650,7 @@ class _RegisterVendorMasterProfileModalState
           final f6 = _buildInputField(
             label: 'Email Address',
             controller: _emailCtrl,
-            hint: 'e.g. supplier@company.com',
+            hint: 'e.g. supplier@bnxmail.com',
             icon: LucideIcons.mail,
             keyboardType: TextInputType.emailAddress,
             inputFormatters: SupplierFormValidators.emailFormatters,
