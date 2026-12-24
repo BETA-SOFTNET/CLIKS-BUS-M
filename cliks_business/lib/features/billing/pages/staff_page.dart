@@ -2640,8 +2640,20 @@ class _StaffPageState extends ConsumerState<StaffPage> {
   Widget _buildMobileSearchAndFilters(HrStaffState hrState) {
     final currentYear = DateTime.now().year;
     final depts = _distinctDepartments(hrState.employees.data);
+    final shifts = _distinctShifts(hrState);
+    final bloodGroups = _distinctBloodGroups(hrState.employees.data);
     final effDept =
         depts.contains(_selectedDepartment) ? _selectedDepartment : 'All Departments';
+    final effShift =
+        shifts.contains(_selectedShiftFilter) ? _selectedShiftFilter : 'All Shifts';
+    final effBlood = bloodGroups.contains(_selectedBloodGroup)
+        ? _selectedBloodGroup
+        : 'All Groups';
+    final activeCount = (effDept != 'All Departments' ? 1 : 0) +
+        (effShift != 'All Shifts' ? 1 : 0) +
+        (effBlood != 'All Groups' ? 1 : 0) +
+        (_quickFilter != 'All Staff' ? 1 : 0);
+    final hasFilters = activeCount > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2672,50 +2684,302 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           ],
         ),
         const SizedBox(height: 6),
-        _buildSearchBox(
-          controller: _searchController,
-          hint: 'Search staff by Name, ID, Phone...',
-          onChanged: (v) => setState(() => _searchQuery = v),
-        ),
-        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
-              child: _buildFilterDropdown(
-                value: effDept,
-                items: depts,
-                expand: true,
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedDepartment = v);
-                },
+              child: _buildSearchBox(
+                controller: _searchController,
+                hint: 'Search staff by Name, ID, Phone...',
+                onChanged: (v) => setState(() => _searchQuery = v),
               ),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: _buildFilterDropdown(
-                value: [
-                  'All Staff',
-                  'Rating >= 4.0',
-                  'Night Shift',
-                  'Joined in $currentYear',
-                ].contains(_quickFilter)
-                    ? _quickFilter
-                    : 'All Staff',
-                items: [
-                  'All Staff',
-                  'Rating >= 4.0',
-                  'Night Shift',
-                  'Joined in $currentYear',
-                ],
-                expand: true,
-                onChanged: (v) {
-                  if (v != null) setState(() => _quickFilter = v);
-                },
+            InkWell(
+              onTap: () => _showMobileStaffFilterSheet(
+                depts: depts,
+                shifts: shifts,
+                bloodGroups: bloodGroups,
+                currentYear: currentYear,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: hasFilters ? const Color(0xFFECFDF5) : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: hasFilters
+                        ? const Color(0xFF065F46)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: 16,
+                      color: hasFilters
+                          ? const Color(0xFF065F46)
+                          : const Color(0xFF334155),
+                    ),
+                    if (hasFilters) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF065F46),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$activeCount',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
         ),
       ],
+    );
+  }
+
+  Future<void> _showMobileStaffFilterSheet({
+    required List<String> depts,
+    required List<String> shifts,
+    required List<String> bloodGroups,
+    required int currentYear,
+  }) async {
+    final quickOptions = [
+      'All Staff',
+      'Rating >= 4.0',
+      'Night Shift',
+      'Joined in $currentYear',
+    ];
+    String selDept =
+        depts.contains(_selectedDepartment) ? _selectedDepartment : 'All Departments';
+    String selShift =
+        shifts.contains(_selectedShiftFilter) ? _selectedShiftFilter : 'All Shifts';
+    String selBlood = bloodGroups.contains(_selectedBloodGroup)
+        ? _selectedBloodGroup
+        : 'All Groups';
+    String selQuick =
+        quickOptions.contains(_quickFilter) ? _quickFilter : 'All Staff';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final hasAny = selDept != 'All Departments' ||
+                selShift != 'All Shifts' ||
+                selBlood != 'All Groups' ||
+                selQuick != 'All Staff';
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF065F46),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filter Staff',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (hasAny)
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                selDept = 'All Departments';
+                                selShift = 'All Shifts';
+                                selBlood = 'All Groups';
+                                selQuick = 'All Staff';
+                              });
+                              setState(() {
+                                _selectedDepartment = 'All Departments';
+                                _selectedShiftFilter = 'All Shifts';
+                                _selectedBloodGroup = 'All Groups';
+                                _quickFilter = 'All Staff';
+                              });
+                            },
+                            child: const Text('Clear All'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'DEPARTMENT',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: depts.map((d) {
+                        final isSelected = d == selDept;
+                        return ChoiceChip(
+                          label: Text(d),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selDept = d);
+                            setState(() => _selectedDepartment = d);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'QUICK FILTER',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: quickOptions.map((q) {
+                        final isSelected = q == selQuick;
+                        return ChoiceChip(
+                          label: Text(q),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selQuick = q);
+                            setState(() => _quickFilter = q);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    if (shifts.length > 1) ...[
+                      const SizedBox(height: 14),
+                      const Text(
+                        'SHIFT',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: shifts.map((s) {
+                          final isSelected = s == selShift;
+                          return ChoiceChip(
+                            label: Text(s),
+                            selected: isSelected,
+                            selectedColor: const Color(0xFFECFDF5),
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected
+                                  ? const Color(0xFF065F46)
+                                  : const Color(0xFF334155),
+                            ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? const Color(0xFF065F46)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                            onSelected: (_) {
+                              setSheetState(() => selShift = s);
+                              setState(() => _selectedShiftFilter = s);
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF065F46),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

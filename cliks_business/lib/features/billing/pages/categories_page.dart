@@ -643,12 +643,68 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
     );
 
     if (isMobile) {
+      final hasFilter = currentFilter != 'All Main Categories';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          searchBox,
-          const SizedBox(height: 10),
-          filterDropdown,
+          Row(
+            children: [
+              Expanded(child: searchBox),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => _showCategoryFilterSheet(
+                  filterOpts: filterOpts,
+                  currentFilter: currentFilter,
+                  onSelected: notifier.setMainCategoryFilter,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: hasFilter ? const Color(0xFFECFDF5) : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: hasFilter
+                          ? const Color(0xFF166534)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.slidersHorizontal,
+                        size: 16,
+                        color: hasFilter
+                            ? const Color(0xFF166534)
+                            : const Color(0xFF334155),
+                      ),
+                      if (hasFilter) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF166534),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            '1',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           viewButtons,
         ],
@@ -663,6 +719,126 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
         const SizedBox(width: 10),
         viewButtons,
       ],
+    );
+  }
+
+  Future<void> _showCategoryFilterSheet({
+    required List<String> filterOpts,
+    required String currentFilter,
+    required ValueChanged<String> onSelected,
+  }) async {
+    String selected = currentFilter;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF166534),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filter Categories',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (selected != 'All Main Categories')
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(
+                                  () => selected = 'All Main Categories');
+                              onSelected('All Main Categories');
+                            },
+                            child: const Text('Clear'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'MAIN CATEGORY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: filterOpts.map((opt) {
+                        final isSelected = opt == selected;
+                        return ChoiceChip(
+                          label: Text(opt),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selected = opt);
+                            onSelected(opt);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF166534),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

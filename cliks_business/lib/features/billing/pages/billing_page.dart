@@ -2212,114 +2212,174 @@ class _BillingPageState extends ConsumerState<BillingPage> {
         ),
         const SizedBox(height: 16),
         if (_activeDeliverySubTab == 0) ...[
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              SizedBox(
-                width: isMobile ? double.infinity : 300,
-                child: TextField(
-                  onChanged: (v) => setState(() => _challanSearchQuery = v),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText:
-                        'Search deliveries by customer name, order number, city, or driver...',
-                    prefixIcon: const Icon(LucideIcons.search, size: 14),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          if (isMobile) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (v) => setState(() => _challanSearchQuery = v),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText:
+                          'Search deliveries by customer name, order number, city, or driver...',
+                      prefixIcon: const Icon(LucideIcons.search, size: 14),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                _buildCompactFilterIconBtn(
+                  activeCount: _challanStatusFilter != 'All Statuses' ? 1 : 0,
+                  onTap: () => _showChallanStatusFilterSheet(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  await DispatchChallanDialog.show(context);
+                  if (mounted) {
+                    ref
+                        .read(salesInvoiceStateProvider.notifier)
+                        .loadDeliveryChallans(force: true);
+                  }
+                },
+                icon: const Icon(LucideIcons.plus, size: 14),
+                label: const Text('Dispatch Shipment'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF166534),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
               ),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text(
-                    'Status:',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF475569),
+            ),
+          ] else ...[
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: 300,
+                  child: TextField(
+                    onChanged: (v) => setState(() => _challanSearchQuery = v),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText:
+                          'Search deliveries by customer name, order number, city, or driver...',
+                      prefixIcon: const Icon(LucideIcons.search, size: 14),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
                     ),
                   ),
-                  SizedBox(
-                    width: 145,
-                    child: DropdownButtonFormField<String>(
-                      value: _challanStatusFilter,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide:
-                              const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
+                ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text(
+                      'Status:',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF475569),
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'All Statuses',
-                          child: Text('All Statuses'),
+                    ),
+                    SizedBox(
+                      width: 145,
+                      child: DropdownButtonFormField<String>(
+                        value: _challanStatusFilter,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide:
+                                const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'Packed',
-                          child: Text('Packed'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Dispatched',
-                          child: Text('Dispatched'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Delivered',
-                          child: Text('Delivered'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() => _challanStatusFilter = v);
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'All Statuses',
+                            child: Text('All Statuses'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Packed',
+                            child: Text('Packed'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Dispatched',
+                            child: Text('Dispatched'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Delivered',
+                            child: Text('Delivered'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            setState(() => _challanStatusFilter = v);
+                          }
+                        },
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        await DispatchChallanDialog.show(context);
+                        if (mounted) {
+                          ref
+                              .read(salesInvoiceStateProvider.notifier)
+                              .loadDeliveryChallans(force: true);
                         }
                       },
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await DispatchChallanDialog.show(context);
-                      if (mounted) {
-                        ref
-                            .read(salesInvoiceStateProvider.notifier)
-                            .loadDeliveryChallans(force: true);
-                      }
-                    },
-                    icon: const Icon(LucideIcons.plus, size: 14),
-                    label: const Text('Dispatch Shipment'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF166534),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      icon: const Icon(LucideIcons.plus, size: 14),
+                      label: const Text('Dispatch Shipment'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF166534),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                  ],
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
         ],
         if (_activeDeliverySubTab == 2)
@@ -2526,12 +2586,16 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                       color: Color(0xFF475569),
                     ),
                     SizedBox(width: 8),
-                    Text(
-                      'Generated Delivery Challans (Product Dispatches)',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                    Expanded(
+                      child: Text(
+                        'Generated Delivery Challans (Product Dispatches)',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                     ),
                   ],
@@ -3902,6 +3966,177 @@ class _BillingPageState extends ConsumerState<BillingPage> {
   // ═══════════════════════════════════════════════════════════════
   // FILTER BAR & SHARED HELPERS
   // ═══════════════════════════════════════════════════════════════
+  Widget _buildCompactFilterIconBtn({
+    required int activeCount,
+    required VoidCallback onTap,
+  }) {
+    final hasFilters = activeCount > 0;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: hasFilters ? const Color(0xFFECFDF5) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color:
+                hasFilters ? const Color(0xFF047857) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.slidersHorizontal,
+              size: 16,
+              color: hasFilters
+                  ? const Color(0xFF047857)
+                  : const Color(0xFF334155),
+            ),
+            if (hasFilters) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF047857),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$activeCount',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showChallanStatusFilterSheet() async {
+    const options = ['All Statuses', 'Packed', 'Dispatched', 'Delivered'];
+    String current = _challanStatusFilter;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF047857),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filter Shipments',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (current != 'All Statuses')
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() => current = 'All Statuses');
+                              setState(
+                                  () => _challanStatusFilter = 'All Statuses');
+                            },
+                            child: const Text('Clear'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'STATUS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: options.map((s) {
+                        final isSelected = s == current;
+                        return ChoiceChip(
+                          label: Text(s),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF047857)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF047857)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => current = s);
+                            setState(() => _challanStatusFilter = s);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF047857),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildFilterBar({
     required String hintText,
     required bool isMobile,
@@ -4000,7 +4235,92 @@ class _BillingPageState extends ConsumerState<BillingPage> {
       },
     );
 
-    if (!isMobile && trailingAction != null) {
+    if (isMobile) {
+      final activeStatus = statusChoices.contains(state.statusFilter)
+          ? state.statusFilter
+          : 'All Status';
+      final activeFilterCount = (state.filterDate != null ? 1 : 0) +
+          (activeStatus != 'All Status' ? 1 : 0);
+      final hasFilters = activeFilterCount > 0;
+
+      final filterSheetBtn = InkWell(
+        onTap: () => _showMobileFilterSheet(
+          state: state,
+          statusChoices: statusChoices,
+        ),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: hasFilters ? const Color(0xFFECFDF5) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: hasFilters
+                  ? const Color(0xFF047857)
+                  : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                LucideIcons.slidersHorizontal,
+                size: 16,
+                color: hasFilters
+                    ? const Color(0xFF047857)
+                    : const Color(0xFF334155),
+              ),
+              if (hasFilters) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF047857),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$activeFilterCount',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: searchField),
+              const SizedBox(width: 8),
+              filterSheetBtn,
+            ],
+          ),
+          if (trailingAction != null || leftExtraAction != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (trailingAction != null) Expanded(child: trailingAction),
+                if (trailingAction != null && leftExtraAction != null)
+                  const SizedBox(width: 8),
+                ?leftExtraAction,
+              ],
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (trailingAction != null) {
       return Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -4030,7 +4350,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SizedBox(
-          width: isMobile ? double.infinity : 320,
+          width: 320,
           child: searchField,
         ),
         ?leftExtraAction,
@@ -4039,6 +4359,184 @@ class _BillingPageState extends ConsumerState<BillingPage> {
         resetBtn,
         ?trailingAction,
       ],
+    );
+  }
+
+  Future<void> _showMobileFilterSheet({
+    required SalesInvoiceState state,
+    required List<String> statusChoices,
+  }) async {
+    final notifier = ref.read(salesInvoiceStateProvider.notifier);
+    DateTime? selectedDate = state.filterDate;
+    String selectedStatus = statusChoices.contains(state.statusFilter)
+        ? state.statusFilter
+        : 'All Status';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final hasAny =
+                selectedDate != null || selectedStatus != 'All Status';
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF047857),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filters',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (hasAny)
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                selectedDate = null;
+                                selectedStatus = 'All Status';
+                              });
+                              notifier.setFilterDate(null);
+                              notifier.setStatusFilter('All Status');
+                            },
+                            child: const Text('Clear All'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'DATE',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final d = await showDatePicker(
+                                context: ctx,
+                                initialDate: selectedDate ?? DateTime.now(),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2100),
+                              );
+                              if (d != null) {
+                                setSheetState(() => selectedDate = d);
+                                notifier.setFilterDate(d);
+                              }
+                            },
+                            icon: const Icon(LucideIcons.calendar, size: 15),
+                            label: Text(
+                              selectedDate != null
+                                  ? formatDateDisplay(selectedDate)
+                                  : 'dd/mm/yyyy',
+                            ),
+                          ),
+                        ),
+                        if (selectedDate != null) ...[
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Clear date',
+                            onPressed: () {
+                              setSheetState(() => selectedDate = null);
+                              notifier.setFilterDate(null);
+                            },
+                            icon: const Icon(LucideIcons.x, size: 16),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'STATUS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: statusChoices.map((s) {
+                        final isSelected = s == selectedStatus;
+                        return ChoiceChip(
+                          label: Text(s),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF047857)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF047857)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selectedStatus = s);
+                            notifier.setStatusFilter(s);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF047857),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

@@ -999,17 +999,65 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     );
 
     if (isMobile) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      final activeCount = (state.selectedStatusFilter != 'All Stock Status' ? 1 : 0) +
+          (currentCat != 'All Categories' ? 1 : 0);
+      final hasFilters = activeCount > 0;
+      return Row(
         children: [
-          searchInput,
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: statusDropdown),
-              const SizedBox(width: 10),
-              Expanded(child: categoryDropdown),
-            ],
+          Expanded(child: searchInput),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: () => _showProductFilterSheet(
+              state: state,
+              catOptions: catOptions,
+              currentCat: currentCat,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: hasFilters ? const Color(0xFFECFDF5) : Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: hasFilters
+                      ? const Color(0xFF166534)
+                      : const Color(0xFFE2E8F0),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LucideIcons.slidersHorizontal,
+                    size: 16,
+                    color: hasFilters
+                        ? const Color(0xFF166534)
+                        : const Color(0xFF334155),
+                  ),
+                  if (hasFilters) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF166534),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       );
@@ -1023,6 +1071,181 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
         const SizedBox(width: 12),
         SizedBox(width: 185, child: categoryDropdown),
       ],
+    );
+  }
+
+  Future<void> _showProductFilterSheet({
+    required ProductsState state,
+    required List<String> catOptions,
+    required String currentCat,
+  }) async {
+    final notifier = ref.read(productsStateProvider.notifier);
+    const statusChoices = [
+      'All Stock Status',
+      'In Stock',
+      'Low Stock',
+      'Out of Stock',
+      'Unlimited',
+    ];
+    String selectedStatus = state.selectedStatusFilter;
+    String selectedCat = currentCat;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final hasAny = selectedStatus != 'All Stock Status' ||
+                selectedCat != 'All Categories';
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF166534),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filter Products',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (hasAny)
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                selectedStatus = 'All Stock Status';
+                                selectedCat = 'All Categories';
+                              });
+                              notifier.setStatusFilter('All Stock Status');
+                              notifier.setCategoryFilter('All Categories');
+                            },
+                            child: const Text('Clear All'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'STOCK STATUS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: statusChoices.map((s) {
+                        final isSelected = s == selectedStatus;
+                        return ChoiceChip(
+                          label: Text(s),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selectedStatus = s);
+                            notifier.setStatusFilter(s);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'CATEGORY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: catOptions.map((c) {
+                        final isSelected = c == selectedCat;
+                        return ChoiceChip(
+                          label: Text(c),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF166534)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => selectedCat = c);
+                            notifier.setCategoryFilter(c);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF166534),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

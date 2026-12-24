@@ -9,6 +9,8 @@ import '../providers/sales_orders_state_provider.dart';
 class _EditableLineItem {
   String? productId;
   final TextEditingController nameCtrl;
+  final TextEditingController skuCtrl;
+  final TextEditingController hsnCtrl;
   final TextEditingController qtyCtrl;
   final TextEditingController rateCtrl;
   final TextEditingController discountCtrl;
@@ -17,11 +19,15 @@ class _EditableLineItem {
   _EditableLineItem({
     this.productId,
     String name = '',
+    String sku = '',
+    String hsn = '',
     double qty = 1,
     double rate = 0,
     double discountPercent = 0,
     this.gstRate = 18.0,
   })  : nameCtrl = TextEditingController(text: name),
+        skuCtrl = TextEditingController(text: sku),
+        hsnCtrl = TextEditingController(text: hsn),
         qtyCtrl = TextEditingController(text: _fmtInputNum(qty)),
         rateCtrl = TextEditingController(text: _fmtInputNum(rate)),
         discountCtrl = TextEditingController(text: _fmtInputNum(discountPercent));
@@ -38,6 +44,8 @@ class _EditableLineItem {
     return SalesOrderItemModel(
       productId: productId,
       name: nameCtrl.text.trim(),
+      sku: skuCtrl.text.trim(),
+      hsn: hsnCtrl.text.trim(),
       qty: qty,
       rate: rate,
       discountPercent: disc.clamp(0.0, 100.0),
@@ -47,6 +55,8 @@ class _EditableLineItem {
 
   void dispose() {
     nameCtrl.dispose();
+    skuCtrl.dispose();
+    hsnCtrl.dispose();
     qtyCtrl.dispose();
     rateCtrl.dispose();
     discountCtrl.dispose();
@@ -157,6 +167,8 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
           _EditableLineItem(
             productId: item.productId,
             name: item.name,
+            sku: item.sku,
+            hsn: item.hsn,
             qty: item.qty,
             rate: item.rate,
             discountPercent: item.discountPercent,
@@ -260,6 +272,8 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
     setState(() {
       row.productId = product.id;
       row.nameCtrl.text = product.name;
+      row.skuCtrl.text = product.sku;
+      row.hsnCtrl.text = product.hsn;
       row.rateCtrl.text = _EditableLineItem._fmtInputNum(product.sellingPrice);
       row.gstRate = _gstOptions.contains(product.gstRate) ? product.gstRate : 18.0;
       _validationError = null;
@@ -529,6 +543,20 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                     inputFormatters: SupplierFormValidators.gstinFormatters,
                     decoration: _inputDeco('GSTIN (Optional, 15 chars)'),
                   ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _billingCtrl,
+                    maxLines: 2,
+                    inputFormatters: [LengthLimitingTextInputFormatter(250)],
+                    decoration: _inputDeco('Customer / Billing Address'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _shippingCtrl,
+                    maxLines: 2,
+                    inputFormatters: [LengthLimitingTextInputFormatter(250)],
+                    decoration: _inputDeco('Shipping Address (Optional)'),
+                  ),
                 ] else ...[
                   Row(
                     children: [
@@ -546,6 +574,28 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                           controller: _gstinCtrl,
                           inputFormatters: SupplierFormValidators.gstinFormatters,
                           decoration: _inputDeco('GSTIN (Optional, 15 chars)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _billingCtrl,
+                          maxLines: 2,
+                          inputFormatters: [LengthLimitingTextInputFormatter(250)],
+                          decoration: _inputDeco('Customer / Billing Address'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _shippingCtrl,
+                          maxLines: 2,
+                          inputFormatters: [LengthLimitingTextInputFormatter(250)],
+                          decoration: _inputDeco('Shipping Address (Optional)'),
                         ),
                       ),
                     ],
@@ -748,67 +798,217 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                           ),
                         ],
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: row.qtyCtrl,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true,
+                        if (isMobile) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: row.skuCtrl,
+                                  inputFormatters: [
+                                    LengthLimitingTextInputFormatter(60),
+                                  ],
+                                  decoration: _inputDeco('SKU'),
                                 ),
-                                inputFormatters: const [
-                                  DecimalTextInputFormatter(
-                                    allowNegative: false,
-                                    decimalDigits: 2,
-                                  ),
-                                ],
-                                onChanged: (_) => setState(() {}),
-                                decoration: _inputDeco('Qty'),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: row.rateCtrl,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: row.hsnCtrl,
+                                  inputFormatters: [
+                                    LengthLimitingTextInputFormatter(30),
+                                  ],
+                                  decoration: _inputDeco('HSN'),
                                 ),
-                                inputFormatters: const [
-                                  DecimalTextInputFormatter(
-                                    allowNegative: false,
-                                    decimalDigits: 2,
-                                  ),
-                                ],
-                                onChanged: (_) => setState(() {}),
-                                decoration: _inputDeco('Rate (₹)'),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: DropdownButtonFormField<double>(
-                                value: _gstOptions.contains(row.gstRate)
-                                    ? row.gstRate
-                                    : 18.0,
-                                isExpanded: true,
-                                decoration: _inputDeco('GST %'),
-                                items: _gstOptions
-                                    .map(
-                                      (g) => DropdownMenuItem(
-                                        value: g,
-                                        child: Text(
-                                          '${g.toStringAsFixed(0)}%',
-                                          style: const TextStyle(fontSize: 12),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: row.qtyCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Qty'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: row.rateCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Rate (₹)'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: row.discountCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Discount (%)'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<double>(
+                                  value: _gstOptions.contains(row.gstRate)
+                                      ? row.gstRate
+                                      : 18.0,
+                                  isExpanded: true,
+                                  decoration: _inputDeco('GST %'),
+                                  items: _gstOptions
+                                      .map(
+                                        (g) => DropdownMenuItem(
+                                          value: g,
+                                          child: Text(
+                                            '${g.toStringAsFixed(0)}%',
+                                            style: const TextStyle(fontSize: 12),
+                                          ),
                                         ),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) setState(() => row.gstRate = v);
-                                },
+                                      )
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) setState(() => row.gstRate = v);
+                                  },
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                        ] else ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: row.skuCtrl,
+                                  inputFormatters: [
+                                    LengthLimitingTextInputFormatter(60),
+                                  ],
+                                  decoration: _inputDeco('SKU'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: row.hsnCtrl,
+                                  inputFormatters: [
+                                    LengthLimitingTextInputFormatter(30),
+                                  ],
+                                  decoration: _inputDeco('HSN'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: row.qtyCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Qty'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: row.rateCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Rate (₹)'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: row.discountCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: const [
+                                    DecimalTextInputFormatter(
+                                      allowNegative: false,
+                                      decimalDigits: 2,
+                                    ),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _inputDeco('Disc %'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: DropdownButtonFormField<double>(
+                                  value: _gstOptions.contains(row.gstRate)
+                                      ? row.gstRate
+                                      : 18.0,
+                                  isExpanded: true,
+                                  decoration: _inputDeco('GST %'),
+                                  items: _gstOptions
+                                      .map(
+                                        (g) => DropdownMenuItem(
+                                          value: g,
+                                          child: Text(
+                                            '${g.toStringAsFixed(0)}%',
+                                            style: const TextStyle(fontSize: 12),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) setState(() => row.gstRate = v);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         Align(
                           alignment: Alignment.centerRight,
@@ -825,6 +1025,103 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                     ),
                   );
                 }),
+
+                const SizedBox(height: 12),
+
+                // Payment & Charges
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'PAYMENT & CHARGES',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (isMobile) ...[
+                        TextField(
+                          controller: _advanceCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: const [
+                            DecimalTextInputFormatter(
+                              allowNegative: false,
+                              decimalDigits: 2,
+                            ),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: _inputDeco('Advance Amount Received (₹)'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _shippingChargeCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: const [
+                            DecimalTextInputFormatter(
+                              allowNegative: false,
+                              decimalDigits: 2,
+                            ),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: _inputDeco('Shipping / Delivery Charge (₹)'),
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _advanceCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                inputFormatters: const [
+                                  DecimalTextInputFormatter(
+                                    allowNegative: false,
+                                    decimalDigits: 2,
+                                  ),
+                                ],
+                                onChanged: (_) => setState(() {}),
+                                decoration: _inputDeco('Advance Amount Received (₹)'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _shippingChargeCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                inputFormatters: const [
+                                  DecimalTextInputFormatter(
+                                    allowNegative: false,
+                                    decimalDigits: 2,
+                                  ),
+                                ],
+                                onChanged: (_) => setState(() {}),
+                                decoration: _inputDeco('Shipping / Delivery Charge (₹)'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
 
                 const SizedBox(height: 10),
                 TextField(
@@ -847,12 +1144,16 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
                   child: Column(
                     children: [
                       _totalRow('Subtotal', '₹${_subtotal.toStringAsFixed(2)}'),
-                      if (_totalDiscount > 0)
-                        _totalRow(
-                          'Discount',
-                          '- ₹${_totalDiscount.toStringAsFixed(2)}',
-                        ),
+                      _totalRow(
+                        'Total Discount',
+                        '- ₹${_totalDiscount.toStringAsFixed(2)}',
+                        valueColor: const Color(0xFFDC2626),
+                      ),
                       _totalRow('Total Tax (GST)', '₹${_totalTax.toStringAsFixed(2)}'),
+                      _totalRow(
+                        'Shipping Charge',
+                        '₹${_shippingCharge.toStringAsFixed(2)}',
+                      ),
                       const Divider(height: 16),
                       _totalRow(
                         'Grand Total',
@@ -928,7 +1229,12 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
     );
   }
 
-  Widget _totalRow(String label, String value, {bool bold = false}) {
+  Widget _totalRow(
+    String label,
+    String value, {
+    bool bold = false,
+    Color? valueColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -947,7 +1253,8 @@ class _SalesOrderFormDialogState extends ConsumerState<SalesOrderFormDialog> {
             style: TextStyle(
               fontSize: bold ? 16 : 12,
               fontWeight: FontWeight.w700,
-              color: bold ? const Color(0xFF047857) : const Color(0xFF0F172A),
+              color: valueColor ??
+                  (bold ? const Color(0xFF047857) : const Color(0xFF0F172A)),
             ),
           ),
         ],

@@ -208,6 +208,153 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
     );
   }
 
+  Future<void> _showCustomerFilterSheet({
+    required List<String> tiers,
+    required String selectedTier,
+    required bool isLoading,
+  }) async {
+    String current = selectedTier;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: Color(0xFF14532D),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Filter Customers',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        if (current != 'All VIP Tiers')
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() => current = 'All VIP Tiers');
+                              ref
+                                  .read(loyaltyStateProvider.notifier)
+                                  .setTierFilter('All VIP Tiers');
+                            },
+                            child: const Text('Clear'),
+                          ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    const Text(
+                      'VIP TIER',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: tiers.map((t) {
+                        final isSelected = t == current;
+                        return ChoiceChip(
+                          label: Text(t),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFECFDF5),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF14532D)
+                                : const Color(0xFF334155),
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? const Color(0xFF14532D)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          onSelected: (_) {
+                            setSheetState(() => current = t);
+                            ref
+                                .read(loyaltyStateProvider.notifier)
+                                .setTierFilter(t);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: isLoading
+                                ? null
+                                : () {
+                                    ref
+                                        .read(loyaltyStateProvider.notifier)
+                                        .loadCustomers();
+                                    Navigator.of(ctx).pop();
+                                  },
+                            icon: const Icon(LucideIcons.refreshCw, size: 14),
+                            label: const Text('Refresh'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF14532D),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text('Done'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildHeader(bool isMobile, LoyaltyState state) {
     final hasSettings = state.settings != null;
     final badgeText = !hasSettings && state.isLoadingSettings
@@ -280,50 +427,71 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
       ],
     );
 
-    final actionButtons = Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      children: [
-        OutlinedButton.icon(
-          onPressed: state.isLoadingSettings ? null : _confirmResetReload,
-          icon: const Icon(LucideIcons.refreshCw, size: 14),
-          label: const Text(
-            'Reset Defaults',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF334155),
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+    final resetBtn = OutlinedButton.icon(
+      onPressed: state.isLoadingSettings ? null : _confirmResetReload,
+      icon: const Icon(LucideIcons.refreshCw, size: 14),
+      label: Text(
+        isMobile ? 'Reset' : 'Reset Defaults',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFF334155),
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 10 : 14,
+          vertical: 11,
         ),
-        ElevatedButton.icon(
-          onPressed: (state.isSavingSettings || state.settings == null)
-              ? null
-              : () => _saveCustomizations(state),
-          icon: state.isSavingSettings
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : const Icon(LucideIcons.circleCheck, size: 14),
-          label: Text(
-            state.isSavingSettings ? 'Saving...' : 'Save All Customizations',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF14532D),
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-      ],
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
     );
+
+    final saveBtn = ElevatedButton.icon(
+      onPressed: (state.isSavingSettings || state.settings == null)
+          ? null
+          : () => _saveCustomizations(state),
+      icon: state.isSavingSettings
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            )
+          : const Icon(LucideIcons.circleCheck, size: 14),
+      label: Text(
+        state.isSavingSettings
+            ? 'Saving...'
+            : (isMobile ? 'Save Changes' : 'Save All Customizations'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF14532D),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 12 : 16,
+          vertical: 11,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+
+    final Widget actionButtons = isMobile
+        ? Row(
+            children: [
+              Expanded(flex: 2, child: resetBtn),
+              const SizedBox(width: 8),
+              Expanded(flex: 3, child: saveBtn),
+            ],
+          )
+        : Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [resetBtn, saveBtn],
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1428,59 +1596,129 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: isMobile ? 190 : 220,
-                    child: TextField(
-                      controller: _customerSearchCtrl,
-                      decoration: _fieldDecoration(hint: 'Search by name, phone...').copyWith(
-                        prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF94A3B8)),
+              if (isMobile)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _customerSearchCtrl,
+                        decoration: _fieldDecoration(hint: 'Search by name, phone...').copyWith(
+                          prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF94A3B8)),
+                        ),
+                        onChanged: (v) =>
+                            ref.read(loyaltyStateProvider.notifier).setCustomerSearch(v),
                       ),
-                      onChanged: (v) =>
-                          ref.read(loyaltyStateProvider.notifier).setCustomerSearch(v),
                     ),
-                  ),
-                  SizedBox(
-                    width: 155,
-                    child: DropdownButtonFormField<String>(
-                      value: selectedTier,
-                      isExpanded: true,
-                      decoration: _fieldDecoration(),
-                      items: tiers
-                          .map((t) => DropdownMenuItem(
-                                value: t,
-                                child: Text(t, overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) {
-                          ref.read(loyaltyStateProvider.notifier).setTierFilter(v);
-                        }
-                      },
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () => _showCustomerFilterSheet(
+                        tiers: tiers,
+                        selectedTier: selectedTier,
+                        isLoading: state.isLoadingCustomers,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        height: 42,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: selectedTier != 'All VIP Tiers'
+                              ? const Color(0xFFECFDF5)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selectedTier != 'All VIP Tiers'
+                                ? const Color(0xFF14532D)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.slidersHorizontal,
+                              size: 16,
+                              color: selectedTier != 'All VIP Tiers'
+                                  ? const Color(0xFF14532D)
+                                  : const Color(0xFF334155),
+                            ),
+                            if (selectedTier != 'All VIP Tiers') ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF14532D),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  '1',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: state.isLoadingCustomers
-                        ? null
-                        : () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
-                    icon: const Icon(LucideIcons.refreshCw, size: 13),
-                    label: const Text(
-                      'Refresh',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ],
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: TextField(
+                        controller: _customerSearchCtrl,
+                        decoration: _fieldDecoration(hint: 'Search by name, phone...').copyWith(
+                          prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF94A3B8)),
+                        ),
+                        onChanged: (v) =>
+                            ref.read(loyaltyStateProvider.notifier).setCustomerSearch(v),
+                      ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F172A),
-                      side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    SizedBox(
+                      width: 155,
+                      child: DropdownButtonFormField<String>(
+                        value: selectedTier,
+                        isExpanded: true,
+                        decoration: _fieldDecoration(),
+                        items: tiers
+                            .map((t) => DropdownMenuItem(
+                                  value: t,
+                                  child: Text(t, overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) {
+                            ref.read(loyaltyStateProvider.notifier).setTierFilter(v);
+                          }
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    OutlinedButton.icon(
+                      onPressed: state.isLoadingCustomers
+                          ? null
+                          : () => ref.read(loyaltyStateProvider.notifier).loadCustomers(),
+                      icon: const Icon(LucideIcons.refreshCw, size: 13),
+                      label: const Text(
+                        'Refresh',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F172A),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -1810,55 +2048,105 @@ class _RewardsPageState extends ConsumerState<RewardsPage> {
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (state.customers.isNotEmpty)
-                    SizedBox(
-                      width: 190,
-                      child: DropdownButtonFormField<String?>(
-                        value: state.customers.any(
-                                (c) => c.customerId == state.selectedTransactionCustomerId)
-                            ? state.selectedTransactionCustomerId
-                            : null,
-                        isExpanded: true,
-                        decoration: _fieldDecoration(),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('All Customers', overflow: TextOverflow.ellipsis),
-                          ),
-                          ...state.customers.map(
-                            (c) => DropdownMenuItem<String?>(
-                              value: c.customerId,
-                              child: Text(c.name, overflow: TextOverflow.ellipsis),
+              if (isMobile)
+                Row(
+                  children: [
+                    if (state.customers.isNotEmpty) ...[
+                      Expanded(
+                        child: DropdownButtonFormField<String?>(
+                          value: state.customers.any(
+                                  (c) => c.customerId == state.selectedTransactionCustomerId)
+                              ? state.selectedTransactionCustomerId
+                              : null,
+                          isExpanded: true,
+                          decoration: _fieldDecoration(),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('All Customers', overflow: TextOverflow.ellipsis),
                             ),
-                          ),
-                        ],
-                        onChanged: (cid) => ref
-                            .read(loyaltyStateProvider.notifier)
-                            .setTransactionCustomerFilter(cid),
+                            ...state.customers.map(
+                              (c) => DropdownMenuItem<String?>(
+                                value: c.customerId,
+                                child: Text(c.name, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                          ],
+                          onChanged: (cid) => ref
+                              .read(loyaltyStateProvider.notifier)
+                              .setTransactionCustomerFilter(cid),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: state.isLoadingTransactions
+                          ? null
+                          : () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+                      icon: const Icon(LucideIcons.refreshCw, size: 13),
+                      label: const Text(
+                        'Refresh',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F172A),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: state.isLoadingTransactions
-                        ? null
-                        : () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
-                    icon: const Icon(LucideIcons.refreshCw, size: 13),
-                    label: const Text(
-                      'Refresh Log',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ],
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (state.customers.isNotEmpty)
+                      SizedBox(
+                        width: 190,
+                        child: DropdownButtonFormField<String?>(
+                          value: state.customers.any(
+                                  (c) => c.customerId == state.selectedTransactionCustomerId)
+                              ? state.selectedTransactionCustomerId
+                              : null,
+                          isExpanded: true,
+                          decoration: _fieldDecoration(),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('All Customers', overflow: TextOverflow.ellipsis),
+                            ),
+                            ...state.customers.map(
+                              (c) => DropdownMenuItem<String?>(
+                                value: c.customerId,
+                                child: Text(c.name, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                          ],
+                          onChanged: (cid) => ref
+                              .read(loyaltyStateProvider.notifier)
+                              .setTransactionCustomerFilter(cid),
+                        ),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: state.isLoadingTransactions
+                          ? null
+                          : () => ref.read(loyaltyStateProvider.notifier).loadTransactions(),
+                      icon: const Icon(LucideIcons.refreshCw, size: 13),
+                      label: const Text(
+                        'Refresh Log',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F172A),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F172A),
-                      side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: 16),

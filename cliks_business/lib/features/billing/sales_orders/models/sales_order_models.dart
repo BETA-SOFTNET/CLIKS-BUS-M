@@ -71,6 +71,8 @@ DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 class SalesOrderItemModel {
   final String? productId;
   final String name;
+  final String sku;
+  final String hsn;
   final double qty;
   final double rate;
   final double discountPercent;
@@ -80,6 +82,8 @@ class SalesOrderItemModel {
   const SalesOrderItemModel({
     this.productId,
     required this.name,
+    this.sku = '',
+    this.hsn = '',
     required this.qty,
     required this.rate,
     this.discountPercent = 0.0,
@@ -98,6 +102,8 @@ class SalesOrderItemModel {
   SalesOrderItemModel copyWith({
     String? productId,
     String? name,
+    String? sku,
+    String? hsn,
     double? qty,
     double? rate,
     double? discountPercent,
@@ -107,6 +113,8 @@ class SalesOrderItemModel {
     return SalesOrderItemModel(
       productId: productId ?? this.productId,
       name: name ?? this.name,
+      sku: sku ?? this.sku,
+      hsn: hsn ?? this.hsn,
       qty: qty ?? this.qty,
       rate: rate ?? this.rate,
       discountPercent: discountPercent ?? this.discountPercent,
@@ -118,6 +126,8 @@ class SalesOrderItemModel {
   factory SalesOrderItemModel.fromJson(Map<String, dynamic> json) {
     final pId = _pickString(json, ['product_id', 'productId', 'item_id', 'id']);
     final name = _pickString(json, ['name', 'product_name', 'productName', 'title'], 'Item');
+    final sku = _pickString(json, ['sku', 'product_code', 'code']);
+    final hsn = _pickString(json, ['hsn', 'hsn_code', 'sac']);
     final qty = _parseNum(json['qty'] ?? json['quantity'], 1.0);
     final rate = _parseNum(json['rate'] ?? json['price'] ?? json['unit_price'], 0.0);
     final gst = _parseNum(json['gst_rate'] ?? json['gstRate'] ?? json['tax_rate'] ?? json['taxRate'], 18.0);
@@ -129,6 +139,8 @@ class SalesOrderItemModel {
     return SalesOrderItemModel(
       productId: pId.isEmpty ? null : pId,
       name: name,
+      sku: sku,
+      hsn: hsn,
       qty: qty <= 0 ? 1.0 : qty,
       rate: rate,
       discountPercent: disc,
@@ -142,6 +154,8 @@ class SalesOrderItemModel {
     return {
       if (productId != null && productId!.isNotEmpty) 'product_id': parsedId ?? productId,
       'name': name,
+      if (sku.isNotEmpty) 'sku': sku,
+      if (hsn.isNotEmpty) 'hsn': hsn,
       'quantity': qty,
       'qty': qty,
       'price': double.parse(rate.toStringAsFixed(2)),
