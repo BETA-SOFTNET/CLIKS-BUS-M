@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -241,33 +242,6 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.activity,
-                          size: 11,
-                          color: Colors.greenAccent.shade100,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'LIVE TREE',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.greenAccent.shade100,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   InkWell(
                     onTap: () =>
                         ref.read(categoriesStateProvider.notifier).refreshAll(),
@@ -1046,44 +1020,12 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                 height: 130,
                 width: double.infinity,
                 color: const Color(0xFFDCFCE7),
-                child: (category.imageUrl != null &&
-                        category.imageUrl!.isNotEmpty)
-                    ? Image.network(
-                        category.imageUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(
-                            LucideIcons.folder,
-                            size: 36,
-                            color: Color(0xFF15803D),
-                          ),
-                        ),
-                      )
-                    : const Center(
-                        child: Icon(
-                          LucideIcons.folder,
-                          size: 36,
-                          color: Color(0xFF15803D),
-                        ),
-                      ),
-              ),
-              Positioned(
-                top: 10,
-                left: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'Main Category',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                child: _buildCategoryImage(
+                  category.imageUrl,
+                  fallback: const Center(
+                    child: Icon(
+                      LucideIcons.folder,
+                      size: 36,
                       color: Color(0xFF15803D),
                     ),
                   ),
@@ -1091,26 +1033,93 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
               ),
               Positioned(
                 top: 10,
-                right: 10,
+                left: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
+                    horizontal: 10,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: category.isActive
-                        ? const Color(0xFF16A34A)
-                        : const Color(0xFF64748B),
+                    color: const Color(0xFF16A34A).withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    category.isActive ? 'Active' : 'Inactive',
-                    style: const TextStyle(
+                  child: const Text(
+                    'Main Category',
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
                   ),
+                ),
+              ),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        onTap: () => _openEditCategoryDialog(category),
+                        borderRadius: BorderRadius.circular(8),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.pencil,
+                                size: 12,
+                                color: Color(0xFF0F172A),
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Edit Name / Photo',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        onTap: isBusy
+                            ? null
+                            : () => _confirmDeleteCategory(category),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: isBusy
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  LucideIcons.trash2,
+                                  size: 14,
+                                  color: Color(0xFFDC2626),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1135,22 +1144,35 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 3,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: const Color(0xFFECFDF5),
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
                       ),
-                      child: Text(
-                        '$productCount Products',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.package,
+                            size: 11,
+                            color: Color(0xFF15803D),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$productCount Products',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -1261,74 +1283,60 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                         ),
                 ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    OutlinedButton.icon(
+                    TextButton.icon(
                       onPressed: () => _openEditCategoryDialog(category),
-                      icon: const Icon(LucideIcons.image, size: 12),
-                      label: const Text(
-                        'Edit Name / Photo',
-                        style: TextStyle(fontSize: 11),
+                      icon: const Icon(
+                        LucideIcons.pencil,
+                        size: 13,
+                        color: Color(0xFF475569),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _openEditCategoryDialog(category),
-                      icon: const Icon(LucideIcons.pencil, size: 12),
                       label: const Text(
                         'Edit Details',
-                        style: TextStyle(fontSize: 11),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openViewProductsDialog(category),
+                      icon: const Icon(
+                        LucideIcons.package,
+                        size: 13,
+                        color: Color(0xFF0F172A),
+                      ),
+                      label: Text(
+                        'View Products ($productCount)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
+                        backgroundColor: const Color(0xFFF8FAFC),
                         side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () => _openViewProductsDialog(category),
-                      icon: const Icon(LucideIcons.eye, size: 12),
-                      label: const Text(
-                        'View Products',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFECFDF5),
-                        foregroundColor: const Color(0xFF15803D),
-                        elevation: 0,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                     ),
-                    if (isBusy)
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    else
-                      IconButton(
-                        tooltip: 'Delete Category',
-                        icon: const Icon(
-                          LucideIcons.trash2,
-                          size: 16,
-                          color: Color(0xFFDC2626),
-                        ),
-                        onPressed: () => _confirmDeleteCategory(category),
-                      ),
                   ],
                 ),
               ],
@@ -1345,265 +1353,617 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   ) {
     final orphans = state.orphanedSubcategories;
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ...mainCategories.map((main) {
-            final children = state.childrenOf(main.id);
-            final isExpanded = !_collapsedMainIds.contains(main.id);
-            final prodCount = state.productCountFor(main);
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tableWidth = constraints.maxWidth > 820
+              ? constraints.maxWidth
+              : 820.0;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: tableWidth,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ListTile(
-                    leading: IconButton(
-                      icon: Icon(
-                        isExpanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 16,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          if (isExpanded) {
-                            _collapsedMainIds.add(main.id);
-                          } else {
-                            _collapsedMainIds.remove(main.id);
-                          }
-                        });
-                      },
+                  // Table Header
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    title: Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFF8FAFC),
+                      border: Border(
+                        bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    child: const Row(
                       children: [
-                        Text(
-                          main.categoryName,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: main.isActive
-                                ? const Color(0xFFDCFCE7)
-                                : const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                        Expanded(
+                          flex: 4,
                           child: Text(
-                            main.isActive ? 'Active' : 'Inactive',
+                            'CATEGORY HIERARCHY',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: main.isActive
-                                  ? const Color(0xFF15803D)
-                                  : const Color(0xFF475569),
+                              letterSpacing: 0.5,
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ),
-                        Text(
-                          '($prodCount products • ${children.length} subcategories)',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF64748B),
+                        SizedBox(
+                          width: 120,
+                          child: Text(
+                            'TYPE',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                    trailing: Wrap(
-                      spacing: 4,
-                      children: [
-                        IconButton(
-                          tooltip: 'Add Subcategory',
-                          icon: const Icon(
-                            LucideIcons.plusCircle,
-                            size: 16,
-                            color: Color(0xFF15803D),
+                        SizedBox(
+                          width: 130,
+                          child: Text(
+                            'LINKED PRODUCTS',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
-                          onPressed: () =>
-                              _openCreateCategoryDialog(parentCategory: main),
                         ),
-                        IconButton(
-                          tooltip: 'Edit Category',
-                          icon: const Icon(LucideIcons.pencil, size: 15),
-                          onPressed: () => _openEditCategoryDialog(main),
-                        ),
-                        IconButton(
-                          tooltip: 'Delete Category',
-                          icon: const Icon(
-                            LucideIcons.trash2,
-                            size: 15,
-                            color: Color(0xFFDC2626),
+                        SizedBox(
+                          width: 90,
+                          child: Text(
+                            'STATUS',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
-                          onPressed: () => _confirmDeleteCategory(main),
+                        ),
+                        SizedBox(
+                          width: 170,
+                          child: Text(
+                            'ACTIONS',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  if (isExpanded)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 12, 12),
-                      child: children.isEmpty
-                          ? const Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                'No subcategories under this main category.',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF94A3B8),
+
+                  ...mainCategories.map((main) {
+                    final children = state.childrenOf(main.id);
+                    final isExpanded = !_collapsedMainIds.contains(main.id);
+                    final prodCount = state.productCountFor(main);
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 4,
+                                child: Row(
+                                  children: [
+                                    InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          if (isExpanded) {
+                                            _collapsedMainIds.add(main.id);
+                                          } else {
+                                            _collapsedMainIds.remove(main.id);
+                                          }
+                                        });
+                                      },
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: Icon(
+                                          isExpanded
+                                              ? LucideIcons.chevronDown
+                                              : LucideIcons.chevronRight,
+                                          size: 16,
+                                          color: const Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _buildTreeThumbnail(main.imageUrl, 34),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  main.categoryName,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFFECFDF5),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  '${children.length} subcategories',
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF15803D),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (main.description.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              main.description,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color: Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            )
-                          : Column(
-                              children: children.map((sub) {
-                                final subProdCount = state.productCountFor(sub);
-                                return Container(
-                                  margin: const EdgeInsets.only(top: 6),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
+                              SizedBox(
+                                width: 120,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFECFDF5),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Main Category',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF15803D),
+                                      ),
                                     ),
                                   ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 130,
+                                child: InkWell(
+                                  onTap: () => _openViewProductsDialog(main),
                                   child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(
-                                        LucideIcons.cornerDownRight,
-                                        size: 14,
-                                        color: Color(0xFF64748B),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          '${sub.categoryName} ($subProdCount products)',
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: sub.isActive
-                                              ? const Color(0xFFDCFCE7)
-                                              : const Color(0xFFE2E8F0),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          sub.isActive ? 'Active' : 'Inactive',
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: sub.isActive
-                                                ? const Color(0xFF15803D)
-                                                : const Color(0xFF475569),
-                                          ),
-                                        ),
-                                      ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        icon: const Icon(
-                                          LucideIcons.eye,
-                                          size: 14,
+                                      Text(
+                                        '$prodCount products',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
                                           color: Color(0xFF15803D),
                                         ),
-                                        onPressed: () =>
-                                            _openViewProductsDialog(sub),
                                       ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        icon: const Icon(
-                                          LucideIcons.pencil,
-                                          size: 14,
-                                        ),
-                                        onPressed: () =>
-                                            _openEditCategoryDialog(sub),
-                                      ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        icon: const Icon(
-                                          LucideIcons.trash2,
-                                          size: 14,
-                                          color: Color(0xFFDC2626),
-                                        ),
-                                        onPressed: () =>
-                                            _confirmDeleteCategory(sub),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        LucideIcons.externalLink,
+                                        size: 12,
+                                        color: Color(0xFF15803D),
                                       ),
                                     ],
                                   ),
-                                );
-                              }).toList(),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 90,
+                                child: Text(
+                                  main.isActive ? '• Active' : '• Inactive',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: main.isActive
+                                        ? const Color(0xFF16A34A)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 170,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _openCreateCategoryDialog(
+                                        parentCategory: main,
+                                      ),
+                                      icon: const Icon(
+                                        LucideIcons.plus,
+                                        size: 12,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                      label: const Text(
+                                        'Sub',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF15803D),
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFFECFDF5),
+                                        side: const BorderSide(
+                                          color: Color(0xFFBBF7D0),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _openEditCategoryDialog(main),
+                                      icon: const Icon(
+                                        LucideIcons.pencil,
+                                        size: 12,
+                                        color: Color(0xFF334155),
+                                      ),
+                                      label: const Text(
+                                        'Edit',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: const BorderSide(
+                                          color: Color(0xFFE2E8F0),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Delete Category',
+                                      padding: const EdgeInsets.all(6),
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      icon: const Icon(
+                                        LucideIcons.trash2,
+                                        size: 14,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                      onPressed: () =>
+                                          _confirmDeleteCategory(main),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isExpanded)
+                          ...children.map((sub) {
+                            final subProdCount = state.productCountFor(sub);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFCFDFF),
+                                border: Border(
+                                  bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 4,
+                                    child: Row(
+                                      children: [
+                                        const SizedBox(width: 24),
+                                        const Icon(
+                                          LucideIcons.cornerDownRight,
+                                          size: 14,
+                                          color: Color(0xFF94A3B8),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _buildTreeThumbnail(sub.imageUrl, 28),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            sub.categoryName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 120,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEFF6FF),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: const Text(
+                                          'Subcategory',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF2563EB),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 130,
+                                    child: InkWell(
+                                      onTap: () => _openViewProductsDialog(sub),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '$subProdCount products',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF15803D),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            LucideIcons.externalLink,
+                                            size: 12,
+                                            color: Color(0xFF15803D),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 90,
+                                    child: Text(
+                                      sub.isActive ? '• Active' : '• Inactive',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: sub.isActive
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 170,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: () =>
+                                              _openEditCategoryDialog(sub),
+                                          icon: const Icon(
+                                            LucideIcons.pencil,
+                                            size: 12,
+                                            color: Color(0xFF334155),
+                                          ),
+                                          label: const Text(
+                                            'Edit',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF334155),
+                                            ),
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            side: const BorderSide(
+                                              color: Color(0xFFE2E8F0),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        IconButton(
+                                          tooltip: 'Delete Subcategory',
+                                          padding: const EdgeInsets.all(6),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 28,
+                                            minHeight: 28,
+                                          ),
+                                          icon: const Icon(
+                                            LucideIcons.trash2,
+                                            size: 14,
+                                            color: Color(0xFFDC2626),
+                                          ),
+                                          onPressed: () =>
+                                              _confirmDeleteCategory(sub),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    );
+                  }),
+                  if (orphans.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Unlinked Subcategories (Orphaned parent_id)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB45309),
                             ),
+                          ),
+                          const SizedBox(height: 6),
+                          ...orphans.map(
+                            (o) => ListTile(
+                              dense: true,
+                              title: Text(o.categoryName),
+                              subtitle: Text('Parent ID: ${o.parentId}'),
+                              trailing: IconButton(
+                                icon: const Icon(LucideIcons.pencil, size: 14),
+                                onPressed: () => _openEditCategoryDialog(o),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  ],
                 ],
               ),
-            );
-          }),
-          if (orphans.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Unlinked Subcategories (Orphaned parent_id)',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFFB45309),
-              ),
             ),
-            const SizedBox(height: 6),
-            ...orphans.map(
-              (o) => ListTile(
-                dense: true,
-                title: Text(o.categoryName),
-                subtitle: Text('Parent ID: ${o.parentId}'),
-                trailing: IconButton(
-                  icon: const Icon(LucideIcons.pencil, size: 14),
-                  onPressed: () => _openEditCategoryDialog(o),
-                ),
-              ),
-            ),
-          ],
-        ],
+          );
+        },
       ),
+    );
+  }
+
+  Widget _buildTreeThumbnail(String? imageUrl, double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: _buildCategoryImage(
+        imageUrl,
+        fallback: Icon(
+          LucideIcons.folder,
+          size: size * 0.48,
+          color: const Color(0xFF15803D),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryImage(
+    String? imageUrl, {
+    required Widget fallback,
+  }) {
+    final src = imageUrl?.trim() ?? '';
+    if (src.isEmpty) return fallback;
+    if (src.startsWith('data:image/')) {
+      final commaIdx = src.indexOf(',');
+      if (commaIdx != -1) {
+        try {
+          final bytes = base64Decode(src.substring(commaIdx + 1));
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        } catch (_) {}
+      }
+    }
+    return Image.network(
+      src,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

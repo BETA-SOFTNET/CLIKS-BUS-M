@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -29,6 +32,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
   String? _selectedParentId; // null = Top-Level Main Category
   bool _isActive = true;
   bool _showUrlInput = false;
+  String? _uploadedFileName;
   final Set<String> _selectedProductIds = {};
   bool _assignmentsModified = false;
 
@@ -81,7 +85,9 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
       });
     _descCtrl = TextEditingController(text: c?.description ?? '');
     _isActive = c?.isActive ?? true;
-    _showUrlInput = (c?.imageUrl ?? '').isNotEmpty;
+    final initialUrl = c?.imageUrl ?? '';
+    _showUrlInput =
+        initialUrl.isNotEmpty && !initialUrl.startsWith('data:image/');
 
     if (c != null) {
       _selectedParentId = c.parentId;
@@ -108,20 +114,86 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+        withData: true,
       );
-      if (result != null && result.files.isNotEmpty && mounted) {
-        setState(() => _showUrlInput = true);
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      Uint8List? bytes = file.bytes;
+      if ((bytes == null || bytes.isEmpty) && !kIsWeb && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) {
+        if (mounted) {
+          AppSnackbar.show(
+            context,
+            'Selected image file is empty or could not be read.',
+            type: SnackType.error,
+          );
+        }
+        return;
+      }
+      if (bytes.length > 5 * 1024 * 1024) {
+        if (mounted) {
+          AppSnackbar.show(
+            context,
+            'Please choose an image smaller than 5 MB.',
+            type: SnackType.warning,
+          );
+        }
+        return;
+      }
+
+      final nameLower = file.name.toLowerCase();
+      final mime = nameLower.endsWith('.png')
+          ? 'image/png'
+          : nameLower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+
+      if (mounted) {
+        setState(() {
+          _imageUrlCtrl.text = dataUri;
+          _uploadedFileName = file.name;
+          _showUrlInput = false;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
         AppSnackbar.show(
           context,
-          'Category API persists web image URLs (image_url). Paste a hosted image URL or choose a Quick Sample Image.',
-          type: SnackType.info,
+          'Unable to load image: $e',
+          type: SnackType.error,
         );
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _showUrlInput = true);
+    }
+  }
+
+  Widget _buildPreviewImage(String src) {
+    if (src.isEmpty) {
+      return const Icon(LucideIcons.image, color: Color(0xFF94A3B8));
+    }
+    if (src.startsWith('data:image/')) {
+      final commaIdx = src.indexOf(',');
+      if (commaIdx != -1) {
+        try {
+          final bytes = base64Decode(src.substring(commaIdx + 1));
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (c, e, s) =>
+                const Icon(LucideIcons.image, color: Color(0xFF94A3B8)),
+          );
+        } catch (_) {}
       }
     }
+    return Image.network(
+      src,
+      fit: BoxFit.cover,
+      errorBuilder: (c, e, s) =>
+          const Icon(LucideIcons.image, color: Color(0xFF94A3B8)),
+    );
   }
 
   Future<void> _submit() async {
@@ -422,19 +494,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: previewUrl.isNotEmpty
-                              ? Image.network(
-                                  previewUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (c, e, s) => const Icon(
-                                    LucideIcons.image,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                )
-                              : const Icon(
-                                  LucideIcons.image,
-                                  color: Color(0xFF94A3B8),
-                                ),
+                          child: _buildPreviewImage(previewUrl),
                         ),
                         const SizedBox(width: 12),
                         ElevatedButton.icon(
@@ -461,12 +521,17 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Flexible(
+                        Flexible(
                           child: Text(
-                            'PNG, JPG or WebP',
+                            _uploadedFileName ?? 'PNG, JPG or WebP',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              color: _uploadedFileName != null
+                                  ? const Color(0xFF15803D)
+                                  : const Color(0xFF94A3B8),
+                              fontWeight: _uploadedFileName != null
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
