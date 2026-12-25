@@ -478,18 +478,6 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                 ),
               ),
               IconButton(
-                tooltip: 'Download Sales (CSV)',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                onPressed: () => _exportCsv(state),
-                icon: const Icon(
-                  LucideIcons.download,
-                  color: Colors.white,
-                  size: 16,
-                ),
-              ),
-              IconButton(
                 tooltip: 'Refresh Invoices',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
@@ -658,25 +646,6 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             foregroundColor: const Color(0xFF334155),
             side: const BorderSide(color: Color(0xFFE2E8F0)),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => _exportCsv(state),
-          icon: const Icon(LucideIcons.download, size: 14, color: Color(0xFF334155)),
-          label: const Text(
-            'Download Sales (CSV)',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF334155),
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),

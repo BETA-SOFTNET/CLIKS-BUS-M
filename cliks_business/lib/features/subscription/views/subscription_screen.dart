@@ -242,6 +242,7 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
       ref.read(activeSubscriptionProvider(widget.scope).notifier);
 
   PendingSubscriptionPayment? _pendingPayment;
+  final Set<String> _expandedTierFeatures = {};
   bool _busy = false;
   bool _loadingPendingPayment = true;
   DialogRoute<void>? _progressRoute;
@@ -821,13 +822,6 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 ),
                 const SizedBox(height: 12),
               ],
-              // ─── ACTIVE PLAN HERO BANNER (Dark green color long tab) ───
-              Container(
-                key: _activePlanKey,
-                child: _buildActivePlanBanner(isMobile),
-              ),
-              SizedBox(height: isMobile ? 12 : 16),
-
               // ─── TRIAL PERIOD BANNER (All Features Unlocked) ───
               if (widget.subscriptionState.hasError)
                 ListTile(
@@ -1629,15 +1623,15 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
           children: [
             // ─── 1. TOP PILL BADGE (Aligned across all cards) ───
             Container(
-              height: 28,
+              height: 26,
               alignment: Alignment.centerLeft,
               child: _buildTierTopBadge(tier, isCurrent),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
             // ─── 2. TIER ICON & TOP-RIGHT DISCOUNT TAG ───
             SizedBox(
-              height: 44,
+              height: 38,
               child: Row(
                 children: [
                   _buildTierIcon(tier, accentColor, isCurrent),
@@ -1648,16 +1642,16 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
             // ─── 3. TIER NAME (Identical height for all cards) ───
             Container(
-              height: 28,
+              height: 26,
               alignment: Alignment.centerLeft,
               child: Text(
                 tier.name,
                 style: GoogleFonts.inter(
-                  fontSize: 18,
+                  fontSize: 17,
                   fontWeight: FontWeight.w800,
                   color: isGold
                       ? const Color(0xFF78350F)
@@ -1666,26 +1660,23 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
 
-            // ─── 4. TIER HEADLINE (Strict identical 42px height for all cards) ───
-            SizedBox(
-              height: 42,
-              child: Text(
-                tier.headline,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: const Color(0xFF64748B),
-                  height: 1.35,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+            // ─── 4. TIER HEADLINE ───
+            Text(
+              tier.headline,
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF64748B),
+                height: 1.35,
               ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Container(
-              height: 32,
+              height: 30,
               alignment: Alignment.centerLeft,
               child: _buildBlinkingOfferButton(
                 tier,
@@ -1697,30 +1688,30 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
             ),
             const SizedBox(height: 8),
 
-            // ─── 5. PRICING CONTAINER (Identical height & padding across all cards) ───
+            // ─── 5. PRICING CONTAINER ───
             _buildPricingBox(tier, isCurrent),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
             // ─── OPTIONAL EXTRA WIDGET (e.g. Stepper in Fin-Pro Firm) ───
             if (tier.extraWidget != null) ...[
               tier.extraWidget!,
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
             ],
 
-            // ─── 6. ACTION CTA BUTTON (Strict 44px height across all cards) ───
+            // ─── 6. ACTION CTA BUTTON ───
             _buildCtaButton(
               tier: tier,
               accentColor: accentColor,
               activeTierNumber: activeTierNumber,
               onUpgrade: onUpgrade,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
 
-            // ─── 7. WHAT'S INCLUDED HEADER (Starts on identical horizontal axis) ───
+            // ─── 7. WHAT'S INCLUDED HEADER ───
             Text(
               "WHAT'S INCLUDED",
               style: GoogleFonts.inter(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 color: isGold
                     ? const Color(0xFF92400E)
@@ -1728,12 +1719,15 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 letterSpacing: 0.8,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // ─── 8. FEATURES LIST (Checklist with clean theme icons & standard line-height) ───
-            ...tier.features.map(
+            // ─── 8. FEATURES LIST (Compact with Show more / Show less) ───
+            ...( _expandedTierFeatures.contains(tier.name)
+                    ? tier.features
+                    : tier.features.take(3))
+                .map(
               (f) => Padding(
-                padding: const EdgeInsets.only(bottom: 9.0),
+                padding: const EdgeInsets.only(bottom: 7.0),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1786,6 +1780,47 @@ class _SubscriptionPageState extends ConsumerState<_SubscriptionContent>
                 ),
               ),
             ),
+            if (tier.features.length > 3)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      if (_expandedTierFeatures.contains(tier.name)) {
+                        _expandedTierFeatures.remove(tier.name);
+                      } else {
+                        _expandedTierFeatures.add(tier.name);
+                      }
+                    });
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: isGold
+                        ? const Color(0xFFB45309)
+                        : _darkForestGreen,
+                  ),
+                  icon: Icon(
+                    _expandedTierFeatures.contains(tier.name)
+                        ? LucideIcons.chevronUp
+                        : LucideIcons.chevronDown,
+                    size: 14,
+                  ),
+                  label: Text(
+                    _expandedTierFeatures.contains(tier.name)
+                        ? 'Show less'
+                        : 'Show more (${tier.features.length - 3} more)',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

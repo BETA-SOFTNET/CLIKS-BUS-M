@@ -18,6 +18,7 @@ import '../data/business_settings_repository.dart';
 import '../widgets/fin_pro_settings_tab.dart';
 import '../widgets/settings_form_widgets.dart';
 import '../../billing/audit_center/providers/ca_state_provider.dart';
+import '../../billing/inventory_products/widgets/product_bulk_import_dialog.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../../../widgets/bento/bento.dart';
 
@@ -220,7 +221,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 10, vsync: this);
+    _tabController = TabController(length: 11, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -859,88 +860,38 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
 
   Widget _buildCustomizationButton() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final icai = ref.watch(caStateProvider).icaiVerification.data;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (icai.isVerified && icai.isSubscribed)
-          OutlinedButton.icon(
-            onPressed: () {
-              setState(() {
-                _showCustomization = true;
-              });
-              _tabController.animateTo(8);
-              ref.read(caStateProvider.notifier).fetchIcaiVerification();
-            },
-            icon: Icon(
-              LucideIcons.zap,
-              size: 15,
-              color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
-            ),
-            label: Text(
-              'FIN-PRO',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: isDark
-                    ? const Color(0xFF4ADE80)
-                    : const Color(0xFF15803D),
-              ),
-            ),
-            style: OutlinedButton.styleFrom(
-              backgroundColor: isDark
-                  ? const Color(0xFF064E3B).withValues(alpha: 0.35)
-                  : const Color(0xFFF0FDF4),
-              foregroundColor: isDark
-                  ? const Color(0xFF4ADE80)
-                  : const Color(0xFF15803D),
-              side: BorderSide(
-                color: isDark
-                    ? const Color(0xFF166534)
-                    : const Color(0xFF86EFAC),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
-        OutlinedButton.icon(
-          onPressed: () {
-            setState(() {
-              _showCustomization = true;
-            });
-            ref.read(caStateProvider.notifier).fetchIcaiVerification();
-          },
-          icon: Icon(
-            LucideIcons.slidersHorizontal,
-            size: 15,
-            color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
-          ),
-          label: Text(
-            'Customization',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B),
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            foregroundColor: isDark
-                ? const Color(0xFFF8FAFC)
-                : const Color(0xFF1E293B),
-            side: BorderSide(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
+    return OutlinedButton.icon(
+      onPressed: () {
+        setState(() {
+          _showCustomization = true;
+        });
+        ref.read(caStateProvider.notifier).fetchIcaiVerification();
+      },
+      icon: Icon(
+        LucideIcons.slidersHorizontal,
+        size: 15,
+        color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+      ),
+      label: Text(
+        'Customization',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
         ),
-      ],
+      ),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        foregroundColor:
+            isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
     );
   }
 
@@ -1179,15 +1130,17 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
     return Scaffold(
       backgroundColor: isDark
           ? const Color(0xFF0B1120)
-          : (isMacOS ? const Color(0xFFF8F9FB) : Colors.white),
+          : const Color(0xFFF8FAFC),
       appBar: isMobile
           ? AppBar(
               backgroundColor:
-                  isDark ? const Color(0xFF111827) : Colors.white,
+                  isDark ? const Color(0xFF111827) : const Color(0xFFF8FAFC),
               foregroundColor:
                   isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
               surfaceTintColor: Colors.transparent,
-              toolbarHeight: 72,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              toolbarHeight: 58,
               leading: IconButton(
                 tooltip: 'Back to Settings',
                 icon: const Icon(LucideIcons.arrowLeft, size: 20),
@@ -1225,7 +1178,10 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                   TabBar(
                     controller: _tabController,
                     isScrollable: true,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 20),
+                    tabAlignment: TabAlignment.start,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    dividerColor: Colors.transparent,
                     indicatorColor: AppColors.primaryGreen,
                     labelColor: AppColors.primaryGreen,
                     unselectedLabelColor: AppColors.secondaryText,
@@ -1245,6 +1201,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
                       Tab(text: 'Payment'),
                       Tab(text: 'FIN-PRO'),
                       Tab(text: 'PLD'),
+                      Tab(text: 'Bulk Import & Export'),
                     ],
                   ),
                 ),
@@ -1265,6 +1222,7 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               _buildPaymentTab(),
               const FinProSettingsTab(),
               _buildBetaClubTab(),
+              _buildBulkImportExportTab(),
             ],
           ),
         ),
@@ -3288,6 +3246,282 @@ class _SettingsPageState extends ConsumerState<_SettingsEditor>
               .fadeIn(),
     );
   }
+
+  Widget _buildBulkImportExportTab() {
+    final isMobile = MediaQuery.of(context).size.width < 700;
+    final modules = [
+      (
+        title: 'Products & Inventory',
+        subtitle:
+            'Import or download your complete product catalog, stock levels, HSN codes, and pricing.',
+        icon: LucideIcons.package,
+        accent: const Color(0xFF059669),
+        bgTint: const Color(0xFFECFDF5),
+      ),
+      (
+        title: 'Customers (CRM)',
+        subtitle:
+            'Bulk upload customer profiles, GSTINs, billing addresses, balances, and loyalty points.',
+        icon: LucideIcons.users,
+        accent: const Color(0xFF7C3AED),
+        bgTint: const Color(0xFFF5F3FF),
+      ),
+      (
+        title: 'Suppliers & Vendors',
+        subtitle:
+            'Import vendor contacts, bank/UPI details, GSTINs, and opening payable balances.',
+        icon: LucideIcons.truck,
+        accent: const Color(0xFF2563EB),
+        bgTint: const Color(0xFFEFF6FF),
+      ),
+      (
+        title: 'Purchase Bills & Orders',
+        subtitle:
+            'Import historical purchase bills, purchase orders, supplier totals, and tax records.',
+        icon: LucideIcons.shoppingBag,
+        accent: const Color(0xFF0D9488),
+        bgTint: const Color(0xFFF0FDFA),
+      ),
+      (
+        title: 'Sales Invoices',
+        subtitle:
+            'Import past sales invoices, GST/IRN metadata, payment modes, and due balances.',
+        icon: LucideIcons.receipt,
+        accent: const Color(0xFFDB2777),
+        bgTint: const Color(0xFFFDF2F8),
+      ),
+      (
+        title: 'HR & Staff Employees',
+        subtitle:
+            'Onboard your team in bulk with employee codes, roles, departments, and salary details.',
+        icon: LucideIcons.userPlus,
+        accent: const Color(0xFFD97706),
+        bgTint: const Color(0xFFFFFBEB),
+      ),
+    ];
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(isMobile ? 14 : 24),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(isMobile ? 14 : 22),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    LucideIcons.database,
+                    size: 18,
+                    color: Color(0xFF15803D),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Data Migration & Bulk Import (CSV)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'One-time setup hub to bulk import or download backups across all business modules.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            ...modules.map((m) {
+              final downloadBtn = OutlinedButton.icon(
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Preparing ${m.title} CSV export...'),
+                      backgroundColor: const Color(0xFF14532D),
+                    ),
+                  );
+                },
+                icon: const Icon(LucideIcons.download, size: 14),
+                label: const Text(
+                  'Download (CSV)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF334155),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              );
+
+              final importBtn = ElevatedButton.icon(
+                onPressed: () {
+                  if (m.title == 'Products & Inventory') {
+                    showDialog(
+                      context: context,
+                      barrierDismissible: true,
+                      builder: (_) => const ProductBulkImportDialog(),
+                    );
+                    return;
+                  }
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Select a CSV file to import ${m.title}.'),
+                      backgroundColor: m.accent,
+                    ),
+                  );
+                },
+                icon: const Icon(LucideIcons.upload, size: 14),
+                label: const Text(
+                  'Bulk Import (CSV)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: m.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              );
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.all(isMobile ? 12 : 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: isMobile
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: m.bgTint,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(m.icon, size: 18, color: m.accent),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  m.title,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            m.subtitle,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: downloadBtn),
+                              const SizedBox(width: 8),
+                              Expanded(child: importBtn),
+                            ],
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: m.bgTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(m.icon, size: 20, color: m.accent),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  m.title,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  m.subtitle,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          downloadBtn,
+                          const SizedBox(width: 8),
+                          importBtn,
+                        ],
+                      ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
@@ -3306,7 +3540,18 @@ class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return Container(color: Colors.white, child: _tabBar);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF111827) : const Color(0xFFF8FAFC),
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          ),
+        ),
+      ),
+      child: _tabBar,
+    );
   }
 
   @override

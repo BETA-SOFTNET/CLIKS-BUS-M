@@ -8,9 +8,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../widgets/app_ui_kit.dart';
 import '../inventory_products/models/product_models.dart';
 import '../inventory_products/providers/products_state_provider.dart';
-import '../inventory_products/widgets/product_bulk_import_dialog.dart';
 import '../inventory_products/widgets/product_form_dialog.dart';
 import '../inventory_products/widgets/product_stock_adjustment_dialog.dart';
+import '../../../core/navigation/navigation_provider.dart';
 import '../../../core/theme/app_colors.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -42,14 +42,6 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       context: context,
       barrierDismissible: true,
       builder: (_) => ProductFormDialog(initialProduct: product),
-    );
-  }
-
-  void _showBulkImportDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (_) => const ProductBulkImportDialog(),
     );
   }
 
@@ -208,6 +200,42 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => ref
+                          .read(navigationProvider.notifier)
+                          .setRoute(AppRoute.inventory),
+                      icon: const Icon(
+                        LucideIcons.folderTree,
+                        size: 15,
+                        color: Color(0xFF15803D),
+                      ),
+                      label: const Text(
+                        'Categories & Subcategories',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF15803D),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(
+                          color: Color(0xFFBBF7D0),
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   _buildSearchAndFilters(context, state, true),
                   const SizedBox(height: 12),
                   _buildProductsContent(state, screenWidth, isMobile: true),
@@ -329,36 +357,6 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.activity,
-                          size: 11,
-                          color: Colors.greenAccent.shade100,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'LIVE CATALOG',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.greenAccent.shade100,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   InkWell(
                     onTap: () =>
                         ref.read(productsStateProvider.notifier).refreshAll(),
@@ -367,18 +365,6 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       padding: const EdgeInsets.all(4),
                       child: Icon(
                         LucideIcons.refreshCw,
-                        size: 13,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: _showBulkImportDialog,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        LucideIcons.uploadCloud,
                         size: 13,
                         color: Colors.white.withValues(alpha: 0.85),
                       ),
@@ -591,24 +577,25 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       ),
     );
 
-    final bulkImportBtn = OutlinedButton.icon(
-      onPressed: _showBulkImportDialog,
+    final categoriesBtn = OutlinedButton.icon(
+      onPressed: () =>
+          ref.read(navigationProvider.notifier).setRoute(AppRoute.inventory),
       icon: const Icon(
-        LucideIcons.uploadCloud,
+        LucideIcons.folderTree,
         size: 16,
-        color: Color(0xFFE11D48),
+        color: Color(0xFF15803D),
       ),
       label: const Text(
-        'Bulk Import (CSV)',
+        'Categories & Subcategories',
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: Color(0xFFE11D48),
+          color: Color(0xFF15803D),
         ),
       ),
       style: OutlinedButton.styleFrom(
         backgroundColor: Colors.white,
-        side: const BorderSide(color: Color(0xFFFDA4AF), width: 1.2),
+        side: const BorderSide(color: Color(0xFFBBF7D0), width: 1.2),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         elevation: 0,
@@ -646,7 +633,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [refreshBtn, exportBtn, bulkImportBtn, addProductBtn],
+                children: [refreshBtn, exportBtn, categoriesBtn, addProductBtn],
               ),
             ],
           );
@@ -662,7 +649,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 runSpacing: 8,
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: [refreshBtn, exportBtn, bulkImportBtn, addProductBtn],
+                children: [refreshBtn, exportBtn, categoriesBtn, addProductBtn],
               ),
             ),
           ],

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -17,11 +19,42 @@ class _ProductBulkImportDialogState
   final TextEditingController _csvCtrl = TextEditingController();
   bool _isImporting = false;
   String? _errorMessage;
+  String? _selectedFileName;
 
   @override
   void dispose() {
     _csvCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickCsvFile() async {
+    try {
+      final res = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['csv', 'txt'],
+        withData: true,
+      );
+      if (res == null || res.files.isEmpty) return;
+      final file = res.files.first;
+      if (file.bytes != null) {
+        _csvCtrl.text = utf8.decode(
+          file.bytes!,
+          allowMalformed: true,
+        );
+        if (mounted) {
+          setState(() {
+            _selectedFileName = file.name;
+            _errorMessage = null;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Unable to read CSV file: $e';
+        });
+      }
+    }
   }
 
   List<Map<String, dynamic>> _parseCsvLines(String raw) {
@@ -154,6 +187,53 @@ class _ProductBulkImportDialogState
                 ],
               ),
               const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _isImporting ? null : _pickCsvFile,
+                    icon: const Icon(LucideIcons.upload, size: 15),
+                    label: const Text(
+                      'Upload CSV File',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F172A),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  if (_selectedFileName != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: Text(
+                        _selectedFileName!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _csvCtrl,
                 enabled: !_isImporting,

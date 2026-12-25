@@ -414,18 +414,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                       ),
                     ),
                   ),
-                  InkWell(
-                    onTap: () => _exportCustomersCsv(state),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        LucideIcons.download,
-                        size: 13,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ],
@@ -582,31 +570,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
           ),
           label: const Text(
             'Refresh',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF334155),
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            elevation: 0,
-          ),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => _exportCustomersCsv(state),
-          icon: const Icon(
-            LucideIcons.download,
-            size: 14,
-            color: Color(0xFF334155),
-          ),
-          label: const Text(
-            'Download Customers (CSV)',
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,

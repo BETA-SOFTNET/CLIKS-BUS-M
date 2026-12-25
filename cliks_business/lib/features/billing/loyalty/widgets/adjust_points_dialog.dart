@@ -174,14 +174,18 @@ class _AdjustLoyaltyPointsDialogState
                         color: Color(0xFF475569),
                       ),
                     ),
-                    Flexible(
-                      child: Text(
-                        '${widget.customer.pointsBalance} pts',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF15803D),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${widget.customer.pointsBalance} pts',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ),
                     ),

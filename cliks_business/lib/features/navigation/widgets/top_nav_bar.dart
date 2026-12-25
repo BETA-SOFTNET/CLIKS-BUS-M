@@ -223,6 +223,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                           AppRoute.regularizeMissedPunch,
                           AppRoute.staff,
                           AppRoute.hr,
+                          AppRoute.rewards,
+                          AppRoute.settings,
                           AppRoute.betaClub,
                         ].contains(navigation.currentRoute)) ...[
                           Container(
@@ -399,6 +401,8 @@ class _TopNavBarState extends ConsumerState<TopNavBar> {
                                     return 'Partner Launch Desk';
                                   case AppRoute.rewards:
                                     return 'Loyalty Points';
+                                  case AppRoute.settings:
+                                    return 'Settings';
                                   case AppRoute.storage:
                                     return 'Storage';
                                   default:

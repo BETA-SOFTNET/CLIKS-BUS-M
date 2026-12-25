@@ -353,6 +353,11 @@ class LoyaltyProgramSettingsModel {
     bool? enableTiers,
     bool? excludeTaxFromPoints,
     int? birthdayBonusPoints,
+    double? minInvoiceSpend,
+    bool? roundDownPoints,
+    bool? printBalanceOnReceipt,
+    bool? printEarnedOnInvoice,
+    bool? smsWhatsAppAlerts,
   }) {
     return LoyaltyProgramSettingsModel(
       loyaltyEnabled: loyaltyEnabled ?? this.loyaltyEnabled,
@@ -366,12 +371,13 @@ class LoyaltyProgramSettingsModel {
       enableTiers: enableTiers ?? this.enableTiers,
       excludeTaxFromPoints: excludeTaxFromPoints ?? this.excludeTaxFromPoints,
       birthdayBonusPoints: birthdayBonusPoints ?? this.birthdayBonusPoints,
-      minInvoiceSpend: minInvoiceSpend,
-      roundDownPoints: roundDownPoints,
+      minInvoiceSpend: minInvoiceSpend ?? this.minInvoiceSpend,
+      roundDownPoints: roundDownPoints ?? this.roundDownPoints,
       expiryPolicy: expiryPolicy,
-      printBalanceOnReceipt: printBalanceOnReceipt,
-      printEarnedOnInvoice: printEarnedOnInvoice,
-      smsWhatsAppAlerts: smsWhatsAppAlerts,
+      printBalanceOnReceipt:
+          printBalanceOnReceipt ?? this.printBalanceOnReceipt,
+      printEarnedOnInvoice: printEarnedOnInvoice ?? this.printEarnedOnInvoice,
+      smsWhatsAppAlerts: smsWhatsAppAlerts ?? this.smsWhatsAppAlerts,
       tiers: tiers,
     );
   }

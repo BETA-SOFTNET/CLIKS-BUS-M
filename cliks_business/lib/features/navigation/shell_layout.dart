@@ -980,7 +980,7 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
-      color: isDark ? const Color(0xFF111827) : Colors.white,
+      color: Colors.transparent,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
@@ -1388,6 +1388,10 @@ class _ShellLayoutState extends ConsumerState<ShellLayout> {
   }
 
   void _switchToModule(WidgetRef ref, AppModule module) {
+    if (module == AppModule.profile) {
+      ref.read(navigationProvider.notifier).setRoute(AppRoute.profile);
+      return;
+    }
     ref.read(navigationProvider.notifier).setModule(module);
   }
 }
