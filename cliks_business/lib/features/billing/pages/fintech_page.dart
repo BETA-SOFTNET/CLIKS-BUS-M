@@ -865,27 +865,6 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () => _handleRevokePartner(p),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF1F2),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFFECDD3)),
-                                ),
-                                child: const Text(
-                                  'Revoke Access',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFE11D48),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -1338,35 +1317,6 @@ class _FintechPageState extends ConsumerState<FintechPage> {
       if (!mounted) return;
       _inviteEmailCtrl.clear();
       AppSnackbar.show(context, 'Invitation sent to $email.', type: SnackType.success);
-    } catch (e) {
-      if (!mounted) return;
-      AppSnackbar.show(context, e.toString(), type: SnackType.error);
-    }
-  }
-
-  Future<void> _handleRevokePartner(
-    ({String id, String email, String name, String connectedAt, String role, bool isTeamMember}) partner,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Revoke Access'),
-        content: Text('Remove ${partner.email.isNotEmpty ? partner.email : partner.name} from this account?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
-            child: const Text('Revoke'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await ref.read(caStateProvider.notifier).removeTeamMember(partner.id);
-      if (!mounted) return;
-      AppSnackbar.show(context, 'Access revoked.', type: SnackType.success);
     } catch (e) {
       if (!mounted) return;
       AppSnackbar.show(context, e.toString(), type: SnackType.error);

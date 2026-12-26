@@ -298,7 +298,6 @@ class CaStateNotifier extends StateNotifier<CaState> {
       fetchTeamMembers(force: true),
       fetchTeamRequests(force: true),
       fetchTimesheets(force: true),
-      fetchRule11Logs(force: true),
     ]);
   }
 
@@ -723,43 +722,6 @@ class CaStateNotifier extends StateNotifier<CaState> {
       final msg = e is CaApiException ? e.message : e.toString();
       state = state.copyWith(
         timesheets: state.timesheets.copyWith(
-          status: CaLoadStatus.error,
-          error: msg,
-        ),
-      );
-    }
-  }
-
-  Future<void> fetchRule11Logs({bool force = false}) async {
-    if (state.rule11Logs.isLoading) return;
-    if (!force && state.rule11Logs.isLoaded && !state.rule11Logs.isStale()) {
-      return;
-    }
-    final gen = state.generation;
-    state = state.copyWith(
-      rule11Logs: state.rule11Logs.copyWith(
-        status: CaLoadStatus.loading,
-        clearError: true,
-      ),
-    );
-    try {
-      final result = await _repo.getRule11Logs(
-        accountEmail: _effectiveAccountEmail,
-        branchId: _effectiveBranchId,
-      );
-      if (!mounted || gen != state.generation) return;
-      state = state.copyWith(
-        rule11Logs: CaResourceState(
-          data: result,
-          status: CaLoadStatus.loaded,
-          lastFetchedAt: DateTime.now(),
-        ),
-      );
-    } catch (e) {
-      if (!mounted || gen != state.generation) return;
-      final msg = e is CaApiException ? e.message : e.toString();
-      state = state.copyWith(
-        rule11Logs: state.rule11Logs.copyWith(
           status: CaLoadStatus.error,
           error: msg,
         ),

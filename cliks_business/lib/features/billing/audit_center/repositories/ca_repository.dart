@@ -755,24 +755,6 @@ class CaRepository {
     return const CaComplianceScanModel();
   }
 
-  // R. Rule 11 Audit Logs
-  Future<List<Map<String, dynamic>>> getRule11Logs({
-    String? accountEmail,
-    String? branchId,
-  }) async {
-    try {
-      final data = await _api.get(
-        '/ca/rule11-logs',
-        accountEmail: accountEmail,
-        branchId: branchId,
-      );
-      return extractCaJsonList(data, const ['logs', 'items', 'records']);
-    } on CaApiException catch (e) {
-      if (e.statusCode != 404) rethrow;
-    }
-    return const [];
-  }
-
   // R. Chat
   Future<int> getUnreadChatCount({
     String? accountEmail,
