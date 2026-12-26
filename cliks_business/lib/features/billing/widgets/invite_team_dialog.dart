@@ -117,6 +117,7 @@ class _InviteTeamDialogState extends State<InviteTeamDialog> {
                         'Senior Auditor',
                         'Lead Consultant',
                         'Articled Assistant',
+                        'Practice Intern',
                       ],
                       onChanged: (v) => setState(() => _selectedRole = v!),
                     ),

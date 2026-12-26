@@ -172,10 +172,17 @@ class CaComplianceScanModel {
     final flaggedList = rawFlagged is List
         ? rawFlagged.whereType<Map<String, dynamic>>().toList()
         : const <Map<String, dynamic>>[];
+    final rawIssues = json['issues'];
+    final issueCount = rawIssues is List
+        ? rawIssues.length
+        : _caToInt(rawIssues ?? json['issue_count'], 0);
     return CaComplianceScanModel(
-      compliance: _caToInt(json['compliance'], 100),
-      issues: _caToInt(json['issues'], 0),
-      status: _caToStr(json['status'], 'Compliant'),
+      compliance: _caToInt(json['compliance'] ?? json['score'], 100),
+      issues: issueCount,
+      status: _caToStr(
+        json['status'] ?? (issueCount == 0 ? 'Compliant' : 'Needs Review'),
+        'Compliant',
+      ),
       itemsChecked: _caToInt(json['itemsChecked'] ?? json['items_checked'], 0),
       flaggedExpenses: flaggedList,
     );
@@ -209,6 +216,8 @@ class CaTeamPermissionsModel {
 
 class CaTeamMemberModel {
   final String id;
+  final String caUserId;
+  final String userId;
   final String name;
   final String email;
   final String role;
@@ -217,6 +226,8 @@ class CaTeamMemberModel {
 
   const CaTeamMemberModel({
     required this.id,
+    this.caUserId = '',
+    this.userId = '',
     required this.name,
     required this.email,
     required this.role,
@@ -227,10 +238,12 @@ class CaTeamMemberModel {
   factory CaTeamMemberModel.fromJson(Map<String, dynamic> json) {
     return CaTeamMemberModel(
       id: _caToStr(json['id'] ?? json['member_id'] ?? json['_id']),
+      caUserId: _caToStr(json['ca_user_id'] ?? json['caUserId']),
+      userId: _caToStr(json['user_id'] ?? json['userId']),
       name: _caToStr(json['name'] ?? json['member_name']),
       email: _caToStr(json['email'] ?? json['member_email']),
       role: _caToStr(json['role'], 'Team Member'),
-      status: _caToStr(json['status'], 'ACTIVE').toUpperCase(),
+      status: _caToStr(json['status'], 'Active'),
       joinedAt: _caToStr(json['joined_at'] ?? json['created_at']),
     );
   }
@@ -241,6 +254,7 @@ class CaTeamRequestModel {
   final String email;
   final String name;
   final String role;
+  final String type;
   final String status;
   final String createdAt;
   final String title;
@@ -259,6 +273,7 @@ class CaTeamRequestModel {
     required this.email,
     required this.name,
     required this.role,
+    this.type = '',
     required this.status,
     this.createdAt = '',
     this.title = '',
@@ -292,7 +307,8 @@ class CaTeamRequestModel {
             cName,
       ),
       role: _caToStr(json['role'], 'Accountant'),
-      status: _caToStr(json['status'], 'PENDING').toUpperCase(),
+      type: _caToStr(json['type'] ?? json['direction']),
+      status: _caToStr(json['status'], 'Pending'),
       createdAt: _caToStr(
         json['createdAt'] ?? json['created_at'] ?? json['sent_at'],
       ),
@@ -596,16 +612,33 @@ class CaVerificationModel {
       'UNVERIFIED',
     ).toUpperCase();
     final rawSub = json['subscription'];
+    final rawPlan = json['plan'] ?? json['planName'] ?? json['plan_name'];
+    final subscriptionMap = rawSub is Map<String, dynamic>
+        ? rawSub
+        : (rawPlan != null && rawPlan.toString().trim().isNotEmpty
+            ? <String, dynamic>{'plan_name': rawPlan.toString().trim()}
+            : null);
+    final subscribedFlag = _caToBool(
+      json['isSubscribed'] ??
+          json['is_subscribed'] ??
+          json['finpro_active'] ??
+          json['finProActive'],
+    );
     return CaVerificationModel(
       id: _caToStr(json['id'] ?? json['_id']),
       userId: _caToStr(json['user_id'] ?? json['userId']),
       fullName: _caToStr(json['full_name'] ?? json['fullName']),
       firmName: _caToStr(json['firm_name'] ?? json['firmName']),
       membershipNumber: _caToStr(
-        json['membership_no'] ?? json['membership_number'] ?? json['icai_number'],
+        json['membership_no'] ??
+            json['membershipNo'] ??
+            json['membership_number'] ??
+            json['icai_number'],
       ),
       email: _caToStr(json['email']),
-      copStatus: _caToStr(json['cop_status'] ?? json['copStatus']),
+      copStatus: _caToStr(
+        json['cop_status'] ?? json['copStatus'] ?? json['copNumber'],
+      ),
       associateFellow: _caToStr(
         json['associate_fellow'] ?? json['associateFellow'],
       ),
@@ -621,8 +654,8 @@ class CaVerificationModel {
       isVerified:
           _caToBool(json['isVerified'] ?? json['is_verified']) ||
           statusStr == 'VERIFIED',
-      isSubscribed: _caToBool(json['isSubscribed'] ?? json['is_subscribed']),
-      subscription: rawSub is Map<String, dynamic> ? rawSub : null,
+      isSubscribed: subscribedFlag || subscriptionMap != null || _caToBool(json['active']),
+      subscription: subscriptionMap,
     );
   }
 }

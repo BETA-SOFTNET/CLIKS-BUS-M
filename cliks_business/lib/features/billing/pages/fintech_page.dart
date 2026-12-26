@@ -893,19 +893,10 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                   style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _inviteEmailCtrl,
-                        style: const TextStyle(fontSize: 12.5),
-                        decoration: _inputDecoration().copyWith(
-                          hintText: "Enter your FIN-PRO's professional email...",
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final stack = constraints.maxWidth < 420;
+                    final inviteButton = ElevatedButton.icon(
                       onPressed: caState.isSubmitting ? null : _handleInviteAccountant,
                       icon: const Icon(LucideIcons.plus, size: 14),
                       label: Text(
@@ -919,8 +910,39 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
-                    ),
-                  ],
+                    );
+                    if (stack) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _inviteEmailCtrl,
+                            style: const TextStyle(fontSize: 12.5),
+                            decoration: _inputDecoration().copyWith(
+                              hintText: "Enter your FIN-PRO's professional email...",
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          inviteButton,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _inviteEmailCtrl,
+                            style: const TextStyle(fontSize: 12.5),
+                            decoration: _inputDecoration().copyWith(
+                              hintText: "Enter your FIN-PRO's professional email...",
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        inviteButton,
+                      ],
+                    );
+                  },
                 ),
                 if (hasPendingAcceptance) ...[
                   const SizedBox(height: 12),
@@ -1848,20 +1870,28 @@ class _FintechPageState extends ConsumerState<FintechPage> {
                           children: [
                             Text(
                               '${p.invoiceNumber} • ${p.accountant}',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                             ),
                             Text(
                               '${p.paymentDate} • ${p.paymentMethod} • ${p.transactionRef}',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                             ),
                           ],
                         ),
                       ),
-                      Text(
-                        '₹${p.totalAmount.toStringAsFixed(0)} (${p.status})',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '₹${p.totalAmount.toStringAsFixed(0)} (${p.status})',
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+                        ),
                       ),
                     ],
                   ),

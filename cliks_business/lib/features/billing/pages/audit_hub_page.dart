@@ -9034,9 +9034,9 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
 
         const SizedBox(height: 18),
 
-        // Team Invitations & Requests from /ca/team/requests
+        // Team Invitations & Requests from /ca/team-requests
         ...() {
-          final caState = ref.read(caStateProvider);
+          final caState = ref.watch(caStateProvider);
           final requests = caState.teamRequests.data;
           if (requests.isEmpty) {
             return [
@@ -9134,6 +9134,31 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                             ],
                           ),
                         ),
+                        if (req.type.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: req.type.toUpperCase() == 'INCOMING'
+                                  ? const Color(0xFFDBEAFE)
+                                  : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              req.type,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: req.type.toUpperCase() == 'INCOMING'
+                                    ? const Color(0xFF1D4ED8)
+                                    : const Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -9152,6 +9177,63 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                             ),
                           ),
                         ),
+                        if (req.type.toUpperCase() == 'INCOMING' &&
+                            req.status.toUpperCase() == 'PENDING') ...[
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: caState.isSubmitting
+                                ? null
+                                : () async {
+                                    await ref
+                                        .read(caStateProvider.notifier)
+                                        .acceptTeamRequest(req.id);
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFF16A34A)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Accept',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF16A34A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            onPressed: caState.isSubmitting
+                                ? null
+                                : () async {
+                                    await ref
+                                        .read(caStateProvider.notifier)
+                                        .rejectTeamRequest(req.id);
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFFDC2626)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Reject',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   );
@@ -9165,6 +9247,7 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
   }
 
   Widget _buildTeamMembersTableView(bool isMobile) {
+    final teamReqCount = ref.watch(caStateProvider).teamRequests.data.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -9197,16 +9280,40 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
+                        ref
+                            .read(caStateProvider.notifier)
+                            .fetchTeamRequests(force: true);
                         setState(() {
                           _showTeamRequests = true;
                         });
                       },
                       icon: const Icon(LucideIcons.userCheck, size: 13, color: Color(0xFF2563EB)),
-                      label: const Text(
-                        'Team Requests',
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Flexible(
+                            child: Text(
+                              'Team Requests',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                            ),
+                          ),
+                          if (teamReqCount > 0) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDBEAFE),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '$teamReqCount',
+                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: Color(0xFF2563EB), width: 1.2),
@@ -9271,12 +9378,34 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
               const SizedBox(width: 16),
               OutlinedButton.icon(
                 onPressed: () {
+                  ref
+                      .read(caStateProvider.notifier)
+                      .fetchTeamRequests(force: true);
                   setState(() {
                     _showTeamRequests = true;
                   });
                 },
                 icon: const Icon(LucideIcons.userCheck, size: 14, color: Color(0xFF2563EB)),
-                label: const Text('Team Requests', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Team Requests', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                    if (teamReqCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDBEAFE),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$teamReqCount',
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Color(0xFF2563EB), width: 1.2),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -9362,9 +9491,9 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                     ),
                   ),
 
-                  // Live Team Members from /ca/team/members
+                  // Live Team Members from /ca/team-members
                   ...() {
-                    final caState = ref.read(caStateProvider);
+                    final caState = ref.watch(caStateProvider);
                     final members = caState.teamMembers.data;
                     final canManage = caState.teamPermissions.data.canManageTeam;
                     if (caState.teamMembers.isLoading && members.isEmpty) {
@@ -10151,6 +10280,9 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                               if (label == name && c.id.isNotEmpty) {
                                 ref
                                     .read(caStateProvider.notifier)
+                                    .setSelectedClient(c.id);
+                                ref
+                                    .read(caStateProvider.notifier)
                                     .fetchClientWorkpaperData(c.id, force: true);
                                 break;
                               }
@@ -10644,8 +10776,10 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
               mainAxisSize: MainAxisSize.min,
               children: [
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      setState(() => _selectedWorkpaperClient = null),
+                  onPressed: () {
+                    setState(() => _selectedWorkpaperClient = null);
+                    ref.read(caStateProvider.notifier).setSelectedClient('');
+                  },
                   icon: const Icon(LucideIcons.arrowLeft, size: 14),
                   label: const Text('Back'),
                   style: OutlinedButton.styleFrom(
@@ -10690,13 +10824,44 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
               spacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: () => showDialog(
-                    context: context,
-                    builder: (_) => TdsHistoryDialog(
-                      entries: _tdsCalculationHistory,
-                      onChanged: () => setState(() {}),
-                    ),
-                  ),
+                  onPressed: () async {
+                    try {
+                      final rows = await ref.read(caStateProvider.notifier).getTdsHistory();
+                      if (!mounted) return;
+                      final mapped = rows.map<Map<String, dynamic>>((r) {
+                        final m = Map<String, dynamic>.from(r);
+                        return {
+                          'id': (m['id'] ?? m['_id'] ?? '').toString(),
+                          'client': (m['client'] ?? m['client_name'] ?? clientName).toString(),
+                          'fy': (m['fy'] ?? m['financial_year'] ?? '—').toString(),
+                          'section': (m['section'] ?? '—').toString(),
+                          'base': (m['base'] ?? m['amount'] ?? m['base_amount'] ?? '0').toString(),
+                          'tds': (m['tds'] ?? m['tds_amount'] ?? '0').toString(),
+                          'date': (m['date'] ?? m['payment_date'] ?? m['due_date'] ?? '').toString(),
+                        };
+                      }).toList();
+                      setState(() {
+                        _tdsCalculationHistory
+                          ..clear()
+                          ..addAll(mapped);
+                      });
+                    } catch (_) {
+                      // fall back to local cache if API unavailable
+                    }
+                    if (!mounted) return;
+                    await showDialog(
+                      context: context,
+                      builder: (_) => TdsHistoryDialog(
+                        entries: _tdsCalculationHistory,
+                        onChanged: () => setState(() {}),
+                        onDelete: (entry) async {
+                          final id = (entry['id'] ?? '').toString();
+                          if (id.isEmpty) return;
+                          await ref.read(caStateProvider.notifier).deleteTdsRecord(id);
+                        },
+                      ),
+                    );
+                  },
                   icon: const Icon(LucideIcons.history, size: 14),
                   label: const Text('History'),
                   style: OutlinedButton.styleFrom(
@@ -10712,6 +10877,30 @@ class AuditHubPageState extends ConsumerState<AuditHubPage> with SingleTickerPro
                       builder: (_) => TdsCalculatorDialog(clientName: clientName),
                     );
                     if (entry != null && mounted) {
+                      final amount = double.tryParse((entry['base'] ?? '0').toString()) ?? 0;
+                      final tdsAmount = double.tryParse((entry['tds'] ?? '0').toString()) ?? 0;
+                      final rateStr = (entry['rate'] ?? '').toString().replaceAll('%', '').trim();
+                      final tdsRate = double.tryParse(rateStr) ?? (amount > 0 ? (tdsAmount / amount * 100) : 0);
+                      final payload = <String, dynamic>{
+                        'client_name': clientName,
+                        'section': (entry['section'] ?? '').toString(),
+                        'amount': amount,
+                        'tds_rate': tdsRate,
+                        'tds_amount': tdsAmount,
+                        'net_payable': (amount - tdsAmount),
+                        'financial_year': (entry['fy'] ?? '').toString(),
+                        'payment_date': (entry['date'] ?? '').toString(),
+                        // doc-style aliases
+                        'base': amount,
+                        'tds': tdsAmount,
+                      };
+                      try {
+                        await ref.read(caStateProvider.notifier).saveTdsRecord(payload);
+                      } catch (e) {
+                        if (mounted) {
+                          AppSnackbar.show(context, 'TDS save failed: $e', type: SnackType.error);
+                        }
+                      }
                       setState(() => _tdsCalculationHistory.insert(0, entry));
                       AppSnackbar.show(
                         context,

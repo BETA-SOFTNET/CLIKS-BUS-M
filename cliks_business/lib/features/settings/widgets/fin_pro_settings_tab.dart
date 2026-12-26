@@ -317,12 +317,14 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
                 children: [
                   Icon(LucideIcons.circleAlert, color: Color(0xFFDC2626)),
                   SizedBox(width: 10),
-                  Text(
-                    'Unable to load ICAI verification',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF991B1B),
+                  Expanded(
+                    child: Text(
+                      'Unable to load ICAI verification',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF991B1B),
+                      ),
                     ),
                   ),
                 ],
@@ -779,7 +781,10 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               const Text(
                                 'FIN-PRO',
@@ -789,7 +794,6 @@ class _FinProSettingsTabState extends ConsumerState<FinProSettingsTab> {
                                   color: Colors.white,
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,

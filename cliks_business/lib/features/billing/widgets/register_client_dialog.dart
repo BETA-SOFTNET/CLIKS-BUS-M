@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../widgets/app_ui_kit.dart';
+import '../audit_center/providers/ca_state_provider.dart';
 
-class RegisterClientDialog extends StatefulWidget {
+class RegisterClientDialog extends ConsumerStatefulWidget {
   const RegisterClientDialog({super.key});
 
   @override
-  State<RegisterClientDialog> createState() => _RegisterClientDialogState();
+  ConsumerState<RegisterClientDialog> createState() =>
+      _RegisterClientDialogState();
 }
 
-class _RegisterClientDialogState extends State<RegisterClientDialog> {
-  final _nameController = TextEditingController(text: 'Aditya Birla, Rohan Sharma...');
+class _RegisterClientDialogState extends ConsumerState<RegisterClientDialog> {
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _incomeController = TextEditingController(text: '1200000');
-  
+
   String _selectedRegime = 'New Tax Regime';
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -22,6 +27,43 @@ class _RegisterClientDialogState extends State<RegisterClientDialog> {
     _emailController.dispose();
     _incomeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _registerClient() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    if (name.isEmpty || email.isEmpty) {
+      AppSnackbar.show(
+        context,
+        'Enter client name and email address.',
+        type: SnackType.error,
+      );
+      return;
+    }
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final created = await ref.read(caStateProvider.notifier).addClient(
+            name: name,
+            email: email,
+          );
+      if (!mounted) return;
+      final income = _incomeController.text.trim();
+      Navigator.pop(context, {
+        'name': created.name.isNotEmpty ? created.name : name,
+        'email': created.email.isNotEmpty ? created.email : email,
+        'client_id': created.id,
+        'regime': _selectedRegime,
+        'estIncome': income.isNotEmpty ? '₹$income' : '₹10,00,000',
+        'pendingFilings': '0 Filings',
+        'status': 'Active',
+      });
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(context, 'Failed to add client: $e', type: SnackType.error);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -163,28 +205,16 @@ class _RegisterClientDialogState extends State<RegisterClientDialog> {
                         ),
                         const SizedBox(width: 12),
                         ElevatedButton(
-                          onPressed: () {
-                            final name = _nameController.text.trim();
-                            final email = _emailController.text.trim();
-                            final income = _incomeController.text.trim();
-                            Navigator.pop(context, {
-                              'name': name.isNotEmpty ? name : 'New Taxpayer',
-                              'email': email.isNotEmpty ? email : 'client@email.com',
-                              'regime': _selectedRegime,
-                              'estIncome': income.isNotEmpty ? '₹$income' : '₹10,00,000',
-                              'pendingFilings': '0 Filings',
-                              'status': 'Active',
-                            });
-                          },
+                          onPressed: _isSaving ? null : _registerClient,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF1B5E20), // Green matching theme
                             foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          child: const Text(
-                            'Register Client',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          child: Text(
+                            _isSaving ? 'Adding...' : 'Register Client',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ],

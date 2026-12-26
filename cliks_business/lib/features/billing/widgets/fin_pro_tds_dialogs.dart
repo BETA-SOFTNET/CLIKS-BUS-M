@@ -4,12 +4,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class TdsHistoryDialog extends StatefulWidget {
   final List<Map<String, dynamic>> entries;
-  final VoidCallback onChanged;
+  final VoidCallback? onChanged;
+  final Future<void> Function(Map<String, dynamic> entry)? onDelete;
 
   const TdsHistoryDialog({
     super.key,
     required this.entries,
-    required this.onChanged,
+    this.onChanged,
+    this.onDelete,
   });
 
   @override
@@ -133,9 +135,13 @@ class _TdsHistoryDialogState extends State<TdsHistoryDialog> {
                                   Expanded(flex: 2, child: Text(e['date'].toString(), style: const TextStyle(fontSize: 11.5))),
                                   Expanded(
                                     child: IconButton(
-                                      onPressed: () {
+                                      onPressed: () async {
+                                        final removed = widget.entries[i];
                                         setState(() => widget.entries.removeAt(i));
-                                        widget.onChanged();
+                                        if (widget.onDelete != null) {
+                                          await widget.onDelete!(removed);
+                                        }
+                                        widget.onChanged?.call();
                                       },
                                       icon: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
                                     ),

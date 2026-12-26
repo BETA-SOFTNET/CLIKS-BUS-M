@@ -75,6 +75,7 @@ class CaState {
   final Map<String, String> clientGstStatusByClientId;
   final Map<String, List<Map<String, dynamic>>> clientDocumentsByClientId;
   final int unreadChatCount;
+  final String selectedClientId;
 
   const CaState({
     this.accountKey = '',
@@ -104,6 +105,7 @@ class CaState {
     this.clientGstStatusByClientId = const {},
     this.clientDocumentsByClientId = const {},
     this.unreadChatCount = 0,
+    this.selectedClientId = '',
   });
 
   factory CaState.fresh({
@@ -189,6 +191,7 @@ class CaState {
     Map<String, String>? clientGstStatusByClientId,
     Map<String, List<Map<String, dynamic>>>? clientDocumentsByClientId,
     int? unreadChatCount,
+    String? selectedClientId,
   }) {
     return CaState(
       accountKey: accountKey ?? this.accountKey,
@@ -220,6 +223,7 @@ class CaState {
       clientDocumentsByClientId:
           clientDocumentsByClientId ?? this.clientDocumentsByClientId,
       unreadChatCount: unreadChatCount ?? this.unreadChatCount,
+      selectedClientId: selectedClientId ?? this.selectedClientId,
     );
   }
 }
@@ -596,6 +600,166 @@ class CaStateNotifier extends StateNotifier<CaState> {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getTdsHistory() async {
+    return _repo.getTdsHistory(
+      accountEmail: _effectiveAccountEmail,
+      branchId: _effectiveBranchId,
+    );
+  }
+
+  Future<void> saveTdsRecord(Map<String, dynamic> payload) async {
+    await _repo.createTdsRecord(
+      payload: payload,
+      accountEmail: _effectiveAccountEmail,
+      branchId: _effectiveBranchId,
+    );
+  }
+
+  Future<void> updateTdsRecord({
+    required String id,
+    required Map<String, dynamic> payload,
+  }) async {
+    await _repo.updateTdsRecord(
+      id: id,
+      payload: payload,
+      accountEmail: _effectiveAccountEmail,
+      branchId: _effectiveBranchId,
+    );
+  }
+
+  Future<void> deleteTdsRecord(String id) async {
+    await _repo.deleteTdsRecord(
+      id: id,
+      accountEmail: _effectiveAccountEmail,
+      branchId: _effectiveBranchId,
+    );
+  }
+
+  Future<CaClientModel> addClient({
+    required String name,
+    required String email,
+    String gstin = '',
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final created = await _repo.addClient(
+        name: name,
+        email: email,
+        gstin: gstin,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return created;
+      state = state.copyWith(isSubmitting: false);
+      await fetchClients(force: true);
+      return created;
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> createTask({
+    required String title,
+    required dynamic clientId,
+    required String dueDate,
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.createTask(
+        title: title,
+        clientId: clientId,
+        dueDate: dueDate,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await fetchTasks(force: true);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> createDocumentRequest({
+    required dynamic clientId,
+    required String documentName,
+    required String dueDate,
+    String priority = 'medium',
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.createDocumentRequest(
+        clientId: clientId,
+        documentName: documentName,
+        dueDate: dueDate,
+        priority: priority,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await fetchClientRequests(force: true);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> revokeInvitation(String invitationId) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.revokeInvitation(
+        invitationId: invitationId,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await fetchInvitations(force: true);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<CaAuditSessionModel> createAuditSession(Map<String, dynamic> payload) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final created = await _repo.createAuditSession(
+        payload: payload,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return created;
+      state = state.copyWith(isSubmitting: false);
+      await fetchAuditSessions(force: true);
+      return created;
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<CaInvoiceModel> createInvoice(Map<String, dynamic> payload) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final created = await _repo.createInvoice(
+        payload: payload,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return created;
+      state = state.copyWith(isSubmitting: false);
+      await fetchInvoices(force: true);
+      return created;
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
   Future<void> fetchPayments({bool force = false}) async {
     if (state.payments.isLoading) return;
     if (!force && state.payments.isLoaded && !state.payments.isStale()) return;
@@ -631,6 +795,45 @@ class CaStateNotifier extends StateNotifier<CaState> {
       final msg = e is CaApiException ? e.message : e.toString();
       state = state.copyWith(
         payments: state.payments.copyWith(status: CaLoadStatus.error, error: msg),
+      );
+    }
+  }
+
+  Future<void> fetchEarnings({bool force = false}) async {
+    if (state.earnings.isLoading) return;
+    if (!force && state.earnings.isLoaded && !state.earnings.isStale()) return;
+    final gen = state.generation;
+    state = state.copyWith(
+      earnings: state.earnings.copyWith(status: CaLoadStatus.loading, clearError: true),
+    );
+    try {
+      final result = await _repo.getEarnings(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted || gen != state.generation) return;
+      state = state.copyWith(
+        earnings: CaResourceState(
+          data: result,
+          status: CaLoadStatus.loaded,
+          lastFetchedAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != state.generation) return;
+      if (e is CaApiException && e.statusCode == 404) {
+        state = state.copyWith(
+          earnings: CaResourceState(
+            data: const CaEarningsModel(),
+            status: CaLoadStatus.loaded,
+            lastFetchedAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
+      final msg = e is CaApiException ? e.message : e.toString();
+      state = state.copyWith(
+        earnings: state.earnings.copyWith(status: CaLoadStatus.error, error: msg),
       );
     }
   }
@@ -903,9 +1106,17 @@ class CaStateNotifier extends StateNotifier<CaState> {
   }
 
   Future<void> fetchUnreadChatCount() async {
-    // /ca/chat/unread-count is not supported on backend; keep local count at 0.
-    if (!mounted) return;
-    state = state.copyWith(unreadChatCount: 0);
+    try {
+      final count = await _repo.getUnreadChatCount(
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(unreadChatCount: count);
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(unreadChatCount: 0);
+    }
   }
 
   Future<void> fetchChatMessages(String partnerId) async {
@@ -1003,8 +1214,14 @@ class CaStateNotifier extends StateNotifier<CaState> {
     } catch (_) {}
   }
 
+  void setSelectedClient(String clientId) {
+    if (!mounted || state.selectedClientId == clientId) return;
+    state = state.copyWith(selectedClientId: clientId);
+  }
+
   Future<CaComplianceScanModel> runComplianceScan({
     int materiality = 5000,
+    dynamic clientId,
   }) async {
     state = state.copyWith(
       complianceScan: state.complianceScan.copyWith(
@@ -1013,8 +1230,11 @@ class CaStateNotifier extends StateNotifier<CaState> {
       ),
     );
     try {
+      final effectiveClientId = clientId ??
+          (state.selectedClientId.isNotEmpty ? state.selectedClientId : null);
       final result = await _repo.runComplianceScan(
         materiality: materiality,
+        clientId: effectiveClientId,
         accountEmail: _effectiveAccountEmail,
         branchId: _effectiveBranchId,
       );
@@ -1098,6 +1318,43 @@ class CaStateNotifier extends StateNotifier<CaState> {
         fetchClientRequests(force: true),
         fetchInvitations(force: true),
       ]);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> acceptTeamRequest(String requestId) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.acceptTeamRequest(
+        requestId: requestId,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await Future.wait([
+        fetchTeamMembers(force: true),
+        fetchTeamRequests(force: true),
+      ]);
+    } catch (_) {
+      if (mounted) state = state.copyWith(isSubmitting: false);
+      rethrow;
+    }
+  }
+
+  Future<void> rejectTeamRequest(String requestId) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repo.rejectTeamRequest(
+        requestId: requestId,
+        accountEmail: _effectiveAccountEmail,
+        branchId: _effectiveBranchId,
+      );
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await fetchTeamRequests(force: true);
     } catch (_) {
       if (mounted) state = state.copyWith(isSubmitting: false);
       rethrow;
